@@ -40,6 +40,7 @@ object DeepSeekConfig {
     const val KEY_AI_MASTER_ENABLED = "volare_ai_master_enabled"
     const val KEY_AI_AUTO_CORRECT_ENABLED = "volare_ai_auto_correct_enabled"
     const val KEY_AI_CONSENT_ACCEPTED = "volare_ai_consent_accepted"
+    const val KEY_AI_SEND_CONTEXT_ENABLED = "volare_ai_send_context_enabled"
     const val KEY_AI_BASE_URL = "volare_ai_base_url"
     const val KEY_AI_MODEL_ID = "volare_ai_model_id"
     const val KEY_AI_DEBOUNCE_MS = "volare_ai_debounce_ms"
@@ -49,6 +50,7 @@ object DeepSeekConfig {
         val masterEnabled: Boolean = false,
         val autoCorrectEnabled: Boolean = false,
         val consentAccepted: Boolean = false,
+        val sendContextEnabled: Boolean = true,
         val baseUrl: String = DEFAULT_BASE_URL,
         val modelId: String = DEFAULT_MODEL_ID,
         val debounceMs: Long = DEFAULT_DEBOUNCE_MS,
@@ -66,6 +68,7 @@ object DeepSeekConfig {
             masterEnabled = p.getBoolean(KEY_AI_MASTER_ENABLED, false),
             autoCorrectEnabled = p.getBoolean(KEY_AI_AUTO_CORRECT_ENABLED, false),
             consentAccepted = p.getBoolean(KEY_AI_CONSENT_ACCEPTED, false),
+            sendContextEnabled = p.getBoolean(KEY_AI_SEND_CONTEXT_ENABLED, true),
             baseUrl = rawUrl.ifEmpty { DEFAULT_BASE_URL },
             modelId = rawModel.ifEmpty { DEFAULT_MODEL_ID },
             debounceMs = p.getLong(KEY_AI_DEBOUNCE_MS, DEFAULT_DEBOUNCE_MS)
@@ -85,6 +88,10 @@ object DeepSeekConfig {
 
     fun setConsentAccepted(context: Context, accepted: Boolean) {
         prefs(context).edit().putBoolean(KEY_AI_CONSENT_ACCEPTED, accepted).apply()
+    }
+
+    fun setSendContextEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_AI_SEND_CONTEXT_ENABLED, enabled).apply()
     }
 
     fun setBaseUrl(context: Context, baseUrl: String) {

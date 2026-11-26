@@ -4,6 +4,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Rect
 import com.kingzcheung.xime.keyboard.LetterKeyRect
 import com.kingzcheung.xime.keyboard.TouchProbabilityModel
+import com.kingzcheung.xime.keyboard.VolareTouchSession
 import com.kingzcheung.xime.keyboard.encodeLetterNeighbors
 
 /** Main-thread layout collector. Only immutable encoded maps cross into the input queue. */
@@ -15,7 +16,9 @@ class LetterGeometry(private val publish: (String) -> Unit) {
         val measured = LetterKeyRect(rect.left, rect.top, rect.width, rect.height)
         if (keys.put(key, measured) != measured) {
             publish(encodeLetterNeighbors(keys))
-            val encodedRects = TouchProbabilityModel.encodeKeyRects(keys)
+            val snap = snapshot()
+            VolareTouchSession.updateRects(snap)
+            val encodedRects = TouchProbabilityModel.encodeKeyRects(snap)
             if (encodedRects.isNotEmpty()) onRectsUpdated?.invoke(encodedRects)
         }
     }

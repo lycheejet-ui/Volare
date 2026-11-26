@@ -144,6 +144,17 @@ fun KeyboardLayout(
         supportsSplitKeyboard(uiState.currentSchemaId, isAsciiMode)
     // 「邻键纠错」全拼、双拼共用（11-03 统一）：关了两边都不交键位表，引擎不纠。开着时双拼只在两个键拼不成任何音节时纠
     // （按偏成 wp 原来一个候选都没有，见 [letterNeighborsForEngine]）；「双拼邻键纠错」（默认关）再开才整串都纠。
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val oneHandSide = when {
+        uiState.fixedWidthDp <= 0 -> 0
+        uiState.fixedOffsetX < 0 -> -1
+        uiState.fixedOffsetX > 0 -> 1
+        else -> 0
+    }
+    com.kingzcheung.xime.keyboard.VolareTouchSession.updatePosture(
+        isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE,
+        oneHandSide = oneHandSide,
+    )
     val doublePinyin = uiState.inputProfile.scheme == com.kingzcheung.xime.settings.InputScheme.DOUBLE_PINYIN
     val neighborCorrection = !isAsciiMode && LocalKeyboardInputPreferences.current.neighborCorrection
     val doublePinyinCorrection = LocalKeyboardInputPreferences.current.doublePinyinCorrection
@@ -151,6 +162,8 @@ fun KeyboardLayout(
         LetterGeometry { encoded ->
             callbacks.onLetterNeighbors?.invoke(uiState.currentSchemaId,
                 com.kingzcheung.xime.keyboard.letterNeighborsForEngine(encoded, neighborCorrection, doublePinyin, doublePinyinCorrection))
+        }.apply {
+            onRectsUpdated = { rectEncoded -> callbacks.onXiaoheKeyRects?.invoke(rectEncoded) }
         }
     }
     DisposableEffect(geometry) {

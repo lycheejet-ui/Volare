@@ -57,7 +57,7 @@ data class KeyboardUiState(
     val enterKeyText: String = "发送",
     val isDarkTheme: Boolean = false,
     val darkMode: Int = 2,
-    val themeId: String = com.kingzcheung.xime.ui.theme.PureBlackTheme.ID,
+    val themeId: String = com.kingzcheung.xime.ui.theme.VolareDesignSystem.CLEAN_THEME_ID,
     val handwritingExpanded: Boolean = false,
     val handwritingControlsWidthDp: Int = 0,
     val handwritingControlsOffsetX: Int = 0,
@@ -119,6 +119,8 @@ data class KeyboardUiState(
     val toolPanelVisible: Boolean = false,
     val toolPanelInputFocused: Boolean = false,
     val clipboardSearchVisible: Boolean = false,
+    val emojiSearchVisible: Boolean = false,
+    val emojiSearchQuery: String = "",
     /** Height of the clipboard results above the search bar: the board's pulled-up height minus keyboard and bar. */
     val clipboardSearchResultsHeight: Int = 0,
     /** Search bar on one row and results without their category row (short screens). */

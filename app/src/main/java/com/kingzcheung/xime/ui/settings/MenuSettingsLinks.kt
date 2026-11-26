@@ -11,13 +11,9 @@ import com.kingzcheung.xime.keyboard.ToolbarButtonItem
 internal val MenuSettingsTitles: Map<ToolbarButton, String> = mapOf(
     ToolbarButton.SCHEMA to "语言与方案",
     ToolbarButton.CLIPBOARD to "剪贴板",
-    ToolbarButton.OCR to "已安装的模型",
     ToolbarButton.FLOAT to "键盘尺寸与位置",
     ToolbarButton.FLOATING to "键盘尺寸与位置",
     ToolbarButton.ARRANGE to "工具栏与菜单排列",
-    ToolbarButton.HANDWRITING_LOOKUP to "手写",
-    ToolbarButton.VOICE to "语音转文本",
-    ToolbarButton.CAPTION to "字幕",
     ToolbarButton.SOUND to "按键效果",
     ToolbarButton.GLASS to "玻璃效果",
     ToolbarButton.INCOGNITO to "无痕模式",

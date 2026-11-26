@@ -107,25 +107,43 @@ object AiPrivacyGuard {
         requireAutoCorrect = requireAutoCorrect,
     )
 
-    /** 清理控制字符并严格截断至光标前最多 [DeepSeekConfig.MAX_LEFT_CONTEXT_CHARS] (32) 字。 */
+    /** 按 Unicode 字素簇（BreakIterator）从末尾安全截取，绝不截断 UTF-16 代理对或组合表情。 */
+    private fun takeLastGraphemes(text: String, maxGraphemes: Int): String {
+        if (text.isEmpty() || maxGraphemes <= 0) return ""
+        val it = java.text.BreakIterator.getCharacterInstance(java.util.Locale.ROOT)
+        it.setText(text)
+        var boundary = it.last()
+        var count = 0
+        while (count < maxGraphemes) {
+            val prev = it.previous()
+            if (prev == java.text.BreakIterator.DONE) return text
+            boundary = prev
+            count++
+        }
+        return text.substring(boundary)
+    }
+
+    /** 清理控制字符并按 Unicode 字素簇严格截断至光标前最多 [DeepSeekConfig.MAX_LEFT_CONTEXT_CHARS] (32) 字。 */
     fun sanitizeLeftContext(raw: String?): String {
         if (raw.isNullOrEmpty()) return ""
-        val cleaned = buildString(minOf(raw.length, 128)) {
-            for (ch in raw.takeLast(96)) {
+        val window = takeLastGraphemes(raw, 96)
+        val cleaned = buildString(window.length) {
+            for (ch in window) {
                 if (ch == '\n' || ch == '\r' || ch == '\t') append(' ')
                 else if (!ch.isISOControl()) append(ch)
             }
         }.trim()
-        return cleaned.takeLast(DeepSeekConfig.MAX_LEFT_CONTEXT_CHARS)
+        return takeLastGraphemes(cleaned, DeepSeekConfig.MAX_LEFT_CONTEXT_CHARS)
     }
 
     fun sanitizeToolSnippet(raw: String?): String {
         if (raw.isNullOrEmpty()) return ""
-        val cleaned = buildString(minOf(raw.length, DeepSeekConfig.MAX_TOOL_SNIPPET_CHARS + 16)) {
-            for (ch in raw.takeLast(DeepSeekConfig.MAX_TOOL_SNIPPET_CHARS + 16)) {
+        val window = takeLastGraphemes(raw, DeepSeekConfig.MAX_TOOL_SNIPPET_CHARS + 16)
+        val cleaned = buildString(window.length) {
+            for (ch in window) {
                 if (!ch.isISOControl() || ch == '\n') append(ch)
             }
         }.trim()
-        return cleaned.takeLast(DeepSeekConfig.MAX_TOOL_SNIPPET_CHARS)
+        return takeLastGraphemes(cleaned, DeepSeekConfig.MAX_TOOL_SNIPPET_CHARS)
     }
 }

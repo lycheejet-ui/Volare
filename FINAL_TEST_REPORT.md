@@ -7,34 +7,39 @@
 
 ---
 
-## 一、自动化单元测试汇总（最新一次代码修改后全量运行）
+## 一、自动化单元测试汇总（最新补齐整改后全量运行）
 
 执行命令：
 ```bash
 JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home \
 ANDROID_HOME=$HOME/Library/Android/sdk \
 ./gradlew :app:testDebugUnitTest \
-  --tests "com.kingzcheung.xime.VolarePhase6AcceptanceTest" \
-  --tests "com.kingzcheung.xime.ai.VolarePhase5DeepSeekTest" \
-  --tests "com.kingzcheung.xime.rime.VolarePhase4PersonalizationTest" \
+  --tests "com.kingzcheung.xime.Volare*" \
+  --tests "com.kingzcheung.xime.ai.Volare*" \
+  --tests "com.kingzcheung.xime.rime.Volare*" \
   --tests "com.kingzcheung.xime.rime.XiaoheCorrectionEngineTest" \
-  --tests "com.kingzcheung.xime.service.VolarePhase2MatrixTest" \
+  --tests "com.kingzcheung.xime.service.Volare*" \
+  --tests "com.kingzcheung.xime.ui.settings.MenuSettingsLinksTest" \
+  --tests "com.kingzcheung.xime.ui.settings.SettingsSearchTest" \
+  --tests "com.kingzcheung.xime.ui.theme.MonetThemeTest" \
   --tests "com.kingzcheung.xime.clipboard.ClipboardBoardTest" \
-  --tests "com.kingzcheung.xime.ui.settings.SettingsSearchTest"
+  --tests "com.kingzcheung.xime.service.DoubleSpacePeriodTest" \
+  --tests "com.kingzcheung.xime.keyboard.DistanceBackspaceTest"
 ```
 
 | 测试套件 | 测试数 | 通过 | 跳过 | 失败 | 核心验证内容 |
 | --- | ---: | ---: | ---: | ---: | --- |
 | `VolarePhase6AcceptanceTest` | 5 | **5** | 0 | 0 | Design System、声振动画/高度持久化、Emoji 离线搜与收藏隐私、剪贴板日期/隐私分类、词库防损坏回滚、慢 AI 并发下本地 P95 时延 |
+| `VolareRemediationWiringTest` | 5 | **5** | 0 | 0 | `VolareTouchSession` 坐标采集与 `applyWithActions`、实时个性化实体选词提升、`BreakIterator` 字素簇安全截断与上下文开关、Gboard/二进制损坏词库导入回滚、`volare_clean` 默认主题 |
 | `VolarePhase5DeepSeekTest` | 9 | **9** | 0 | 0 | DeepSeek 官方配置、异步重排防自动上屏、过期 revision/空格后丢弃、超时/断网/429/坏JSON/全空格兜底、Rime 二次验词、敏感态 0 请求抓包、防抖去重取消、AI 工具栏、AES-GCM 与日志脱敏 |
 | `VolarePhase4PersonalizationTest` | 5 | **5** | 0 | 0 | 80 词回放评估对比、50 条短时异常防漂移、缩放与姿态分桶收缩、隐私零写入、配置重置清空 |
 | `XiaoheCorrectionEngineTest` | 3 | **3** | 0 | 0 | Shadow 对照、二维高斯触摸坐标计算、小鹤/全拼模糊音掩码严格隔离 |
 | `VolarePhase2MatrixTest` | 6 | **6** | 0 | 0 | 三输入模式 + 唯一 QWERTY、双拼表独立、双击空格句号、英文字母输入与大写、按词/句删除、独立模糊音 |
 | `ClipboardBoardTest` | 8 | **8** | 0 | 0 | 剪贴板图文混合排序、置顶持久化、地址/电话/邮箱/链接精准匹配、验证码非电话识别 |
+| `MenuSettingsLinksTest` | 4 | **4** | 0 | 0 | 全部现役工具栏/菜单长按跳转与 `SettingsSearchIndex` 闭环校验 |
 | `SettingsSearchTest` | 26 | **26** | 0 | 0 | 设置首页分组结构、全锚点页面可达性、中英双语关键词及同义检索 |
-| **合计（本次实测）** | **62** | **62** | **0** | **0** | **全部通过（退出码 0）** |
-
-> 另于前序运行中记录：`MenuSettingsLinksTest.onlyActionsAndTransientStatesHaveNoSetting` 通过（1/1）；`MenuSettingsLinksTest.everyLinkResolvesToOneSetting` 因 Phase 1 从搜索索引移除了已裁剪模块（`OCR`/`手写`/`语音转文本`/`字幕`）存在存量差异，Phase 5 新增的 `AI_ASSISTANT` 映射已通过索引校验。
+| `MonetThemeTest` | 6 | **6** | 0 | 0 | 动态配色与默认主题 `volare_clean` 一致性及排序校验 |
+| **合计（本次实测）** | **77** | **77** | **0** | **0** | **全部通过（退出码 0，耗时 16s）** |
 
 ---
 
@@ -60,8 +65,8 @@ ANDROID_HOME=$HOME/Library/Android/sdk \
 
 - **构建任务**：`./gradlew :app:assembleDebug` -> **`BUILD SUCCESSFUL`**
 - **文件路径**：`/Users/JethroLai/Downloads/volāre/volare-dev/app/build/outputs/apk/debug/Volare-1.0.0-debug-arm64-v8a.apk`
-- **APK 体积**：`178M`（仅含 `arm64-v8a`）
-- **SHA-256**：`213449c9e75c7db7886190b65d60c1cd1354204466f04e8afbf0824c1ba2ea7a`
+- **APK 体积**：`168M`（仅含 `arm64-v8a`）
+- **SHA-256**：`2fb47eaf95ee829b22b07791d9476ab4de5ac174f9352c5f43c5738ffc1df72a`
 - **安全扫描**：`app/src/main/`、`app/build.gradle.kts`、根 `build.gradle.kts` 均无硬编码 `sk-...` API Key（`KEY_AUDIT_CLEAN`）。
 
 ---
@@ -70,8 +75,7 @@ ANDROID_HOME=$HOME/Library/Android/sdk \
 
 ### 已知限制
 1. **未连接真机物理调试**：执行收尾检查时 `adb devices -l` 无设备在线，因此真机实网 API 往返耗时、长时间连续打字功耗/内存/掉帧及真实 Android System Keystore 硬件签名尚未在物理手机上运行验证。
-2. **存量测试与裁剪耦合**：[MenuSettingsLinksTest.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/test/java/com/kingzcheung/xime/ui/settings/MenuSettingsLinksTest.kt) 的全量连接检查仍保留被 Phase 1 裁剪的 `OCR/HANDWRITING_LOOKUP/VOICE/CAPTION` 枚举引用。
-3. **仅支持 64 位架构 Debug 包**：按决策 Debug 仅构建 `arm64-v8a`，不支持纯 32 位 (`armeabi-v7a`) 旧设备。
+2. **仅支持 64 位架构 Debug 包**：按决策 Debug 仅构建 `arm64-v8a`，不支持纯 32 位 (`armeabi-v7a`) 旧设备。
 
 ### vivo Android 16 真机手测检查单（连接真机后逐项勾选）
 - [ ] 使用 `adb install -r app/build/outputs/apk/debug/Volare-1.0.0-debug-arm64-v8a.apk` 安装并启用 Volare

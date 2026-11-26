@@ -76,6 +76,13 @@ internal fun rememberImeKeyboardCallbacks(
             },
             isDeleteDragging = { service.deleteDragActive.value },
             onLetterNeighbors = { schema, encoded -> service.keyRouter.letterNeighbors = schema to encoded },
+            onXiaoheKeyRects = { encoded ->
+                if (encoded.isNotEmpty()) {
+                    service.keyRouter.postRimeJob {
+                        service.rimeEngine.updateXiaoheGeometry(encoded)
+                    }
+                }
+            },
             onGlideWord = service.keyRouter::commitGlideWord,
             onGlideCode = service.keyRouter::typeGlideCode,
             onT9GlideAlternatives = { digits, words ->
@@ -478,6 +485,10 @@ internal fun rememberImeKeyboardCallbacks(
             onClipboardSearchClose = { service.closeClipboardSearch(openBoard = true) },
             onClipboardSearchSubmit = { service.submitClipboardSearch() },
             onClipboardSearchSelect = { text -> service.selectClipboardSearchResult(text) },
+            onEmojiSearchOpen = { service.openEmojiSearch() },
+            onEmojiSearchClose = { service.closeEmojiSearch(openBoard = true) },
+            onEmojiSearchQueryChange = { q -> service.updateEmojiSearchQuery(q) },
+            onEmojiSearchSelect = { emoji -> service.selectEmojiSearchResult(emoji) },
             onClipboardSearchImageSelect = { image ->
                 service.feedbackManager.playClipboardCommitSound()
                 // Leave search first: an image never goes into the search field.

@@ -54,6 +54,101 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
     private var omissionJob: kotlinx.coroutines.Job? = null
     private var omissionRevision = 0L
     private val omissionPause = OmissionPause()
+    private val personalizationLoaded = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    internal fun ensurePersonalizationStoresLoaded() {
+        if (personalizationLoaded.compareAndSet(false, true)) {
+            service.serviceScope.launch(Dispatchers.IO) {
+                com.kingzcheung.xime.keyboard.TouchAdaptationStore.load(service)
+                com.kingzcheung.xime.rime.PersonalEntityStore.defaultInstance.load(service)
+            }
+        }
+    }
+
+    private data class RerankedUiRows(
+        val texts: List<String>,
+        val comments: List<String>,
+        val actions: List<CandidateAction>,
+    )
+
+    private fun rerankWithContextIfEligible(
+        isT9Schema: Boolean,
+        isAsciiMode: Boolean,
+        isComposing: Boolean,
+        texts: List<String>,
+        comments: List<String>,
+        actions: List<CandidateAction>,
+        correctedMap: Map<String, String>,
+    ): RerankedUiRows {
+        if (isT9Schema || isAsciiMode || !isComposing || texts.size < 2) {
+            return RerankedUiRows(texts, comments, actions)
+        }
+        val mode = com.kingzcheung.xime.rime.PersonalizationMode.fromPref(
+            SettingsPreferences.getPersonalizationMode(service)
+        )
+        if (mode == com.kingzcheung.xime.rime.PersonalizationMode.OFF) {
+            return RerankedUiRows(texts, comments, actions)
+        }
+        val baseActions = if (actions.size == texts.size) {
+            actions
+        } else {
+            List(texts.size) { idx -> CandidateAction.engine(idx) }
+        }
+        val safeLeft = if (service.isSecretEditor() || com.kingzcheung.xime.settings.IncognitoState.active ||
+            service.uiState.value.inputTarget.isInternal) {
+            ""
+        } else {
+            runCatching { service.currentInputConnection?.getTextBeforeCursor(4, 0)?.toString().orEmpty() }.getOrDefault("")
+        }
+        val scene = com.kingzcheung.xime.rime.EditorSceneClassifier.classify(service.currentInputEditorInfo)
+        val inputs = texts.mapIndexed { idx, text ->
+            val corrected = text in correctedMap
+            com.kingzcheung.xime.rime.ContextualCandidateReranker.RerankCandidateInput(
+                text = text,
+                comment = comments.getOrElse(idx) { "" },
+                baseScore = -idx * 0.45,
+                isExactMatch = idx == 0 && !corrected,
+                isCorrected = corrected,
+            )
+        }
+        val reranked = com.kingzcheung.xime.rime.ContextualCandidateReranker.rerank(
+            candidates = inputs,
+            ctx = com.kingzcheung.xime.rime.ContextualCandidateReranker.RerankContext(
+                leftContext = safeLeft,
+                scene = scene,
+            ),
+            mode = mode,
+        )
+        if (mode != com.kingzcheung.xime.rime.PersonalizationMode.ACTIVE) {
+            return RerankedUiRows(texts, comments, actions)
+        }
+        val indexByText = HashMap<String, Int>(texts.size)
+        texts.forEachIndexed { idx, t -> indexByText.putIfAbsent(t, idx) }
+        val used = BooleanArray(texts.size)
+        val outTexts = ArrayList<String>(texts.size)
+        val outComments = ArrayList<String>(texts.size)
+        val outActions = ArrayList<CandidateAction>(texts.size)
+        for (item in reranked) {
+            val origIdx = indexByText[item.text] ?: continue
+            if (used[origIdx]) continue
+            used[origIdx] = true
+            outTexts.add(texts[origIdx])
+            outComments.add(comments.getOrElse(origIdx) { item.comment })
+            outActions.add(baseActions[origIdx])
+        }
+        for (idx in texts.indices) {
+            if (!used[idx]) {
+                outTexts.add(texts[idx])
+                outComments.add(comments.getOrElse(idx) { "" })
+                outActions.add(baseActions[idx])
+            }
+        }
+        return if (outTexts == texts) {
+            RerankedUiRows(texts, comments, actions)
+        } else {
+            RerankedUiRows(outTexts, outComments, outActions)
+        }
+    }
     /** 上一帧九键编码属于哪个输入框和方案；只有同一个才能借上一帧的字母编码，见 [com.kingzcheung.xime.rime.t9RawPreedit]。 */
     private var t9PreeditOwner: Pair<Long, String>? = null
 
@@ -244,6 +339,17 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             service.dismissInlineSuggestions()
         }
 
+        val correctedMap = candidatesWithComments.filter { it.correction.isNotEmpty() }.associate { it.text to it.correction }
+        val rerankedRows = rerankWithContextIfEligible(
+            isT9Schema = isT9Schema,
+            isAsciiMode = isAsciiMode,
+            isComposing = isComposing,
+            texts = displayCandidates,
+            comments = displayComments,
+            actions = if (isT9Schema) t9CandidateActions else pluginActions,
+            correctedMap = correctedMap,
+        )
+
         engineInput = inputText
         service.candidateState.value = service.candidateState.value.copy(
             traceEventId = composition.traceEventId,
@@ -251,10 +357,10 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             // T9 保持合成显示态同源；非 T9 仅显示层用 preedit 回显，inputText 保留原始键入串
             inputText = if (isT9Schema) displayText else inputText,
             preeditText = displayText,
-            candidates = displayCandidates,
-            candidateComments = displayComments,
+            candidates = rerankedRows.texts,
+            candidateComments = rerankedRows.comments,
             learnedCandidates = candidatesWithComments.filter { it.learned }.mapTo(HashSet()) { it.text },
-            correctedCandidates = candidatesWithComments.filter { it.correction.isNotEmpty() }.associate { it.text to it.correction },
+            correctedCandidates = correctedMap,
             isComposing = isComposing,
             // 刚打 @ 给的邮箱后缀（默认关）不是英文补全，跟着这次刷新留着。
             associationCandidates = if ((isAsciiMode || !service.isChineseMode) && pendingEnglish.isEmpty() &&
@@ -264,7 +370,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             hasNextPage = hasNextPage,
             hasPrevPage = hasPrevPage,
             // 候选词变换映射（全键盘 pluginActions / T9 平行 actions；防御空）
-            candidateActions = if (isT9Schema) t9CandidateActions else pluginActions
+            candidateActions = rerankedRows.actions
         )
         if (isAsciiMode != service.uiState.value.isAsciiMode) {
             FileLogger.i(XimeInputMethodService.TAG, "applyComposition: ascii ${service.uiState.value.isAsciiMode}->$isAsciiMode")
@@ -446,15 +552,26 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             service.dismissInlineSuggestions()
         }
 
+        val correctedMap = candidatesWithComments.filter { it.correction.isNotEmpty() }.associate { it.text to it.correction }
+        val rerankedRows = rerankWithContextIfEligible(
+            isT9Schema = isT9Schema,
+            isAsciiMode = isAsciiMode,
+            isComposing = isComposing,
+            texts = displayCandidates,
+            comments = displayComments,
+            actions = if (isT9Schema) emptyList() else pluginActions,
+            correctedMap = correctedMap,
+        )
+
         engineInput = result.inputText
         service.candidateState.value = service.candidateState.value.copy(
             engineRevision = result.engineRevision,
             inputText = if (isT9Schema) displayText else result.inputText,
             preeditText = displayText,
-            candidates = displayCandidates,
-            candidateComments = displayComments,
+            candidates = rerankedRows.texts,
+            candidateComments = rerankedRows.comments,
             learnedCandidates = candidatesWithComments.filter { it.learned }.mapTo(HashSet()) { it.text },
-            correctedCandidates = candidatesWithComments.filter { it.correction.isNotEmpty() }.associate { it.text to it.correction },
+            correctedCandidates = correctedMap,
             isComposing = isComposing,
             // 刚打 @ 给的邮箱后缀（默认关）不是英文补全，跟着这次刷新留着。
             associationCandidates = if ((isAsciiMode || !service.isChineseMode) && pendingEnglish.isEmpty() &&
@@ -464,7 +581,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             hasNextPage = result.hasNextPage,
             hasPrevPage = result.hasPrevPage,
             // 候选词变换映射（T9 不接入变换，防御清空；ascii 时调用方不产生 actions）
-            candidateActions = if (isT9Schema) emptyList() else pluginActions
+            candidateActions = rerankedRows.actions
         )
         service.uiState.value = service.uiState.value.copy(isAsciiMode = isAsciiMode)
         // 展开态时刷新跨页全量候选并重置页码（编码已变化）

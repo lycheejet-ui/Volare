@@ -12,6 +12,7 @@ internal sealed interface InputTarget {
     data class QuickSend(val code: Boolean) : InputTarget
     object ToolPanel : InputTarget
     object ClipboardSearch : InputTarget
+    object EmojiSearch : InputTarget
 
     val isInternal: Boolean get() = this !== Host
 
@@ -19,20 +20,25 @@ internal sealed interface InputTarget {
     fun editText(): EditText? = when (this) {
         Host -> null
         is QuickSend -> if (code) QuickSendFormCodeEditTextHolder.editText else QuickSendFormEditTextHolder.editText
-        ToolPanel, ClipboardSearch -> ToolPanelEditTextHolder.editText
+        ToolPanel, ClipboardSearch, EmojiSearch -> ToolPanelEditTextHolder.editText
     }
 }
 
 /**
- * The tool-panel focus flag after its field gains or loses view focus. While clipboard search is
+ * The tool-panel focus flag after its field gains or loses view focus. While clipboard/emoji search is
  * open its field is the only place keys go, so a lost view focus (switching layout from the
  * toolbar, 10-30) must not send typing to the app behind it; only closing search ends it.
  */
-internal fun InputUIState.toolPanelFocusAfter(viewFocused: Boolean): Boolean = viewFocused || clipboardSearchVisible
+internal fun InputUIState.toolPanelFocusAfter(viewFocused: Boolean): Boolean =
+    viewFocused || clipboardSearchVisible || emojiSearchVisible
 
 internal val InputUIState.inputTarget: InputTarget get() = when {
     quickSendFormFocused -> InputTarget.QuickSend(code = quickSendCodeFocused)
-    toolPanelInputFocused -> if (clipboardSearchVisible) InputTarget.ClipboardSearch else InputTarget.ToolPanel
+    toolPanelInputFocused -> when {
+        emojiSearchVisible -> InputTarget.EmojiSearch
+        clipboardSearchVisible -> InputTarget.ClipboardSearch
+        else -> InputTarget.ToolPanel
+    }
     else -> InputTarget.Host
 }
 

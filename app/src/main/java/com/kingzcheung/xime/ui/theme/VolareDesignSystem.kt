@@ -10,6 +10,8 @@ import androidx.compose.ui.graphics.Color
  */
 object VolareDesignSystem {
 
+    const val CLEAN_THEME_ID = "volare_clean"
+
     object ColorTokens {
         // Light mode (clean paper slate)
         val lightBackground = Color(0xFFECEFF1)

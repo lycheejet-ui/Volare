@@ -532,45 +532,35 @@ fun PrivacyPolicyContent(
                             .padding(16.dp)
                     ) {
                         Text(
-                            text = "CyIME隐私策略",
+                            text = "Volare 隐私策略",
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(modifier = Modifier.height(16.dp))
                         
                         PrivacySection(
-                            title = "数据收集",
-                            content = "CyIME 默认使用本地输入与识别。主动启用在线语音或其他联网服务时，相应音频或文本会发送给您选择的服务商。手写贡献和贡献滑行轨迹须同意 CC0 1.0 才能向魔搭上传。手写包含题目、笔迹、时间、识别结果（如有）、机型、版本及随机编号。滑行只在「贡献滑行轨迹」页开启贡献时发送题目、布局、轨迹及随机编号，平时打字不记录。贡献样本可公开使用。在「贡献词库」页分享或上传时，只有列表里勾选的词、拼音和次数，用于改进 CyIME 词库。平时手写和打字的原文不会上传。"
+                            title = "数据收集与离线优先",
+                            content = "Volare 默认完全在本地运行输入解码、候选排序、词库管理、剪贴板历史与离线 Emoji 搜索。打字内容和个人学习数据均不上传至任何第三方服务器。无痕模式与密码、验证码（OTP）、支付及标记 NO_PERSONALIZED_LEARNING 的输入框严格禁止一切学习与联网。"
                         )
                         
                         PrivacySection(
-                            title = "本地存储",
-                            content = "CyIME 默认在本地存储设置、词库和剪贴板历史。主动启用剪贴板同步插件时，剪贴板内容会按插件配置传输；备份只导出到您选择的本地文件。您可以随时清除本地数据。"
+                            title = "可选 DeepSeek 官方 AI 能力",
+                            content = "DeepSeek AI 助手默认关闭。仅当您明确阅读告知、开启总开关并自行保存 API Key（使用 Android Keystore AES-256-GCM 加密保存在本机）后，才会直接请求官方 https://api.deepseek.com 接口。自动纠错仅附带当前输入方案、未上屏编码、前 6 个本地候选及可选的光标前最多 32 个字符，绝不发送全文历史或其他应用内容。"
                         )
                         
                         PrivacySection(
-                            title = "网络权限",
-                            content = "网络权限用于下载输入方案和模型、检查和下载新版本，以及您主动启用的在线服务。检查更新只向 GitHub 查询版本号，不发送输入内容；只有您点「检查更新」或打开「自动检查更新」时才联网查询，新版本由系统安装程序安装。本地 Rime、手写和离线语音模型在设备上运行。"
+                            title = "本地存储与个性化控制",
+                            content = "个人触点偏移与上下文实体统计仅以脱敏聚合数值保存在本机，可随时暂停学习、清空学习数据或重置为默认模型；剪贴板历史与自定义短语仅保存于本机并支持导出/导入本地文件。"
                         )
                         
                         PrivacySection(
-                            title = "输入内容",
-                            content = "本地输入由开源 Rime 引擎处理。在线语音等可选服务的数据处理规则取决于所选服务商，请查看其隐私政策。"
-                        )
-                        
-                        PrivacySection(
-                            title = "剪贴板",
-                            content = "剪贴板历史默认保存在本地；同步功能由您启用的插件提供。您可以随时查看、删除或清除本地记录。"
-                        )
-                        
-                        PrivacySection(
-                            title = "开源",
-                            content = "CyIME是开源软件，源代码公开可审计。您可以在 GitHub 上查看完整源代码。"
+                            title = "开源与致谢",
+                            content = "Volare 基于开源 CyIME（v1.15.107）与 Rime 引擎衍生构建，保留完整的第三方开源版权声明与许可证归属（Apache-2.0 / BSD-3-Clause / GPL-3.0 / MIT）。"
                         )
                         
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                            text = "更新日期：2026年9月23日",
+                            text = "更新日期：2026年11月26日",
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

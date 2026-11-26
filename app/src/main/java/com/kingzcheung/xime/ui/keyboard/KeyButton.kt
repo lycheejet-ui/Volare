@@ -426,6 +426,8 @@ fun SwipeableKeyButton(
     val ctrlTargets = LocalShiftSlideTargets.current
     // 14 键快捷键键面出来前双字母键还没拆开：按点在左半还是右半决定是哪个字母，和拆开后的位置一样（用户 10-31）。
     val ctrlTapFraction = remember { floatArrayOf(0.5f) }
+    val singleAsciiLetter = (letterGroup ?: text).trim().lowercase().singleOrNull()?.takeIf { it in 'a'..'z' }
+    val lastTouchSample = remember { floatArrayOf(Float.NaN, Float.NaN, 0f, 0f) }
     // 自建布局里的合并键（we、rt）和 14 键一样：按住 Ctrl 时按字母拆开，各出各的快捷键（用户 11-17）。
     val pairedLetterKeys = LocalFourteenKeyLayout.current || customLayout?.mergedGroups?.isNotEmpty() == true
     val tapOrCtrl: () -> Unit = {
@@ -433,7 +435,19 @@ fun SwipeableKeyButton(
         val pick = ctrlShortcutLetter?.toString()
             ?: if (pairedLetterKeys && letters.length == 2 && ctrlTargets?.ctrl == true)
             letters[if (ctrlTapFraction[0] < 0.5f) 0 else 1].toString() else letters
-        if (ctrlTargets?.ctrlTap(pick) != true) onClick()
+        if (ctrlTargets?.ctrlTap(pick) != true) {
+            if (singleAsciiLetter != null && lastTouchSample[2] > 0f && lastTouchSample[3] > 0f) {
+                com.kingzcheung.xime.keyboard.VolareTouchSession.recordKeyTap(
+                    typedKey = singleAsciiLetter,
+                    localX = lastTouchSample[0],
+                    localY = lastTouchSample[1],
+                    keyWidthPx = lastTouchSample[2],
+                    keyHeightPx = lastTouchSample[3],
+                    posture = com.kingzcheung.xime.keyboard.VolareTouchSession.currentPosture,
+                )
+            }
+            onClick()
+        }
     }
     val letterGlideOwnsDrag = LocalLetterGlide.current && letterGroup?.singleOrNull()?.lowercaseChar()?.let { it in 'a'..'z' } == true
     val reserveDragForGlide = letterGlideOwnsDrag || t9GlideOwnsDrag
@@ -713,6 +727,15 @@ fun SwipeableKeyButton(
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     ctrlTapFraction[0] = if (size.width > 0) down.position.x / size.width else 0.5f
+                }
+            } else Modifier)
+            .then(if (singleAsciiLetter != null) Modifier.pointerInput(singleAsciiLetter) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    lastTouchSample[0] = down.position.x
+                    lastTouchSample[1] = down.position.y
+                    lastTouchSample[2] = size.width.toFloat()
+                    lastTouchSample[3] = size.height.toFloat()
                 }
             } else Modifier)
             .pointerInput(reserveDragForGlide, letterGlideOwnsDrag) {

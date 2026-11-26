@@ -1,0 +1,160 @@
+package com.kingzcheung.xime.keyboard
+
+import com.kingzcheung.xime.rime.PersonalizationMode
+import com.kingzcheung.xime.settings.IncognitoState
+
+/**
+ * Volare 实时 QWERTY 按键几何与组合期内触点样本缓冲。
+ *
+ * - 主线程 Compose 布局回调更新当前 26 键真实渲染坐标 [updateRects]。
+ * - 按键点按瞬间在 [IncognitoState.active] 为 false 时记录归一化偏移 `(relDx, relDy)` 与坐标。
+ * - `postRimeJob` / 解码线程调用 [snapshotObservations] 生成带个人偏移/混淆概率的 [TouchProbabilityModel.TouchObservation] 列表，
+ *   并在退格、清空、上屏、切方案或关闭输入视图时同步裁剪或清空。
+ */
+object VolareTouchSession {
+
+    data class RawTouchSample(
+        val typedKey: Char,
+        val touchX: Float,
+        val touchY: Float,
+        val relDx: Double,
+        val relDy: Double,
+        val posture: InputPosture,
+    )
+
+    private const val MAX_SAMPLES = 64
+
+    private val lock = Any()
+    private val samples = ArrayList<RawTouchSample>(MAX_SAMPLES)
+
+    @Volatile
+    var currentRects: Map<Char, LetterKeyRect> = emptyMap()
+        private set
+
+    @Volatile
+    var currentEncodedRects: String = ""
+        private set
+
+    @Volatile
+    var currentPosture: InputPosture = InputPosture.PORTRAIT_TWO_HAND
+
+    fun updatePosture(isLandscape: Boolean, oneHandSide: Int) {
+        currentPosture = InputPosture.resolvePosture(isLandscape, oneHandSide)
+    }
+
+    fun updateRects(rects: Map<Char, LetterKeyRect>) {
+        if (rects.isEmpty()) return
+        val copy = rects.toMap()
+        currentRects = copy
+        val encoded = TouchProbabilityModel.encodeKeyRects(copy)
+        if (encoded.isNotEmpty()) {
+            currentEncodedRects = encoded
+        }
+    }
+
+    fun recordKeyTap(
+        typedKey: Char,
+        localX: Float,
+        localY: Float,
+        keyWidthPx: Float,
+        keyHeightPx: Float,
+        posture: InputPosture,
+    ) {
+        if (IncognitoState.active) return
+        val ch = typedKey.lowercaseChar()
+        if (ch !in 'a'..'z') return
+
+        val rect = currentRects[ch]
+        val w = (rect?.width ?: keyWidthPx).takeIf { it.isFinite() && it > 1f } ?: return
+        val h = (rect?.height ?: keyHeightPx).takeIf { it.isFinite() && it > 1f } ?: return
+        val lx = if (localX.isFinite()) localX else w * 0.5f
+        val ly = if (localY.isFinite()) localY else h * 0.5f
+
+        val relDx = ((lx / w) - 0.5).coerceIn(-0.5, 0.5)
+        val relDy = ((ly / h) - 0.5).coerceIn(-0.5, 0.5)
+        val absX = (rect?.x ?: 0f) + lx
+        val absY = (rect?.y ?: 0f) + ly
+
+        synchronized(lock) {
+            if (samples.size >= MAX_SAMPLES) {
+                samples.removeAt(0)
+            }
+            samples.add(
+                RawTouchSample(
+                    typedKey = ch,
+                    touchX = absX,
+                    touchY = absY,
+                    relDx = relDx,
+                    relDy = relDy,
+                    posture = posture,
+                )
+            )
+        }
+    }
+
+    fun popLast() {
+        synchronized(lock) {
+            if (samples.isNotEmpty()) {
+                samples.removeAt(samples.lastIndex)
+            }
+        }
+    }
+
+    fun clear() {
+        synchronized(lock) {
+            samples.clear()
+        }
+    }
+
+    fun snapshotSamples(): List<RawTouchSample> = synchronized(lock) {
+        samples.toList()
+    }
+
+    /**
+     * 按当前正在组合的 [rawInput]（小写字母序列）对齐会话中的真实触点样本，
+     * 通过 [TouchProbabilityModel.scoreTouchAdapted] 生成可供 C++ 概率格使用的观测序列。
+     */
+    fun snapshotObservations(
+        rawInput: String,
+        posture: InputPosture,
+        mode: PersonalizationMode,
+        adaptation: TouchAdaptationModel = TouchAdaptationStore.model,
+    ): List<TouchProbabilityModel.TouchObservation> {
+        val rects = currentRects
+        val captured = snapshotSamples()
+        val letters = rawInput.lowercase().filter { it in 'a'..'z' }
+        if (letters.isEmpty()) return emptyList()
+
+        // 从尾部对齐最近一次输入的按键序列，兼容已部分选词后的剩余编码。
+        val alignedStart = (captured.size - letters.length).coerceAtLeast(0)
+        return letters.mapIndexed { idx, ch ->
+            val sample = captured.getOrNull(alignedStart + idx)?.takeIf { it.typedKey == ch }
+            if (sample != null && rects.isNotEmpty()) {
+                TouchProbabilityModel.scoreTouchAdapted(
+                    typedKey = ch,
+                    touchX = sample.touchX,
+                    touchY = sample.touchY,
+                    rects = rects,
+                    posture = sample.posture,
+                    adaptation = adaptation,
+                    mode = mode,
+                )
+            } else {
+                val rect = rects[ch]
+                if (rect != null) {
+                    TouchProbabilityModel.scoreTouch(
+                        typedKey = ch,
+                        touchX = rect.x + rect.width * 0.5f,
+                        touchY = rect.y + rect.height * 0.5f,
+                        rects = rects,
+                    )
+                } else {
+                    TouchProbabilityModel.TouchObservation(
+                        typedKey = ch,
+                        candidates = listOf(TouchProbabilityModel.KeyLikelihood(ch, 0.0, 1.0)),
+                    )
+                }
+            }
+        }
+    }
+}

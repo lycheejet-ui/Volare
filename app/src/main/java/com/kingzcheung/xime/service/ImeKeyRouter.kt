@@ -746,6 +746,53 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         // 日语罗马音的显示归一化收口在 updateUIWithResult（刷新路径同样生效），此处不再单独加工
         val transformed = service.candidateTransform.transformFor(result)
         val state = service.uiState.value
+        val baseCands = transformed?.candidates ?: result.candidates.toList()
+        val baseActions = transformed?.actions ?: emptyList()
+        val xiaoheApplied = if (
+            state.currentSchemaId == "double_pinyin_flypy" &&
+            !result.isAsciiMode &&
+            result.inputText.length >= 2 &&
+            baseCands.isNotEmpty() &&
+            !service.isSecretEditor() &&
+            !com.kingzcheung.xime.settings.IncognitoState.active
+        ) {
+            val correctionEnabled = com.kingzcheung.xime.settings.SpellingPatches.doublePinyinCorrection(service)
+            com.kingzcheung.xime.rime.XiaoheCorrectionEngine.mode = if (correctionEnabled) {
+                com.kingzcheung.xime.rime.XiaoheCorrectionEngine.CorrectionMode.RERANK_ENABLED
+            } else {
+                com.kingzcheung.xime.rime.XiaoheCorrectionEngine.CorrectionMode.SHADOW_ONLY
+            }
+            val personalMode = com.kingzcheung.xime.rime.PersonalizationMode.fromPref(
+                SettingsPreferences.getPersonalizationMode(service)
+            )
+            val posture = com.kingzcheung.xime.keyboard.VolareTouchSession.currentPosture
+            val observations = com.kingzcheung.xime.keyboard.VolareTouchSession.snapshotObservations(
+                result.inputText,
+                posture,
+                personalMode,
+            )
+            val shadow = com.kingzcheung.xime.rime.XiaoheCorrectionEngine.evaluateWithEngine(
+                engine = service.rimeEngine,
+                context = service,
+                observations = observations,
+                leftContext = "",
+                requestRevision = result.engineRevision,
+            )
+            com.kingzcheung.xime.rime.XiaoheCorrectionEngine.applyWithActions(
+                baseCandidates = baseCands,
+                baseActions = baseActions,
+                shadow = shadow,
+                currentRevision = result.engineRevision,
+            )
+        } else {
+            null
+        }
+        val finalResult = xiaoheApplied?.let {
+            result.copy(candidates = it.candidates.toTypedArray())
+        } ?: transformed?.let {
+            result.copy(candidates = it.candidates.toTypedArray())
+        } ?: result
+        val finalActions = xiaoheApplied?.actions ?: baseActions
         val caretSnapshot = if (!result.isAsciiMode && result.inputText.isNotEmpty() &&
             service.hasInlinePinyinCaretInside() && com.kingzcheung.xime.rime.PinyinEditBuffer.supports(state.currentSchemaId))
             service.rimeEngine.readPinyinEditSnapshot() else null
@@ -754,8 +801,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             if (!service.rimeEngine.isCandidateRevisionCurrent(result.engineRevision)) return@publishUi
             if (clearPreviousAssociation) service.candidateState.value = service.candidateState.value.copy(associationCandidates = emptyList())
             service.sessionController.updateUIWithResult(
-                transformed?.let { result.copy(candidates = it.candidates.toTypedArray()) } ?: result,
-                transformed?.actions ?: emptyList()
+                finalResult,
+                finalActions
             )
             if (caretSnapshot != null) service.showInlinePinyinCaret(caretSnapshot, state.inputSessionId, state.currentSchemaId)
             if (afterUpdate != null) afterUpdate()
@@ -1263,6 +1310,9 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                     }
                     // 排在上面写入拼音的 post 之后：生成要带上最后这段还没上屏的编码（审计 F08）。
                     if (service.uiState.value.clipboardSearchVisible) service.mainHandler.post { service.submitClipboardSearch() }
+                    else if (service.uiState.value.emojiSearchVisible) {
+                        if (!hasComposing) service.mainHandler.post { service.closeEmojiSearch(openBoard = false) }
+                    }
                     else service.mainHandler.post {
                         if (service.inputReadiness.accepts(admission)) service.triggerToolPanelGenerate()
                     }
@@ -1294,9 +1344,10 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                     }
                 }
                 else -> {
-                    // The clipboard search field is one line: a hardware Tab (or other control
+                    // The clipboard/emoji search field is one line: a hardware Tab (or other control
                     // character) has nothing to insert there.
-                    if (key.length == 1 && key[0].isISOControl() && service.uiState.value.clipboardSearchVisible) return
+                    if (key.length == 1 && key[0].isISOControl() &&
+                        (service.uiState.value.clipboardSearchVisible || service.uiState.value.emojiSearchVisible)) return
                     if (key.length == 1) {
                         val isLetter = key.matches(Regex("[a-zA-Z]"))
                         val isChineseMode = !service.uiState.value.isAsciiMode
@@ -2909,6 +2960,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             // 2. Rime 编码中：让 Rime 处理退格，更新候选
             target == DeletionTarget.COMPOSITION -> {
                 val result = service.rimeEngine.deleteCompositionAndGetResult()
+                if (result.inputText.isEmpty()) com.kingzcheung.xime.keyboard.VolareTouchSession.clear()
+                else com.kingzcheung.xime.keyboard.VolareTouchSession.popLast()
                 if (owner != service.uiState.value.inputSessionId) return
                 if (result.inputText.isEmpty()) {
                     // T9 部分提交：剩余编码删完后，已上屏/ composing 的部分候选词无法用
@@ -3045,6 +3098,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             else applyGlideAlternative(input, snapshot)
             return
         }
+        val sessionSamples = com.kingzcheung.xime.keyboard.VolareTouchSession.snapshotSamples()
         if (pendingAction != null && pendingAction.isPluginCandidate) {
             // 防御：中英/方案切换后引擎组合已清空但 candidateState 残留旧候选+actions，
             // 此时点选必须回落原生路径（引擎侧 selectCandidate 失败自动防呆，与旧行为一致），
@@ -3053,7 +3107,17 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                 service.rimeEngine.getCandidates().isNotEmpty()
             if (engineHasComposition) {
                 if (pendingAction.isPrivate) commitPrivateText(pendingAction.commitText, isT9Schema(service.uiState.value.currentSchemaId))
-                else commitSelectedText(pendingAction.commitText)
+                else {
+                    commitSelectedText(pendingAction.commitText)
+                    val corrTag = snapshot.correctedCandidates[pendingAction.commitText]
+                    recordPositivePersonalFeedback(
+                        selectedCandidate = pendingAction.commitText,
+                        wasCorrected = corrTag != null || snapshot.inputText.isNotEmpty(),
+                        samples = sessionSamples,
+                        correctedTag = corrTag,
+                    )
+                }
+                com.kingzcheung.xime.keyboard.VolareTouchSession.clear()
                 return
             }
         }
@@ -3147,6 +3211,16 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                 InputCommandOwner.requireOwner(), if (autoSpace) "$fullCommitText " else fullCommitText, isT9
             ))
             if (autoSpace && delivered.accepted) englishAutoSpace.arm(fullCommitText)
+            if (delivered.accepted) {
+                val corrTag = selectedCandidate?.let { snapshot.correctedCandidates[it] }
+                recordPositivePersonalFeedback(
+                    selectedCandidate = fullCommitText,
+                    wasCorrected = corrTag != null,
+                    samples = sessionSamples,
+                    correctedTag = corrTag,
+                )
+                com.kingzcheung.xime.keyboard.VolareTouchSession.clear()
+            }
         } else {
             withEditor {
                 if (isT9) {
@@ -3165,6 +3239,67 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             }
             // Rebuild remaining code on the worker, within this selection's FIFO slot.
             if (isT9) service.keyboardCallbacks?.onT9ForceSendToRime?.invoke()
+        }
+    }
+
+    private fun recordPositivePersonalFeedback(
+        selectedCandidate: String?,
+        wasCorrected: Boolean,
+        samples: List<com.kingzcheung.xime.keyboard.VolareTouchSession.RawTouchSample>,
+        correctedTag: String?,
+    ) {
+        val term = selectedCandidate?.trim().orEmpty()
+        if (term.isEmpty()) return
+        val editorInfo = service.currentInputEditorInfo
+        if (!com.kingzcheung.xime.rime.PersonalizationGuard.canLearn(service, editorInfo)) return
+        val leftCtx = runCatching {
+            service.currentInputConnection?.getTextBeforeCursor(4, 0)?.toString().orEmpty()
+        }.getOrDefault("")
+        val scene = com.kingzcheung.xime.rime.EditorSceneClassifier.classify(editorInfo)
+        service.serviceScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val savedEntity = com.kingzcheung.xime.rime.PersonalEntityStore.defaultInstance.recordSelection(
+                term = term,
+                scene = scene,
+                leftContext = leftCtx,
+                canLearn = true,
+            )
+            if (savedEntity) {
+                com.kingzcheung.xime.rime.PersonalEntityStore.defaultInstance.save(service)
+            }
+            if (samples.isNotEmpty()) {
+                var adaptedUpdated = false
+                if (wasCorrected) {
+                    val sample = samples.last()
+                    val intendedFromTag = correctedTag?.let { tag ->
+                        Regex("""([a-z])>([a-z])""").find(tag.lowercase())?.groupValues?.getOrNull(2)?.firstOrNull()
+                    } ?: sample.typedKey
+                    adaptedUpdated = com.kingzcheung.xime.keyboard.TouchAdaptationStore.model.recordCorrectionPicked(
+                        posture = sample.posture,
+                        typedKey = sample.typedKey,
+                        intendedKey = intendedFromTag,
+                        normalizedDx = sample.relDx,
+                        normalizedDy = sample.relDy,
+                        canLearn = true,
+                    )
+                } else {
+                    for (sample in samples) {
+                        if (com.kingzcheung.xime.keyboard.TouchAdaptationStore.model.recordCorrectionPicked(
+                                posture = sample.posture,
+                                typedKey = sample.typedKey,
+                                intendedKey = sample.typedKey,
+                                normalizedDx = sample.relDx,
+                                normalizedDy = sample.relDy,
+                                canLearn = true,
+                            )
+                        ) {
+                            adaptedUpdated = true
+                        }
+                    }
+                }
+                if (adaptedUpdated) {
+                    com.kingzcheung.xime.keyboard.TouchAdaptationStore.save(service)
+                }
+            }
         }
     }
 
@@ -3287,6 +3422,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
      * 输入框模式清 composing 区；T9 方案重置左侧候选区（其他键盘无左栏，跳过）。
      */
     private suspend fun clearInputStateForKeys(keepInlineText: Boolean = false) {
+        com.kingzcheung.xime.keyboard.VolareTouchSession.clear()
         service.predictionManager.invalidatePendingPredictions()
         service.calculatorEngine.clear()
         updateCalculatorCandidates()

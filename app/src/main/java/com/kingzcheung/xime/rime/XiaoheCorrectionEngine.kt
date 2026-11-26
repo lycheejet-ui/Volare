@@ -2,6 +2,7 @@ package com.kingzcheung.xime.rime
 
 import android.content.Context
 import com.kingzcheung.xime.keyboard.TouchProbabilityModel
+import com.kingzcheung.xime.service.CandidateAction
 import com.kingzcheung.xime.settings.SpellingPatches
 import kotlin.math.roundToInt
 
@@ -181,6 +182,73 @@ object XiaoheCorrectionEngine {
             merged.putIfAbsent(orig.text, orig)
         }
         return merged.values.toList()
+    }
+
+    data class AppliedCandidates(
+        val candidates: List<RimeCandidate>,
+        val actions: List<CandidateAction>,
+        val correctedTags: Map<String, String>,
+    )
+
+    /**
+     * 与 [applyOnCandidates] 同源，但保留每条原候选的 [CandidateAction] 映射，
+     * 并为新增的高置信纠错候选生成 [CandidateAction.plugin] 上屏动作，确保选词精准且绝不自动上屏。
+     */
+    internal fun applyWithActions(
+        baseCandidates: List<RimeCandidate>,
+        baseActions: List<CandidateAction>,
+        shadow: XiaoheShadowResult?,
+        currentRevision: Long,
+    ): AppliedCandidates {
+        val normalizedActions = if (baseActions.size == baseCandidates.size) {
+            baseActions
+        } else {
+            List(baseCandidates.size) { idx -> CandidateAction.engine(idx) }
+        }
+        val emptyTags = emptyMap<String, String>()
+        if (mode == CorrectionMode.OFF || shadow == null) {
+            return AppliedCandidates(baseCandidates, baseActions, emptyTags)
+        }
+        if (shadow.candidateRevision != currentRevision) {
+            return AppliedCandidates(baseCandidates, baseActions, emptyTags)
+        }
+
+        recordShadowComparison(baseCandidates.firstOrNull()?.text, shadow)
+
+        if (mode == CorrectionMode.SHADOW_ONLY || shadow.candidates.isEmpty()) {
+            return AppliedCandidates(baseCandidates, baseActions, emptyTags)
+        }
+
+        val origIndexByText = HashMap<String, Int>(baseCandidates.size)
+        baseCandidates.forEachIndexed { idx, c -> origIndexByText.putIfAbsent(c.text, idx) }
+
+        val outCands = ArrayList<RimeCandidate>(baseCandidates.size + shadow.candidates.size)
+        val outActions = ArrayList<CandidateAction>(baseCandidates.size + shadow.candidates.size)
+        val seenTexts = HashSet<String>(baseCandidates.size + shadow.candidates.size)
+        val tags = LinkedHashMap<String, String>()
+
+        for (c in shadow.candidates) {
+            if (!seenTexts.add(c.text)) continue
+            val origIdx = origIndexByText[c.text]
+            if (origIdx != null) {
+                val orig = baseCandidates[origIdx]
+                outCands.add(orig)
+                outActions.add(normalizedActions[origIdx])
+            } else {
+                val comment = if (c.isCorrected) c.pinyin else ""
+                val corr = if (c.isCorrected) c.editTags.ifBlank { c.pinyin } else ""
+                outCands.add(RimeCandidate(text = c.text, comment = comment, correction = corr))
+                outActions.add(CandidateAction.plugin(c.text))
+                if (corr.isNotEmpty()) tags[c.text] = corr
+            }
+        }
+        baseCandidates.forEachIndexed { idx, orig ->
+            if (seenTexts.add(orig.text)) {
+                outCands.add(orig)
+                outActions.add(normalizedActions[idx])
+            }
+        }
+        return AppliedCandidates(outCands, outActions, tags)
     }
 
     /** 便捷入口：在串行队列中用 [RimeEngine] 运行 Shadow/Rerank 解码。 */

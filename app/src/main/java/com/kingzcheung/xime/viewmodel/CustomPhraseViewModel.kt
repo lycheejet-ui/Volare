@@ -156,30 +156,37 @@ class CustomPhraseViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
-    /** 从文件批量导入短语（#298），格式见 [com.kingzcheung.xime.settings.PhraseImport]。已有的不重复加。 */
+    /** 从文件批量导入短语（#298），走大小/二进制校验与原子回滚导入，兼容 Gboard 与 TSV/CSV 格式。 */
     fun importPhrases(uri: android.net.Uri) {
         viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) {
+            val rawBytes = withContext(Dispatchers.IO) {
                 runCatching {
-                    context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
-                }.getOrNull()?.let(com.kingzcheung.xime.settings.PhraseImport::parse)
+                    context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                }.getOrNull()
             }
-            if (result == null) {
+            if (rawBytes == null) {
                 _uiState.update { it.copy(importMessage = "无法打开文件") }
                 return@launch
             }
-            val current = _uiState.value.entries
-            val added = com.kingzcheung.xime.settings.PhraseImport.merge(current, result.entries)
-            if (added.isNotEmpty()) {
-                val updated = current + added
-                withContext(Dispatchers.IO) { PersonalDictManager.saveCustomPhrases(context, schemaId, updated) }
-                _uiState.update { it.copy(entries = updated, filteredEntries = filterEntries(updated, it.searchQuery)) }
-                withContext(Dispatchers.IO) { PersonalDictManager.applyCustomPhrases(context, schemaId) }
+            val beforeCount = _uiState.value.entries.size
+            val res = withContext(Dispatchers.IO) {
+                PersonalDictManager.importCustomPhrasesValidated(context, rawBytes, schemaId, merge = true)
             }
-            _uiState.update {
-                it.copy(importMessage = com.kingzcheung.xime.settings.PhraseImport.message(
-                    added.size, result.entries.size - added.size, result.skipped))
+            if (!res.success) {
+                _uiState.update { it.copy(importMessage = res.errorMessage ?: "导入失败，已保留原词库") }
+                return@launch
             }
+            val updated = withContext(Dispatchers.IO) { PersonalDictManager.loadCustomPhrases(context, schemaId) }
+            val added = (updated.size - beforeCount).coerceAtLeast(0)
+            val existing = (res.importedCount - added).coerceAtLeast(0)
+            _uiState.update { it.copy(entries = updated, filteredEntries = filterEntries(updated, it.searchQuery)) }
+            withContext(Dispatchers.IO) { PersonalDictManager.applyCustomPhrases(context, schemaId) }
+            val msg = buildString {
+                append("已导入 $added 条短语")
+                if (existing > 0) append("，$existing 条已经有了")
+                if (res.skippedCount > 0) append("，跳过 ${res.skippedCount} 行不合法记录")
+            }
+            _uiState.update { it.copy(importMessage = msg) }
         }
     }
 

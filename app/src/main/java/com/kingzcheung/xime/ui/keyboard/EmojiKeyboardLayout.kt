@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -22,7 +21,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
@@ -31,7 +29,6 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -64,6 +61,7 @@ fun EmojiKeyboardLayout(
     onHapticFeedback: (() -> Unit)? = null,
     onDeleteFace: ((String?) -> String?)? = null,
     pickedKaomoji: ArrayDeque<String> = remember { ArrayDeque() },
+    onOpenSearch: (() -> Unit)? = null,
 ) {
     var faces by remember { mutableStateOf(false) }
     val modeTabs: @Composable RowScope.() -> Unit = {
@@ -79,7 +77,7 @@ fun EmojiKeyboardLayout(
             leadingTabs = modeTabs, onCategoryFeedback = onHapticFeedback, onDeleteFace = onDeleteFace,
             picked = pickedKaomoji)
         else EmojiContent(onEmojiSelect, onImageEmojiSelect, backgroundColor, textColor,
-            accentColor, onHapticFeedback, modeTabs)
+            accentColor, onHapticFeedback, onOpenSearch, modeTabs)
     }
 }
 
@@ -91,6 +89,7 @@ private fun EmojiContent(
     textColor: Color,
     accentColor: Color,
     onHapticFeedback: (() -> Unit)?,
+    onOpenSearch: (() -> Unit)?,
     leadingTabs: @Composable RowScope.() -> Unit,
 ) {
     val context = LocalContext.current
@@ -161,8 +160,12 @@ private fun EmojiContent(
                 description = "搜索表情",
             ) {
                 onHapticFeedback?.invoke()
-                searchOpen = !searchOpen
-                if (!searchOpen) searchQuery = ""
+                if (onOpenSearch != null) {
+                    onOpenSearch()
+                } else {
+                    searchOpen = !searchOpen
+                    if (!searchOpen) searchQuery = ""
+                }
             }
             LazyRow(Modifier.weight(1f).testTag("emoji-categories"), state = tabs,
                 horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -192,32 +195,6 @@ private fun EmojiContent(
         if (searchOpen) {
             val searchResults = remember(searchQuery) { EmojiSearchIndex.search(searchQuery) }
             Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(textColor.copy(alpha = 0.08f))
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text("🔍", fontSize = 13.sp)
-                    Box(Modifier.weight(1f)) {
-                        if (searchQuery.isEmpty()) {
-                            Text("输入中文/英文/拼音搜表情（如 笑哭、love、coffee）", color = textColor.copy(alpha = 0.45f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        BasicTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            singleLine = true,
-                            textStyle = TextStyle(color = textColor, fontSize = 13.sp),
-                            cursorBrush = SolidColor(accentColor),
-                            modifier = Modifier.fillMaxWidth().testTag("emoji-search-input"),
-                        )
-                    }
-                    if (searchQuery.isNotEmpty()) {
-                        Text("清除", color = accentColor, fontSize = 12.sp, modifier = Modifier.clickable { searchQuery = "" })
-                    }
-                }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(listOf("笑", "爱", "赞", "火", "咖啡", "电脑", "happy", "ok")) { chip ->
                         Box(

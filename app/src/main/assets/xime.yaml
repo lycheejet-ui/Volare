@@ -13,7 +13,7 @@ style:
   # 浅色/深色模式的配色，deep 为降级后备
   # 可选值：内置主题 id、color_schemes 中定义的 id、或 dynamic（莫奈取色，随壁纸取色，仅 Android 12+）
   color_scheme:
-    light: pure_black
+    light: volare_clean
     dark: "" # 默认沿用当前所选配色；可在自定义配置中指定独立深色主题
   # 显示模式：0=浅色, 1=深色（默认）, 2=跟随系统
   dark_mode: 1

@@ -750,26 +750,31 @@ object PersonalDictManager {
             return PhraseImportResult(false, 0, 0, "包含异常控制字符，已保留原词库")
         }
 
+        val gboard = text.lineSequence().map { it.trimEnd('\r') }.firstOrNull()?.startsWith("# Gboard Dictionary") == true
         val parsed = mutableListOf<DictEntry>()
         var skipped = 0
         for (rawLine in text.lineSequence()) {
-            val line = rawLine.trim()
+            val line = rawLine.trimEnd('\r').trim()
             if (line.isEmpty() || line.startsWith('#')) continue
-            val parts = if ('\t' in line) line.split('\t') else line.split(Regex("\\s+"), limit = 3)
+            val parts = when {
+                '\t' in line -> line.split('\t')
+                ',' in line -> line.split(',')
+                else -> line.split(Regex("\\s+"), limit = 3)
+            }
             if (parts.size < 2) {
                 skipped++
                 continue
             }
-            val word = parts[0].trim()
-            val code = parts[1].trim()
-            val weight = parts.getOrNull(2)?.trim()?.toIntOrNull()?.coerceIn(0, 1_000_000)
+            val word = (if (gboard) parts.getOrNull(1) else parts.getOrNull(0))?.trim().orEmpty()
+            val code = (if (gboard) parts.getOrNull(0) else parts.getOrNull(1))?.trim()?.lowercase().orEmpty()
+            val weight = if (gboard) null else parts.getOrNull(2)?.trim()?.toIntOrNull()?.coerceIn(0, 1_000_000)
             if (word.isEmpty() || word.length > 64 || code.isEmpty() || code.length > 32 ||
                 code.any { it.isWhitespace() || it.isISOControl() }
             ) {
                 skipped++
                 continue
             }
-            parsed.add(DictEntry(word, code, weight))
+            parsed.add(DictEntry(PhraseLineBreaks.stored(word), code, weight))
         }
         if (parsed.isEmpty()) {
             return PhraseImportResult(false, 0, skipped, "未解析到合法词条（格式应为：词条<Tab>编码），已保持原词库不变")

@@ -8,6 +8,7 @@ import com.kingzcheung.xime.viewmodel.SchemaSwitchUiState
 data class KeyboardCallbacks(
     val onKeyPress: (String, Boolean) -> Unit,
     val onLetterNeighbors: ((String, String) -> Unit)? = null,
+    val onXiaoheKeyRects: ((String) -> Unit)? = null,
     /**
      * 英文滑行：识别出的候选（去撇号的小写写法和轨迹代价）与按 Shift 改大小写的规则；
      * 输入法按上下文（连着划时连同上一个词）选出上屏的词，其余作为可替换的英文候选。
@@ -172,6 +173,10 @@ data class KeyboardCallbacks(
     val onClipboardSearchSubmit: (() -> Unit)? = null,
     val onClipboardSearchSelect: ((String) -> Unit)? = null,
     val onClipboardSearchImageSelect: ((com.kingzcheung.xime.clipboard.ClipboardImage) -> Unit)? = null,
+    val onEmojiSearchOpen: (() -> Unit)? = null,
+    val onEmojiSearchClose: (() -> Unit)? = null,
+    val onEmojiSearchQueryChange: ((String) -> Unit)? = null,
+    val onEmojiSearchSelect: ((String) -> Unit)? = null,
     /** 剪贴板长按「翻译」：用 AI 改写翻这条记录；[clipboardTranslateAvailable] 为 false 时菜单里没有这一项。 */
     val onClipboardTranslate: ((String) -> Unit)? = null,
     val clipboardTranslateAvailable: () -> Boolean = { false },

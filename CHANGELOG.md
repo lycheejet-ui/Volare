@@ -5,6 +5,16 @@
 
 ---
 
+## [1.0.0] — 全 Phase 核查整改与交付完成（2026-11-26）
+
+### Fixed & Wired (Gap Remediation)
+- **Phase 3 实机输入闭环**：新增实时触点会话缓冲 [VolareTouchSession.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/keyboard/VolareTouchSession.kt)，将 [KeyButton.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/ui/keyboard/KeyButton.kt) 落点坐标、[LetterGeometry.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/ui/keyboard/LetterGeometry.kt) / [KeyboardLayout.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/ui/keyboard/KeyboardLayout.kt) 物理矩形及 `rimeEngine.updateXiaoheGeometry` 接入 [ImeKeyRouter.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/service/ImeKeyRouter.kt) 实时候选中
+- **Phase 4 实机重排与学习反馈闭环**：接入 [ImeSessionController.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/service/ImeSessionController.kt)（启动懒加载与上下文候选重排）及 [ImeKeyRouter.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/service/ImeKeyRouter.kt)（选词/纠错采纳显式正反馈并严格受 `PersonalizationGuard` 保护）
+- **IME 窗口内 Emoji 搜索输入框修复**：通过 `InputTarget.EmojiSearch` 共享内部 `ToolPanelEditTextHolder` 通道修复键盘内部焦点限制，支持任意中文/拼音/英文键盘直输检索与点击直发宿主编辑器
+- **个人短语安全校验导入闭环**：将 [CustomPhraseViewModel.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/viewmodel/CustomPhraseViewModel.kt) 切至 `PersonalDictManager.importCustomPhrasesValidated`，兼容 Gboard / TSV / CSV 格式与损坏文件回滚
+- **DeepSeek 上下文开关、字素安全截断、默认清洁主题与品牌/测试收敛**：新增 `sendContextEnabled` 开关与 `BreakIterator` 字素簇截断、`volare_clean` 默认主题、重写 [AboutScreen.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/ui/settings/AboutScreen.kt) 隐私政策、清理残留资源与 [MenuSettingsLinksTest.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/test/java/com/kingzcheung/xime/ui/settings/MenuSettingsLinksTest.kt)（全套 **77/77** 测试通过）
+- **Phase 0 命名文档补全**：补充交付 [VOLARE_SOURCE_PROVENANCE.md](file:///Users/JethroLai/Downloads/volāre/volare-dev/VOLARE_SOURCE_PROVENANCE.md) 与 [BASELINE_BUILD_REPORT.md](file:///Users/JethroLai/Downloads/volāre/volare-dev/BASELINE_BUILD_REPORT.md)
+
 ## [1.0.0] — Phase 6 最终验收与交付完成（2026-11-26）
 
 ### Added

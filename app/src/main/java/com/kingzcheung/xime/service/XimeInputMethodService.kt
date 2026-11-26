@@ -1894,6 +1894,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
      */
     internal fun openClipboardSearch() {
         if (uiState.value.toolPanelVisible) closeToolPanel()
+        if (uiState.value.emojiSearchVisible) closeEmojiSearch(openBoard = false)
         // One keyboard editor at a time: an open edit form would take the chosen candidates, and
         // closing it later reopened the board under the search (two clipboards, user 10-23).
         closeQuickSend()
@@ -1904,6 +1905,59 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         clipboardManager.boardQuery.value = ""
         uiState.value = uiState.value.copy(clipboardSearchVisible = true, toolPanelInputFocused = true, enterKeyText = "完成")
         fitClipboardSearchOnShortScreen()
+    }
+
+    internal fun openEmojiSearch() {
+        if (uiState.value.toolPanelVisible) closeToolPanel()
+        if (uiState.value.clipboardSearchVisible) closeClipboardSearch(openBoard = false)
+        closeQuickSend()
+        keyboardViewModel.closeOverlay()
+        privacy.setClipboardSearch(true)
+        uiState.value = uiState.value.copy(
+            emojiSearchVisible = true,
+            emojiSearchQuery = "",
+            toolPanelInputFocused = true,
+            enterKeyText = "完成",
+        )
+        fitClipboardSearchOnShortScreen()
+    }
+
+    internal fun updateEmojiSearchQuery(query: String) {
+        if (!uiState.value.emojiSearchVisible) return
+        if (uiState.value.emojiSearchQuery != query) {
+            uiState.value = uiState.value.copy(emojiSearchQuery = query)
+        }
+    }
+
+    internal fun closeEmojiSearch(openBoard: Boolean) {
+        if (!uiState.value.emojiSearchVisible) return
+        stopVoiceForClosedEditor(ToolPanelEditTextHolder.editText)
+        if (candidateState.value.isComposing) {
+            keyRouter.postRimeJob { keyRouter.endQueuedComposition(); withContext(Dispatchers.Main) { updateUI() } }
+        }
+        uiState.value = uiState.value.copy(
+            emojiSearchVisible = false,
+            emojiSearchQuery = "",
+            toolPanelInputFocused = false,
+            enterKeyText = editorEnterKeyText(),
+        )
+        ToolPanelEditTextHolder.editText = null
+        privacy.setClipboardSearch(false)
+        restoreDisplayAfterClipboardSearch()
+        if (openBoard) keyboardViewModel.showOverlay(OverlayRoute.Emoji)
+    }
+
+    internal fun selectEmojiSearchResult(emoji: String) {
+        feedbackManager.playClipboardCommitSound()
+        com.kingzcheung.xime.data.RecentUsageStore.record(
+            this,
+            com.kingzcheung.xime.data.RecentUsageStore.KEY_RECENT_EMOJIS,
+            emoji,
+        )
+        closeEmojiSearch(openBoard = false)
+        if (currentInputConnection != null) {
+            textCommit.commitLiteralText(emoji, preserveWidth = false)
+        }
     }
 
     /** Search replaced the keyboard's mode and opacity on a short screen; put back when it closes. */
@@ -2445,11 +2499,12 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 // The container takes that height at once; the results slide in inside it (drawing only).
                 // Growing the window frame by frame re-laid out the keyboard and the app behind it on
                 // every frame, and opening stuttered on the phone.
+                val searchBarActive = state.clipboardSearchVisible || state.emojiSearchVisible
                 val clipboardSearchResultsHeight = com.kingzcheung.xime.ui.keyboard.clipboardSearchResultsTarget(
-                    state.clipboardSearchVisible, clipboardPanelBounds(keyboardHeight, effectiveScreenH, clipboardBottomSpace), keyboardHeight,
+                    searchBarActive, clipboardPanelBounds(keyboardHeight, effectiveScreenH, clipboardBottomSpace), keyboardHeight,
                     available = effectiveScreenH - clipboardBottomSpace)
                 // Too short for the two-row bar (phone landscape): one-row bar, no category row in the results.
-                val clipboardSearchInline = state.clipboardSearchVisible && com.kingzcheung.xime.ui.keyboard.clipboardSearchInline(
+                val clipboardSearchInline = searchBarActive && com.kingzcheung.xime.ui.keyboard.clipboardSearchInline(
                     keyboardHeight, effectiveScreenH - clipboardBottomSpace)
                 // 浮动只收窄宽度，不再压缩按键行高或带入普通模式的底部留白。
                 val effectiveKeyboardHeight = when {
@@ -2475,9 +2530,9 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 // 与面板实际高度同一来源（toolPanelExtraHeight），否则容器比面板多/少一截，键盘被拉高。
                 // PASSIVE 纯展示面板走 Overlay 全屏覆盖（键盘窗口内容区），不撑高。
                 val toolPanelExtra = toolPanelAboveBar + preeditStripExtra
-                // Clipboard search adds its results and search panel above the keyboard like the tool panel.
+                // Clipboard / Emoji search adds its results and search panel above the keyboard like the tool panel.
                 val overlayPanelExtra = toolPanelExtra + com.kingzcheung.xime.ui.keyboard.clipboardSearchExtraHeight(
-                    state.clipboardSearchVisible, clipboardSearchResultsHeight, clipboardSearchInline)
+                    searchBarActive, clipboardSearchResultsHeight, clipboardSearchInline)
 
                 val isDark = isDarkTheme
                 val hardwarePalette = com.kingzcheung.xime.ui.theme.resolveKeyboardPalette(state.themeId, isDark)
@@ -2966,6 +3021,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                     toolPanelVisible = state.toolPanelVisible,
                                     toolPanelInputFocused = state.toolPanelInputFocused,
                                     clipboardSearchVisible = state.clipboardSearchVisible,
+                                    emojiSearchVisible = state.emojiSearchVisible,
+                                    emojiSearchQuery = state.emojiSearchQuery,
                                     clipboardSearchResultsHeight = clipboardSearchResultsHeight,
                                     clipboardSearchInline = clipboardSearchInline,
                                     toolPanelCompact = toolPanelCompact,
@@ -3870,9 +3927,13 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 !event.isCtrlPressed && !event.isAltPressed && !event.isMetaPressed) return true
         }
         if (clipboardConsumed || candidateConsumed) return true
-        // Back leaves clipboard search the way its X does: back to the clipboard, keyboard kept.
+        // Back leaves clipboard/emoji search the way its X does: back to the panel, keyboard kept.
         if (keyCode == KeyEvent.KEYCODE_BACK && uiState.value.clipboardSearchVisible) {
             if (event?.isCanceled != true) closeClipboardSearch(openBoard = true)
+            return true
+        }
+        if (keyCode == KeyEvent.KEYCODE_BACK && uiState.value.emojiSearchVisible) {
+            if (event?.isCanceled != true) closeEmojiSearch(openBoard = true)
             return true
         }
         val overlay = keyboardViewModel.page.value as? KeyboardPage.Overlay
@@ -4270,6 +4331,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         backgroundMotionGame.value = com.kingzcheung.xime.settings.BackgroundMotionPreferences.read(this).enabled &&
             hardwareGamePackages.isGame(info?.packageName)
         KeyLatencyProbe.refresh(window.window)
+        sessionController.ensurePersonalizationStoresLoaded()
         startRuntimeObservation()
         DictionaryPrefetch.onShow(this, serviceScope, rimeEngine)
         info?.let { updateEnterKeyText(it) }
@@ -4850,6 +4912,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         if (!lockCompositionSuspended) discardInlinePinyinBeforeFrameworkFinish()
         // The search bar belongs to this keyboard session; leaving restores learning.
         closeClipboardSearch(openBoard = false)
+        closeEmojiSearch(openBoard = false)
+        com.kingzcheung.xime.keyboard.VolareTouchSession.clear()
         super.onFinishInputView(finishingInput)
         softEditorBoundsOnScreen = null
         runtimeObserver?.stop()

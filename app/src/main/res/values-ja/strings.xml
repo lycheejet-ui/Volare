@@ -65,6 +65,5 @@
     <string name="settings_app_language_note">English は設定の全画面を翻訳済みです。日本語・繁體中文は今のところ設定のホーム画面だけで、ほかの画面は簡体字中国語で表示されます。画面の表示だけが変わり、入力言語は変わりません。</string>
     <string name="action_close">閉じる</string>
     <string name="subtype_label_pinyin">ピンイン</string>
-    <string name="call_caption_service_label">CyIME 通話字幕</string>
     <string name="call_caption_service_description">電話や WeChat の音声・ビデオ通話中、相手の話した内容を画面下部に字幕で表示し、通話を切ると消えます。スピーカーフォンが必要です。音声はこの端末内だけで認識し、録音・アップロードはせず、画面の内容も読み取りません。</string>
 </resources>

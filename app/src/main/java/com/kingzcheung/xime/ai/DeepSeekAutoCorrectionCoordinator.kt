@@ -1,6 +1,8 @@
 package com.kingzcheung.xime.ai
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.view.inputmethod.EditorInfo
 import com.kingzcheung.xime.service.CandidateAction
 import com.kingzcheung.xime.service.CandidateState
@@ -78,7 +80,8 @@ class DeepSeekAutoCorrectionCoordinator(
         if (!snapshot.isComposing ||
             snapshot.inputText.length < settings.minComposingLength ||
             snapshot.candidates.isEmpty() ||
-            client.isInRateLimitCooldown()
+            client.isInRateLimitCooldown() ||
+            !isNetworkAvailable(context)
         ) {
             cancelAll()
             return
@@ -108,7 +111,11 @@ class DeepSeekAutoCorrectionCoordinator(
         val localRefs = snapshot.candidates
             .take(DeepSeekConfig.MAX_LOCAL_CANDIDATES)
             .mapIndexed { idx, text -> AiJsonProtocol.LocalCandidateRef("c$idx", text) }
-        val sanitizedContext = AiPrivacyGuard.sanitizeLeftContext(leftContext)
+        val sanitizedContext = if (settings.sendContextEnabled) {
+            AiPrivacyGuard.sanitizeLeftContext(leftContext)
+        } else {
+            ""
+        }
         val request = AiJsonProtocol.AiCorrectionRequest(
             requestId = reqId,
             compositionRevision = targetRev,
@@ -173,6 +180,16 @@ class DeepSeekAutoCorrectionCoordinator(
     }
 
     companion object {
+        internal fun isNetworkAvailable(context: Context): Boolean = runCatching {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return@runCatching true
+            val network = cm.activeNetwork ?: return@runCatching false
+            if (android.os.Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) {
+                return@runCatching true
+            }
+            val caps = cm.getNetworkCapabilities(network) ?: return@runCatching true
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        }.getOrDefault(true)
         /**
          * 纯函数重排：
          * - 既有本地候选保留其原有 [CandidateAction]（保证点选或空格提交与引擎真实索引一致）

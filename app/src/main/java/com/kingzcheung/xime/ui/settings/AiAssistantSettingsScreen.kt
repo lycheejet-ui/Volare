@@ -118,6 +118,21 @@ fun AiAssistantSettingsContent(
                             else -> null
                         },
                     )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 16.dp),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    )
+                    SettingsToggleItem(
+                        icon = Icons.TwoTone.PrivacyTip,
+                        title = "发送光标前上下文（最多 32 字）",
+                        subtitle = "关闭后仅发送当前未上屏编码，完全不附带任何光标前文字",
+                        checked = settings.sendContextEnabled,
+                        onCheckedChange = { enabled ->
+                            DeepSeekConfig.setSendContextEnabled(context, enabled)
+                            settings = DeepSeekConfig.readSettings(context)
+                        },
+                    )
                 })
             }
 

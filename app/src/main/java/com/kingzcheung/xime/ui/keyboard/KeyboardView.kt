@@ -619,10 +619,10 @@ fun KeyboardView(
         // A floating card holds the search results and bar above its keys; without them in its height
         // the results squeezed the keys.
         contentHeightDp = state.keyboardHeightDp + clipboardSearchExtraHeight(
-            state.isFloatingMode && state.clipboardSearchVisible, state.clipboardSearchResultsHeight,
+            state.isFloatingMode && (state.clipboardSearchVisible || state.emojiSearchVisible), state.clipboardSearchResultsHeight,
             state.clipboardSearchInline) + state.preeditStripDp,
         temporaryExtraHeightDp = clipboardSearchExtraHeight(
-            state.isFloatingMode && state.clipboardSearchVisible, state.clipboardSearchResultsHeight,
+            state.isFloatingMode && (state.clipboardSearchVisible || state.emojiSearchVisible), state.clipboardSearchResultsHeight,
             state.clipboardSearchInline) + state.preeditStripDp,
         bottomContentPaddingDp = renderedBottomPaddingDp,
         bottomKeyClearance = floatingBottomClearance,
@@ -650,7 +650,7 @@ fun KeyboardView(
         onCardPositioned = onCardPositioned,
         // 普通悬浮：亮着的四角角标拖动即调大小，点一下打开调节界面。剪贴板搜索临时撑高卡片时不调。
         onCornerResize = callbacks.onFloatingKeyboardResize?.takeIf {
-            state.isFloatingMode && !resizeActive && !state.clipboardSearchVisible && !state.handwritingExpanded
+            state.isFloatingMode && !resizeActive && !state.clipboardSearchVisible && !state.emojiSearchVisible && !state.handwritingExpanded
         }?.let { save -> { g: ResizeGeometry -> save(g.widthDp, g.heightDp, g.horizontalOffsetDp, g.bottomOffsetDp) } },
         cornerResizeAspect = KeyboardAspectLimits.forLayout(state.inputProfile.layout.kind),
         cornerResizeHeightOnly = inputPreferences.splitKeyboardEnabled &&
@@ -1391,6 +1391,40 @@ fun KeyboardView(
                     statusText = "",
                     singleLine = true,
                     onTextChange = { clipboard.boardQuery.value = it },
+                    inline = state.clipboardSearchInline,
+                )
+            }
+
+            if (state.emojiSearchVisible) {
+                EmojiSearchResultsStrip(
+                    query = state.emojiSearchQuery,
+                    textColor = keyTextColor,
+                    accentColor = accentColor,
+                    cardBgColor = keyBgColor,
+                    heightDp = state.clipboardSearchResultsHeight,
+                    onSelectEmoji = { emoji -> callbacks.onEmojiSearchSelect?.invoke(emoji) },
+                    onQuickChip = { chip ->
+                        com.kingzcheung.xime.service.ToolPanelEditTextHolder.editText?.let { et ->
+                            et.setText(chip)
+                            runCatching { et.setSelection(chip.length) }
+                        }
+                        callbacks.onEmojiSearchQueryChange?.invoke(chip)
+                    },
+                )
+                ToolPanel(
+                    title = "搜索表情",
+                    isFocused = true,
+                    backgroundColor = Color.Transparent,
+                    textColor = keyTextColor,
+                    accentColor = accentColor,
+                    cardBgColor = keyBgColor,
+                    onClose = { callbacks.onEmojiSearchClose?.invoke() },
+                    onFocusChange = { focused -> callbacks.onToolPanelFocusChange?.invoke(focused) },
+                    heightDp = clipboardSearchPanelHeight(state.clipboardSearchInline),
+                    hint = "输入中文/拼音/英文搜表情",
+                    statusText = "",
+                    singleLine = true,
+                    onTextChange = { q -> callbacks.onEmojiSearchQueryChange?.invoke(q) },
                     inline = state.clipboardSearchInline,
                 )
             }
@@ -2772,6 +2806,7 @@ fun KeyboardView(
                         bottomPaddingDp = renderedBottomPaddingDp,
                         modifier = panelMaterial.fillMaxWidth().fillMaxHeight(),
                         onHapticFeedback = onHapticFeedback,
+                        onOpenSearch = callbacks.onEmojiSearchOpen,
                     )
                     // 底栏「中文」「123」是 KeyButton，松手震动靠 LocalKeyReleaseFeedback（11-23 平板实测只震一下）；
                     // 符号格是点按（松手才出字、才震），不走这里，不会震两次。
@@ -3362,3 +3397,81 @@ private fun keyboardSwipeCursor(onCursorMove: ((Int) -> Unit)?, inputPreferences
 /** 工具栏上这个插件的按钮对应的面板正开着：再点是关，按钮亮着。 */
 internal fun toolPanelOpenFor(visible: Boolean, openPluginId: String, pluginId: String): Boolean =
     visible && openPluginId == pluginId
+
+@Composable
+private fun EmojiSearchResultsStrip(
+    query: String,
+    textColor: Color,
+    accentColor: Color,
+    cardBgColor: Color,
+    heightDp: Int,
+    onSelectEmoji: (String) -> Unit,
+    onQuickChip: (String) -> Unit,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val results = remember(query) { com.kingzcheung.xime.data.EmojiSearchIndex.search(query) }
+    val recent = remember {
+        com.kingzcheung.xime.data.RecentUsageStore.get(
+            context,
+            com.kingzcheung.xime.data.RecentUsageStore.KEY_RECENT_EMOJIS,
+        )
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(heightDp.coerceAtLeast(84).dp)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        val chips = listOf("笑", "爱", "赞", "火", "咖啡", "电脑", "happy", "ok")
+        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(chips.size) { idx ->
+                val chip = chips[idx]
+                val selected = query.trim() == chip
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (selected) accentColor.copy(alpha = 0.24f) else cardBgColor)
+                        .clickable { onQuickChip(chip) }
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = chip,
+                        color = if (selected) accentColor else textColor.copy(alpha = 0.88f),
+                        fontSize = 11.sp,
+                    )
+                }
+            }
+        }
+        val shown = when {
+            query.isNotBlank() -> results
+            recent.isNotEmpty() -> recent
+            else -> com.kingzcheung.xime.data.EmojiSearchIndex.search("笑")
+        }
+        if (shown.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("未找到匹配的离线表情", color = textColor.copy(alpha = 0.6f), fontSize = 12.sp)
+            }
+        } else {
+            androidx.compose.foundation.lazy.LazyRow(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                items(shown.size) { idx ->
+                    val emoji = shown[idx]
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(cardBgColor)
+                            .clickable { onSelectEmoji(emoji) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(text = emoji, fontSize = 24.sp)
+                    }
+                }
+            }
+        }
+    }
+}
