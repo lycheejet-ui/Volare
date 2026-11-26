@@ -86,16 +86,9 @@ android {
         testInstrumentationRunner = if (providers.gradleProperty("uiRenderingOnly").orNull == "true")
             "com.kingzcheung.xime.ui.UiRenderingTestRunner" else "androidx.test.runner.AndroidJUnitRunner"
 
-        // NDK 配置：Debug 仅构建 arm64-v8a；Release/Offline 按需构建多 ABI
-        val isReleaseOrOfflineBuild = gradle.startParameter.taskNames.any {
-            it.contains("Release", ignoreCase = true) || it.contains("Offline", ignoreCase = true)
-        }
+        // NDK 配置：Volare Debug 与 Release 均仅构建 arm64-v8a，显著降低构建耗时与体积
         ndk {
-            if (isReleaseOrOfflineBuild) {
-                abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
-            } else {
-                abiFilters += listOf("arm64-v8a")
-            }
+            abiFilters += listOf("arm64-v8a")
         }
 
         // 构建信息
@@ -151,10 +144,11 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // 只在本地有 keystore.properties 时才使用签名配置
-            // GitHub Actions 使用自己的签名方式
-            if (keystorePropertiesFile.exists()) {
-                signingConfig = signingConfigs.getByName("release")
+            // 本地无正式 keystore.properties 时回退 debug 签名以便直接安装验证 Release 包
+            signingConfig = if (keystorePropertiesFile.exists()) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
             }
         }
         // 离线构建类型：initWith(release)，由 src/offline 的 manifest 叠加层移除 INTERNET 权限。
@@ -194,29 +188,45 @@ android {
 
     // 打包配置
     packaging {
+        dex {
+            useLegacyPackaging = true
+        }
         jniLibs {
             useLegacyPackaging = true
-            // tasks-native.gradle.kts extracts this same 1.28.0 runtime for C++ consumers.
-            // The Java OCR binding contributes an identical copy plus onnxruntime4j_jni.
-            pickFirsts.add("**/libonnxruntime.so")
             pickFirsts.add("**/libc++_shared.so")
         }
     }
-    // 九键长句重排已停用（t9_pinyin.schema.yaml），两种包都不再带这个模型；源文件只留给电脑回放对照。
-    // Keep vocabulary and licenses; both editions offer the large grammar separately.
     androidResources.ignoreAssetsPatterns.add("t9_sentence.onnx")
-    // Volare 裁剪：排除手写、OCR、多语言（日语/字母语言）、插件资产及对应本地库
-    listOf("<dir>ppocr-v5", "<dir>ocr", "<dir>handwriting", "<dir>rime_japanese", "<dir>azookey", "<dir>rime_letters", "<dir>plugins").forEach {
+    // Volare 裁剪：排除手写、OCR、多语言、多余输入方案、KaTeX、TextMate 及多余字体/词表资产
+    listOf(
+        "<dir>ppocr-v5", "<dir>ocr", "<dir>handwriting", "<dir>rime_japanese",
+        "<dir>azookey", "<dir>rime_letters", "<dir>plugins", "<dir>katex",
+        "<dir>textmate", "<dir>speech-assets"
+    ).forEach {
         androidResources.ignoreAssetsPatterns.add(it)
     }
     listOf(
         "hanzi_rare_och.bin", "hanzi_rare_och.json",
         "kana_default_strokes.json", "kana_default_och.bin", "kana_default_och.json",
         "japanese_kanji_strokes.json", "japanese_kanji_och.bin", "japanese_kanji_och.json",
+        "pinyin_simp.dict.yaml", "pinyin_simp_ext.dict.yaml", "pinyin_simp.schema.yaml",
+        "wubi86.dict.yaml", "wubi86_extra.dict.yaml", "wubi86.schema.yaml",
+        "wubi86_pinyin.schema.yaml", "wubi86_trad.schema.yaml", "wubi86_trad_pinyin.schema.yaml", "wubi86_user.dict.yaml",
+        "wubi98.dict.yaml", "wubi98.schema.yaml",
+        "handwriting.schema.yaml", "t9_pinyin.schema.yaml", "numbers.schema.yaml",
+        "squirrel.custom.yaml", "trime.custom.yaml",
+        "ChaiPUA-0.2.7-snow.ttf",
+        "cyime_k14_english.dict.yaml", "cyime_t9_english.dict.yaml",
+        "pinyin_qwjrtk.schema.yaml", "pinyin_cyletix10.schema.yaml", "pinyin_colemak.schema.yaml", "pinyin_typewise.schema.yaml",
+        "cyime_pause_14jian.schema.yaml", "cyime_japanese.txt", "cyime_korean.txt", "cyime_cantonese.txt",
+        "cn_en_ziguang.txt", "cn_en_jiajia.txt", "cn_en_sogou.txt", "cn_en_abc.txt", "cn_en_mspy.txt", "cn_en_double_pinyin.txt",
+        "t9_sentence.vocab", "cyime_zhuyin_tones.lua", "cyime_aux_zrm.dict.yaml", "cyime_tw.dict.yaml",
     ).forEach { androidResources.ignoreAssetsPatterns.add(it) }
     packaging.jniLibs.excludes.add("**/libopencv_java4.so")
     packaging.jniLibs.excludes.add("**/libCyAzooKey.so")
     packaging.jniLibs.excludes.add("**/libcytranslate.so")
+    packaging.jniLibs.excludes.add("**/libonnxruntime*.so")
+    packaging.jniLibs.excludes.add("**/libimage_processing_util_jni.so")
     ndkVersion = "29.0.14206865"
 
     // F-Droid 一致性验证：不在 APK 中写入依赖元数据（Dependency metadata 签名块）。
@@ -238,13 +248,10 @@ android {
         checkDependencies = true
     }
 
-    // 分架构打包：Debug 仅生成 arm64-v8a 单一 APK，加快编译与部署
-    val isReleaseOrOfflineSplit = gradle.startParameter.taskNames.any {
-        it.contains("Release", ignoreCase = true) || it.contains("Offline", ignoreCase = true)
-    }
+    // 统一由 defaultConfig.ndk.abiFilters 限制为 arm64-v8a，无需重复开启 splits.abi
     splits {
         abi {
-            isEnable = isReleaseOrOfflineSplit
+            isEnable = false
             reset()
             include("arm64-v8a")
             isUniversalApk = false
@@ -294,9 +301,9 @@ dependencies {
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.activity.compose)
 
-    // Material Icons
+    // Material Icons（使用按需裁剪的图标子集，彻底移除 57MB material-icons-extended 体积膨胀）
     implementation(libs.androidx.compose.material.icons.core)
-    implementation(libs.androidx.compose.material.icons.extended)
+    implementation(files("libs/material-icons-subset.jar"))
 
     // Navigation
     implementation(libs.androidx.navigation.compose)
@@ -328,25 +335,12 @@ dependencies {
     // exp4j for calculator expression evaluation
     implementation(libs.exp4j)
 
-    // ZXing for QR code generation
-    implementation("com.google.zxing:core:3.5.4")
-    // Bundled OCR works without Play Services or a first-use model download.
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.28.0")
-    implementation("org.opencv:opencv:4.12.0")
-    implementation("androidx.camera:camera-camera2:1.6.2")
-    implementation("androidx.camera:camera-lifecycle:1.6.2")
-    implementation("androidx.camera:camera-view:1.6.2")
-
     implementation(libs.kotlinx.serialization.json)
 
     // Room 3.0 (SQLite)
     implementation(libs.androidx.room3.runtime)
     ksp(libs.androidx.room3.compiler)
 
-    // Sora Code Editor for YAML viewing/editing
-    implementation(platform("io.github.rosemoe:editor-bom:0.24.6"))
-    implementation("io.github.rosemoe:editor")
-    implementation("io.github.rosemoe:language-textmate")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 
     debugImplementation(libs.androidx.compose.ui.tooling)

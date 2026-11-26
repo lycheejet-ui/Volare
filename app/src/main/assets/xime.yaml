@@ -15,8 +15,8 @@ style:
   color_scheme:
     light: volare_clean
     dark: "" # 默认沿用当前所选配色；可在自定义配置中指定独立深色主题
-  # 显示模式：0=浅色, 1=深色（默认）, 2=跟随系统
-  dark_mode: 1
+  # 显示模式：0=浅色, 1=深色, 2=跟随系统（默认）
+  dark_mode: 2
 
 # 配色方案可配置背景类型（纯色/渐变/图片），默认均为纯色。
 # 如需渐变/图片背景，在 xime.custom.yaml 的对应主题下覆盖 keyboard_background 即可：

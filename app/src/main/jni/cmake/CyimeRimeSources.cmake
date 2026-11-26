@@ -20,8 +20,5 @@ target_sources(rime-static PRIVATE "${CMAKE_SOURCE_DIR}/cyime_rime/t9_script_opt
                "${CMAKE_SOURCE_DIR}/cyime_rime/t9_joint_decoder.cc"
                "${CMAKE_SOURCE_DIR}/cyime_rime/xiaohe_lattice_decoder.cc")
 # Source properties are per directory: set it where rime-static is defined, or main() gets linked in.
-set_source_files_properties("${CMAKE_SOURCE_DIR}/cylm/cylm.cpp" TARGET_DIRECTORY rime-static PROPERTIES COMPILE_DEFINITIONS "CYLM_LIBRARY;CYLM_ORT"
-  # OrtStatus results of option setters are ignored on purpose in cylm.cpp; the NDK build treats that as an error.
+set_source_files_properties("${CMAKE_SOURCE_DIR}/cylm/cylm.cpp" TARGET_DIRECTORY rime-static PROPERTIES COMPILE_DEFINITIONS "CYLM_LIBRARY"
   COMPILE_OPTIONS "-Wno-unused-result")
-# The reranker uses the onnxruntime C API; rime-static links onnxruntime already (jni CMakeLists).
-target_include_directories(rime-static PRIVATE "${CMAKE_SOURCE_DIR}/onnxruntime/include")

@@ -1,68 +1,70 @@
 package com.kingzcheung.xime.ui.settings
 
 import android.content.Intent
-import android.net.Uri
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.automirrored.twotone.MenuBook
-import androidx.compose.material.icons.twotone.Draw
-import androidx.compose.material.icons.twotone.Swipe
-import androidx.compose.material.icons.twotone.Language
-import androidx.compose.material.icons.twotone.AppSettingsAlt
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.twotone.Speed
+import androidx.compose.material.icons.twotone.AppSettingsAlt
 import androidx.compose.material.icons.twotone.AutoAwesome
-import androidx.compose.material.icons.twotone.Backup
-
-import androidx.compose.material.icons.twotone.Build
-import androidx.compose.material.icons.twotone.CloudDownload
-import androidx.compose.material.icons.twotone.Description
-import androidx.compose.material.icons.twotone.Extension
-import androidx.compose.material.icons.twotone.GraphicEq
+import androidx.compose.material.icons.twotone.ContentPaste
 import androidx.compose.material.icons.twotone.Info
 import androidx.compose.material.icons.twotone.Keyboard
-import androidx.compose.material.icons.twotone.MoreHoriz
 import androidx.compose.material.icons.twotone.KeyboardAlt
+import androidx.compose.material.icons.twotone.Language
+import androidx.compose.material.icons.twotone.MoreHoriz
 import androidx.compose.material.icons.twotone.Palette
 import androidx.compose.material.icons.twotone.QueryStats
-import androidx.compose.material.icons.twotone.Storefront
-import androidx.compose.material.icons.twotone.Straighten
-import androidx.compose.material.icons.twotone.ContentPaste
+import androidx.compose.material.icons.twotone.Swipe
 import androidx.compose.material.icons.twotone.TableChart
 import androidx.compose.material.icons.twotone.ToggleOn
-import androidx.compose.material.icons.twotone.Tune
-import androidx.compose.material.icons.twotone.TypeSpecimen
 import androidx.compose.material.icons.twotone.Vibration
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MediumTopAppBar
 import androidx.compose.material3.Scaffold
-import com.kingzcheung.xime.ui.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.kingzcheung.xime.ui.i18n.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -125,8 +127,7 @@ fun SettingsMainContent(
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
             MediumTopAppBar(
-                title = { Text(stringResource(R.string.settings_title)) },
-                actions = { TypingStatsTitleEntry { onNavigateToRoute(SettingsRoutes.TypingStats) } },
+                title = { Text("Volare", fontWeight = FontWeight.SemiBold) },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface,
                     scrolledContainerColor = MaterialTheme.colorScheme.surface,
@@ -146,40 +147,65 @@ fun SettingsMainContent(
                 .nestedScroll(scrollBehavior.nestedScrollConnection)
                 .consumeWindowInsets(innerPadding)
                 .padding(horizontal = 16.dp),
-            // Keep drawing behind the transparent IME gutters. IME space belongs to
-            // scroll content, not a clipped full-width viewport below the toolbar.
             contentPadding = PaddingValues(
                 top = innerPadding.calculateTopPadding(),
                 bottom = maxOf(innerPadding.calculateBottomPadding(), imeBottomDp),
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(52.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color(0xFFF4F2EC)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                painter = painterResource(R.drawable.ic_launcher_foreground),
+                                contentDescription = "Volare",
+                                modifier = Modifier.size(44.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Volare",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "小鹤双拼 · 全拼 · 英文智能输入法",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (!entryStatus.imeEnabled) {
+                            FilledTonalButton(onClick = {
+                                context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+                            }) { Text("启用") }
+                        } else if (!entryStatus.imeSelected) {
+                            FilledTonalButton(onClick = {
+                                val imm = context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                                imm.showInputMethodPicker()
+                            }) { Text("切换") }
+                        }
+                    }
+                }
+            }
             item { SettingsSearchField(searchQuery, { searchQuery = it }) }
-            if (waitingModelBytes > 0) item {
-                SettingsSection(title = stringResource(R.string.section_model_download), searchKey = "模型下载", content = {
-                    SettingsItem(
-                        icon = Icons.TwoTone.CloudDownload,
-                        title = stringResource(R.string.item_wait_wifi_title), searchKey = "等连上 Wi-Fi 再下载模型",
-                        subtitle = stringResource(R.string.item_wait_wifi_summary, formatModelMegabytes(waitingModelBytes)),
-                        status = stringResource(R.string.status_wait_wifi),
-                        statusTone = SettingsStatusTone.WARNING,
-                        onClick = { com.kingzcheung.xime.model.DefaultModelInstaller.allowMeteredDownload(context) }
-                    )
-                })
-            }
-            pendingUpdate(updateState)?.let { release -> item { AppUpdateHomeNotice(release, onNavigateToAbout) } }
-            if (showReleaseNotesNotice) item {
-                ReleaseNotesHomeNotice(
-                    onOpen = {
-                        showReleaseNotesNotice = false
-                        onNavigateToRoute(SettingsRoutes.ReleaseNotes)
-                    },
-                    onDismiss = {
-                        showReleaseNotesNotice = false
-                        com.kingzcheung.xime.update.ReleaseNotes.markSeen(context)
-                    },
-                )
-            }
             if (searchQuery.isNotBlank()) item {
                 SettingsSearchResults(searchQuery) { entry ->
                     if (entry.target == SEARCH_TARGET_CUSTOM_LAYOUT) {
@@ -216,18 +242,6 @@ fun SettingsMainContent(
                                 as InputMethodManager
                             imm.showInputMethodPicker()
                         }
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 56.dp),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                    SettingsItem(
-                        icon = Icons.TwoTone.Tune,
-                        title = stringResource(R.string.item_setup_guide_title), searchKey = "按设备推荐配置",
-                        subtitle = stringResource(R.string.item_setup_guide_summary),
-                        onClick = { onNavigateToRoute(SettingsRoutes.SetupGuide) },
-                        showArrow = true
                     )
                 })
             }

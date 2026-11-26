@@ -23,6 +23,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.HighlightOff
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -160,7 +161,7 @@ internal fun CandidateToolbarSample(modifier: Modifier = Modifier) {
     Box(modifier) {
         SampleStrip(look) {
             Box(Modifier.width(40.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.cyime_toolbar_mark), contentDescription = null, tint = look.text,
+                Icon(Icons.Rounded.Apps, contentDescription = null, tint = look.text,
                     modifier = Modifier.size(20.dp))
             }
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceEvenly,

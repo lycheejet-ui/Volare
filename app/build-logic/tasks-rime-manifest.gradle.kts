@@ -11,13 +11,50 @@ val prepareRimeManifest by tasks.registering {
     outputs.dir(manifestOutput)
     doLast {
         val entries = sortedMapOf<String, String>()
+        // 与 app/build.gradle.kts androidResources.ignoreAssetsPatterns 保持完全一致（按 basename 与相对路径双重过滤）
+        val ignoredBasenames = setOf(
+            "t9_sentence.onnx",
+            "t9_sentence.vocab",
+            "t9_pinyin.schema.yaml",
+            "handwriting.schema.yaml",
+            "numbers.schema.yaml",
+            "pinyin_simp.dict.yaml",
+            "pinyin_simp_ext.dict.yaml",
+            "pinyin_simp.schema.yaml",
+            "wubi86.dict.yaml",
+            "wubi86_extra.dict.yaml",
+            "wubi86.schema.yaml",
+            "wubi86_pinyin.schema.yaml",
+            "wubi86_trad.schema.yaml",
+            "wubi86_trad_pinyin.schema.yaml",
+            "wubi86_user.dict.yaml",
+            "wubi98.dict.yaml",
+            "wubi98.schema.yaml",
+            "cyime_k14_english.dict.yaml",
+            "cyime_t9_english.dict.yaml",
+            "pinyin_qwjrtk.schema.yaml",
+            "pinyin_cyletix10.schema.yaml",
+            "pinyin_colemak.schema.yaml",
+            "pinyin_typewise.schema.yaml",
+            "cyime_pause_14jian.schema.yaml",
+            "cyime_japanese.txt",
+            "cyime_korean.txt",
+            "cyime_cantonese.txt",
+            "cn_en_ziguang.txt",
+            "cn_en_jiajia.txt",
+            "cn_en_sogou.txt",
+            "cn_en_abc.txt",
+            "cn_en_mspy.txt",
+            "cn_en_double_pinyin.txt",
+            "cyime_zhuyin_tones.lua",
+            "cyime_aux_zrm.dict.yaml",
+            "cyime_tw.dict.yaml",
+        )
         for ((assetRoot, root) in roots) root.walkTopDown().filter { it.isFile }.forEach { source ->
             val relative = source.relativeTo(root).invariantSeparatorsPath
-            // 长句重排已停用，两种包都不带这个模型（与 build.gradle.kts 的资源忽略规则一致）。
-            if (assetRoot == "rime_chinese" && relative == "t9_sentence.onnx") return@forEach
+            val name = source.name
             if (relative.endsWith(".md") || relative.startsWith("LICENSE") || relative.endsWith(".custom.yaml")) return@forEach
-            // Optional layouts are installed only when missing; a user's edited schema stays theirs.
-            if (assetRoot == "rime_ice" && relative in setOf("pinyin_qwjrtk.schema.yaml", "pinyin_cyletix10.schema.yaml", "pinyin_colemak.schema.yaml", "pinyin_typewise.schema.yaml")) return@forEach
+            if (name in ignoredBasenames) return@forEach
             val target = relative
             val digest = MessageDigest.getInstance("SHA-256")
             source.inputStream().use { input ->

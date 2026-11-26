@@ -286,6 +286,5 @@ tasks.configureEach {
 }
 
 tasks.named("preBuild").configure {
-    dependsOn(downloadOnnx)
     dependsOn(buildTrie)
 }

@@ -67,11 +67,11 @@ enum class ToolbarButton(
     ARRANGE("arrange", "排列", Icons.TwoTone.Padding);
 
     companion object {
-        // 仅在用户还没有保存工具栏偏好时使用，保留已有选择及顺序。
-        val DEFAULT_VISIBLE = linkedSetOf(SCHEMA, EMOJI, EDIT, CLIPBOARD)
+        // Gboard 风格精简默认工具栏：常用核心入口，保持克制与留白
+        val DEFAULT_VISIBLE = linkedSetOf(EMOJI, CLIPBOARD, EDIT, AI_ASSISTANT, SETTINGS)
 
-        /** 菜单默认一页 8 项（另加末尾的“排列”）：只放打字时会临时调整的入口，其余可在“排列”中加入。 */
-        val DEFAULT_MENU = listOf(SETTINGS, FLOAT, SOUND, GLASS, INCOGNITO, FULL_SHAPE, TRADITIONAL, AI_ASSISTANT, ARRANGE)
+        /** 菜单默认精简入口：屏蔽已裁剪特性与多余视觉开关，保留高价值输入/交互项。 */
+        val DEFAULT_MENU = listOf(SCHEMA, FLOAT, SOUND, INCOGNITO, FULL_SHAPE, TRADITIONAL, ARRANGE)
         /** 布局手势开关：默认排在菜单的“排列”之前（见 QuickActionLayout.defaultMenu），每个布局只显示适用的一两个。 */
         val LAYOUT_GESTURES = listOf(GLIDE, T9_FLICK, FOURTEEN_SWIPE, KANA_HINTS, FLICK_DISC)
         /** 开关类入口：菜单中显示开/关状态，工具栏中开启时高亮。 */

@@ -118,8 +118,12 @@ object ChineseSchemas {
             if (destination.exists()) continue
             val pending = File(target, "$id.schema.yaml.installing")
             try {
-                context.assets.open("rime_ice/$id.schema.yaml").use { input ->
-                    pending.outputStream().use { input.copyTo(it) }
+                try {
+                    context.assets.open("rime_ice/$id.schema.yaml").use { input ->
+                        pending.outputStream().use { input.copyTo(it) }
+                    }
+                } catch (_: java.io.FileNotFoundException) {
+                    continue
                 }
                 java.nio.file.Files.move(pending.toPath(), destination.toPath())
             } finally { pending.delete() }

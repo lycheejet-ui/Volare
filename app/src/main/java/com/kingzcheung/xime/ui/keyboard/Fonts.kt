@@ -29,14 +29,17 @@ object AppFonts {
     // 当前已加载的字体配置（用于跳过未变更的重复加载）
     private var loadedConfigHash: Int = 0
 
-    /** ChaiPUA 字体，用于显示 CJK 扩展区字符（如五笔字根） */
+    /** ChaiPUA 字体（裁剪版中允许缺省，安全退回系统默认字体） */
     val chaiPuaTypeface: Typeface by lazy {
-        Typeface.createFromAsset(assetManager, CHAI_PUA_FONT)
+        runCatching { Typeface.createFromAsset(assetManager, CHAI_PUA_FONT) }.getOrDefault(Typeface.DEFAULT)
     }
 
     /** ChaiPUA FontFamily，用于 Compose Text */
     val chaiPuaFontFamily: FontFamily by lazy {
-        FontFamily(Font(CHAI_PUA_FONT, assetManager))
+        runCatching {
+            assetManager.open(CHAI_PUA_FONT).close()
+            FontFamily(Font(CHAI_PUA_FONT, assetManager))
+        }.getOrDefault(FontFamily.Default)
     }
 
     // ── 自定义字体缓存 ──

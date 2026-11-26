@@ -1,5 +1,7 @@
 #ifndef T9_ALGO_ONLY_BUILD
 #include "t9_sentence_scorer.h"
+
+#ifdef T9_ENABLE_ORT
 #include <rime/resource.h>
 #include <rime/service.h>
 #include <onnxruntime_cxx_api.h>
@@ -217,4 +219,28 @@ std::string T9ScoringStatus() {
       ";sentence=" + (scorer ? scorer->Status() : "not_requested");
 }
 }  // namespace rime
+#else
+namespace rime {
+namespace {
+bool grammar_loaded = false;
+bool refining = false;
+}  // namespace
+
+bool T9RequestSentenceScores(const std::string& /*model*/,
+                             const std::vector<std::string>& /*texts*/,
+                             std::vector<double>* /*scores*/) {
+  return false;
+}
+int T9SentenceRefinementState() { return 0; }
+void T9CancelSentenceScores() {}
+bool T9RefiningSentences() { return refining; }
+void T9SetRefiningSentences(bool active) { refining = active; }
+void T9ReleaseSentenceScorer() { grammar_loaded = false; refining = false; }
+void T9SetGrammarStatus(bool loaded) { grammar_loaded = loaded; }
+bool T9SentenceScorerReady() { return false; }
+std::string T9ScoringStatus() {
+  return std::string("grammar=") + (grammar_loaded ? "ready" : "unavailable") + ";sentence=disabled";
+}
+}  // namespace rime
+#endif  // T9_ENABLE_ORT
 #endif

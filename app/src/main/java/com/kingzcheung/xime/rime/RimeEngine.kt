@@ -2110,13 +2110,45 @@ class RimeEngine {
         nativeUpdateLastBuildTime()
     }
 
+    @Volatile
+    private var xiaoheLexiconSize: Int = 0
+
+    internal fun xiaoheLexiconLoadedSize(): Int = xiaoheLexiconSize
+
+    internal fun ensureXiaoheLexiconLoaded(): Int {
+        if (xiaoheLexiconSize > 0) return xiaoheLexiconSize
+        if (!isInitialized || sharedDataDir.isEmpty()) return 0
+        val baseDir = java.io.File(sharedDataDir)
+        val relCandidates = listOf(
+            listOf("cn_dicts/8105.dict.yaml", "rime_ice/cn_dicts/8105.dict.yaml"),
+            listOf("cn_dicts/base.dict.yaml", "rime_ice/cn_dicts/base.dict.yaml"),
+            listOf("cyime_terms.dict.yaml", "rime_ice/cyime_terms.dict.yaml"),
+        )
+        val resolved = relCandidates.mapNotNull { group ->
+            group.asSequence()
+                .map { java.io.File(baseDir, it) }
+                .firstOrNull { it.isFile && it.canRead() }
+                ?.absolutePath
+        }
+        if (resolved.isEmpty()) {
+            FileLogger.w(TAG, "ensureXiaoheLexiconLoaded: no Xiaohe dict found under $sharedDataDir")
+            return 0
+        }
+        val count = loadXiaoheLexicon(resolved.joinToString(","))
+        xiaoheLexiconSize = count
+        FileLogger.i(TAG, "ensureXiaoheLexiconLoaded: loaded $count entries from ${resolved.size} dict files")
+        return count
+    }
+
     internal fun updateXiaoheGeometry(encodedRects: String) {
         if (!isInitialized || encodedRects.isEmpty()) return
         locked { nativeXiaoheUpdateGeometry(encodedRects) }
     }
 
     internal fun loadXiaoheLexicon(dictPathsCsv: String): Int = locked {
-        if (!isInitialized || dictPathsCsv.isEmpty()) 0 else nativeXiaoheLoadLexicon(dictPathsCsv)
+        if (!isInitialized || dictPathsCsv.isEmpty()) 0 else nativeXiaoheLoadLexicon(dictPathsCsv).also {
+            xiaoheLexiconSize = it
+        }
     }
 
     internal fun configureXiaoheDecoder(

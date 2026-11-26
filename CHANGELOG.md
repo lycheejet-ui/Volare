@@ -5,6 +5,29 @@
 
 ---
 
+## [1.3.0] — 编译产物瘦身、Gboard 风格 UI 重构、双拼纠错输出拼音 P0 修复（2026-11-27）
+
+### Fixed (P0 Double-Pinyin Hanzi Decoding)
+- **修复开启双拼邻键纠错后输出小写拼音问题**：
+  - 在 [xiaohe_lattice_decoder.cc](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/jni/cyime_rime/xiaohe_lattice_decoder.cc) 移除 `ScorePathWithLexicon` 缺失词库时的 OOV 原始拼音音节拼接分支，新增 `lexicon.Size() == 0` 入口保护及 `dp.has_oov` 过滤。
+  - 在 [RimeEngine.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/rime/RimeEngine.kt)、[XimeInputMethodService.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/service/XimeInputMethodService.kt) 与 [XiaoheCorrectionEngine.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/rime/XiaoheCorrectionEngine.kt) 接入 `ensureXiaoheLexiconLoaded()`，在 IME 初始化与纠错调用时加载 `cn_dicts/8105.dict.yaml`、`cn_dicts/base.dict.yaml`、`cyime_terms.dict.yaml`。
+  - 在 [XiaoheCorrectionEngine.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/rime/XiaoheCorrectionEngine.kt) 增加 `isPureHanziCandidate` 纯汉字校验与无错输入 `Rime` 首选汉字保护。
+  - 新增 [VolareV13DoublePinyinFixTest.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/test/java/com/kingzcheung/xime/rime/VolareV13DoublePinyinFixTest.kt)（4/4 PASS）；C++ Host 基准（446,810 词）Clean Top-1 **100.00%**、Typo Top-3 **84.19%**、`P95=1.221ms`。详见 [V1_3_ROOT_CAUSE_AND_FIX_REPORT.md](file:///Users/JethroLai/Downloads/volāre/volare-dev/V1_3_ROOT_CAUSE_AND_FIX_REPORT.md)。
+
+### Changed (P1a Deep APK Slimming)
+- **Debug / Release 包体积大幅瘦身**：
+  - 较 V1.0 Debug 基线（`168.45 MB`）降至 Debug **`59.99 MB`**（`62,906,566 B`，**-64.4%**）与 Release R8 **`33.83 MB`**（`35,468,360 B`，**-79.9%**），仅构建 `arm64-v8a`。
+  - 移除 `onnxruntime-android`、`opencv`、`androidx.camera:*`、`zxing`、`rosemoe`/`tm4e` 与全量 `material-icons-extended`（替换为 206 类的 [material-icons-subset.jar](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/libs/material-icons-subset.jar)）。
+  - 裁剪 CMake/NDK 多余目标并保留 `librime_jni.so` 与 `cylm` n-gram；排除手写/OCR/日韩多语言与非目标输入方案冗余资产，完整保留全拼、小鹤双拼、OpenCC、英文与联想核心数据。详见 [V1_3_APK_SIZE_REPORT.md](file:///Users/JethroLai/Downloads/volāre/volare-dev/V1_3_APK_SIZE_REPORT.md)。
+
+### Changed (P1b Gboard UI & Crane Icon Overhaul)
+- 更换仙鹤自适应桌面图标（`ic_launcher*.xml` 与 `mipmap-*/ic_launcher*.png`），移除 `cyime_toolbar_mark.xml`，改为 `Icons.Rounded.Apps`。
+- 基于 Material 3 / Gboard 视觉规范更新 [VolareDesignSystem.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/ui/theme/VolareDesignSystem.kt)、[CandidateBar.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/ui/keyboard/CandidateBar.kt)、[ToolbarButton.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/keyboard/ToolbarButton.kt)、[SettingsMainScreen.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/ui/settings/SettingsMainScreen.kt)、[AboutScreen.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/ui/settings/AboutScreen.kt) 与 [SetupWizardScreen.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/ui/settings/SetupWizardScreen.kt)，并清理 [SettingsSearch.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/ui/settings/SettingsSearch.kt) 中已移除页面条目。
+
+### Verified
+- Volare 核心与 V1.3 专项单元套件（11 类 81 项，含 `SettingsSearchTest` 26/26、`VolareV13DoublePinyinFixTest` 4/4）**81/81 PASS**（含 `rime.*` 共 43 类 263 项：261 通过、2 跳过、0 失败）。
+- Android 模拟器（`Medium_Phone_API_37.0`）Debug & Release 洁净安装均完成 Rime 部署与纯汉字双拼输入实测（7 张截图存档于 `screenshots/`）；物理 vivo Android 16 真机尚待实测。
+
 ## [1.0.0] — 全 Phase 核查整改与交付完成（2026-11-26）
 
 ### Fixed & Wired (Gap Remediation)

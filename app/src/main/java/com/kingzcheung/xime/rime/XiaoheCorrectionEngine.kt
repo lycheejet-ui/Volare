@@ -152,6 +152,20 @@ object XiaoheCorrectionEngine {
         )
     }
 
+    /** 确保双拼纠错候选只包含真实汉字，绝不放行未映射的小写拼音串（如 "nihao" / "wo mf"）。 */
+    internal fun isPureHanziCandidate(text: String): Boolean {
+        if (text.isBlank()) return false
+        var hasHan = false
+        var i = 0
+        while (i < text.length) {
+            val cp = Character.codePointAt(text, i)
+            i += Character.charCount(cp)
+            if (cp in 'a'.code..'z'.code || cp in 'A'.code..'Z'.code) return false
+            if (Character.UnicodeScript.of(cp) == Character.UnicodeScript.HAN) hasHan = true
+        }
+        return hasHan
+    }
+
     /**
      * 在给定 [observations]、[baseCandidates] 与 [requestRevision] 下执行小鹤解码器。
      * 返回应展示给用户的候选列表（不会触发任何 commitText），并更新 Shadow 对照聚合指标。
@@ -166,20 +180,32 @@ object XiaoheCorrectionEngine {
 
         recordShadowComparison(baseCandidates.firstOrNull()?.text, shadow)
 
-        if (mode == CorrectionMode.SHADOW_ONLY || shadow.candidates.isEmpty()) {
+        val validShadow = shadow.candidates.filter { isPureHanziCandidate(it.text) }
+        if (mode == CorrectionMode.SHADOW_ONLY || validShadow.isEmpty()) {
             return baseCandidates
         }
 
-        // RERANK_ENABLED: 仅调整候选词顺序并补充高分纠错候选，绝不自动上屏。
         val existingByText = baseCandidates.associateBy { it.text }
-        val merged = LinkedHashMap<String, RimeCandidate>(baseCandidates.size + shadow.candidates.size)
-        for (c in shadow.candidates) {
-            val orig = existingByText[c.text]
-            val comment = orig?.comment ?: if (c.isCorrected) c.pinyin else ""
-            merged[c.text] = RimeCandidate(text = c.text, comment = comment)
-        }
-        for (orig in baseCandidates) {
-            merged.putIfAbsent(orig.text, orig)
+        val merged = LinkedHashMap<String, RimeCandidate>(baseCandidates.size + validShadow.size)
+        val keepRimeTop = !shadow.top1IsCorrection &&
+            shadow.exactPathValid &&
+            baseCandidates.firstOrNull()?.let { isPureHanziCandidate(it.text) } == true
+
+        if (keepRimeTop) {
+            for (orig in baseCandidates) merged[orig.text] = orig
+            for (c in validShadow) {
+                merged.putIfAbsent(c.text, RimeCandidate(text = c.text, comment = if (c.isCorrected) c.pinyin else ""))
+            }
+        } else {
+            // RERANK_ENABLED: 仅调整候选词顺序并补充高分汉字纠错候选，绝不自动上屏。
+            for (c in validShadow) {
+                val orig = existingByText[c.text]
+                val comment = orig?.comment ?: if (c.isCorrected) c.pinyin else ""
+                merged[c.text] = RimeCandidate(text = c.text, comment = comment)
+            }
+            for (orig in baseCandidates) {
+                merged.putIfAbsent(orig.text, orig)
+            }
         }
         return merged.values.toList()
     }
@@ -207,28 +233,33 @@ object XiaoheCorrectionEngine {
         }
         val emptyTags = emptyMap<String, String>()
         if (mode == CorrectionMode.OFF || shadow == null) {
-            return AppliedCandidates(baseCandidates, baseActions, emptyTags)
+            return AppliedCandidates(baseCandidates, normalizedActions, emptyTags)
         }
         if (shadow.candidateRevision != currentRevision) {
-            return AppliedCandidates(baseCandidates, baseActions, emptyTags)
+            return AppliedCandidates(baseCandidates, normalizedActions, emptyTags)
         }
 
         recordShadowComparison(baseCandidates.firstOrNull()?.text, shadow)
 
-        if (mode == CorrectionMode.SHADOW_ONLY || shadow.candidates.isEmpty()) {
-            return AppliedCandidates(baseCandidates, baseActions, emptyTags)
+        val validShadow = shadow.candidates.filter { isPureHanziCandidate(it.text) }
+        if (mode == CorrectionMode.SHADOW_ONLY || validShadow.isEmpty()) {
+            return AppliedCandidates(baseCandidates, normalizedActions, emptyTags)
         }
 
         val origIndexByText = HashMap<String, Int>(baseCandidates.size)
         baseCandidates.forEachIndexed { idx, c -> origIndexByText.putIfAbsent(c.text, idx) }
 
-        val outCands = ArrayList<RimeCandidate>(baseCandidates.size + shadow.candidates.size)
-        val outActions = ArrayList<CandidateAction>(baseCandidates.size + shadow.candidates.size)
-        val seenTexts = HashSet<String>(baseCandidates.size + shadow.candidates.size)
+        val outCands = ArrayList<RimeCandidate>(baseCandidates.size + validShadow.size)
+        val outActions = ArrayList<CandidateAction>(baseCandidates.size + validShadow.size)
+        val seenTexts = HashSet<String>(baseCandidates.size + validShadow.size)
         val tags = LinkedHashMap<String, String>()
 
-        for (c in shadow.candidates) {
-            if (!seenTexts.add(c.text)) continue
+        val keepRimeTop = !shadow.top1IsCorrection &&
+            shadow.exactPathValid &&
+            baseCandidates.firstOrNull()?.let { isPureHanziCandidate(it.text) } == true
+
+        fun appendShadow(c: XiaoheDecodedCandidate) {
+            if (!seenTexts.add(c.text)) return
             val origIdx = origIndexByText[c.text]
             if (origIdx != null) {
                 val orig = baseCandidates[origIdx]
@@ -242,10 +273,22 @@ object XiaoheCorrectionEngine {
                 if (corr.isNotEmpty()) tags[c.text] = corr
             }
         }
-        baseCandidates.forEachIndexed { idx, orig ->
-            if (seenTexts.add(orig.text)) {
-                outCands.add(orig)
-                outActions.add(normalizedActions[idx])
+
+        if (keepRimeTop) {
+            baseCandidates.forEachIndexed { idx, orig ->
+                if (seenTexts.add(orig.text)) {
+                    outCands.add(orig)
+                    outActions.add(normalizedActions[idx])
+                }
+            }
+            for (c in validShadow) appendShadow(c)
+        } else {
+            for (c in validShadow) appendShadow(c)
+            baseCandidates.forEachIndexed { idx, orig ->
+                if (seenTexts.add(orig.text)) {
+                    outCands.add(orig)
+                    outActions.add(normalizedActions[idx])
+                }
             }
         }
         return AppliedCandidates(outCands, outActions, tags)
@@ -260,6 +303,10 @@ object XiaoheCorrectionEngine {
         requestRevision: Long,
     ): XiaoheShadowResult? {
         if (mode == CorrectionMode.OFF || observations.isEmpty()) return null
+        if (engine.xiaoheLexiconLoadedSize() <= 0) {
+            engine.ensureXiaoheLexiconLoaded()
+        }
+        if (engine.xiaoheLexiconLoadedSize() <= 0) return null
         val encodedSeq = TouchProbabilityModel.encodeSequence(observations)
         val rawKeys = observations.joinToString("") { it.typedKey.toString() }
         val fuzzyMask = fuzzyMaskFrom(context)

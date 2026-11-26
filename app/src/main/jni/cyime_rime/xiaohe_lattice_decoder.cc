@@ -543,17 +543,8 @@ SentenceDPResult ScorePathWithLexicon(
             enumerate_span(i, i + len, [&](const std::string& py_span) {
                 const auto* entries = lexicon.Lookup(py_span);
                 if (!entries) {
-                    if (len == 1) {
-                        double next_score = dp[i].score - cfg.unknown_syllable_penalty - cfg.word_boundary_penalty;
-                        if (next_score > dp[i + 1].score) {
-                            dp[i + 1].score = next_score;
-                            dp[i + 1].text = dp[i].text + py_span;
-                            dp[i + 1].pinyin = dp[i].pinyin.empty() ? py_span : (dp[i].pinyin + " " + py_span);
-                            dp[i + 1].word_count = dp[i].word_count + 1;
-                            dp[i + 1].single_chars = dp[i].single_chars + 1;
-                            dp[i + 1].has_oov = true;
-                        }
-                    }
+                    // Never fabricate raw lowercase Pinyin tokens as fallback candidates;
+                    // a correction path without real lexicon Hanzi coverage must not win.
                     return;
                 }
                 size_t top_k = std::min<size_t>(3, entries->size());
@@ -620,7 +611,7 @@ DecodeOutput XiaoheLatticeDecoder::Decode(
     const size_t len = observations.size();
     out.raw_keys.reserve(len);
     for (const auto& o : observations) out.raw_keys.push_back(o.typed);
-    if (len == 0) return out;
+    if (len == 0 || lexicon.Size() == 0) return out;
 
     const int max_edits = (len >= 10) ? config_.max_edits_long : config_.max_edits;
 
@@ -933,7 +924,7 @@ DecodeOutput XiaoheLatticeDecoder::Decode(
 
     for (const auto& st : top_paths) {
         SentenceDPResult dp = ScorePathWithLexicon(st, *this, lexicon, config_, left_context);
-        if (dp.text.empty() || dp.lm_score <= kNegInf * 0.5) continue;
+        if (dp.text.empty() || dp.has_oov || dp.lm_score <= kNegInf * 0.5) continue;
 
         double total = st.PathPriority() + dp.lm_score;
         bool is_corr = (st.edit_count > 0 || !st.edit_tags.empty());

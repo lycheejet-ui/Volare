@@ -1465,7 +1465,10 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                     sessionController.updateSchemaName()
                     // onStartInput 在部署进行中会跳过 schema 切换与选项恢复，
                     // 部署完成后这里补齐 UI 状态，保证键盘可用
-                    withContext(Dispatchers.IO) { sessionController.restorePersistedSchemaOptions() }
+                    withContext(Dispatchers.IO) {
+                        sessionController.restorePersistedSchemaOptions()
+                        rimeEngine.ensureXiaoheLexiconLoaded()
+                    }
                     val ascii = editorInputPolicy.engineAsciiOverride() ?: rimeEngine.isAsciiMode()
                     uiState.value = uiState.value.copy(isAsciiMode = ascii)
                     keyboardViewModel.dispatch(com.kingzcheung.xime.ui.keyboard.KeyboardDispatchAction.AsciiModeChanged(

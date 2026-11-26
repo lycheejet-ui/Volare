@@ -13,21 +13,21 @@ object VolareDesignSystem {
     const val CLEAN_THEME_ID = "volare_clean"
 
     object ColorTokens {
-        // Light mode (clean paper slate)
-        val lightBackground = Color(0xFFECEFF1)
+        // Light mode (clean Gboard paper slate)
+        val lightBackground = Color(0xFFECEFF4)
         val lightKeyBg = Color(0xFFFFFFFF)
-        val lightSpecialKeyBg = Color(0xFFDCE1E8)
-        val lightCandidateBarBg = Color(0xFFF4F6F8)
+        val lightSpecialKeyBg = Color(0xFFD3DCE8)
+        val lightCandidateBarBg = Color(0xFFF4F6F9)
         val lightAccent = Color(0xFF1A73E8)
-        val lightTextPrimary = Color(0xFF202124)
+        val lightTextPrimary = Color(0xFF1F1F1F)
         val lightTextSecondary = Color(0xFF5F6368)
         val lightDivider = Color(0xFFDADCE0)
 
-        // Dark mode (clean graphite slate)
-        val darkBackground = Color(0xFF1B1C1E)
-        val darkKeyBg = Color(0xFF303236)
-        val darkSpecialKeyBg = Color(0xFF242629)
-        val darkCandidateBarBg = Color(0xFF202225)
+        // Dark mode (clean Gboard graphite slate)
+        val darkBackground = Color(0xFF1B1C1F)
+        val darkKeyBg = Color(0xFF34363A)
+        val darkSpecialKeyBg = Color(0xFF26282C)
+        val darkCandidateBarBg = Color(0xFF202226)
         val darkAccent = Color(0xFF8AB4F8)
         val darkTextPrimary = Color(0xFFE8EAED)
         val darkTextSecondary = Color(0xFF9AA0A6)
@@ -87,5 +87,7 @@ object VolareDesignSystem {
         dividerColorDark = ColorTokens.darkDivider,
         isDynamic = false,
         useThemeColors = true,
+        enterKeyLight = ColorTokens.lightAccent,
+        enterKeyDark = ColorTokens.darkAccent,
     )
 }

@@ -1,5 +1,6 @@
 package com.kingzcheung.xime.ui.settings
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -62,10 +63,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kingzcheung.xime.BuildConfig
+import com.kingzcheung.xime.R
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.ui.theme.MaterialLevel
 import com.kingzcheung.xime.ui.theme.VisualStyles
@@ -214,19 +218,33 @@ fun AboutContent(
                             .padding(16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Color(0xFFF4F2EC)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                painter = painterResource(R.drawable.ic_launcher_foreground),
+                                contentDescription = "Volare",
+                                modifier = Modifier.size(54.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
                         Text(
                             text = "Volare",
-                            fontSize = 28.sp,
+                            fontSize = 26.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "个人定制的智能中文输入法，支持小鹤双拼、全拼与英文输入（QWERTY 布局）。基于开源项目 CyIME (GNU GPLv3) 二次开发，致谢与开源许可见下方。",
+                            text = "轻量智能中文输入法 · 支持小鹤双拼、全拼与英文输入（QWERTY）。基于开源项目 CyIME (GNU GPLv3) 深度定制，合法归属见开源许可证与鸣谢。",
                             fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
                         Text(
                             text = "版本 ${AppInfo.versionName} (${AppInfo.versionCode})",
                             fontSize = 14.sp,
@@ -237,61 +255,11 @@ fun AboutContent(
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                // 国内打开魔搭上的同一份安装包，海外打开 GitHub 发布页。
-                                .clickable { uriHandler.openUri(AppUpdateCatalog.releasesPage(DownloadMirrors.prefersDomestic(context))) },
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "查看最新版本",
-                                fontSize = 14.sp,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
                     }
                 }
-            
-            // 作者与源代码使用同一种完整卡片。
-                AboutLinkCard(
-                    title = "Cyletix · 维护与开发",
-                    subtitle = "github.com/Cyletix",
-                    icon = Icons.TwoTone.PersonOutline,
-                    onClick = { uriHandler.openUri("https://github.com/Cyletix") },
-                )
-                AboutLinkCard(
-                    title = "CyIME 源代码",
-                    subtitle = "github.com/Cyletix/CyIME",
-                    icon = Icons.TwoTone.Code,
-                    onClick = { uriHandler.openUri("https://github.com/Cyletix/CyIME") },
-                )
-
-                AppUpdateSection()
 
             // 链接项
                 SettingsSection(title = "信息与工具") {
-                        // 安装包里带的各版发布说明，不联网。
-                        SettingsItem(
-                            icon = Icons.TwoTone.NewReleases,
-                            title = "更新内容",
-                            onClick = onNavigateToReleaseNotes
-                        )
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 56.dp),
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                        )
                         SettingsItem(
                             icon = Icons.TwoTone.Favorite,
                             title = "鸣谢",
@@ -322,17 +290,6 @@ fun AboutContent(
                             thickness = 0.5.dp,
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                         )
-                        // 使用文档从设置首页收到这里（内容较旧，少有人点）。
-                        SettingsItem(
-                            icon = Icons.TwoTone.Description,
-                            title = "使用文档",
-                            onClick = { uriHandler.openUri("https://github.com/Cyletix/CyIME/blob/main/docs/usage.md") }
-                        )
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 56.dp),
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                        )
                         SettingsItem(
                             icon = Icons.TwoTone.BugReport,
                             title = "日志查看器",
@@ -348,25 +305,6 @@ fun AboutContent(
                             title = "存储空间",
                             onClick = onNavigateToStorageSpace
                         )
-                        // 彩蛋（用户 11-15）：默认关；老人包不放。刚打开时马上放一遍。
-                        if (!BuildConfig.ELDER) {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(start = 56.dp),
-                                thickness = 0.5.dp,
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                            )
-                            SettingsToggleItem(
-                                icon = Icons.TwoTone.EmojiEmotions,
-                                title = "启用开屏广告",
-                                subtitle = "",
-                                checked = launchAdEgg,
-                                onCheckedChange = { enabled ->
-                                    launchAdEgg = enabled
-                                    SettingsPreferences.setLaunchAdEggEnabled(context, enabled)
-                                    if (enabled) LaunchAdEgg.preview()
-                                }
-                            )
-                        }
                         if (BuildConfig.DEBUG) {
                             HorizontalDivider(
                                 modifier = Modifier.padding(start = 56.dp),
