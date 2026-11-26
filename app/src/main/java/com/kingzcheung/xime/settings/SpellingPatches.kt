@@ -14,6 +14,8 @@ import java.io.File
  */
 object SpellingPatches {
     const val FUZZY_KEY = "fuzzy_pinyin"
+    const val FUZZY_FULL_PINYIN_KEY = "fuzzy_pinyin_full"
+    const val FUZZY_DOUBLE_PINYIN_SET_KEY = "fuzzy_pinyin_double_set"
     /**
      * 模糊音也用于双拼 26 键：单独的开关。起初默认关；用户 10-31 自己用小鹤双拼开了 in/ing 仍不模糊，
      * 改为默认开：开了哪几组，全拼、双拼一样模糊。各组本身仍默认关，没开模糊音的人双拼不变。
@@ -104,15 +106,42 @@ object SpellingPatches {
         }
     }
 
-    fun fuzzy(context: Context): Set<Fuzzy> {
-        val ids = SettingsPreferences.getPrefsPublic(context).getStringSet(FUZZY_KEY, null).orEmpty()
+    fun fuzzy(context: Context): Set<Fuzzy> = fuzzyForFullPinyin(context)
+
+    fun setFuzzy(context: Context, item: Fuzzy, enabled: Boolean) {
+        setFuzzyForFullPinyin(context, item, enabled)
+    }
+
+    /** 全拼独立的模糊音集合（未迁移时回落兼容旧版 [FUZZY_KEY]）。 */
+    fun fuzzyForFullPinyin(context: Context): Set<Fuzzy> {
+        val prefs = SettingsPreferences.getPrefsPublic(context)
+        val ids = (prefs.getStringSet(FUZZY_FULL_PINYIN_KEY, null)
+            ?: prefs.getStringSet(FUZZY_KEY, null)).orEmpty()
         return Fuzzy.entries.filterTo(linkedSetOf()) { it.id in ids }
     }
 
-    fun setFuzzy(context: Context, item: Fuzzy, enabled: Boolean) {
-        val ids = fuzzy(context).mapTo(HashSet()) { it.id }
+    fun setFuzzyForFullPinyin(context: Context, item: Fuzzy, enabled: Boolean) {
+        val ids = fuzzyForFullPinyin(context).mapTo(HashSet()) { it.id }
         if (enabled) ids += item.id else ids -= item.id
-        SettingsPreferences.getPrefsPublic(context).edit().putStringSet(FUZZY_KEY, ids).apply()
+        SettingsPreferences.getPrefsPublic(context).edit()
+            .putStringSet(FUZZY_FULL_PINYIN_KEY, ids)
+            .putStringSet(FUZZY_KEY, ids)
+            .apply()
+    }
+
+    /** 小鹤双拼独立的模糊音集合，与全拼完全隔离（默认全关，可独立控制 in/ing、en/eng 等）。 */
+    fun fuzzyForDoublePinyin(context: Context): Set<Fuzzy> {
+        val ids = SettingsPreferences.getPrefsPublic(context)
+            .getStringSet(FUZZY_DOUBLE_PINYIN_SET_KEY, null).orEmpty()
+        return Fuzzy.entries.filterTo(linkedSetOf()) { it.id in ids }
+    }
+
+    fun setFuzzyForDoublePinyin(context: Context, item: Fuzzy, enabled: Boolean) {
+        val ids = fuzzyForDoublePinyin(context).mapTo(HashSet()) { it.id }
+        if (enabled) ids += item.id else ids -= item.id
+        SettingsPreferences.getPrefsPublic(context).edit()
+            .putStringSet(FUZZY_DOUBLE_PINYIN_SET_KEY, ids)
+            .apply()
     }
 
     fun fuzzyDoublePinyin(context: Context): Boolean =
@@ -249,9 +278,9 @@ object SpellingPatches {
      * 新建的布局和随版本更新的方案拼写规则都跟上。返回是否改了文件。
      */
     @Synchronized fun sync(context: Context, rimeDir: File = SchemaManager.getRimeDir(context)): Boolean {
-        val fuzzy = fuzzy(context)
+        val fuzzy = fuzzyForFullPinyin(context)
         val correction = doublePinyinCorrection(context)
-        val doublePinyinFuzzy = if (fuzzyDoublePinyin(context)) fuzzy else emptySet()
+        val doublePinyinFuzzy = if (fuzzyDoublePinyin(context)) fuzzyForDoublePinyin(context) else emptySet()
         val t9Digits = fuzzyT9Digits(context)
         val abbreviation = doublePinyinAbbreviation(context)
         val rawPreedit = doublePinyinRawPreedit(context)

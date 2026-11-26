@@ -46,6 +46,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
     private var submittingGlide = false
     private val glideBatch = ThreadLocal<Boolean>()
     private val chineseGlideDeletes = ChineseGlideDeleteHistory()
+    private var lastLiteralSpaceAtMs: Long = 0L
+    private var lastLiteralSpaceSessionId: Long = -1L
 
     private fun chineseGlideDeleteEnabled(): Boolean = SettingsPreferences.getPrefsPublic(service).getBoolean(
         com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.DELETE_CHINESE_GLIDE_CHARACTER_KEY, false)
@@ -1630,7 +1632,9 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
 
             if (!state.isAsciiMode && state.inputProfile.scheme == com.kingzcheung.xime.settings.InputScheme.ZHUYIN &&
                 routeZhuyinKey(key, hardwareEvent)) return@command
-            
+            if (key != "space") {
+                lastLiteralSpaceAtMs = 0L
+            }
             when (key) {
                 "clear_composition" -> {
                     // 只清输入态（预编辑/候选/联想/partial 累积/计算器/左栏），不动已上屏文本。
@@ -1895,8 +1899,12 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                                 associationCandidates = emptyList()
                             )
                         }
+                        lastLiteralSpaceAtMs = android.os.SystemClock.uptimeMillis()
+                        lastLiteralSpaceSessionId = state.inputSessionId
                         if (hardwareEvent == null) requestEnglishNextWords(pendingEnglish)
                     } else if (candState.isComposing) {
+                        // 中文 composing 提交首选候选或输入串，绝不计入双击空格的第一次标点空格。
+                        lastLiteralSpaceAtMs = 0L
                         if (candState.candidates.isNotEmpty()) {
                             val index = candState.spaceCandidateIndex(state.inputProfile)
                             if (hardwareEvent != null || !withEditor { commitHeldCandidateEnglish(candState, index) }) {
@@ -1942,10 +1950,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                         // 邮箱后缀只能点选：@ 后面按空格还是空格。
                         !EmailSuffixes.isSuggestionList(candState.associationCandidates)
                     ) {
-                        // 空格上屏联想候选（中文模式 + 开关开启 + 联想候选存在）：上屏第一个联想词。
-                        // 仅中文联想——英文模式此分支不生效，空格保持上屏空格字符；
-                        // 连续联想模式：commitText 会自动触发下一轮推理（一直上屏一直推理）；
-                        // 单次联想模式：先置抑制标志，上屏引发的那轮推理被跳过并清空联想候选。
+                        // 空格上屏联想候选，不计入双击空格。
+                        lastLiteralSpaceAtMs = 0L
                         val association = candState.associationCandidates.first()
                         withEditor {
                             if (SettingsPreferences.isSingleAssociationMode(service)) {
@@ -1955,7 +1961,29 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                         }
                     } else {
                         withEditor {
-                            service.commitText(service.textCommit.keyboardLiteral(" "))
+                            val nowMs = android.os.SystemClock.uptimeMillis()
+                            val ic = service.currentInputConnection
+                            val inputType = service.currentInputEditorInfo?.inputType ?: 0
+                            val canCheckDouble = hardwareEvent == null &&
+                                SettingsPreferences.isDoubleSpacePeriodEnabled(service) &&
+                                lastLiteralSpaceSessionId == state.inputSessionId &&
+                                ic != null
+                            val replaced = canCheckDouble && DoubleSpacePeriod.shouldReplace(
+                                beforeCursor = ic!!.getTextBeforeCursor(32, 0),
+                                afterCursor = ic.getTextAfterCursor(1, 0),
+                                inputType = inputType,
+                                lastSpaceAtMs = lastLiteralSpaceAtMs,
+                                nowMs = nowMs
+                            )
+                            if (replaced) {
+                                ic!!.deleteSurroundingText(1, 0)
+                                service.commitText(DoubleSpacePeriod.periodForMode(state.isAsciiMode))
+                                lastLiteralSpaceAtMs = 0L
+                            } else {
+                                service.commitText(service.textCommit.keyboardLiteral(" "))
+                                lastLiteralSpaceAtMs = nowMs
+                                lastLiteralSpaceSessionId = state.inputSessionId
+                            }
                         }
                     }
                 }
@@ -2710,14 +2738,20 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         return tracker.beforeBackspace(before, selected)
     }
 
-    /** 在引擎线程上从用户词库减去刚被删掉的那一次上屏。 */
+    /** 在引擎线程上从用户词库减去刚被删掉的那一次上屏，并通知 Phase 4 重排器记录拒绝反馈。 */
     private fun unlearnRejectedCommit(word: String) {
         val taken = service.rimeEngine.unlearn("$word\t1")
+        com.kingzcheung.xime.rime.ContextualCandidateReranker.recordRejectedCandidate(
+            context = service,
+            rejectedWord = word,
+            editorInfo = service.currentInputEditorInfo,
+        )
         Log.d(XimeInputMethodService.TAG, "rejected commit unlearned: $taken")
     }
 
     /** Each tap keeps its FIFO position; a hold allows only one outstanding repeat. */
     internal fun handleDeleteKey() {
+        service.deepSeekCoordinator.cancelAll()
         // Keep this physical action at its original position, including D-D-A and D-A-D.
         val hold = com.kingzcheung.xime.keyboard.RepeatInput.current.get()
         if (hold != null && !hold.acquire()) return
@@ -2981,6 +3015,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
     }
 
     suspend fun selectCandidateAsync(index: Int, expandedCandidate: RimeCandidate? = null, snapshot: CandidateState = service.candidateState.value) {
+        service.deepSeekCoordinator.cancelAll()
         InputCommandOwner.requireOwner().requireCurrent(service.inputReadiness, service.uiState.value.inputSessionId)
         if (usesDirectFieldInput) return
         if (hasPendingCandidateCommit) return

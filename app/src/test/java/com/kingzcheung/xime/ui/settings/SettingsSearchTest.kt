@@ -32,7 +32,7 @@ class SettingsSearchTest {
     /** 11-02 整理：中文输出、拼音纠错、模糊音收进「中文输入」页，英文输入单独一页；搜到的都去那一页。 */
     @Test fun chineseAndEnglishInputItemsOpenTheirOwnPages() {
         val chinese = listOf("繁体输出", "生僻字", "日文汉字", "韩文汉字", "粤语字", "时间日期候选", "候选里显示表情", "打符号名出符号", "希腊字母",
-            "邻键纠错", "双拼邻键纠错", "九键按数字也模糊", "模糊音也用于双拼", "模糊音")
+            "邻键纠错", "双拼邻键纠错", "模糊音")
         val english = listOf("网址、邮箱框自动切英文", "选词后自动加空格", "标点后自动加空格", "打 @ 时给邮箱后缀")
         for (title in chinese) SettingsSearchIndex.single { it.title == title }.let {
             assertEquals(title, SettingsRoutes.ChineseInput, it.target)
@@ -168,22 +168,19 @@ class SettingsSearchTest {
         assertTrue("数字行" in titles("平板 一排数字"))
     }
 
-    /** 11-01 整理：新功能和用户自己的说法都能找到。 */
+    /** 11-01 整理：保留功能和用户自己的说法都能找到；已裁剪功能不再出现在搜索结果中。 */
     @Test fun newFeaturesAndEverydayWordsAreSearchable() {
         assertTrue("中英混输" in titles("中英混打"))
-        assertTrue("拍照识别模型" in titles("OCR"))
-        assertTrue("拍照识别模型" in titles("拍照识字"))
         assertTrue("逗号键分词" in titles("隔音符"))
         assertTrue("中文滑行" in titles("划词"))
         assertTrue("生僻字" in titles("罕用字"))
-        assertTrue("插件市场" in titles("扩展市场"))
         assertTrue("按键音色" in titles("案件音色"))
         assertTrue("浅色遮罩" in titles("变暗"))
         assertTrue("深色遮罩" in titles("背景暗度"))
-        assertTrue("数字转阿拉伯数字" in titles("阿拉伯数字"))
-        assertTrue("数字转阿拉伯数字" in titles("中文数字"))
-        assertTrue("语音纠错" in titles("纠错"))
-        assertTrue("语音纠错" in titles("同音字"))
+        assertTrue("关于 Volare" in titles("关于"))
+        // 已裁剪模块不再出现在搜索结果中
+        assertTrue(titles("OCR").none { it == "拍照识别模型" })
+        assertTrue(titles("插件市场").none { it == "插件市场" })
     }
 
     /** 11-09 反馈：按「取消候选按钮」「关闭候选按钮」找候选栏最左边的取消键，排第一。 */
@@ -197,17 +194,10 @@ class SettingsSearchTest {
         assertTrue("键盘尺寸与位置" in titles("单手模式"))
     }
 
-    /** 字幕是插件（11-05）：装着时搜到字幕插件页里的设置；没装时这些换成一条「字幕」去插件市场。 */
-    @Test fun captionSettingsFollowThePlugin() {
+    /** Volare 已裁剪实时字幕/无障碍字幕，搜索“字幕”不再返回字幕插件条目。 */
+    @Test fun captionSettingsAreTrimmedFromSearch() {
         val found = searchSettings("字幕")
-        assertTrue(found.any { it.title == "自动保存字幕" && it.target == CAPTION_PLUGIN_TARGET })
-        assertEquals(found, withCaptionPluginState(found, captionActive = true))
-        val offered = withCaptionPluginState(found, captionActive = false)
-        assertTrue(offered.none { it.target == CAPTION_PLUGIN_TARGET })
-        assertEquals(1, offered.count { it.target == SettingsRoutes.MarketPlugins && it.title == "字幕" })
-        // 搜别的不受影响。
-        val other = searchSettings("繁体输出")
-        assertEquals(other, withCaptionPluginState(other, captionActive = false))
+        assertTrue(found.none { it.target == CAPTION_PLUGIN_TARGET })
     }
 
     /** 定位的锚点必须真在页面源码里，改了行标题而没改索引会在这里失败。 */

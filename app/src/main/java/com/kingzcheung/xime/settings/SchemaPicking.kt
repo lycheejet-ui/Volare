@@ -15,11 +15,19 @@ import kotlinx.coroutines.withContext
 object SchemaPicking {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    /** [installed] 是装着的方案（含关着的），[enabled] 是启用的方案 ID；只返回启用的（连同它们的组合）。 */
+    private val VOLARE_CHINESE_SCHEMAS = setOf("rime_ice", "double_pinyin_flypy")
+
+    /** Volare 仅保留小鹤双拼、全拼与 QWERTY 英文三种输入模式。 */
+    fun isVolareAllowed(schema: SchemaInfo): Boolean =
+        schema.schemaId in VOLARE_CHINESE_SCHEMAS ||
+            (schema.profile.language == InputLanguage.ENGLISH && schema.profile.layout == InputLayout.QWERTY)
+
+    /** [installed] 是装着的方案（含关着的），[enabled] 是启用的方案 ID；只返回启用的。 */
     fun offered(installed: List<SchemaInfo>, enabled: Collection<String>): List<SchemaInfo> {
-        val installedIds = installed.map { it.schemaId }.toSet()
+        val allowedInstalled = installed.filter(::isVolareAllowed)
+        val installedIds = allowedInstalled.map { it.schemaId }.toSet()
         val ids = CyimeInputDefaults.withCompanions(enabled.filter { it in installedIds }.distinct(), installedIds).toSet() + enabled
-        return installed.filter { it.schemaId in ids }.distinctBy { it.schemaId }
+        return allowedInstalled.filter { it.schemaId in ids }.distinctBy { it.schemaId }
     }
 
     /**

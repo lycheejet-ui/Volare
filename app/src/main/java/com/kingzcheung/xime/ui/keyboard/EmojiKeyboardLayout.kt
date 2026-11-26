@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -21,6 +22,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
@@ -29,6 +31,7 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -39,6 +42,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.kingzcheung.xime.clipboard.ClipboardManager
 import com.kingzcheung.xime.data.EmojiCategory
+import com.kingzcheung.xime.data.EmojiSearchIndex
 import com.kingzcheung.xime.data.EmojiSkinTone
 import com.kingzcheung.xime.data.RecentUsageStore
 import com.kingzcheung.xime.plugin.ExtensionManager
@@ -95,22 +99,30 @@ private fun EmojiContent(
     var recentEmojis by remember {
         mutableStateOf(RecentUsageStore.get(context, RecentUsageStore.KEY_RECENT_EMOJIS))
     }
+    var favoriteEmojis by remember {
+        mutableStateOf(RecentUsageStore.getFavorites(context))
+    }
+    var searchOpen by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
     // One category strip for built-ins and plugins, in exactly the pager's order.
     // No separate plugin-group bar or bottom navigation consuming content height.
-    val categories = remember(allCategories, recentEmojis) {
-        listOf(EmojiCategory(name = "最近使用", icon = "🕘", emojis = recentEmojis)) +
-            allCategories.filter { !it.isPlugin } + allCategories.filter { it.isPlugin }
+    val categories = remember(allCategories, recentEmojis, favoriteEmojis) {
+        listOf(
+            EmojiCategory(name = "最近使用", icon = "🕘", emojis = recentEmojis),
+            EmojiCategory(name = "收藏", icon = "⭐", emojis = favoriteEmojis),
+        ) + allCategories.filter { !it.isPlugin } + allCategories.filter { it.isPlugin }
     }
-    // 打开时有最近使用就停在「最近使用」；还没有记录时才去第一个内置分类（笑脸）。
+    // 打开时有最近使用就停在「最近使用」；还没有记录时才去第一个内置分类（笑脸，索引 2）。
+    val defaultBuiltinIndex = 2
     val startOnRecent = remember { recentEmojis.isNotEmpty() }
-    val pager = rememberPagerState(initialPage = if (!startOnRecent && categories.size > 1) 1 else 0,
+    val pager = rememberPagerState(initialPage = if (!startOnRecent && categories.size > defaultBuiltinIndex) defaultBuiltinIndex else 0,
         pageCount = { categories.size })
-    var initialCategoryChosen by remember { mutableStateOf(startOnRecent || categories.size > 1) }
+    var initialCategoryChosen by remember { mutableStateOf(startOnRecent || categories.size > defaultBuiltinIndex) }
     val tabs = rememberLazyListState()
     val scope = rememberCoroutineScope()
     LaunchedEffect(categories.size) {
-        if (!initialCategoryChosen && categories.size > 1) {
-            pager.scrollToPage(1)
+        if (!initialCategoryChosen && categories.size > defaultBuiltinIndex) {
+            pager.scrollToPage(defaultBuiltinIndex)
             initialCategoryChosen = true
         }
     }
@@ -131,8 +143,27 @@ private fun EmojiContent(
         val updated = RecentUsageStore.record(context, RecentUsageStore.KEY_RECENT_EMOJIS, emoji)
         if (pager.settledPage != 0) recentEmojis = updated
     }
+    val toggleFav: (String) -> Unit = { emoji ->
+        onHapticFeedback?.invoke()
+        val updated = RecentUsageStore.toggleFavorite(context, emoji)
+        val added = emoji in updated && emoji !in favoriteEmojis
+        favoriteEmojis = updated
+        Toast.makeText(context, if (added) "已收藏 $emoji" else "已取消收藏", Toast.LENGTH_SHORT).show()
+    }
     Column(Modifier.fillMaxSize().onPlaced { panelCoords[0] = it }) {
         ExpressionPanelBar(textColor, { onEmojiSelect("delete") }, leadingTabs) {
+            ExpressionTab(
+                "🔍",
+                searchOpen,
+                textColor,
+                accentColor,
+                Modifier.testTag("emoji-search-toggle"),
+                description = "搜索表情",
+            ) {
+                onHapticFeedback?.invoke()
+                searchOpen = !searchOpen
+                if (!searchOpen) searchQuery = ""
+            }
             LazyRow(Modifier.weight(1f).testTag("emoji-categories"), state = tabs,
                 horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                 itemsIndexed(categories) { index, category ->
@@ -158,7 +189,73 @@ private fun EmojiContent(
                 }
             }
         }
-        HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth().testTag("emoji-pages")) { page ->
+        if (searchOpen) {
+            val searchResults = remember(searchQuery) { EmojiSearchIndex.search(searchQuery) }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(textColor.copy(alpha = 0.08f))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text("🔍", fontSize = 13.sp)
+                    Box(Modifier.weight(1f)) {
+                        if (searchQuery.isEmpty()) {
+                            Text("输入中文/英文/拼音搜表情（如 笑哭、love、coffee）", color = textColor.copy(alpha = 0.45f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            singleLine = true,
+                            textStyle = TextStyle(color = textColor, fontSize = 13.sp),
+                            cursorBrush = SolidColor(accentColor),
+                            modifier = Modifier.fillMaxWidth().testTag("emoji-search-input"),
+                        )
+                    }
+                    if (searchQuery.isNotEmpty()) {
+                        Text("清除", color = accentColor, fontSize = 12.sp, modifier = Modifier.clickable { searchQuery = "" })
+                    }
+                }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(listOf("笑", "爱", "赞", "火", "咖啡", "电脑", "happy", "ok")) { chip ->
+                        Box(
+                            Modifier.clip(RoundedCornerShape(12.dp))
+                                .background(if (searchQuery == chip) accentColor.copy(alpha = 0.22f) else textColor.copy(alpha = 0.07f))
+                                .clickable { searchQuery = chip }
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) { Text(chip, color = if (searchQuery == chip) accentColor else textColor.copy(alpha = 0.85f), fontSize = 11.sp) }
+                    }
+                }
+            }
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 4.dp)) {
+                val grid = emojiGridGeometry(maxWidth.value, maxHeight.value)
+                if (searchQuery.isBlank()) {
+                    PanelEmptyHint("输入中英文关键词或点选上方标签快速搜表情", textColor, Modifier.fillMaxSize())
+                } else if (searchResults.isEmpty()) {
+                    PanelEmptyHint("未找到匹配的离线表情", textColor, Modifier.fillMaxSize())
+                } else {
+                    val rows = remember(searchResults, grid.columns) { searchResults.chunked(grid.columns) }
+                    LazyColumn(Modifier.fillMaxSize().testTag("emoji-search-results"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        items(rows) { row ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                row.forEach { emoji ->
+                                    EmojiButton(
+                                        emoji = emoji,
+                                        onClick = { recordRecent(emoji); onEmojiSelect(emoji) },
+                                        modifier = Modifier.weight(1f).height(grid.rowHeightDp.dp),
+                                        cellHeightDp = grid.rowHeightDp,
+                                        onLongClick = { _ -> toggleFav(emoji) },
+                                    )
+                                }
+                                repeat(grid.columns - row.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                }
+            }
+        } else HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth().testTag("emoji-pages")) { page ->
             val category = categories[page]
             BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 4.dp)) {
                 val grid = emojiGridGeometry(maxWidth.value, maxHeight.value)
@@ -210,7 +307,7 @@ private fun EmojiContent(
                                                 onHapticFeedback?.invoke()
                                                 tonePicker = SkinTonePicker(tones, panel.localBoundingBoxOf(cell, false))
                                             }
-                                        } })
+                                        } } ?: { _ -> toggleFav(emoji) })
                                 }
                                 repeat(grid.columns - row.size) { Spacer(Modifier.weight(1f)) }
                             }

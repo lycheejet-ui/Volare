@@ -258,12 +258,11 @@ internal const val MORE_LANGUAGES_ROW = "more-languages"
 internal fun foldedLanguages(rows: List<String>, enabled: Set<InputLanguage>): List<String> =
     rows.filter { id -> enabled.none { it.id == id } && InputLanguage.fromId(id)?.let { LetterLanguage.of(it) } != null }
 
-/** 实际列出的行：收起时只到「更多语言」那一行，展开时它下面接着列这些语言。 */
-internal fun languageListRows(rows: List<String>, enabled: Set<InputLanguage>, moreOpen: Boolean): List<String> {
-    val folded = foldedLanguages(rows, enabled)
-    if (folded.isEmpty()) return rows
-    return rows.filterNot { it in folded } + MORE_LANGUAGES_ROW + (if (moreOpen) folded else emptyList())
-}
+private val VOLARE_LANGUAGES = setOf(InputLanguage.CHINESE.id, InputLanguage.ENGLISH.id)
+
+/** 实际列出的行：Volare 仅保留中文和英文两种语言。 */
+internal fun languageListRows(rows: List<String>, enabled: Set<InputLanguage>, moreOpen: Boolean): List<String> =
+    rows.filter { it in VOLARE_LANGUAGES }
 
 @Composable
 private fun MoreLanguagesRow(folded: List<String>, open: Boolean, onToggle: () -> Unit) {

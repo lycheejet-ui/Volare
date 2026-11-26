@@ -2109,6 +2109,57 @@ class RimeEngine {
         if (!isInitialized) return
         nativeUpdateLastBuildTime()
     }
+
+    internal fun updateXiaoheGeometry(encodedRects: String) {
+        if (!isInitialized || encodedRects.isEmpty()) return
+        locked { nativeXiaoheUpdateGeometry(encodedRects) }
+    }
+
+    internal fun loadXiaoheLexicon(dictPathsCsv: String): Int = locked {
+        if (!isInitialized || dictPathsCsv.isEmpty()) 0 else nativeXiaoheLoadLexicon(dictPathsCsv)
+    }
+
+    internal fun configureXiaoheDecoder(
+        beamWidth: Int = -1,
+        maxEdits: Int = -1,
+        touchWeight: Double = -1.0,
+        exactOverrideBase: Double = -1.0,
+        fuzzyCost: Double = -1.0,
+    ) {
+        if (!isInitialized) return
+        locked { nativeXiaoheConfigure(beamWidth, maxEdits, touchWeight, exactOverrideBase, fuzzyCost) }
+    }
+
+    @androidx.annotation.WorkerThread
+    internal fun decodeXiaoheShadow(
+        requestRevision: Long,
+        touchSeqEncoded: String,
+        fuzzyMask: Int,
+        leftContext: String,
+        maxResults: Int = 8,
+    ): String? = locked {
+        if (!isInitialized || !nativeHasSession() || !isCandidateRevisionCurrent(requestRevision)) {
+            return@locked null
+        }
+        val raw = nativeXiaoheDecodeShadow(touchSeqEncoded, fuzzyMask, leftContext, maxResults)
+        if (!isCandidateRevisionCurrent(requestRevision)) null else raw
+    }
+
+    private external fun nativeXiaoheUpdateGeometry(encodedRects: String)
+    private external fun nativeXiaoheConfigure(
+        beamWidth: Int,
+        maxEdits: Int,
+        touchWeight: Double,
+        exactOverrideBase: Double,
+        fuzzyCost: Double,
+    )
+    private external fun nativeXiaoheLoadLexicon(dictPathsCsv: String): Int
+    private external fun nativeXiaoheDecodeShadow(
+        touchSeqEncoded: String,
+        fuzzyMask: Int,
+        leftContext: String,
+        maxResults: Int,
+    ): String
 }
 
 /**

@@ -1,0 +1,2072 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "clean_001",
+      "category": "normal_clean",
+      "input": "womf",
+      "expected": "我们"
+    },
+    {
+      "id": "clean_002",
+      "category": "normal_clean",
+      "input": "nihc",
+      "expected": "你好"
+    },
+    {
+      "id": "clean_003",
+      "category": "normal_clean",
+      "input": "gszo",
+      "expected": "工作"
+    },
+    {
+      "id": "clean_004",
+      "category": "normal_clean",
+      "input": "xtxi",
+      "expected": "学习"
+    },
+    {
+      "id": "clean_005",
+      "category": "normal_clean",
+      "input": "jbtm",
+      "expected": "今天"
+    },
+    {
+      "id": "clean_006",
+      "category": "normal_clean",
+      "input": "mktm",
+      "expected": "明天"
+    },
+    {
+      "id": "clean_007",
+      "category": "normal_clean",
+      "input": "uijm",
+      "expected": "时间"
+    },
+    {
+      "id": "clean_008",
+      "category": "normal_clean",
+      "input": "wfti",
+      "expected": "问题"
+    },
+    {
+      "id": "clean_009",
+      "category": "normal_clean",
+      "input": "wfjm",
+      "expected": "文件"
+    },
+    {
+      "id": "clean_010",
+      "category": "normal_clean",
+      "input": "veyh",
+      "expected": "这样"
+    },
+    {
+      "id": "clean_011",
+      "category": "normal_clean",
+      "input": "xkmk",
+      "expected": "姓名"
+    },
+    {
+      "id": "clean_012",
+      "category": "normal_clean",
+      "input": "bfuf",
+      "expected": "本身"
+    },
+    {
+      "id": "clean_013",
+      "category": "normal_clean",
+      "input": "xmzd",
+      "expected": "现在"
+    },
+    {
+      "id": "clean_014",
+      "category": "normal_clean",
+      "input": "mwyz",
+      "expected": "没有"
+    },
+    {
+      "id": "clean_015",
+      "category": "normal_clean",
+      "input": "vidc",
+      "expected": "知道"
+    },
+    {
+      "id": "clean_016",
+      "category": "normal_clean",
+      "input": "ufme",
+      "expected": "什么"
+    },
+    {
+      "id": "clean_017",
+      "category": "normal_clean",
+      "input": "zfme",
+      "expected": "怎么"
+    },
+    {
+      "id": "clean_018",
+      "category": "normal_clean",
+      "input": "keyi",
+      "expected": "可以"
+    },
+    {
+      "id": "clean_019",
+      "category": "normal_clean",
+      "input": "xuyc",
+      "expected": "需要"
+    },
+    {
+      "id": "clean_020",
+      "category": "normal_clean",
+      "input": "jtde",
+      "expected": "觉得"
+    },
+    {
+      "id": "clean_021",
+      "category": "normal_clean",
+      "input": "ybww",
+      "expected": "因为"
+    },
+    {
+      "id": "clean_022",
+      "category": "normal_clean",
+      "input": "soyi",
+      "expected": "所以"
+    },
+    {
+      "id": "clean_023",
+      "category": "normal_clean",
+      "input": "djui",
+      "expected": "但是"
+    },
+    {
+      "id": "clean_024",
+      "category": "normal_clean",
+      "input": "rugo",
+      "expected": "如果"
+    },
+    {
+      "id": "clean_025",
+      "category": "normal_clean",
+      "input": "yijk",
+      "expected": "已经"
+    },
+    {
+      "id": "clean_026",
+      "category": "normal_clean",
+      "input": "hdui",
+      "expected": "还是"
+    },
+    {
+      "id": "clean_027",
+      "category": "normal_clean",
+      "input": "ykgd",
+      "expected": "应该"
+    },
+    {
+      "id": "clean_028",
+      "category": "normal_clean",
+      "input": "keng",
+      "expected": "可能"
+    },
+    {
+      "id": "clean_029",
+      "category": "normal_clean",
+      "input": "dajx",
+      "expected": "大家"
+    },
+    {
+      "id": "clean_030",
+      "category": "normal_clean",
+      "input": "ziji",
+      "expected": "自己"
+    },
+    {
+      "id": "clean_031",
+      "category": "normal_clean",
+      "input": "gssi",
+      "expected": "公司"
+    },
+    {
+      "id": "clean_032",
+      "category": "normal_clean",
+      "input": "uzji",
+      "expected": "手机"
+    },
+    {
+      "id": "clean_033",
+      "category": "normal_clean",
+      "input": "dmnc",
+      "expected": "电脑"
+    },
+    {
+      "id": "clean_034",
+      "category": "normal_clean",
+      "input": "whlo",
+      "expected": "网络"
+    },
+    {
+      "id": "clean_035",
+      "category": "normal_clean",
+      "input": "xits",
+      "expected": "系统"
+    },
+    {
+      "id": "clean_036",
+      "category": "normal_clean",
+      "input": "igxu",
+      "expected": "程序"
+    },
+    {
+      "id": "clean_037",
+      "category": "normal_clean",
+      "input": "ddma",
+      "expected": "代码"
+    },
+    {
+      "id": "clean_038",
+      "category": "normal_clean",
+      "input": "kdfa",
+      "expected": "开发"
+    },
+    {
+      "id": "clean_039",
+      "category": "normal_clean",
+      "input": "ceui",
+      "expected": "测试"
+    },
+    {
+      "id": "clean_040",
+      "category": "normal_clean",
+      "input": "fhan",
+      "expected": "方案"
+    },
+    {
+      "id": "clean_041",
+      "category": "normal_clean",
+      "input": "xlmu",
+      "expected": "项目"
+    },
+    {
+      "id": "clean_042",
+      "category": "normal_clean",
+      "input": "gsng",
+      "expected": "功能"
+    },
+    {
+      "id": "clean_043",
+      "category": "normal_clean",
+      "input": "ueji",
+      "expected": "设计"
+    },
+    {
+      "id": "clean_044",
+      "category": "normal_clean",
+      "input": "xuqq",
+      "expected": "需求"
+    },
+    {
+      "id": "clean_045",
+      "category": "normal_clean",
+      "input": "yshu",
+      "expected": "用户"
+    },
+    {
+      "id": "clean_046",
+      "category": "normal_clean",
+      "input": "uuru",
+      "expected": "输入"
+    },
+    {
+      "id": "clean_047",
+      "category": "normal_clean",
+      "input": "jmpj",
+      "expected": "键盘"
+    },
+    {
+      "id": "clean_048",
+      "category": "normal_clean",
+      "input": "hzxr",
+      "expected": "候选"
+    },
+    {
+      "id": "clean_049",
+      "category": "normal_clean",
+      "input": "ciku",
+      "expected": "词库"
+    },
+    {
+      "id": "clean_050",
+      "category": "normal_clean",
+      "input": "pbyb",
+      "expected": "拼音"
+    },
+    {
+      "id": "clean_051",
+      "category": "normal_clean",
+      "input": "ulpb",
+      "expected": "双拼"
+    },
+    {
+      "id": "clean_052",
+      "category": "normal_clean",
+      "input": "yuyb",
+      "expected": "语音"
+    },
+    {
+      "id": "clean_053",
+      "category": "normal_clean",
+      "input": "tmqi",
+      "expected": "天气"
+    },
+    {
+      "id": "clean_054",
+      "category": "normal_clean",
+      "input": "xihr",
+      "expected": "喜欢"
+    },
+    {
+      "id": "clean_055",
+      "category": "normal_clean",
+      "input": "kdxb",
+      "expected": "开心"
+    },
+    {
+      "id": "clean_056",
+      "category": "normal_clean",
+      "input": "pgyz",
+      "expected": "朋友"
+    },
+    {
+      "id": "clean_057",
+      "category": "normal_clean",
+      "input": "jxtk",
+      "expected": "家庭"
+    },
+    {
+      "id": "clean_058",
+      "category": "normal_clean",
+      "input": "xtxn",
+      "expected": "学校"
+    },
+    {
+      "id": "clean_059",
+      "category": "normal_clean",
+      "input": "lcui",
+      "expected": "老师"
+    },
+    {
+      "id": "clean_060",
+      "category": "normal_clean",
+      "input": "tsxt",
+      "expected": "同学"
+    },
+    {
+      "id": "clean_061",
+      "category": "normal_clean",
+      "input": "yiyr",
+      "expected": "医院"
+    },
+    {
+      "id": "clean_062",
+      "category": "normal_clean",
+      "input": "yiug",
+      "expected": "医生"
+    },
+    {
+      "id": "clean_063",
+      "category": "normal_clean",
+      "input": "jkia",
+      "expected": "警察"
+    },
+    {
+      "id": "clean_064",
+      "category": "normal_clean",
+      "input": "uehv",
+      "expected": "社会"
+    },
+    {
+      "id": "clean_065",
+      "category": "normal_clean",
+      "input": "jkji",
+      "expected": "经济"
+    },
+    {
+      "id": "clean_066",
+      "category": "normal_clean",
+      "input": "wfhx",
+      "expected": "文化"
+    },
+    {
+      "id": "clean_067",
+      "category": "normal_clean",
+      "input": "liui",
+      "expected": "历史"
+    },
+    {
+      "id": "clean_068",
+      "category": "normal_clean",
+      "input": "kext",
+      "expected": "科学"
+    },
+    {
+      "id": "clean_069",
+      "category": "normal_clean",
+      "input": "jiuu",
+      "expected": "技术"
+    },
+    {
+      "id": "clean_070",
+      "category": "normal_clean",
+      "input": "uuju",
+      "expected": "数据"
+    },
+    {
+      "id": "clean_071",
+      "category": "normal_clean",
+      "input": "moxk",
+      "expected": "模型"
+    },
+    {
+      "id": "clean_072",
+      "category": "normal_clean",
+      "input": "srfa",
+      "expected": "算法"
+    },
+    {
+      "id": "clean_073",
+      "category": "normal_clean",
+      "input": "jpgo",
+      "expected": "结果"
+    },
+    {
+      "id": "clean_074",
+      "category": "normal_clean",
+      "input": "kdui",
+      "expected": "开始"
+    },
+    {
+      "id": "clean_075",
+      "category": "normal_clean",
+      "input": "jpuu",
+      "expected": "结束"
+    },
+    {
+      "id": "clean_076",
+      "category": "normal_clean",
+      "input": "jixu",
+      "expected": "继续"
+    },
+    {
+      "id": "clean_077",
+      "category": "normal_clean",
+      "input": "wjig",
+      "expected": "完成"
+    },
+    {
+      "id": "clean_078",
+      "category": "normal_clean",
+      "input": "jmia",
+      "expected": "检查"
+    },
+    {
+      "id": "clean_079",
+      "category": "normal_clean",
+      "input": "qtrf",
+      "expected": "确认"
+    },
+    {
+      "id": "clean_080",
+      "category": "normal_clean",
+      "input": "xqgd",
+      "expected": "修改"
+    },
+    {
+      "id": "clean_081",
+      "category": "normal_clean",
+      "input": "zgjx",
+      "expected": "增加"
+    },
+    {
+      "id": "clean_082",
+      "category": "normal_clean",
+      "input": "jmuc",
+      "expected": "减少"
+    },
+    {
+      "id": "clean_083",
+      "category": "normal_clean",
+      "input": "tigc",
+      "expected": "提高"
+    },
+    {
+      "id": "clean_084",
+      "category": "normal_clean",
+      "input": "yzhx",
+      "expected": "优化"
+    },
+    {
+      "id": "clean_085",
+      "category": "normal_clean",
+      "input": "sudu",
+      "expected": "速度"
+    },
+    {
+      "id": "clean_086",
+      "category": "normal_clean",
+      "input": "vill",
+      "expected": "质量"
+    },
+    {
+      "id": "clean_087",
+      "category": "normal_clean",
+      "input": "anqr",
+      "expected": "安全"
+    },
+    {
+      "id": "clean_088",
+      "category": "normal_clean",
+      "input": "ybsi",
+      "expected": "隐私"
+    },
+    {
+      "id": "clean_089",
+      "category": "normal_clean",
+      "input": "bfdi",
+      "expected": "本地"
+    },
+    {
+      "id": "clean_090",
+      "category": "normal_clean",
+      "input": "lixm",
+      "expected": "离线"
+    },
+    {
+      "id": "clean_091",
+      "category": "normal_clean",
+      "input": "xnxi",
+      "expected": "消息"
+    },
+    {
+      "id": "clean_092",
+      "category": "normal_clean",
+      "input": "tsvi",
+      "expected": "通知"
+    },
+    {
+      "id": "clean_093",
+      "category": "normal_clean",
+      "input": "yzjm",
+      "expected": "邮件"
+    },
+    {
+      "id": "clean_094",
+      "category": "normal_clean",
+      "input": "dmhx",
+      "expected": "电话"
+    },
+    {
+      "id": "clean_095",
+      "category": "normal_clean",
+      "input": "uipb",
+      "expected": "视频"
+    },
+    {
+      "id": "clean_096",
+      "category": "normal_clean",
+      "input": "ybyt",
+      "expected": "音乐"
+    },
+    {
+      "id": "clean_097",
+      "category": "normal_clean",
+      "input": "dmyk",
+      "expected": "电影"
+    },
+    {
+      "id": "clean_098",
+      "category": "normal_clean",
+      "input": "ytdu",
+      "expected": "阅读"
+    },
+    {
+      "id": "clean_099",
+      "category": "normal_clean",
+      "input": "lvxk",
+      "expected": "旅行"
+    },
+    {
+      "id": "clean_100",
+      "category": "normal_clean",
+      "input": "ditp",
+      "expected": "地铁"
+    },
+    {
+      "id": "clean_101",
+      "category": "normal_clean",
+      "input": "hoie",
+      "expected": "火车"
+    },
+    {
+      "id": "clean_102",
+      "category": "normal_clean",
+      "input": "fwji",
+      "expected": "飞机"
+    },
+    {
+      "id": "clean_103",
+      "category": "normal_clean",
+      "input": "jqdm",
+      "expected": "酒店"
+    },
+    {
+      "id": "clean_104",
+      "category": "normal_clean",
+      "input": "cjtk",
+      "expected": "餐厅"
+    },
+    {
+      "id": "clean_105",
+      "category": "normal_clean",
+      "input": "kafw",
+      "expected": "咖啡"
+    },
+    {
+      "id": "clean_106",
+      "category": "normal_clean",
+      "input": "zccj",
+      "expected": "早餐"
+    },
+    {
+      "id": "clean_107",
+      "category": "normal_clean",
+      "input": "wufj",
+      "expected": "午饭"
+    },
+    {
+      "id": "clean_108",
+      "category": "normal_clean",
+      "input": "wjfj",
+      "expected": "晚饭"
+    },
+    {
+      "id": "clean_109",
+      "category": "normal_clean",
+      "input": "uvgo",
+      "expected": "水果"
+    },
+    {
+      "id": "clean_110",
+      "category": "normal_clean",
+      "input": "pkgo",
+      "expected": "苹果"
+    },
+    {
+      "id": "clean_111",
+      "category": "normal_clean",
+      "input": "xljn",
+      "expected": "香蕉"
+    },
+    {
+      "id": "clean_112",
+      "category": "normal_clean",
+      "input": "xigx",
+      "expected": "西瓜"
+    },
+    {
+      "id": "clean_113",
+      "category": "normal_clean",
+      "input": "zotm",
+      "expected": "昨天"
+    },
+    {
+      "id": "clean_114",
+      "category": "normal_clean",
+      "input": "vzmo",
+      "expected": "周末"
+    },
+    {
+      "id": "clean_115",
+      "category": "normal_clean",
+      "input": "xkqi",
+      "expected": "星期"
+    },
+    {
+      "id": "clean_116",
+      "category": "normal_clean",
+      "input": "zcuh",
+      "expected": "早上"
+    },
+    {
+      "id": "clean_117",
+      "category": "normal_clean",
+      "input": "xxwu",
+      "expected": "下午"
+    },
+    {
+      "id": "clean_118",
+      "category": "normal_clean",
+      "input": "wjuh",
+      "expected": "晚上"
+    },
+    {
+      "id": "clean_119",
+      "category": "normal_clean",
+      "input": "womfmktmqugssi",
+      "expected": "我们明天去公司"
+    },
+    {
+      "id": "clean_120",
+      "category": "normal_clean",
+      "input": "jbtmtmqivfbuco",
+      "expected": "今天天气真不错"
+    },
+    {
+      "id": "clean_121",
+      "category": "normal_clean",
+      "input": "vegewftixuycyzhx",
+      "expected": "这个问题需要优化"
+    },
+    {
+      "id": "clean_122",
+      "category": "normal_clean",
+      "input": "dajxyiqixtxiulpb",
+      "expected": "大家一起学习双拼"
+    },
+    {
+      "id": "initial_slip_001",
+      "category": "initial_slip",
+      "input": "qomf",
+      "expected": "我们"
+    },
+    {
+      "id": "initial_slip_002",
+      "category": "initial_slip",
+      "input": "bihc",
+      "expected": "你好"
+    },
+    {
+      "id": "initial_slip_003",
+      "category": "initial_slip",
+      "input": "ztxi",
+      "expected": "学习"
+    },
+    {
+      "id": "initial_slip_004",
+      "category": "initial_slip",
+      "input": "hssi",
+      "expected": "公司"
+    },
+    {
+      "id": "initial_slip_005",
+      "category": "initial_slip",
+      "input": "uzhi",
+      "expected": "手机"
+    },
+    {
+      "id": "initial_slip_006",
+      "category": "initial_slip",
+      "input": "fmnc",
+      "expected": "电脑"
+    },
+    {
+      "id": "initial_slip_007",
+      "category": "initial_slip",
+      "input": "ogxu",
+      "expected": "程序"
+    },
+    {
+      "id": "initial_slip_008",
+      "category": "initial_slip",
+      "input": "srga",
+      "expected": "算法"
+    },
+    {
+      "id": "initial_slip_009",
+      "category": "initial_slip",
+      "input": "jpho",
+      "expected": "结果"
+    },
+    {
+      "id": "initial_slip_010",
+      "category": "initial_slip",
+      "input": "qfti",
+      "expected": "问题"
+    },
+    {
+      "id": "initial_slip_011",
+      "category": "initial_slip",
+      "input": "qfjm",
+      "expected": "文件"
+    },
+    {
+      "id": "initial_slip_012",
+      "category": "initial_slip",
+      "input": "ogyz",
+      "expected": "朋友"
+    },
+    {
+      "id": "initial_slip_013",
+      "category": "initial_slip",
+      "input": "ztxn",
+      "expected": "学校"
+    },
+    {
+      "id": "initial_slip_014",
+      "category": "initial_slip",
+      "input": "yiur",
+      "expected": "医院"
+    },
+    {
+      "id": "initial_slip_015",
+      "category": "initial_slip",
+      "input": "jafw",
+      "expected": "咖啡"
+    },
+    {
+      "id": "initial_slip_016",
+      "category": "initial_slip",
+      "input": "diyp",
+      "expected": "地铁"
+    },
+    {
+      "id": "initial_slip_017",
+      "category": "initial_slip",
+      "input": "czmo",
+      "expected": "周末"
+    },
+    {
+      "id": "initial_slip_018",
+      "category": "initial_slip",
+      "input": "okgo",
+      "expected": "苹果"
+    },
+    {
+      "id": "initial_slip_019",
+      "category": "initial_slip",
+      "input": "susu",
+      "expected": "速度"
+    },
+    {
+      "id": "initial_slip_020",
+      "category": "initial_slip",
+      "input": "anwr",
+      "expected": "安全"
+    },
+    {
+      "id": "final_slip_001",
+      "category": "final_slip",
+      "input": "wpmf",
+      "expected": "我们"
+    },
+    {
+      "id": "final_slip_002",
+      "category": "final_slip",
+      "input": "nihv",
+      "expected": "你好"
+    },
+    {
+      "id": "final_slip_003",
+      "category": "final_slip",
+      "input": "xyxi",
+      "expected": "学习"
+    },
+    {
+      "id": "final_slip_004",
+      "category": "final_slip",
+      "input": "gasi",
+      "expected": "公司"
+    },
+    {
+      "id": "final_slip_005",
+      "category": "final_slip",
+      "input": "uaji",
+      "expected": "手机"
+    },
+    {
+      "id": "final_slip_006",
+      "category": "final_slip",
+      "input": "dnnc",
+      "expected": "电脑"
+    },
+    {
+      "id": "final_slip_007",
+      "category": "final_slip",
+      "input": "dfma",
+      "expected": "代码"
+    },
+    {
+      "id": "final_slip_008",
+      "category": "final_slip",
+      "input": "kffa",
+      "expected": "开发"
+    },
+    {
+      "id": "final_slip_009",
+      "category": "final_slip",
+      "input": "crui",
+      "expected": "测试"
+    },
+    {
+      "id": "final_slip_010",
+      "category": "final_slip",
+      "input": "fjan",
+      "expected": "方案"
+    },
+    {
+      "id": "final_slip_011",
+      "category": "final_slip",
+      "input": "xkmu",
+      "expected": "项目"
+    },
+    {
+      "id": "final_slip_012",
+      "category": "final_slip",
+      "input": "gsnh",
+      "expected": "功能"
+    },
+    {
+      "id": "final_slip_013",
+      "category": "final_slip",
+      "input": "urji",
+      "expected": "设计"
+    },
+    {
+      "id": "final_slip_014",
+      "category": "final_slip",
+      "input": "xuqw",
+      "expected": "需求"
+    },
+    {
+      "id": "final_slip_015",
+      "category": "final_slip",
+      "input": "yahu",
+      "expected": "用户"
+    },
+    {
+      "id": "final_slip_016",
+      "category": "final_slip",
+      "input": "uiru",
+      "expected": "输入"
+    },
+    {
+      "id": "final_slip_017",
+      "category": "final_slip",
+      "input": "jnpj",
+      "expected": "键盘"
+    },
+    {
+      "id": "final_slip_018",
+      "category": "final_slip",
+      "input": "hxxr",
+      "expected": "候选"
+    },
+    {
+      "id": "final_slip_019",
+      "category": "final_slip",
+      "input": "pnyb",
+      "expected": "拼音"
+    },
+    {
+      "id": "final_slip_020",
+      "category": "final_slip",
+      "input": "ukpb",
+      "expected": "双拼"
+    },
+    {
+      "id": "valid_collision_001",
+      "category": "valid_collision",
+      "input": "somf",
+      "expected": "我们",
+      "touch_seq": "s:s=-0.25,w=-0.35|o:o=0.0|m:m=0.0|f:f=0.0"
+    },
+    {
+      "id": "valid_collision_002",
+      "category": "valid_collision",
+      "input": "bihc",
+      "expected": "你好"
+    },
+    {
+      "id": "valid_collision_003",
+      "category": "valid_collision",
+      "input": "tszo",
+      "expected": "工作",
+      "touch_seq": "t:t=-0.25,g=-0.35|s:s=0.0|z:z=0.0|o:o=0.0"
+    },
+    {
+      "id": "valid_collision_004",
+      "category": "valid_collision",
+      "input": "xrxi",
+      "expected": "学习"
+    },
+    {
+      "id": "valid_collision_005",
+      "category": "valid_collision",
+      "input": "mbtm",
+      "expected": "今天",
+      "touch_seq": "m:m=-0.25,j=-0.35|b:b=0.0|t:t=0.0|m:m=0.0"
+    },
+    {
+      "id": "valid_collision_006",
+      "category": "valid_collision",
+      "input": "nktm",
+      "expected": "明天"
+    },
+    {
+      "id": "valid_collision_007",
+      "category": "valid_collision",
+      "input": "yijm",
+      "expected": "时间",
+      "touch_seq": "y:y=-0.25,u=-0.35|i:i=0.0|j:j=0.0|m:m=0.0"
+    },
+    {
+      "id": "valid_collision_008",
+      "category": "valid_collision",
+      "input": "sfti",
+      "expected": "问题"
+    },
+    {
+      "id": "valid_collision_009",
+      "category": "valid_collision",
+      "input": "sfjm",
+      "expected": "文件",
+      "touch_seq": "s:s=-0.25,w=-0.35|f:f=0.0|j:j=0.0|m:m=0.0"
+    },
+    {
+      "id": "valid_collision_010",
+      "category": "valid_collision",
+      "input": "ceyh",
+      "expected": "这样"
+    },
+    {
+      "id": "valid_collision_011",
+      "category": "valid_collision",
+      "input": "dkmk",
+      "expected": "姓名",
+      "touch_seq": "d:d=-0.25,x=-0.35|k:k=0.0|m:m=0.0|k:k=0.0"
+    },
+    {
+      "id": "valid_collision_012",
+      "category": "valid_collision",
+      "input": "vfuf",
+      "expected": "本身"
+    },
+    {
+      "id": "valid_collision_013",
+      "category": "valid_collision",
+      "input": "dmzd",
+      "expected": "现在",
+      "touch_seq": "d:d=-0.25,x=-0.35|m:m=0.0|z:z=0.0|d:d=0.0"
+    },
+    {
+      "id": "valid_collision_014",
+      "category": "valid_collision",
+      "input": "nwyz",
+      "expected": "没有"
+    },
+    {
+      "id": "valid_collision_015",
+      "category": "valid_collision",
+      "input": "cidc",
+      "expected": "知道",
+      "touch_seq": "c:c=-0.25,v=-0.35|i:i=0.0|d:d=0.0|c:c=0.0"
+    },
+    {
+      "id": "valid_collision_016",
+      "category": "valid_collision",
+      "input": "ifme",
+      "expected": "什么"
+    },
+    {
+      "id": "valid_collision_017",
+      "category": "valid_collision",
+      "input": "zdme",
+      "expected": "怎么",
+      "touch_seq": "z:z=0.0|d:d=-0.25,f=-0.35|m:m=0.0|e:e=0.0"
+    },
+    {
+      "id": "valid_collision_018",
+      "category": "valid_collision",
+      "input": "ieyi",
+      "expected": "可以"
+    },
+    {
+      "id": "valid_collision_019",
+      "category": "valid_collision",
+      "input": "zuyc",
+      "expected": "需要",
+      "touch_seq": "z:z=-0.25,x=-0.35|u:u=0.0|y:y=0.0|c:c=0.0"
+    },
+    {
+      "id": "valid_collision_020",
+      "category": "valid_collision",
+      "input": "jrde",
+      "expected": "觉得"
+    },
+    {
+      "id": "multi_syllable_errors_001",
+      "category": "multi_syllable_errors",
+      "input": "qomd",
+      "expected": "我们"
+    },
+    {
+      "id": "multi_syllable_errors_002",
+      "category": "multi_syllable_errors",
+      "input": "bihx",
+      "expected": "你好"
+    },
+    {
+      "id": "multi_syllable_errors_003",
+      "category": "multi_syllable_errors",
+      "input": "fszi",
+      "expected": "工作"
+    },
+    {
+      "id": "multi_syllable_errors_004",
+      "category": "multi_syllable_errors",
+      "input": "ztxu",
+      "expected": "学习"
+    },
+    {
+      "id": "multi_syllable_errors_005",
+      "category": "multi_syllable_errors",
+      "input": "hbtn",
+      "expected": "今天"
+    },
+    {
+      "id": "multi_syllable_errors_006",
+      "category": "multi_syllable_errors",
+      "input": "nktn",
+      "expected": "明天"
+    },
+    {
+      "id": "multi_syllable_errors_007",
+      "category": "multi_syllable_errors",
+      "input": "yijn",
+      "expected": "时间"
+    },
+    {
+      "id": "multi_syllable_errors_008",
+      "category": "multi_syllable_errors",
+      "input": "qftu",
+      "expected": "问题"
+    },
+    {
+      "id": "multi_syllable_errors_009",
+      "category": "multi_syllable_errors",
+      "input": "qfjn",
+      "expected": "文件"
+    },
+    {
+      "id": "multi_syllable_errors_010",
+      "category": "multi_syllable_errors",
+      "input": "ceyg",
+      "expected": "这样"
+    },
+    {
+      "id": "multi_syllable_errors_011",
+      "category": "multi_syllable_errors",
+      "input": "zkmj",
+      "expected": "姓名"
+    },
+    {
+      "id": "multi_syllable_errors_012",
+      "category": "multi_syllable_errors",
+      "input": "vfud",
+      "expected": "本身"
+    },
+    {
+      "id": "multi_syllable_errors_013",
+      "category": "multi_syllable_errors",
+      "input": "zmzs",
+      "expected": "现在"
+    },
+    {
+      "id": "multi_syllable_errors_014",
+      "category": "multi_syllable_errors",
+      "input": "nwya",
+      "expected": "没有"
+    },
+    {
+      "id": "multi_syllable_errors_015",
+      "category": "multi_syllable_errors",
+      "input": "cidx",
+      "expected": "知道"
+    },
+    {
+      "id": "multi_syllable_errors_016",
+      "category": "multi_syllable_errors",
+      "input": "yfmw",
+      "expected": "什么"
+    },
+    {
+      "id": "multi_syllable_errors_017",
+      "category": "multi_syllable_errors",
+      "input": "afmw",
+      "expected": "怎么"
+    },
+    {
+      "id": "multi_syllable_errors_018",
+      "category": "multi_syllable_errors",
+      "input": "jeyu",
+      "expected": "可以"
+    },
+    {
+      "id": "multi_syllable_errors_019",
+      "category": "multi_syllable_errors",
+      "input": "zuyx",
+      "expected": "需要"
+    },
+    {
+      "id": "multi_syllable_errors_020",
+      "category": "multi_syllable_errors",
+      "input": "htdw",
+      "expected": "觉得"
+    },
+    {
+      "id": "omission_001",
+      "category": "omission",
+      "input": "wof",
+      "expected": "我们"
+    },
+    {
+      "id": "omission_002",
+      "category": "omission",
+      "input": "nhc",
+      "expected": "你好"
+    },
+    {
+      "id": "omission_003",
+      "category": "omission",
+      "input": "jtm",
+      "expected": "今天"
+    },
+    {
+      "id": "omission_004",
+      "category": "omission",
+      "input": "mtm",
+      "expected": "明天"
+    },
+    {
+      "id": "omission_005",
+      "category": "omission",
+      "input": "ujm",
+      "expected": "时间"
+    },
+    {
+      "id": "omission_006",
+      "category": "omission",
+      "input": "wti",
+      "expected": "问题"
+    },
+    {
+      "id": "omission_007",
+      "category": "omission",
+      "input": "gsi",
+      "expected": "公司"
+    },
+    {
+      "id": "omission_008",
+      "category": "omission",
+      "input": "uji",
+      "expected": "手机"
+    },
+    {
+      "id": "omission_009",
+      "category": "omission",
+      "input": "dnc",
+      "expected": "电脑"
+    },
+    {
+      "id": "omission_010",
+      "category": "omission",
+      "input": "ixu",
+      "expected": "程序"
+    },
+    {
+      "id": "omission_011",
+      "category": "omission",
+      "input": "dma",
+      "expected": "代码"
+    },
+    {
+      "id": "omission_012",
+      "category": "omission",
+      "input": "fan",
+      "expected": "方案"
+    },
+    {
+      "id": "omission_013",
+      "category": "omission",
+      "input": "xqq",
+      "expected": "需求"
+    },
+    {
+      "id": "omission_014",
+      "category": "omission",
+      "input": "uru",
+      "expected": "输入"
+    },
+    {
+      "id": "omission_015",
+      "category": "omission",
+      "input": "pyz",
+      "expected": "朋友"
+    },
+    {
+      "id": "omission_016",
+      "category": "omission",
+      "input": "kfw",
+      "expected": "咖啡"
+    },
+    {
+      "id": "omission_017",
+      "category": "omission",
+      "input": "dtp",
+      "expected": "地铁"
+    },
+    {
+      "id": "omission_018",
+      "category": "omission",
+      "input": "vmo",
+      "expected": "周末"
+    },
+    {
+      "id": "omission_019",
+      "category": "omission",
+      "input": "tqi",
+      "expected": "天气"
+    },
+    {
+      "id": "omission_020",
+      "category": "omission",
+      "input": "wommktmqugssi",
+      "expected": "我们明天去公司"
+    },
+    {
+      "id": "extra_key_001",
+      "category": "extra_key",
+      "input": "woomf",
+      "expected": "我们"
+    },
+    {
+      "id": "extra_key_002",
+      "category": "extra_key",
+      "input": "nbihc",
+      "expected": "你好"
+    },
+    {
+      "id": "extra_key_003",
+      "category": "extra_key",
+      "input": "gsszo",
+      "expected": "工作"
+    },
+    {
+      "id": "extra_key_004",
+      "category": "extra_key",
+      "input": "xztxi",
+      "expected": "学习"
+    },
+    {
+      "id": "extra_key_005",
+      "category": "extra_key",
+      "input": "jbbtm",
+      "expected": "今天"
+    },
+    {
+      "id": "extra_key_006",
+      "category": "extra_key",
+      "input": "mnktm",
+      "expected": "明天"
+    },
+    {
+      "id": "extra_key_007",
+      "category": "extra_key",
+      "input": "uiijm",
+      "expected": "时间"
+    },
+    {
+      "id": "extra_key_008",
+      "category": "extra_key",
+      "input": "wqfti",
+      "expected": "问题"
+    },
+    {
+      "id": "extra_key_009",
+      "category": "extra_key",
+      "input": "wffjm",
+      "expected": "文件"
+    },
+    {
+      "id": "extra_key_010",
+      "category": "extra_key",
+      "input": "vceyh",
+      "expected": "这样"
+    },
+    {
+      "id": "extra_key_011",
+      "category": "extra_key",
+      "input": "xkkmk",
+      "expected": "姓名"
+    },
+    {
+      "id": "extra_key_012",
+      "category": "extra_key",
+      "input": "bvfuf",
+      "expected": "本身"
+    },
+    {
+      "id": "extra_key_013",
+      "category": "extra_key",
+      "input": "xmmzd",
+      "expected": "现在"
+    },
+    {
+      "id": "extra_key_014",
+      "category": "extra_key",
+      "input": "mnwyz",
+      "expected": "没有"
+    },
+    {
+      "id": "extra_key_015",
+      "category": "extra_key",
+      "input": "viidc",
+      "expected": "知道"
+    },
+    {
+      "id": "extra_key_016",
+      "category": "extra_key",
+      "input": "uyfme",
+      "expected": "什么"
+    },
+    {
+      "id": "extra_key_017",
+      "category": "extra_key",
+      "input": "zffme",
+      "expected": "怎么"
+    },
+    {
+      "id": "extra_key_018",
+      "category": "extra_key",
+      "input": "kjeyi",
+      "expected": "可以"
+    },
+    {
+      "id": "extra_key_019",
+      "category": "extra_key",
+      "input": "xuuyc",
+      "expected": "需要"
+    },
+    {
+      "id": "extra_key_020",
+      "category": "extra_key",
+      "input": "jhtde",
+      "expected": "觉得"
+    },
+    {
+      "id": "swap_intra_001",
+      "category": "swap_intra",
+      "input": "owmf",
+      "expected": "我们"
+    },
+    {
+      "id": "swap_intra_002",
+      "category": "swap_intra",
+      "input": "inhc",
+      "expected": "你好"
+    },
+    {
+      "id": "swap_intra_003",
+      "category": "swap_intra",
+      "input": "sgzo",
+      "expected": "工作"
+    },
+    {
+      "id": "swap_intra_004",
+      "category": "swap_intra",
+      "input": "txxi",
+      "expected": "学习"
+    },
+    {
+      "id": "swap_intra_005",
+      "category": "swap_intra",
+      "input": "bjtm",
+      "expected": "今天"
+    },
+    {
+      "id": "swap_intra_006",
+      "category": "swap_intra",
+      "input": "kmtm",
+      "expected": "明天"
+    },
+    {
+      "id": "swap_intra_007",
+      "category": "swap_intra",
+      "input": "iujm",
+      "expected": "时间"
+    },
+    {
+      "id": "swap_intra_008",
+      "category": "swap_intra",
+      "input": "fwti",
+      "expected": "问题"
+    },
+    {
+      "id": "swap_intra_009",
+      "category": "swap_intra",
+      "input": "fwjm",
+      "expected": "文件"
+    },
+    {
+      "id": "swap_intra_010",
+      "category": "swap_intra",
+      "input": "evyh",
+      "expected": "这样"
+    },
+    {
+      "id": "swap_intra_011",
+      "category": "swap_intra",
+      "input": "kxmk",
+      "expected": "姓名"
+    },
+    {
+      "id": "swap_intra_012",
+      "category": "swap_intra",
+      "input": "fbuf",
+      "expected": "本身"
+    },
+    {
+      "id": "swap_intra_013",
+      "category": "swap_intra",
+      "input": "mxzd",
+      "expected": "现在"
+    },
+    {
+      "id": "swap_intra_014",
+      "category": "swap_intra",
+      "input": "wmyz",
+      "expected": "没有"
+    },
+    {
+      "id": "swap_intra_015",
+      "category": "swap_intra",
+      "input": "ivdc",
+      "expected": "知道"
+    },
+    {
+      "id": "swap_cross_001",
+      "category": "swap_cross",
+      "input": "wmof",
+      "expected": "我们"
+    },
+    {
+      "id": "swap_cross_002",
+      "category": "swap_cross",
+      "input": "nhic",
+      "expected": "你好"
+    },
+    {
+      "id": "swap_cross_003",
+      "category": "swap_cross",
+      "input": "gzso",
+      "expected": "工作"
+    },
+    {
+      "id": "swap_cross_004",
+      "category": "swap_cross",
+      "input": "xxti",
+      "expected": "学习"
+    },
+    {
+      "id": "swap_cross_005",
+      "category": "swap_cross",
+      "input": "jtbm",
+      "expected": "今天"
+    },
+    {
+      "id": "swap_cross_006",
+      "category": "swap_cross",
+      "input": "mtkm",
+      "expected": "明天"
+    },
+    {
+      "id": "swap_cross_007",
+      "category": "swap_cross",
+      "input": "ujim",
+      "expected": "时间"
+    },
+    {
+      "id": "swap_cross_008",
+      "category": "swap_cross",
+      "input": "wtfi",
+      "expected": "问题"
+    },
+    {
+      "id": "swap_cross_009",
+      "category": "swap_cross",
+      "input": "wjfm",
+      "expected": "文件"
+    },
+    {
+      "id": "swap_cross_010",
+      "category": "swap_cross",
+      "input": "vyeh",
+      "expected": "这样"
+    },
+    {
+      "id": "swap_cross_011",
+      "category": "swap_cross",
+      "input": "xmkk",
+      "expected": "姓名"
+    },
+    {
+      "id": "swap_cross_012",
+      "category": "swap_cross",
+      "input": "buff",
+      "expected": "本身"
+    },
+    {
+      "id": "swap_cross_013",
+      "category": "swap_cross",
+      "input": "xzmd",
+      "expected": "现在"
+    },
+    {
+      "id": "swap_cross_014",
+      "category": "swap_cross",
+      "input": "mywz",
+      "expected": "没有"
+    },
+    {
+      "id": "swap_cross_015",
+      "category": "swap_cross",
+      "input": "vdic",
+      "expected": "知道"
+    },
+    {
+      "id": "incomplete_tail_001",
+      "category": "incomplete_tail",
+      "input": "wom",
+      "expected": "我们"
+    },
+    {
+      "id": "incomplete_tail_002",
+      "category": "incomplete_tail",
+      "input": "nih",
+      "expected": "你好"
+    },
+    {
+      "id": "incomplete_tail_003",
+      "category": "incomplete_tail",
+      "input": "gsz",
+      "expected": "工作"
+    },
+    {
+      "id": "incomplete_tail_004",
+      "category": "incomplete_tail",
+      "input": "xtx",
+      "expected": "学习"
+    },
+    {
+      "id": "incomplete_tail_005",
+      "category": "incomplete_tail",
+      "input": "jbt",
+      "expected": "今天"
+    },
+    {
+      "id": "incomplete_tail_006",
+      "category": "incomplete_tail",
+      "input": "mkt",
+      "expected": "明天"
+    },
+    {
+      "id": "incomplete_tail_007",
+      "category": "incomplete_tail",
+      "input": "uij",
+      "expected": "时间"
+    },
+    {
+      "id": "incomplete_tail_008",
+      "category": "incomplete_tail",
+      "input": "wft",
+      "expected": "问题"
+    },
+    {
+      "id": "incomplete_tail_009",
+      "category": "incomplete_tail",
+      "input": "wfj",
+      "expected": "文件"
+    },
+    {
+      "id": "incomplete_tail_010",
+      "category": "incomplete_tail",
+      "input": "vey",
+      "expected": "这样"
+    },
+    {
+      "id": "incomplete_tail_011",
+      "category": "incomplete_tail",
+      "input": "xkm",
+      "expected": "姓名"
+    },
+    {
+      "id": "incomplete_tail_012",
+      "category": "incomplete_tail",
+      "input": "bfu",
+      "expected": "本身"
+    },
+    {
+      "id": "incomplete_tail_013",
+      "category": "incomplete_tail",
+      "input": "xmz",
+      "expected": "现在"
+    },
+    {
+      "id": "incomplete_tail_014",
+      "category": "incomplete_tail",
+      "input": "mwy",
+      "expected": "没有"
+    },
+    {
+      "id": "incomplete_tail_015",
+      "category": "incomplete_tail",
+      "input": "vid",
+      "expected": "知道"
+    },
+    {
+      "id": "fuzzy_pinyin_001",
+      "category": "fuzzy_pinyin",
+      "input": "xbmk",
+      "expected": "姓名",
+      "fuzzy": "in_ing"
+    },
+    {
+      "id": "fuzzy_pinyin_002",
+      "category": "fuzzy_pinyin",
+      "input": "xkxb",
+      "expected": "信心",
+      "fuzzy": "in_ing"
+    },
+    {
+      "id": "fuzzy_pinyin_003",
+      "category": "fuzzy_pinyin",
+      "input": "jkxk",
+      "expected": "进行",
+      "fuzzy": "in_ing"
+    },
+    {
+      "id": "fuzzy_pinyin_004",
+      "category": "fuzzy_pinyin",
+      "input": "rfmk",
+      "expected": "人民",
+      "fuzzy": "in_ing"
+    },
+    {
+      "id": "fuzzy_pinyin_005",
+      "category": "fuzzy_pinyin",
+      "input": "xkwf",
+      "expected": "新闻",
+      "fuzzy": "in_ing"
+    },
+    {
+      "id": "fuzzy_pinyin_006",
+      "category": "fuzzy_pinyin",
+      "input": "qbxk",
+      "expected": "清醒",
+      "fuzzy": "in_ing"
+    },
+    {
+      "id": "fuzzy_pinyin_007",
+      "category": "fuzzy_pinyin",
+      "input": "ykyt",
+      "expected": "音乐",
+      "fuzzy": "in_ing"
+    },
+    {
+      "id": "fuzzy_pinyin_008",
+      "category": "fuzzy_pinyin",
+      "input": "kfdb",
+      "expected": "肯定",
+      "fuzzy": "in_ing"
+    },
+    {
+      "id": "fuzzy_pinyin_009",
+      "category": "fuzzy_pinyin",
+      "input": "bguf",
+      "expected": "本身",
+      "fuzzy": "en_eng"
+    },
+    {
+      "id": "fuzzy_pinyin_010",
+      "category": "fuzzy_pinyin",
+      "input": "womg",
+      "expected": "我们",
+      "fuzzy": "en_eng"
+    },
+    {
+      "id": "fuzzy_pinyin_011",
+      "category": "fuzzy_pinyin",
+      "input": "pfyz",
+      "expected": "朋友",
+      "fuzzy": "en_eng"
+    },
+    {
+      "id": "fuzzy_pinyin_012",
+      "category": "fuzzy_pinyin",
+      "input": "vfvf",
+      "expected": "真正",
+      "fuzzy": "en_eng"
+    },
+    {
+      "id": "fuzzy_pinyin_013",
+      "category": "fuzzy_pinyin",
+      "input": "wjif",
+      "expected": "完成",
+      "fuzzy": "en_eng"
+    },
+    {
+      "id": "fuzzy_pinyin_014",
+      "category": "fuzzy_pinyin",
+      "input": "ifbf",
+      "expected": "成本",
+      "fuzzy": "en_eng"
+    },
+    {
+      "id": "fuzzy_pinyin_015",
+      "category": "fuzzy_pinyin",
+      "input": "rgvf",
+      "expected": "认真",
+      "fuzzy": "en_eng"
+    },
+    {
+      "id": "fuzzy_pinyin_016",
+      "category": "fuzzy_pinyin",
+      "input": "kenf",
+      "expected": "可能",
+      "fuzzy": "en_eng"
+    },
+    {
+      "id": "fuzzy_pinyin_017",
+      "category": "fuzzy_pinyin",
+      "input": "zidc",
+      "expected": "知道",
+      "fuzzy": "z_zh"
+    },
+    {
+      "id": "fuzzy_pinyin_018",
+      "category": "fuzzy_pinyin",
+      "input": "viji",
+      "expected": "自己",
+      "fuzzy": "z_zh"
+    },
+    {
+      "id": "fuzzy_pinyin_019",
+      "category": "fuzzy_pinyin",
+      "input": "sijm",
+      "expected": "时间",
+      "fuzzy": "s_sh"
+    },
+    {
+      "id": "fuzzy_pinyin_020",
+      "category": "fuzzy_pinyin",
+      "input": "uoyi",
+      "expected": "所以",
+      "fuzzy": "s_sh"
+    },
+    {
+      "id": "context_disambig_001",
+      "category": "context_disambig",
+      "input": "yuuugr",
+      "expected": "图书馆",
+      "left_context": "去"
+    },
+    {
+      "id": "context_disambig_002",
+      "category": "context_disambig",
+      "input": "uiyr",
+      "expected": "医院",
+      "left_context": "去"
+    },
+    {
+      "id": "context_disambig_003",
+      "category": "context_disambig",
+      "input": "fmnc",
+      "expected": "电脑",
+      "left_context": "开"
+    },
+    {
+      "id": "context_disambig_004",
+      "category": "context_disambig",
+      "input": "jafw",
+      "expected": "咖啡",
+      "left_context": "喝"
+    },
+    {
+      "id": "context_disambig_005",
+      "category": "context_disambig",
+      "input": "qufj",
+      "expected": "午饭",
+      "left_context": "吃"
+    },
+    {
+      "id": "context_disambig_006",
+      "category": "context_disambig",
+      "input": "uzjm",
+      "expected": "邮件",
+      "left_context": "发"
+    },
+    {
+      "id": "context_disambig_007",
+      "category": "context_disambig",
+      "input": "fdma",
+      "expected": "代码",
+      "left_context": "写"
+    },
+    {
+      "id": "context_disambig_008",
+      "category": "context_disambig",
+      "input": "hipn",
+      "expected": "机票",
+      "left_context": "买"
+    },
+    {
+      "id": "context_disambig_009",
+      "category": "context_disambig",
+      "input": "fmhx",
+      "expected": "电话",
+      "left_context": "打"
+    },
+    {
+      "id": "context_disambig_010",
+      "category": "context_disambig",
+      "input": "fmyk",
+      "expected": "电影",
+      "left_context": "看"
+    },
+    {
+      "id": "context_disambig_011",
+      "category": "context_disambig",
+      "input": "yzji",
+      "expected": "手机",
+      "left_context": "看"
+    },
+    {
+      "id": "context_disambig_012",
+      "category": "context_disambig",
+      "input": "hqdm",
+      "expected": "酒店",
+      "left_context": "订"
+    },
+    {
+      "id": "context_disambig_013",
+      "category": "context_disambig",
+      "input": "sitp",
+      "expected": "地铁",
+      "left_context": "坐"
+    },
+    {
+      "id": "context_disambig_014",
+      "category": "context_disambig",
+      "input": "vcgc",
+      "expected": "报告",
+      "left_context": "交"
+    },
+    {
+      "id": "context_disambig_015",
+      "category": "context_disambig",
+      "input": "ykuu",
+      "expected": "英语",
+      "left_context": "学"
+    },
+    {
+      "id": "combined_errors_001",
+      "category": "combined_errors",
+      "input": "qom",
+      "expected": "我们"
+    },
+    {
+      "id": "combined_errors_002",
+      "category": "combined_errors",
+      "input": "bhic",
+      "expected": "你好"
+    },
+    {
+      "id": "combined_errors_003",
+      "category": "combined_errors",
+      "input": "ggsao",
+      "expected": "工作"
+    },
+    {
+      "id": "combined_errors_004",
+      "category": "combined_errors",
+      "input": "ztx",
+      "expected": "学习"
+    },
+    {
+      "id": "combined_errors_005",
+      "category": "combined_errors",
+      "input": "htbm",
+      "expected": "今天"
+    },
+    {
+      "id": "combined_errors_006",
+      "category": "combined_errors",
+      "input": "mmkrm",
+      "expected": "明天"
+    },
+    {
+      "id": "combined_errors_007",
+      "category": "combined_errors",
+      "input": "yij",
+      "expected": "时间"
+    },
+    {
+      "id": "combined_errors_008",
+      "category": "combined_errors",
+      "input": "qtfi",
+      "expected": "问题"
+    },
+    {
+      "id": "combined_errors_009",
+      "category": "combined_errors",
+      "input": "wwfhm",
+      "expected": "文件"
+    },
+    {
+      "id": "combined_errors_010",
+      "category": "combined_errors",
+      "input": "cey",
+      "expected": "这样"
+    },
+    {
+      "id": "combined_errors_011",
+      "category": "combined_errors",
+      "input": "zmkk",
+      "expected": "姓名"
+    },
+    {
+      "id": "combined_errors_012",
+      "category": "combined_errors",
+      "input": "bbfyf",
+      "expected": "本身"
+    },
+    {
+      "id": "combined_errors_013",
+      "category": "combined_errors",
+      "input": "zmz",
+      "expected": "现在"
+    },
+    {
+      "id": "combined_errors_014",
+      "category": "combined_errors",
+      "input": "nywz",
+      "expected": "没有"
+    },
+    {
+      "id": "combined_errors_015",
+      "category": "combined_errors",
+      "input": "vvisc",
+      "expected": "知道"
+    }
+  ]
+}

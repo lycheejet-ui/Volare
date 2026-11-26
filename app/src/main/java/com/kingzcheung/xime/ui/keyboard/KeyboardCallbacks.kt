@@ -256,4 +256,6 @@ data class KeyboardCallbacks(
      *  before the caret, or minus the number to remove after it (right swipe = forward delete). */
     val startDeleteDrag: (() -> DeleteDragSession)? = null,
     val isDeleteDragging: () -> Boolean = { false },
+    val readAiLeftContext: () -> String = { "" },
+    val currentEditorInfo: () -> android.view.inputmethod.EditorInfo? = { null },
 )

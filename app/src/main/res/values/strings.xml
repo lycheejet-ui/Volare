@@ -1,20 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- 产品名不翻译。其余文字的繁体、英文、日文在 values-b+zh+Hant、values-en、values-ja，加新文字时四个一起加。 -->
-    <string name="app_name" translatable="false">CyIME</string>
-    <string name="subtype_label_wubi" translatable="false">CyIME</string>
-    <string name="keyboard_name" translatable="false">CyIME</string>
-    <string name="ime_service_label" translatable="false">CyIME</string>
-    <string name="settings_title">CyIME 设置</string>
+    <string name="app_name" translatable="false">Volare</string>
+    <string name="subtype_label_wubi" translatable="false">Volare</string>
+    <string name="keyboard_name" translatable="false">Volare</string>
+    <string name="ime_service_label" translatable="false">Volare</string>
+    <string name="settings_title">Volare 设置</string>
     <string name="section_model_download">模型下载</string>
     <string name="item_wait_wifi_title">等连上 Wi-Fi 再下载模型</string>
     <string name="item_wait_wifi_summary">语音、联想、手写等模型共约 %1$s；现在用的是移动数据，点这里用流量下载</string>
     <string name="status_wait_wifi">等 Wi-Fi</string>
     <string name="section_setup">配置选择</string>
     <string name="item_enable_ime_title">启用输入法</string>
-    <string name="item_enable_ime_summary">在系统设置中启用 CyIME</string>
+    <string name="item_enable_ime_summary">在系统设置中启用 Volare</string>
     <string name="item_select_ime_title">选择输入法</string>
-    <string name="item_select_ime_summary">将 CyIME 设为当前输入法</string>
+    <string name="item_select_ime_summary">将 Volare 设为当前输入法</string>
     <string name="status_set">已设置</string>
     <string name="status_not_set">未设置</string>
     <string name="item_setup_guide_title">按设备推荐配置</string>
@@ -23,9 +23,9 @@
     <string name="action_clear">清除</string>
     <string name="section_input">输入</string>
     <string name="item_languages_title">语言与方案</string>
-    <string name="item_languages_summary">语言、全拼、双拼、九键、14 键、五笔、模糊音</string>
+    <string name="item_languages_summary">小鹤双拼、全拼、英文、模糊音</string>
     <string name="item_layouts_title">键盘布局</string>
-    <string name="item_layouts_summary">26 键、九键与 14 键、自定义布局、按键符号、分体</string>
+    <string name="item_layouts_summary">QWERTY 布局、键盘高度、按键符号</string>
     <string name="item_gestures_title">按键与手势</string>
     <string name="item_gestures_summary">角标、删除键、长按空格、移动光标</string>
     <string name="item_hardware_title">物理键盘</string>
@@ -61,7 +61,7 @@
     <string name="item_other_title">其他设置</string>
     <string name="item_other_summary">备份与恢复、性能与省电</string>
     <string name="item_other_summary_with_language">备份、性能与省电、界面语言</string>
-    <string name="item_about_title">关于 CyIME</string>
+    <string name="item_about_title">关于 Volare</string>
     <string name="item_about_summary">版本信息、开发者、联系方式</string>
     <string name="settings_app_language">界面语言 · Language</string>
     <string name="settings_app_language_summary">设置页的显示语言</string>

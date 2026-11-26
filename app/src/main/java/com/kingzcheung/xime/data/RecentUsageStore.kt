@@ -11,8 +11,10 @@ import org.json.JSONArray
  */
 object RecentUsageStore {
     const val MAX_COUNT = 32
+    const val MAX_FAVORITES = 48
     private const val PREFS_NAME = "recent_usage"
     const val KEY_RECENT_EMOJIS = "recent_emojis"
+    const val KEY_FAVORITE_EMOJIS = "favorite_emojis"
     const val KEY_RECENT_KAOMOJI = "recent_kaomoji"
     const val KEY_RECENT_SYMBOLS = "recent_symbols"
 
@@ -41,5 +43,30 @@ object RecentUsageStore {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit().putString(key, arr.toString()).apply()
         return updated
+    }
+
+    /** 获取已收藏的 Emoji 列表。 */
+    fun getFavorites(context: Context): List<String> = get(context, KEY_FAVORITE_EMOJIS)
+
+    /** 切换 Emoji 收藏状态；无痕模式下严禁写入，原样返回当前列表。 */
+    fun toggleFavorite(context: Context, emoji: String): List<String> {
+        val existing = get(context, KEY_FAVORITE_EMOJIS)
+        if (IncognitoState.active || emoji.isBlank()) return existing
+        val updated = if (emoji in existing) {
+            existing.filterNot { it == emoji }
+        } else {
+            (listOf(emoji) + existing).take(MAX_FAVORITES)
+        }
+        val arr = JSONArray()
+        updated.forEach { arr.put(it) }
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putString(KEY_FAVORITE_EMOJIS, arr.toString()).apply()
+        return updated
+    }
+
+    /** 清空全部最近使用记录（Emoji / 收藏 / 颜文字 / 符号）。 */
+    fun clear(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().clear().apply()
     }
 }

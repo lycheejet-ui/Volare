@@ -108,6 +108,7 @@ object KeyboardThemes {
 
     /** 硬编码的默认主题列表（兜底，其余主题由 xime.yaml color_schemes 提供）。 */
     private val defaultThemes = listOf(
+        VolareDesignSystem.cleanThemeScheme(),
         TransparentGlassTheme.create(),
         PureBlackTheme.create(),
         SoftLavenderTheme.create(),

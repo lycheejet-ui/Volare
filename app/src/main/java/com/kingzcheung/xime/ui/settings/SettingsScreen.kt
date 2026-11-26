@@ -286,6 +286,9 @@ fun SettingsScreen(
         composable(SettingsRoutes.SmartPrediction) {
             SmartPredictionSettingsContent(onBack = { navController.popBackStack() })
         }
+        composable(SettingsRoutes.AiAssistant) {
+            AiAssistantSettingsContent(onBack = { navController.popBackStack() })
+        }
         composable(SettingsRoutes.SpeechToText) {
             SpeechToTextSettingsContent(
                 onBack = { navController.popBackStack() },

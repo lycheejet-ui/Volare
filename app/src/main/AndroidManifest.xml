@@ -3,46 +3,26 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.VIBRATE" />
-    <uses-permission android:name="android.permission.RECEIVE_SMS" />
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
-    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <!-- 「用蓝牙耳机的麦克风」（#309）打开耳机通话声道要用；普通权限，安装时自动给。 -->
-    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
-    <!-- 通讯录插件：只在打开插件时申请，读到的只在内存里 -->
-    <uses-permission android:name="android.permission.READ_CONTACTS" />
-    <uses-permission android:name="android.permission.CAMERA" />
-    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
-    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- 首次准备词库时的前台服务（PreparationService）：切到系统设置启用、熄屏时系统不冻结、不先杀掉正在编译的进程。 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
-    <!-- 应用内更新：把从 GitHub 下载的新版安装包交给系统安装程序（每次由用户确认）。 -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    
-    <queries>
-        <intent>
-            <action android:name="android.intent.action.SEND" />
-            <data android:mimeType="image/*" />
-        </intent>
-    </queries>
-    <!-- 本应用组件统一使用全限定类名：applicationId（com.cyletix.cyime）与 namespace
+
+    <!-- 本应用组件统一使用全限定类名：applicationId（com.volare.ime）与 namespace
          （com.kingzcheung.xime）不同，相对类名的解析结果取决于 AGP 版本，
          写全限定名可无歧义地指向实际类所在包。 -->
     <application
         android:name="com.kingzcheung.xime.XimeApplication"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
-        android:icon="@mipmap/cyime_launcher_facet"
+        android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:localeConfig="@xml/locales_config"
         android:networkSecurityConfig="@xml/network_security_config"
-        android:roundIcon="@mipmap/cyime_launcher_facet"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Xime"
         tools:targetApi="31">
@@ -56,7 +36,7 @@
             android:exported="true"
             android:permission="android.permission.DUMP">
             <intent-filter>
-                <action android:name="com.cyletix.cyime.DEV_LEARNING" />
+                <action android:name="com.volare.ime.DEV_LEARNING" />
             </intent-filter>
         </receiver>
         <receiver
@@ -66,26 +46,6 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
-        <receiver
-            android:name="com.kingzcheung.xime.clipboard.VerificationCodeSmsReceiver"
-            android:exported="true"
-            android:permission="android.permission.BROADCAST_SMS">
-            <intent-filter>
-                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
-            </intent-filter>
-        </receiver>
-        <!-- 同拍照识字：自己单独一个任务。原来落进设置那个任务，从键盘添加图片会把设置带到前台，
-             选完图停在设置，不回当前输入框。 -->
-        <activity android:name="com.kingzcheung.xime.clipboard.ImageAccessActivity"
-            android:exported="false" android:excludeFromRecents="true" android:taskAffinity=""
-            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
-        <!-- 自己单独一个任务（taskAffinity 为空）：CyIME 设置开在后台时，拍照识字原来会落进设置那个任务，
-             把设置带到前台、结束后停在设置，不回当前输入框（GitHub #64）。 -->
-        <activity android:name="com.kingzcheung.xime.ocr.DocumentOcrActivity"
-            android:exported="false" android:excludeFromRecents="true" android:taskAffinity=""
-            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
-        <service android:name="com.kingzcheung.xime.ocr.OcrRecognitionService"
-            android:exported="false" android:process=":ocr" />
         <!-- 主Activity -->
         <activity
             android:name="com.kingzcheung.xime.MainActivity"
@@ -107,7 +67,7 @@
         <activity-alias android:name="com.kingzcheung.xime.launcher.IconOriginal"
             android:targetActivity="com.kingzcheung.xime.MainActivity"
             android:enabled="true" android:exported="true"
-            android:icon="@mipmap/cyime_launcher_facet" android:label="@string/app_name">
+            android:icon="@mipmap/ic_launcher" android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -284,110 +244,12 @@
         </activity-alias>
 
         <activity android:name="com.kingzcheung.xime.CustomLayoutActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
-        <!-- 整屏实时字幕：常亮、横竖屏切换不重建（老人页面不能因为转屏丢字幕） -->
-        <activity android:name="com.kingzcheung.xime.ui.caption.CaptionActivity"
-            android:exported="false" android:launchMode="singleTask"
-            android:taskAffinity="com.kingzcheung.xime.caption" android:label="字幕"
-            android:icon="@mipmap/caption_launcher"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|fontScale|uiMode"
-            android:windowSoftInputMode="adjustResize"
-            android:theme="@style/Theme.Xime.Caption" />
-        <!-- 桌面上单独的“字幕”图标：默认关闭，在“语音转文本 → 字幕”里打开（CaptionLauncherIcon） -->
-        <activity-alias android:name="com.kingzcheung.xime.ui.caption.CaptionLauncher"
-            android:targetActivity="com.kingzcheung.xime.ui.caption.CaptionActivity"
-            android:enabled="false" android:exported="true" android:label="字幕" android:icon="@mipmap/caption_launcher">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-        <!-- 字幕桌面入口的主题色版本：已打开字幕图标时，换主题只启用对应颜色的一个（CaptionLauncherIcon） -->
-        <activity-alias android:name="com.kingzcheung.xime.ui.caption.CaptionLauncherLavender"
-            android:targetActivity="com.kingzcheung.xime.ui.caption.CaptionActivity"
-            android:enabled="false" android:exported="true" android:label="字幕" android:icon="@mipmap/caption_launcher_lavender">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-        <activity-alias android:name="com.kingzcheung.xime.ui.caption.CaptionLauncherSoftblue"
-            android:targetActivity="com.kingzcheung.xime.ui.caption.CaptionActivity"
-            android:enabled="false" android:exported="true" android:label="字幕" android:icon="@mipmap/caption_launcher_softblue">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-        <activity-alias android:name="com.kingzcheung.xime.ui.caption.CaptionLauncherSakura"
-            android:targetActivity="com.kingzcheung.xime.ui.caption.CaptionActivity"
-            android:enabled="false" android:exported="true" android:label="字幕" android:icon="@mipmap/caption_launcher_sakura">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-        <activity-alias android:name="com.kingzcheung.xime.ui.caption.CaptionLauncherSunset"
-            android:targetActivity="com.kingzcheung.xime.ui.caption.CaptionActivity"
-            android:enabled="false" android:exported="true" android:label="字幕" android:icon="@mipmap/caption_launcher_sunset">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-        <activity-alias android:name="com.kingzcheung.xime.ui.caption.CaptionLauncherAurora"
-            android:targetActivity="com.kingzcheung.xime.ui.caption.CaptionActivity"
-            android:enabled="false" android:exported="true" android:label="字幕" android:icon="@mipmap/caption_launcher_aurora">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-        <activity-alias android:name="com.kingzcheung.xime.ui.caption.CaptionLauncherMint"
-            android:targetActivity="com.kingzcheung.xime.ui.caption.CaptionActivity"
-            android:enabled="false" android:exported="true" android:label="字幕" android:icon="@mipmap/caption_launcher_mint">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-        <activity-alias android:name="com.kingzcheung.xime.ui.caption.CaptionLauncherCream"
-            android:targetActivity="com.kingzcheung.xime.ui.caption.CaptionActivity"
-            android:enabled="false" android:exported="true" android:label="字幕" android:icon="@mipmap/caption_launcher_cream">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-        <activity-alias android:name="com.kingzcheung.xime.ui.caption.CaptionLauncherDesert"
-            android:targetActivity="com.kingzcheung.xime.ui.caption.CaptionActivity"
-            android:enabled="false" android:exported="true" android:label="字幕" android:icon="@mipmap/caption_launcher_desert">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-        <activity-alias android:name="com.kingzcheung.xime.ui.caption.CaptionLauncherMono"
-            android:targetActivity="com.kingzcheung.xime.ui.caption.CaptionActivity"
-            android:enabled="false" android:exported="true" android:label="字幕" android:icon="@mipmap/caption_launcher_mono">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-        <!-- 下拉快捷开关里的“字幕” -->
-        <service android:name="com.kingzcheung.xime.ui.caption.CaptionTileService"
-            android:exported="true" android:label="字幕" android:icon="@drawable/caption_launcher_foreground"
-            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
-            <intent-filter>
-                <action android:name="android.service.quicksettings.action.QS_TILE" />
-            </intent-filter>
-        </service>
 
-        <!-- 输入法服务。名字直接写字面量：系统设置在应用更新途中读不到资源时会退回显示类名（2026-10-19 平板“默认键盘”显示成 XimeInputMethodService），打包器检查。 -->
+        <!-- 输入法服务。名字直接写字面量：系统设置在应用更新途中读不到资源时会退回显示类名。 -->
         <service
             android:name="com.kingzcheung.xime.service.XimeInputMethodService"
             android:exported="true"
-            android:label="CyIME"
+            android:label="Volare"
             android:permission="android.permission.BIND_INPUT_METHOD">
             <intent-filter>
                 <action android:name="android.view.InputMethod" />
@@ -412,30 +274,6 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/filepaths" />
         </provider>
-        
-        <!-- AI 模型推理服务（独立进程，crash 不影响 IME） -->
-        <service
-            android:name="com.kingzcheung.xime.service.InferenceService"
-            android:exported="false"
-            android:process=":inference" />
-        
-        <!-- 离线语音识别服务（独立进程，模型推理不占用输入法进程内存） -->
-        <!-- 通话字幕：通话中只有无障碍服务能同时使用麦克风并在其他应用上方显示字幕 -->
-        <service
-            android:name="com.kingzcheung.xime.ui.caption.CallCaptionService"
-            android:exported="true"
-            android:label="@string/call_caption_service_label"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data android:name="android.accessibilityservice" android:resource="@xml/call_caption_service" />
-        </service>
-
-        <service
-            android:name="com.kingzcheung.xime.service.AsrInferenceService"
-            android:exported="false"
-            android:process=":asr" />
         
     </application>
 

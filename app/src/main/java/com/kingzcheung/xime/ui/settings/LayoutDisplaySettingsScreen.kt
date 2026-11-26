@@ -122,10 +122,10 @@ private fun LayoutDisplayPage(
         ) {
             if (page == null) item {
                 SettingsSection(title = "各布局", content = {
-                    val japanese = com.kingzcheung.xime.settings.LanguagePreferences.japaneseOn(context)
-                    LayoutInputCategory.entries.forEachIndexed { index, category ->
+                    val categories = listOf(LayoutInputCategory.Qwerty, LayoutInputCategory.Glide)
+                    categories.forEachIndexed { index, category ->
                         if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                        SettingsItem(category.icon, category.title, category.description(japanese),
+                        SettingsItem(category.icon, category.title, category.description(false),
                             onClick = { onOpenLayout(category.route) }, showArrow = true)
                     }
                 })
@@ -135,10 +135,6 @@ private fun LayoutDisplayPage(
             }
             if (page == null) item {
                 SettingsSection(title = "布局与符号", content = {
-                    SettingsItem(Icons.TwoTone.DashboardCustomize, "布局管理", "选择切换栏里的布局，编辑自定义布局",
-                        onClick = { context.startActivity(android.content.Intent(context, com.kingzcheung.xime.CustomLayoutActivity::class.java)) },
-                        showArrow = true)
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     var perOrientation by remember {
                         mutableStateOf(com.kingzcheung.xime.settings.OrientationLayouts.isEnabled(context))
                     }

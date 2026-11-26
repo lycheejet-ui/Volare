@@ -1,7 +1,7 @@
 package com.kingzcheung.xime.clipboard
 
 enum class ClipboardFilter(val label: String) {
-    ALL("全部"), TEXT("文本"), LINK("链接"), ADDRESS("地址"), PHONE("电话"), EMAIL("邮箱"), IMAGE("图片")
+    ALL("全部"), TEXT("文本"), LINK("链接"), ADDRESS("地址"), PHONE("电话"), EMAIL("邮箱"), DATE("日期"), IMAGE("图片")
 }
 
 sealed interface ClipboardCard {
@@ -21,6 +21,7 @@ private val emailPattern = Regex("[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", Regex
 private val linkPattern = Regex("(?:https?://|www\\.)\\S+", RegexOption.IGNORE_CASE)
 private val phonePattern = Regex("(?:\\+?[0-9][0-9 ()-]{7,}[0-9])")
 private val addressPattern = Regex("〒\\s*[0-9]{3}|[都道府県].*[市区町村]|[省市自治区].*[路街巷弄号]|[0-9]+丁目|[0-9]+番地")
+private val datePattern = Regex("""\b\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\b|\d{1,2}月\d{1,2}[日号]""")
 
 internal fun clipboardMatches(card: ClipboardCard, filter: ClipboardFilter): Boolean {
     if (filter == ClipboardFilter.ALL) return true
@@ -31,6 +32,7 @@ internal fun clipboardMatches(card: ClipboardCard, filter: ClipboardFilter): Boo
         ClipboardFilter.LINK -> linkPattern.containsMatchIn(text)
         ClipboardFilter.EMAIL -> emailPattern.containsMatchIn(text)
         ClipboardFilter.ADDRESS -> addressPattern.containsMatchIn(text)
+        ClipboardFilter.DATE -> datePattern.containsMatchIn(text)
         ClipboardFilter.PHONE -> phonePattern.findAll(text).any { match -> match.value.count(Char::isDigit) in 10..15 }
         else -> false
     }

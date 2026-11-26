@@ -26,6 +26,7 @@
 #include "t9_suppression.h"
 #include "t9_sentence_scorer.h"
 #include "t9_ngram_model.h"
+#include "xiaohe_lattice_decoder.h"
 #include <jni.h>
 namespace rime {
 // cyime_rime/t9_cylm_sentence.h (in rime-static; that header needs cylm.h, not on this target's include path).
@@ -4051,6 +4052,127 @@ Java_com_kingzcheung_xime_rime_RimeEngine_nativeInstallSignalHandler(
     g_signal_handler_installed = true;
     LOGI("native crash signal handler installed, log: %s", log_path.c_str());
     env->ReleaseStringUTFChars(user_data_dir, user_dir);
+}
+
+} // extern "C"
+
+namespace {
+// Accessed exclusively under Kotlin RimeEngine rimeLock / InputCommandQueue serialization.
+volare::XiaoheLatticeDecoder g_xiaohe_decoder;
+volare::XiaoheLexicon g_xiaohe_lexicon;
+std::string g_xiaohe_loaded_paths;
+
+std::string EscapeTsvField(const std::string& s) {
+    std::string out;
+    out.reserve(s.size());
+    for (char c : s) {
+        if (c == '\t' || c == '\n' || c == '\r') out.push_back(' ');
+        else out.push_back(c);
+    }
+    return out;
+}
+}  // namespace
+
+extern "C" {
+
+JNIEXPORT void JNICALL
+Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheUpdateGeometry(
+    JNIEnv* env, jobject /*thiz*/, jstring encoded_rects
+) {
+    if (!encoded_rects) return;
+    const char* raw = env->GetStringUTFChars(encoded_rects, nullptr);
+    if (!raw) return;
+    g_xiaohe_decoder.UpdateGeometryFromEncoded(raw);
+    env->ReleaseStringUTFChars(encoded_rects, raw);
+}
+
+JNIEXPORT void JNICALL
+Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheConfigure(
+    JNIEnv* /*env*/, jobject /*thiz*/,
+    jint beam_width, jint max_edits, jdouble touch_weight,
+    jdouble exact_override_base, jdouble fuzzy_cost
+) {
+    volare::XiaoheDecoderConfig cfg = g_xiaohe_decoder.Config();
+    if (beam_width > 0) cfg.beam_width = static_cast<int>(beam_width);
+    if (max_edits >= 0) cfg.max_edits = static_cast<int>(max_edits);
+    if (touch_weight >= 0.0) cfg.touch_weight = touch_weight;
+    if (exact_override_base >= 0.0) cfg.exact_override_base_margin = exact_override_base;
+    if (fuzzy_cost >= 0.0) cfg.fuzzy_cost = fuzzy_cost;
+    g_xiaohe_decoder.SetConfig(cfg);
+}
+
+JNIEXPORT jint JNICALL
+Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheLoadLexicon(
+    JNIEnv* env, jobject /*thiz*/, jstring dict_paths_csv
+) {
+    if (!dict_paths_csv) return 0;
+    const char* raw = env->GetStringUTFChars(dict_paths_csv, nullptr);
+    if (!raw) return 0;
+    std::string paths(raw);
+    env->ReleaseStringUTFChars(dict_paths_csv, raw);
+    if (paths == g_xiaohe_loaded_paths && g_xiaohe_lexicon.Size() > 0) {
+        return static_cast<jint>(g_xiaohe_lexicon.Size());
+    }
+    g_xiaohe_lexicon.Clear();
+    std::stringstream ss(paths);
+    std::string item;
+    while (std::getline(ss, item, ',')) {
+        if (!item.empty()) {
+            g_xiaohe_lexicon.LoadRimeDictYaml(item, 0);
+        }
+    }
+    g_xiaohe_lexicon.Finalize();
+    g_xiaohe_loaded_paths = paths;
+    return static_cast<jint>(g_xiaohe_lexicon.Size());
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheDecodeShadow(
+    JNIEnv* env, jobject /*thiz*/,
+    jstring touch_seq_encoded, jint fuzzy_mask, jstring left_context, jint max_results
+) {
+    if (!touch_seq_encoded) return env->NewStringUTF("");
+    const char* raw_seq = env->GetStringUTFChars(touch_seq_encoded, nullptr);
+    if (!raw_seq) return env->NewStringUTF("");
+    std::string seq(raw_seq);
+    env->ReleaseStringUTFChars(touch_seq_encoded, raw_seq);
+
+    std::string left;
+    if (left_context) {
+        const char* raw_left = env->GetStringUTFChars(left_context, nullptr);
+        if (raw_left) {
+            left = raw_left;
+            env->ReleaseStringUTFChars(left_context, raw_left);
+        }
+    }
+
+    volare::XiaoheDecoderConfig cfg = g_xiaohe_decoder.Config();
+    if (max_results > 0) {
+        cfg.max_results = static_cast<int>(max_results);
+        g_xiaohe_decoder.SetConfig(cfg);
+    }
+
+    auto obs = volare::XiaoheLatticeDecoder::ParseTouchSequence(seq);
+    auto out = g_xiaohe_decoder.Decode(obs, g_xiaohe_lexicon, static_cast<uint32_t>(fuzzy_mask), left);
+
+    std::ostringstream oss;
+    oss << "META\t" << out.latency_micros << "\t"
+        << (out.exact_path_valid ? 1 : 0) << "\t"
+        << (out.top1_is_correction ? 1 : 0) << "\t"
+        << out.lattice_states_expanded << "\n";
+    for (const auto& c : out.candidates) {
+        oss << "CAND\t" << EscapeTsvField(c.text)
+            << "\t" << EscapeTsvField(c.pinyin)
+            << "\t" << EscapeTsvField(c.xiaohe_codes)
+            << "\t" << EscapeTsvField(c.edit_tags)
+            << "\t" << c.total_score
+            << "\t" << c.acoustic_score
+            << "\t" << c.lm_score
+            << "\t" << c.edit_count
+            << "\t" << (c.is_corrected ? 1 : 0)
+            << "\t" << (c.is_incomplete_tail ? 1 : 0) << "\n";
+    }
+    return env->NewStringUTF(oss.str().c_str());
 }
 
 } // extern "C"

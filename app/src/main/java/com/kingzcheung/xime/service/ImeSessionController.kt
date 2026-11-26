@@ -298,6 +298,37 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
                 service.endComposingInputBox()
             }
         }
+
+        triggerDeepSeekIfEligible(isAsciiMode, isComposing, displayCandidates)
+    }
+
+    private fun triggerDeepSeekIfEligible(
+        isAsciiMode: Boolean,
+        isComposing: Boolean,
+        displayCandidates: List<String>,
+    ) {
+        if (!isAsciiMode && isComposing && displayCandidates.isNotEmpty() && !service.isSecretEditor() && !com.kingzcheung.xime.settings.IncognitoState.active) {
+            val leftCtx = runCatching {
+                service.currentInputConnection?.getTextBeforeCursor(com.kingzcheung.xime.ai.DeepSeekConfig.MAX_LEFT_CONTEXT_CHARS, 0)
+                    ?.toString().orEmpty()
+            }.getOrDefault("")
+            service.deepSeekCoordinator.onComposingUpdated(
+                context = service,
+                editorInfo = service.currentInputEditorInfo,
+                snapshot = service.candidateState.value,
+                schemaId = service.uiState.value.currentSchemaId,
+                layoutName = "qwerty",
+                leftContext = leftCtx,
+                verifySuggestedText = { text -> service.rimeEngine.lookupText(text).isNotEmpty() },
+                isStillCurrent = { rev, input ->
+                    val cur = service.candidateState.value
+                    cur.isComposing && cur.engineRevision == rev && cur.inputText == input
+                },
+                onReordered = { updated -> service.candidateState.value = updated },
+            )
+        } else {
+            service.deepSeekCoordinator.cancelAll()
+        }
     }
 
     /** 九键「下一项」换了高亮：输入框模式里的编码跟着换成高亮候选的拼音。 */
@@ -469,6 +500,8 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
                 service.endComposingInputBox()
             }
         }
+
+        triggerDeepSeekIfEligible(isAsciiMode, isComposing, displayCandidates)
     }
 
     private val schemaRefreshRevision = java.util.concurrent.atomic.AtomicLong()

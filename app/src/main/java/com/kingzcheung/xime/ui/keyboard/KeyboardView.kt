@@ -1079,6 +1079,7 @@ fun KeyboardView(
                         callbacks.onHandwritingToggle?.invoke()
                     })
                     ToolbarButton.EDIT -> ({ viewModel.toggleOverlay(OverlayRoute.Edit) })
+                    ToolbarButton.AI_ASSISTANT -> ({ viewModel.toggleOverlay(OverlayRoute.AiAssistant) })
                     ToolbarButton.SETTINGS -> ({ callbacks.onSettings?.invoke(); viewModel.closeOverlay() })
                     // 字幕是独立全屏页面，键盘随之收起，麦克风交给字幕页。没装「字幕」插件就不出现（排列页也不列）。
                     ToolbarButton.CAPTION -> if (com.kingzcheung.xime.ui.caption.CaptionPlugin.isActive(quickContext))
@@ -1155,6 +1156,7 @@ fun KeyboardView(
                 item.action == "open_panel" && toolPanelOpenFor(state.toolPanelVisible, state.toolPanelPluginId, item.pluginId)
                 else item is ToolbarButtonItem.Builtin && when (item.button) {
                 ToolbarButton.EDIT -> (page as? KeyboardPage.Overlay)?.route == OverlayRoute.Edit
+                ToolbarButton.AI_ASSISTANT -> (page as? KeyboardPage.Overlay)?.route == OverlayRoute.AiAssistant
                 ToolbarButton.EMOJI -> (page as? KeyboardPage.Overlay)?.route == OverlayRoute.Emoji
                 ToolbarButton.CLIPBOARD -> (page as? KeyboardPage.Overlay)?.route is OverlayRoute.Clipboard
                 ToolbarButton.OCR -> (page as? KeyboardPage.Overlay)?.route == OverlayRoute.Ocr
@@ -2729,6 +2731,27 @@ fun KeyboardView(
                             enterKeyText = state.enterKeyText,
                         )
                     }
+                    is OverlayRoute.AiAssistant -> AiAssistantPanel(
+                        composingText = candidateState.value.inputText,
+                        readLeftContext = callbacks.readAiLeftContext,
+                        currentEditorInfo = callbacks.currentEditorInfo,
+                        onApplyCandidate = { chosen ->
+                            toolbarFeedback()
+                            (callbacks.onCommitExactText ?: callbacks.onCommitText)?.invoke(chosen)
+                            viewModel.closeOverlay()
+                        },
+                        onOpenAiSettings = {
+                            viewModel.closeOverlay()
+                            callbacks.onSettingsPage?.invoke(com.kingzcheung.xime.ui.settings.SettingsRoutes.AiAssistant)
+                        },
+                        onBack = { toolbarFeedback(); viewModel.closeOverlay() },
+                        backgroundColor = keyboardBgColor,
+                        textColor = keyTextColor,
+                        accentColor = accentColor,
+                        keyBgColor = keyBgColor,
+                        bottomPaddingDp = renderedBottomPaddingDp.dp,
+                        modifier = panelMaterial.fillMaxWidth().fillMaxHeight(),
+                    )
                     is OverlayRoute.Emoji -> EmojiKeyboardLayout(
                         onDeleteFace = callbacks.onDeleteKaomoji,
                         pickedKaomoji = pickedKaomoji,

@@ -11,34 +11,25 @@ import android.view.inputmethod.InputConnection
  * [forward] = right swipe: removes after the caret like the Delete key; the caret stays put.
  */
 internal class DistanceBackspace private constructor(
-    private val ic: InputConnection, private val original: Window, val forward: Boolean,
+    private val ic: InputConnection,
+    private val original: Window,
+    val forward: Boolean,
+    val granularity: Granularity = Granularity.CHARACTER,
 ) {
-    private data class Window(val caret: Int, val before: CharSequence, val after: String,
-        val styledAfter: CharSequence, val afterTruncated: Boolean)
-    private val stops = buildList {
-        val breaks = BreakIterator.getCharacterInstance()
-        if (forward) {
-            breaks.setText(original.after)
-            add(breaks.first())
-            var edge = breaks.next()
-            while (edge != BreakIterator.DONE) {
-                // If the right edge is truncated it might be in the middle of a grapheme.
-                if (edge == original.after.length && original.afterTruncated) break
-                add(edge)
-                edge = breaks.next()
-            }
-            return@buildList
-        }
-        breaks.setText(original.before.toString())
-        add(breaks.last())
-        var edge = breaks.previous()
-        while (edge != BreakIterator.DONE) {
-            // If the left edge is truncated it might be in the middle of a grapheme.
-            if (edge == 0 && original.caret > original.before.length) break
-            add(edge)
-            edge = breaks.previous()
+    enum class Granularity {
+        CHARACTER,
+        WORD,
+        SENTENCE;
+
+        companion object {
+            fun fromName(name: String?): Granularity =
+                entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: CHARACTER
         }
     }
+
+    private data class Window(val caret: Int, val before: CharSequence, val after: String,
+        val styledAfter: CharSequence, val afterTruncated: Boolean)
+    private val stops = computeStops(original, forward, granularity)
     private var cut = if (forward) 0 else original.before.length
     val remainingContext get() = if (forward) original.before.toString() else original.before.subSequence(0, cut).toString()
     val removedUnits get() = if (forward) 0 else original.before.length - cut
@@ -73,8 +64,58 @@ internal class DistanceBackspace private constructor(
         private const val AFTER = 24
         /** Forward deletion needs as much text after the caret as backward reads before it. */
         private const val FORWARD_AFTER = 512
-        fun open(ic: InputConnection, forward: Boolean = false): DistanceBackspace? =
-            read(ic, forward)?.let { DistanceBackspace(ic, it, forward) }
+        fun open(
+            ic: InputConnection,
+            forward: Boolean = false,
+            granularity: Granularity = Granularity.CHARACTER,
+        ): DistanceBackspace? =
+            read(ic, forward)?.let { DistanceBackspace(ic, it, forward, granularity) }
+
+        internal fun computeStops(text: String, forward: Boolean, granularity: Granularity): List<Int> =
+            computeStops(
+                Window(
+                    caret = if (forward) 0 else text.length,
+                    before = if (forward) "" else text,
+                    after = if (forward) text else "",
+                    styledAfter = if (forward) text else "",
+                    afterTruncated = false
+                ),
+                forward,
+                granularity
+            )
+
+        private fun computeStops(original: Window, forward: Boolean, granularity: Granularity): List<Int> = buildList {
+            val breaks = when (granularity) {
+                Granularity.CHARACTER -> BreakIterator.getCharacterInstance()
+                Granularity.WORD -> BreakIterator.getWordInstance()
+                Granularity.SENTENCE -> BreakIterator.getSentenceInstance()
+            }
+            val target = if (forward) original.after else original.before.toString()
+            breaks.setText(target)
+            if (forward) {
+                add(breaks.first())
+                var edge = breaks.next()
+                while (edge != BreakIterator.DONE) {
+                    if (edge == original.after.length && original.afterTruncated) break
+                    if (granularity != Granularity.WORD || !target.substring(last(), edge).isBlank() || edge == target.length) {
+                        add(edge)
+                    }
+                    edge = breaks.next()
+                }
+                if (last() != target.length && !original.afterTruncated) add(target.length)
+                return@buildList
+            }
+            add(breaks.last())
+            var edge = breaks.previous()
+            while (edge != BreakIterator.DONE) {
+                if (edge == 0 && original.caret > original.before.length) break
+                if (granularity != Granularity.WORD || !target.substring(edge, last()).isBlank() || edge == 0) {
+                    add(edge)
+                }
+                edge = breaks.previous()
+            }
+            if (last() != 0 && original.caret <= original.before.length) add(0)
+        }
 
         private fun read(ic: InputConnection, forward: Boolean): Window? {
             val afterLimit = if (forward) FORWARD_AFTER else AFTER

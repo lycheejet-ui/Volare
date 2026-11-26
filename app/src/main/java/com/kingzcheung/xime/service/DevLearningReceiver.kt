@@ -348,7 +348,7 @@ class DevLearningReceiver : BroadcastReceiver() {
         /** cell_set runs on its own thread; cell_state reports these. */
         @Volatile var cellApplying = false
         @Volatile var cellLast = "none"
-        const val ACTION = "com.cyletix.cyime.DEV_LEARNING"
+        const val ACTION = "com.volare.ime.DEV_LEARNING"
         const val TAG = "DevLearning"
         const val SETTINGS_PREFS = "kime_settings"
         const val SETTINGS_FILE = "kime_settings.json"

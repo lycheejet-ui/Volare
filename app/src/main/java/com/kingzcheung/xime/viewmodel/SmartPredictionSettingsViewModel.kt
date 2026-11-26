@@ -5,6 +5,11 @@ import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.kingzcheung.xime.association.AssociationManager
+import com.kingzcheung.xime.association.PersonalLearningData
+import com.kingzcheung.xime.data.RecentUsageStore
+import com.kingzcheung.xime.keyboard.TouchAdaptationStore
+import com.kingzcheung.xime.rime.ContextualCandidateReranker
+import com.kingzcheung.xime.rime.PersonalEntityStore
 import com.kingzcheung.xime.settings.SettingsPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,7 +28,12 @@ data class SmartPredictionUiState(
     val learningStatus: String = "",
     val isSaving: Boolean = false,
     val isLoading: Boolean = false,
-    val toastMessage: String? = null
+    val toastMessage: String? = null,
+    val personalizationPaused: Boolean = false,
+    val personalizationMode: String = "shadow",
+    val touchFeedbackEvents: Int = 0,
+    val personalEntityCount: Int = 0,
+    val shadowSummary: String = "",
 )
 
 class SmartPredictionSettingsViewModel(application: Application) : AndroidViewModel(application) {
@@ -32,7 +42,9 @@ class SmartPredictionSettingsViewModel(application: Application) : AndroidViewMo
     
     private val _uiState = MutableStateFlow(SmartPredictionUiState(
         isEnabled = SettingsPreferences.isSmartPredictionEnabled(context),
-        isInitialized = AssociationManager.isInitialized()
+        isInitialized = AssociationManager.isInitialized(),
+        personalizationPaused = SettingsPreferences.isPersonalizationPaused(context),
+        personalizationMode = SettingsPreferences.getPersonalizationMode(context),
     ))
     val uiState: StateFlow<SmartPredictionUiState> = _uiState.asStateFlow()
     
@@ -52,9 +64,32 @@ class SmartPredictionSettingsViewModel(application: Application) : AndroidViewMo
     }
 
     private suspend fun updateLearningCounts() {
-        val data = withContext(Dispatchers.IO) { AssociationManager.learningData(context) }
-        _uiState.update { it.copy(cacheSize = data.uniqueSequences, observations = data.observations,
-            profileSize = data.continuations.size) }
+        val data = withContext(Dispatchers.IO) {
+            TouchAdaptationStore.load(context)
+            PersonalEntityStore.defaultInstance.load(context)
+            AssociationManager.learningData(context)
+        }
+        val touchShadow = TouchAdaptationStore.model.snapshotShadowMetrics()
+        val rerankShadow = ContextualCandidateReranker.snapshotShadowMetrics()
+        val summary = buildString {
+            append("触点对照 ").append(touchShadow.comparisons).append(" 次")
+            if (touchShadow.comparisons > 0) {
+                append("（一致 ").append((touchShadow.agreementRate * 100).toInt()).append("%）")
+            }
+            append(" · 重排对照 ").append(rerankShadow.totalEvaluations).append(" 次")
+        }
+        _uiState.update {
+            it.copy(
+                cacheSize = data.uniqueSequences,
+                observations = data.observations,
+                profileSize = data.continuations.size,
+                personalizationPaused = SettingsPreferences.isPersonalizationPaused(context),
+                personalizationMode = SettingsPreferences.getPersonalizationMode(context),
+                touchFeedbackEvents = TouchAdaptationStore.model.totalFeedbackCount(),
+                personalEntityCount = PersonalEntityStore.defaultInstance.size(),
+                shadowSummary = summary,
+            )
+        }
     }
 
     /** 操作自己要换成功提示时写这里（比如导入的是文字文件），null 用 learningOperation 的默认提示。 */
@@ -160,6 +195,37 @@ class SmartPredictionSettingsViewModel(application: Application) : AndroidViewMo
         _uiState.update { it.copy(isInitialized = false, isLoading = false) }
     }
     
+    fun setPersonalizationPaused(paused: Boolean) {
+        SettingsPreferences.setPersonalizationPaused(context, paused)
+        _uiState.update {
+            it.copy(
+                personalizationPaused = paused,
+                toastMessage = if (paused) "已暂停个性化学习" else "已恢复个性化学习",
+            )
+        }
+    }
+
+    fun setPersonalizationMode(mode: String) {
+        SettingsPreferences.setPersonalizationMode(context, mode)
+        val label = when (mode) {
+            "active" -> "已启用个性化自适应"
+            "off" -> "已关闭个性化自适应"
+            else -> "已切换为仅对照评估（Shadow）"
+        }
+        _uiState.update { it.copy(personalizationMode = mode, toastMessage = label) }
+    }
+
+    fun resetTouchModelToDefault() = learningOperation("已重置触点模型为默认") {
+        TouchAdaptationStore.resetToDefault(context)
+    }
+
+    fun clearAllPersonalizationData() = learningOperation("已清空全部本机学习数据") {
+        TouchAdaptationStore.resetToDefault(context)
+        PersonalEntityStore.defaultInstance.clear(context)
+        RecentUsageStore.clear(context)
+        AssociationManager.importLearningData(context, PersonalLearningData(), merge = false)
+    }
+
     fun saveUserData() {
         learningOperation("已保存到本机；导出请使用“导出文件”") { AssociationManager.saveUserData() }
     }

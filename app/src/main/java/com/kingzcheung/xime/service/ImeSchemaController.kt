@@ -665,6 +665,7 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
      */
     internal fun switchSchema(schemaId: String, stayInHandwriting: Boolean = true, quiet: Boolean = false,
                               fromPending: Boolean = false) {
+        service.deepSeekCoordinator.cancelAll()
         if (service.editorInputPolicy.locksNativeInput) return
         if (schemaId == com.kingzcheung.xime.settings.InputModes.ENGLISH) {
             service.keyRouter.postRimeJob {

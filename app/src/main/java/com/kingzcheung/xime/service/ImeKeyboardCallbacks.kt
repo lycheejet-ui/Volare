@@ -317,6 +317,14 @@ internal fun rememberImeKeyboardCallbacks(
             onReloadConfig = { service.schemaController.reloadConfig() },
             onSettings = { service.schemaController.openSettings() },
             onSettingsPage = { service.schemaController.openSettings(it) },
+            readAiLeftContext = {
+                if (com.kingzcheung.xime.settings.IncognitoState.active || service.isSecretEditor()) ""
+                else runCatching {
+                    service.currentInputConnection?.getTextBeforeCursor(com.kingzcheung.xime.ai.DeepSeekConfig.MAX_TOOL_SNIPPET_CHARS, 0)
+                        ?.toString().orEmpty()
+                }.getOrDefault("")
+            },
+            currentEditorInfo = { service.currentInputEditorInfo },
             onSwitchSchema = { schemaId -> if (service.inputReadiness.ticket() != null) service.schemaController.switchSchema(schemaId) },
             onSwitchSchemaForLayout = { schemaId ->
                 if (service.inputReadiness.ticket() != null) service.schemaController.switchSchema(schemaId, stayInHandwriting = false)

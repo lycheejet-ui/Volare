@@ -51,7 +51,10 @@ internal class ImeDistanceBackspace(private val service: XimeInputMethodService,
                     withContext(Dispatchers.Main) {
                         if (current() && service.editorConnection() === ic) {
                             english = service.candidateState.value.pendingEnglishText
-                            document = DistanceBackspace.open(ic, forward)
+                            val granularity = DistanceBackspace.Granularity.fromName(
+                                com.kingzcheung.xime.settings.SettingsPreferences.getSwipeDeleteGranularity(service)
+                            )
+                            document = DistanceBackspace.open(ic, forward, granularity)
                         }
                     }
                 }

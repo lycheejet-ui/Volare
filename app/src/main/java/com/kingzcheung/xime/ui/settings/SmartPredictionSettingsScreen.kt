@@ -275,12 +275,113 @@ fun SmartPredictionSettingsContent(
             }
 
             item {
+                var paused by remember { mutableStateOf(uiState.personalizationPaused) }
+                var mode by remember { mutableStateOf(uiState.personalizationMode) }
+                LaunchedEffect(uiState.personalizationPaused, uiState.personalizationMode) {
+                    paused = uiState.personalizationPaused
+                    mode = uiState.personalizationMode
+                }
+                val toggles = com.kingzcheung.xime.ui.keyboard.rememberQuickToggleStates()
+                SettingsSection(title = "个性化触点与候选排序", content = {
+                    SettingsToggleItem(
+                        icon = Icons.TwoTone.AutoAwesome,
+                        title = "暂停个性化学习",
+                        subtitle = "暂停触点自适应与个人词频更新，保留已有数据",
+                        checked = paused,
+                        onCheckedChange = {
+                            paused = it
+                            viewModel.setPersonalizationPaused(it)
+                        },
+                        lockMessage = if (toggles.incognito) "无痕模式开着时已自动停止学习" else null,
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 16.dp),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+                    AssociationModeRow(
+                        title = "仅对照评估（Shadow，默认）",
+                        subtitle = "后台对比个性化与基线排序，不改变当前候选顺序",
+                        isSelected = mode == "shadow",
+                        onClick = {
+                            mode = "shadow"
+                            viewModel.setPersonalizationMode("shadow")
+                        }
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 16.dp),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+                    AssociationModeRow(
+                        title = "启用个性化自适应",
+                        subtitle = "结合个人触点偏移、场景与近期选词重排候选（绝不自动上屏）",
+                        isSelected = mode == "active",
+                        onClick = {
+                            mode = "active"
+                            viewModel.setPersonalizationMode("active")
+                        }
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 16.dp),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+                    AssociationModeRow(
+                        title = "关闭个性化自适应",
+                        subtitle = "仅使用基础词库与默认 QWERTY 触点先验",
+                        isSelected = mode == "off",
+                        onClick = {
+                            mode = "off"
+                            viewModel.setPersonalizationMode("off")
+                        }
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 16.dp),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "触点反馈样本：${uiState.touchFeedbackEvents} 次 · 个人实体词：${uiState.personalEntityCount} 条",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        if (uiState.shadowSummary.isNotBlank()) {
+                            Text(
+                                text = uiState.shadowSummary,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Text(
+                            text = "个人触点统计与习惯仅以脱敏聚合形式保存在本机，密码、验证码与无痕模式完全不学习，默认绝不上传云端。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedButton(
+                            onClick = viewModel::resetTouchModelToDefault,
+                            enabled = !uiState.isSaving,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("重置触点模型为默认") }
+                        OutlinedButton(
+                            onClick = viewModel::clearAllPersonalizationData,
+                            enabled = !uiState.isSaving,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("清空全部学习数据") }
+                    }
+                })
+            }
+
+            item {
                 LearningDataControls(
                     unique = uiState.cacheSize, observations = uiState.observations,
                     profileSize = uiState.profileSize, busy = uiState.isSaving,
                     status = uiState.learningStatus,
                     onSave = viewModel::saveUserData, onRefresh = viewModel::refreshCacheSize,
-                    onExport = { exportFile.launch("CyIME-personal-learning.json") },
+                    onExport = { exportFile.launch("Volare-personal-learning.json") },
                     // 不按类型筛：md、srt 等在很多手机上没有 text/plain 类型，选了再看内容是不是文字（用户 11-15：md 都选不了）
                     onImport = { importFile.launch(arrayOf("*/*")) }
                 )

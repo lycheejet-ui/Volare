@@ -23,6 +23,7 @@ import androidx.compose.material.icons.twotone.VisibilityOff
 import androidx.compose.material.icons.twotone.WidthFull
 import androidx.compose.material.icons.twotone.Padding
 import androidx.compose.material.icons.twotone.Explore
+import androidx.compose.material.icons.twotone.AutoAwesome
 import androidx.compose.material.icons.twotone.SwipeRight
 import androidx.compose.material.icons.twotone.Translate
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -62,21 +63,25 @@ enum class ToolbarButton(
     FOURTEEN_SWIPE("fourteen_swipe", "14键滑选", Icons.TwoTone.SwipeRight),
     KANA_HINTS("kana_hints", "假名提示", Icons.TwoTone.Translate),
     FLICK_DISC("flick_disc", "拂动圆盘", Icons.TwoTone.Explore),
+    AI_ASSISTANT("ai_assistant", "AI 助手", Icons.TwoTone.AutoAwesome),
     ARRANGE("arrange", "排列", Icons.TwoTone.Padding);
 
     companion object {
         // 仅在用户还没有保存工具栏偏好时使用，保留已有选择及顺序。
-        val DEFAULT_VISIBLE = linkedSetOf(SCHEMA, EMOJI, EDIT, CLIPBOARD, HANDWRITING_LOOKUP, VOICE)
+        val DEFAULT_VISIBLE = linkedSetOf(SCHEMA, EMOJI, EDIT, CLIPBOARD)
 
         /** 菜单默认一页 8 项（另加末尾的“排列”）：只放打字时会临时调整的入口，其余可在“排列”中加入。 */
-        // 字幕不在这份清单里：它是「字幕」插件的按钮，插件装上并启用时才放进菜单（CaptionPlugin）。
-        val DEFAULT_MENU = listOf(SETTINGS, FLOAT, OCR, SOUND, GLASS, INCOGNITO, FULL_SHAPE, ARRANGE)
+        val DEFAULT_MENU = listOf(SETTINGS, FLOAT, SOUND, GLASS, INCOGNITO, FULL_SHAPE, TRADITIONAL, AI_ASSISTANT, ARRANGE)
         /** 布局手势开关：默认排在菜单的“排列”之前（见 QuickActionLayout.defaultMenu），每个布局只显示适用的一两个。 */
         val LAYOUT_GESTURES = listOf(GLIDE, T9_FLICK, FOURTEEN_SWIPE, KANA_HINTS, FLICK_DISC)
         /** 开关类入口：菜单中显示开/关状态，工具栏中开启时高亮。 */
         val TOGGLES = setOf(SOUND, FLOATING, GLASS, INCOGNITO, FULL_SHAPE, TRADITIONAL) + LAYOUT_GESTURES
 
-        val CUSTOMIZABLE = entries.toList()
+        private val VOLARE_EXCLUDED = setOf(
+            OCR, HANDWRITING_LOOKUP, VOICE, CAPTION,
+            T9_FLICK, FOURTEEN_SWIPE, KANA_HINTS, FLICK_DISC
+        )
+        val CUSTOMIZABLE = entries.filterNot { it in VOLARE_EXCLUDED }
 
         /** 已移除的旧版“固定内容”（quick_phrase）并入剪贴板。 */
         private const val LEGACY_QUICK_PHRASE = "quick_phrase"

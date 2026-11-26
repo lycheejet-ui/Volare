@@ -51,7 +51,6 @@ class AsrInferenceService : Service() {
     private val captionGeneration = AtomicLong()
     private val speakerTracker = SpeakerTracker()
     private val embeddingSource = EmbeddingSource { samples -> embed(samples) }
-    private var speakerExtractor: com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractor? = null
     private var speakerModelPath: String? = null
     private val idleRelease = Runnable {
         synchronized(lock) {
@@ -75,15 +74,7 @@ class AsrInferenceService : Service() {
         idleHandler.removeCallbacks(refinerRelease)
     }
 
-    private fun embed(samples: FloatArray): FloatArray? {
-        val extractor = synchronized(lock) { speakerExtractor } ?: return null
-        val stream = extractor.createStream()
-        try {
-            stream.acceptWaveform(samples, 16000)
-            stream.inputFinished()
-            return if (extractor.isReady(stream)) extractor.compute(stream) else null
-        } finally { stream.release() }
-    }
+    private fun embed(samples: FloatArray): FloatArray? = null
 
     private fun seedKnownVoices() {
         for (voice in KnownVoices.list(this)) KnownVoices.print(this, voice.id)?.let { speakerTracker.seedKnown(voice.id, it) }
@@ -106,17 +97,10 @@ class AsrInferenceService : Service() {
     }
 
     private fun loadSpeakerModel(path: String) = synchronized(lock) {
-        if (speakerModelPath == path && speakerExtractor != null) return@synchronized
-        releaseSpeakerModel()
-        // No AssetManager: the model lives in filesDir, like the recognizers.
-        speakerExtractor = com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractor(
-            config = com.k2fsa.sherpa.onnx.SpeakerEmbeddingExtractorConfig(model = path, numThreads = 1))
         speakerModelPath = path
     }
 
     private fun releaseSpeakerModel() = synchronized(lock) {
-        try { speakerExtractor?.release() } catch (_: Exception) { }
-        speakerExtractor = null
         speakerModelPath = null
     }
 

@@ -22,6 +22,7 @@ target_include_directories(rime_jni PRIVATE
     ${CMAKE_SOURCE_DIR}/librime/src
     ${CMAKE_BINARY_DIR}/librime/src
     ${CMAKE_SOURCE_DIR}/librime-t9/src
+    ${CMAKE_SOURCE_DIR}/cyime_rime
 )
 
 # 链接 librime 和其他依赖库

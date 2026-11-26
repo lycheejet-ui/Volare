@@ -464,6 +464,26 @@ object SettingsPreferences {
         getPrefs(context).edit().putBoolean(KEY_LOCK_WORD_ORDER, enabled).apply()
     }
 
+    /** Volare Phase 4: 暂停个性化触点与候选重排学习（保留已有本机统计，仅停止新增/更新）。 */
+    const val KEY_PERSONALIZATION_PAUSED = "volare_personalization_paused"
+
+    fun isPersonalizationPaused(context: Context): Boolean =
+        getPrefs(context).getBoolean(KEY_PERSONALIZATION_PAUSED, false)
+
+    fun setPersonalizationPaused(context: Context, paused: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_PERSONALIZATION_PAUSED, paused).apply()
+    }
+
+    /** Volare Phase 4: 个性化自适应模式（off / shadow / active，默认 shadow 对照评估）。 */
+    const val KEY_PERSONALIZATION_MODE = "volare_personalization_mode"
+
+    fun getPersonalizationMode(context: Context): String =
+        getPrefs(context).getString(KEY_PERSONALIZATION_MODE, "shadow") ?: "shadow"
+
+    fun setPersonalizationMode(context: Context, mode: String) {
+        getPrefs(context).edit().putString(KEY_PERSONALIZATION_MODE, mode).apply()
+    }
+
     /**
      * 「记录密码等敏感内容」(#95)，默认关：密码管理器复制的、在密码框里复制的内容记进剪贴板历史，
      * 显示成圆点、1 小时后删除、不同步不导出。无痕开着时照样不记。
@@ -1091,6 +1111,25 @@ object SettingsPreferences {
 
     fun setSpaceCommitAssociationEnabled(context: Context, enabled: Boolean) {
         getPrefs(context).edit().putBoolean(KEY_SPACE_COMMIT_ASSOCIATION, enabled).apply()
+    }
+
+    private const val KEY_DOUBLE_SPACE_PERIOD = "double_space_period"
+    private const val KEY_SWIPE_DELETE_GRANULARITY = "swipe_delete_granularity"
+
+    /** 双击空格输入句号（中文输「。」，英文输「.」），默认开启。 */
+    fun isDoubleSpacePeriodEnabled(context: Context): Boolean =
+        getPrefs(context).getBoolean(KEY_DOUBLE_SPACE_PERIOD, true)
+
+    fun setDoubleSpacePeriodEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_DOUBLE_SPACE_PERIOD, enabled).apply()
+    }
+
+    /** 滑动删除粒度（CHARACTER / WORD / SENTENCE），默认 CHARACTER。 */
+    fun getSwipeDeleteGranularity(context: Context): String =
+        getPrefs(context).getString(KEY_SWIPE_DELETE_GRANULARITY, "CHARACTER") ?: "CHARACTER"
+
+    fun setSwipeDeleteGranularity(context: Context, granularity: String) {
+        getPrefs(context).edit().putString(KEY_SWIPE_DELETE_GRANULARITY, granularity).apply()
     }
 
     /**

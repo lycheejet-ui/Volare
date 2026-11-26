@@ -484,62 +484,48 @@ internal data class TypoCorrectionSupport(val fullPinyin: Boolean, val doublePin
     }
 }
 
-/** 模糊音：每组一行开关，默认全关；改了在后台写方案补丁，输入法重新部署后生效（见 [SpellingPatches]）。放在「语言与方案」。 */
+/** 模糊音：全拼与小鹤双拼各自独立配置，默认全关；改了在后台写方案补丁，输入法重新部署后生效（见 [SpellingPatches]）。 */
 @Composable
 internal fun FuzzyPinyinSection() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var enabled by remember { mutableStateOf(SpellingPatches.fuzzy(context)) }
-    var doublePinyin by remember { mutableStateOf(SpellingPatches.fuzzyDoublePinyin(context)) }
-    var t9Digits by remember { mutableStateOf(SpellingPatches.fuzzyT9Digits(context)) }
-    // 现在打的是双拼而开关关着：下面各组对双拼不起作用（10-31 反馈小鹤 bkgr 出不来宾馆）。
-    val usingDoublePinyin = remember { runCatching { SpellingPatches.usingDoublePinyin(context) }.getOrDefault(false) }
-    // 「模糊音也用于双拼」默认开；11-01 起只给关掉过它的人显示，好让他们开回来（用户 11-01 批准）。
-    val showDoublePinyinSwitch = remember { !doublePinyin }
+    var targetDoublePinyin by remember { mutableStateOf(runCatching { SpellingPatches.usingDoublePinyin(context) }.getOrDefault(true)) }
+    var fullEnabled by remember { mutableStateOf(SpellingPatches.fuzzyForFullPinyin(context)) }
+    var doubleEnabled by remember { mutableStateOf(SpellingPatches.fuzzyForDoublePinyin(context)) }
+    val activeEnabled = if (targetDoublePinyin) doubleEnabled else fullEnabled
+
     Column(Modifier.settingsSearchAnchor("模糊音")) {
         SettingsSection(title = "模糊音", content = {
-            Text("九键点左侧读音时，颜色浅的是相近读音。14 键双拼不适用。",
+            Text("全拼与小鹤双拼的模糊音互相独立，可分别开关 in/ing、en/eng 等音组。",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-            // 用户 11-02：九键按数字也模糊很耗性能，做成开关、默认关，开关和每组下面写实测代价，卡了自己关。
-            SettingsToggleItem(Icons.TwoTone.Hearing, "九键按数字也模糊",
-                "九键按数字时也用下面开着的模糊音，开得越多越慢",
-                checked = t9Digits, onCheckedChange = { on ->
-                    SpellingPatches.setFuzzyT9Digits(context, on)
-                    t9Digits = on
-                    scope.launch(Dispatchers.IO) { runCatching { SpellingPatches.apply(context) } }
-                },
-                // 它只把下面开着的组用到数字上；一组都没开时没有效果，置灰写明（存的值不变）。
-                lockMessage = if (enabled.isEmpty()) "下面至少开一组才起作用" else null,
-                extraCost = {
-                    PerformanceCostTotalNote(enabled.mapTo(linkedSetOf()) { com.kingzcheung.xime.settings.PerformanceCosts.Item.t9Fuzzy(it) },
-                        label = "性能开销(已开的 ${enabled.size} 组合计)", tag = "t9-fuzzy-digits")
-                })
-            if (showDoublePinyinSwitch) {
-                HorizontalDivider()
-                SettingsToggleItem(Icons.TwoTone.Hearing, "模糊音也用于双拼",
-                    "双拼也用下面的模糊音",
-                    checked = doublePinyin, onCheckedChange = { on ->
-                        SpellingPatches.setFuzzyDoublePinyin(context, on)
-                        doublePinyin = on
-                        scope.launch(Dispatchers.IO) { runCatching { SpellingPatches.apply(context) } }
-                    })
-                if (usingDoublePinyin && !doublePinyin) Text("打开上面的开关后，双拼才用模糊音",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp).testTag("fuzzy-double-pinyin-hint"))
+            SingleChoiceSegmentedButtonRow(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+            ) {
+                SegmentedButton(
+                    selected = targetDoublePinyin,
+                    onClick = { targetDoublePinyin = true },
+                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
+                ) { Text("小鹤双拼") }
+                SegmentedButton(
+                    selected = !targetDoublePinyin,
+                    onClick = { targetDoublePinyin = false },
+                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
+                ) { Text("全拼") }
             }
             SpellingPatches.Fuzzy.entries.forEach { item ->
                 HorizontalDivider()
                 SettingsToggleItem(Icons.TwoTone.Hearing, item.title, item.example,
-                    checked = item in enabled, onCheckedChange = { on ->
-                        SpellingPatches.setFuzzy(context, item, on)
-                        enabled = SpellingPatches.fuzzy(context)
+                    checked = item in activeEnabled, onCheckedChange = { on ->
+                        if (targetDoublePinyin) {
+                            SpellingPatches.setFuzzyForDoublePinyin(context, item, on)
+                            doubleEnabled = SpellingPatches.fuzzyForDoublePinyin(context)
+                        } else {
+                            SpellingPatches.setFuzzyForFullPinyin(context, item, on)
+                            fullEnabled = SpellingPatches.fuzzyForFullPinyin(context)
+                        }
                         scope.launch(Dispatchers.IO) { runCatching { SpellingPatches.apply(context) } }
-                    }, costItem = com.kingzcheung.xime.settings.PerformanceCosts.Item.fuzzy(item),
-                    // 「九键按数字也模糊」开着时，再写这一组在九键上的代价（另在九键上实测）。
-                    extraCost = if (!t9Digits) null else {
-                        { PerformanceCostNote(com.kingzcheung.xime.settings.PerformanceCosts.Item.t9Fuzzy(item), label = "九键性能开销") }
-                    })
+                    }, costItem = com.kingzcheung.xime.settings.PerformanceCosts.Item.fuzzy(item))
             }
         })
     }

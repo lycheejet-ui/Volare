@@ -715,6 +715,89 @@ object PersonalDictManager {
         return out
     }
 
+    data class PhraseImportResult(
+        val success: Boolean,
+        val importedCount: Int,
+        val skippedCount: Int,
+        val errorMessage: String? = null,
+    )
+
+    /**
+     * 校验并原子化导入用户短语/专有词（人名、公司、专业词、缩写）：
+     * - 校验大小（<= 4MB）、拒绝 NUL/二进制损坏内容、逐行验证词条长度与编码合法性
+     * - 无有效词条时绝不覆盖现有文件；写盘前备份原字节并在写失败时回滚，避免损坏用户词库。
+     */
+    fun importCustomPhrasesValidated(
+        context: Context,
+        rawBytes: ByteArray,
+        schemaId: String? = null,
+        merge: Boolean = true,
+    ): PhraseImportResult {
+        if (rawBytes.isEmpty()) {
+            return PhraseImportResult(false, 0, 0, "导入文件为空，已保留原词库")
+        }
+        if (rawBytes.size > 4 * 1024 * 1024) {
+            return PhraseImportResult(false, 0, 0, "短语文件超过 4 MB 上限")
+        }
+        if (rawBytes.any { it == 0.toByte() }) {
+            return PhraseImportResult(false, 0, 0, "检测到二进制/NUL 损坏内容，已拒绝导入并保持原词库不变")
+        }
+        val text = runCatching { rawBytes.toString(Charsets.UTF_8).removePrefix("\uFEFF") }.getOrNull()
+            ?: return PhraseImportResult(false, 0, 0, "编码无法按 UTF-8 解析，已保留原词库")
+
+        val controlChars = text.count { it.isISOControl() && it != '\n' && it != '\r' && it != '\t' }
+        if (controlChars * 100 > text.length) {
+            return PhraseImportResult(false, 0, 0, "包含异常控制字符，已保留原词库")
+        }
+
+        val parsed = mutableListOf<DictEntry>()
+        var skipped = 0
+        for (rawLine in text.lineSequence()) {
+            val line = rawLine.trim()
+            if (line.isEmpty() || line.startsWith('#')) continue
+            val parts = if ('\t' in line) line.split('\t') else line.split(Regex("\\s+"), limit = 3)
+            if (parts.size < 2) {
+                skipped++
+                continue
+            }
+            val word = parts[0].trim()
+            val code = parts[1].trim()
+            val weight = parts.getOrNull(2)?.trim()?.toIntOrNull()?.coerceIn(0, 1_000_000)
+            if (word.isEmpty() || word.length > 64 || code.isEmpty() || code.length > 32 ||
+                code.any { it.isWhitespace() || it.isISOControl() }
+            ) {
+                skipped++
+                continue
+            }
+            parsed.add(DictEntry(word, code, weight))
+        }
+        if (parsed.isEmpty()) {
+            return PhraseImportResult(false, 0, skipped, "未解析到合法词条（格式应为：词条<Tab>编码），已保持原词库不变")
+        }
+
+        val file = getCustomPhraseFile(context, schemaId)
+        val backupBytes = if (file.isFile) runCatching { file.readBytes() }.getOrNull() else null
+        val finalEntries = if (merge) {
+            val existing = loadCustomPhrases(context, schemaId)
+            val byKey = LinkedHashMap<Pair<String, String>, DictEntry>(existing.size + parsed.size)
+            existing.forEach { byKey[it.word to it.code] = it }
+            parsed.forEach { byKey[it.word to it.code] = it }
+            byKey.values.toList()
+        } else {
+            parsed
+        }
+
+        return runCatching {
+            saveCustomPhrases(context, schemaId, finalEntries)
+            PhraseImportResult(true, parsed.size, skipped, null)
+        }.getOrElse { err ->
+            runCatching {
+                if (backupBytes != null) file.writeBytes(backupBytes)
+            }
+            PhraseImportResult(false, 0, skipped, "写入失败并已回滚：${err.message}")
+        }
+    }
+
     internal fun buildStableDbText(header: String, entries: List<DictEntry>): String {
         val sb = StringBuilder()
         sb.append(header.trimEnd('\n', '\r')).append('\n')
