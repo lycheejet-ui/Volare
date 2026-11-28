@@ -43,14 +43,11 @@ object InstallIntegrity {
     @Volatile
     private var cached: Result? = null
 
-    /** 第一次调用要读包信息，放后台线程；之后直接返回缓存。 */
+    /** 个人版 Volare 使用自建签名发布，已停用原 CyIME 作者证书校验，统一返回 [Result.SKIPPED]。 */
     fun check(context: Context): Result {
         cached?.let { return it }
-        val result = if (BuildConfig.DEBUG) Result.SKIPPED else readSigners(context).let { signers ->
-            if (signers == null) Result.UNKNOWN else classify(signers.first, signers.second)
-        }
-        cached = result
-        return result
+        cached = Result.SKIPPED
+        return Result.SKIPPED
     }
 
     /**

@@ -471,7 +471,7 @@ Zipformer · 日语原版	Zipformer · Japanese original
 只中文滑行	Chinese glide only
 中文、英文都滑行	Glide for Chinese and English
 未允许相机，可稍后重试	Camera not allowed; try again later
-请先选择 CyIME 输入法	Please select CyIME as the keyboard first
+请先选择 Volare 输入法	Please select Volare as the keyboard first
 移动或缩放图片，将文字放入中间框	Move or zoom the image to put the text in the center frame
 无法读取图片，请重新选择	Can't read the image. Please choose again
 正在识别…	Recognizing…
@@ -585,8 +585,6 @@ WS 连接失败	WS connection failed
 正在恢复备份…	Restoring backup…
 正在加载输入法引擎...	Loading input engine...
 初始化失败	Initialization failed
-非官方安装包	Unofficial installer
-这个 CyIME 不是作者签名发布的，可能被人改过。输入法能看到你打的每个字，请卸载后从官方下载页重新安装。	This CyIME wasn't signed and released by the author and may have been modified. A keyboard can see everything you type, so please uninstall it and reinstall from the official download page.
 去下载	Download
 知道了	Got it
 语音会话尚未启动	Voice session not started
@@ -687,7 +685,6 @@ candidate_transform(T9) 连续失败 {0} 次，禁用当前实例的变换；重
 逗号	=
 句号	=
 问号	=
-CyIME 不是官方安装包，可能被人改过，请从官方下载页重装	This CyIME isn't an official build and may have been modified. Please reinstall from the official download page
 正在加载键盘配置...	Loading keyboard settings...
 正在准备词库，首次使用需要稍候...	Preparing the dictionary; the first time takes a moment...
 输入会话未就绪	Input session not ready
@@ -4109,3 +4106,9 @@ Rime 官方五笔86，支持拼音反查。	Official Rime Wubi 86 with pinyin lo
 上下滑输入符号的距离	Swipe distance for symbols
 长句拖选改局部	Drag to edit long sentences
 首选超过 6 个字时，按住拖过一段就只改这一段；按住不拖照旧出固定、删除	When the first candidate is over 6 characters, hold and drag across part of it to change only that part; holding without dragging still opens pin and delete
+小鹤双拼 · 全拼 · 英文智能输入法	Xiaohe Shuangpin · Full pinyin · English smart keyboard
+启用 Volare	Enable Volare
+选择 Volare	Select Volare
+请在系统输入法列表中启用 Volare，并将 Volare 设为当前输入法。	Please enable Volare in system input method settings and set Volare as your active keyboard.
+打开输入法设置	Open IME Settings
+选择输入法	Select Input Method

@@ -1126,6 +1126,9 @@ fun KeyboardLayout(
                     // 底排保留共用权重及逗号/地球等宽；宽屏实体字母错位不移动底排。
                     // 注音的底排同 26 键的比例（首行 11 键不是旧式布局）。
                     val bottom = letterKeyboardBottomRow(keyRows, fourteenKey || zhuyin)
+                    // V1.4：合并底排重复的数字/符号切换键为单一 ?123 切换键（占 1.5f，释放 0.9f 归还空格，总宽维持 10.0f）。
+                    val singleModeWeight = bottom.mode + 0.3f
+                    val extraSpaceFromSingleMode = (bottom.mode * 2f) - singleModeWeight
                     // 空格左侧逗号、右侧句号；只开逗号时沿用原配置的逗号键。
                     val bottomPrefs = LocalKeyboardInputPreferences.current
                     val commaOnLeft = bottomPrefs.qwertyCommaKey
@@ -1135,7 +1138,7 @@ fun KeyboardLayout(
                         punctuationFull, english = isAsciiMode || uiState.inputProfile.language.typesLettersDirectly,
                         japanese = LocalKeyboardPunctuation.current?.japanese == true)
                     val punctuationCount = (if (commaOnLeft) 1 else 0) + (if (periodOnRight) 1 else 0)
-                    val bottomSpaceWeight = bottom.space + bottom.punctuation * (1 - punctuationCount)
+                    val bottomSpaceWeight = bottom.space + extraSpaceFromSingleMode + bottom.punctuation * (1 - punctuationCount)
                     // 键面写什么就上屏什么：只有与当前宽度一致的全角标点走普通按键；
                     // 半角模式下滑的全角标点、中文状态的半角标点都原样上屏，避免被宽度设置转回去。
                     val commitPunctuation: (String) -> Unit = { text ->
@@ -1182,26 +1185,29 @@ fun KeyboardLayout(
                         if (isVoiceMode && !isVoiceSticky) {
                             DummyKeyButton(
                                 backgroundColor = specialKeyBackgroundColor.copy(alpha = 0.5f),
-                                modifier = Modifier.weight(bottom.mode * 2)
+                                modifier = Modifier.weight(singleModeWeight)
                             )
                             if (commaOnLeft) DummyKeyButton(
                                 backgroundColor = specialKeyBackgroundColor.copy(alpha = 0.5f),
                                 modifier = Modifier.weight(bottom.punctuation)
                             )
                         } else {
-                            for (slot in com.kingzcheung.xime.keyboard.modeSlotOrder(numberRowPrefs.swapModeKeys)) {
-                                KeyboardModeKey(
-                                    slot = slot, onKeyPress = onKeyPress,
-                                    backgroundColor = specialKeyBackgroundColor,
-                                    textColor = specialKeyTextColor,
-                                    modifier = Modifier.weight(bottom.mode),
-                                    onKeyPressDown = onKeyPressDown,
-                                    shadowEnabled = shadowEnabled, shadowElevation = shadowElevation,
-                                    shadowShapeRadius = shadowShapeRadius,
-                                    ctrlTargets = shiftSlideTargets,
-                                    onCtrlShortcut = { letter ->
+                            CompositionLocalProvider(LocalKeyboardPunctuation provides null) {
+                                CtrlSymbolKeyButton(
+                                    text = "?123",
+                                    targets = shiftSlideTargets,
+                                    holdMillis = LocalKeyboardInputPreferences.current.symbolKeyHoldMs,
+                                    onOpenSymbols = { onKeyPress("mode_change_common_symbol") },
+                                    onShortcut = { letter ->
                                         onGestureAction(GestureAction.COMMAND, com.kingzcheung.xime.keyboard.CtrlShortcuts.command(letter))
                                     },
+                                    onPressDown = { onKeyPressDown?.invoke("mode_change") },
+                                    backgroundColor = specialKeyBackgroundColor,
+                                    textColor = specialKeyTextColor,
+                                    modifier = Modifier.weight(singleModeWeight).testTag("mode-switch-key"),
+                                    shadowEnabled = shadowEnabled,
+                                    shadowElevation = shadowElevation,
+                                    shadowShapeRadius = shadowShapeRadius,
                                 )
                             }
 
@@ -1322,7 +1328,7 @@ fun KeyboardLayout(
 
                         // 分体时空格在中线处分成左右两块，两块都是完整的空格键。
                         val spaceParts = if (splitKeyboard) SplitKeyboardGeometry.spaceSplit(bottom, bottomSpaceWeight,
-                            bottom.mode * 2f + if (commaOnLeft) bottom.punctuation else 0f).toList()
+                            singleModeWeight + if (commaOnLeft) bottom.punctuation else 0f).toList()
                             else listOf(bottomSpaceWeight)
                         spaceParts.forEachIndexed { part, spaceWeight ->
                             if (part > 0) SplitGapSpacer(3, splitGapDp)

@@ -5,6 +5,21 @@
 
 ---
 
+## [1.4.0] — 品牌残留清理、候选栏交互、预编辑异常与统一符号页优化（2026-11-28）
+
+### Fixed
+- **彻底移除 CyIME 非官方安装包弹窗与后台 Toast 警告**：移除 [MainActivity.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/MainActivity.kt) 启动弹窗与 [XimeInputMethodService.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/service/XimeInputMethodService.kt) 后台签名校验 Toast，[InstallIntegrity.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/security/InstallIntegrity.kt) 运行期固定跳过并清理 [en.tsv](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/assets/i18n/en.tsv) 残留警告译文，保留 `AppUpdater` 与系统 IME 安全提示。
+- **修复拼音预编辑栏出现 `extra_mid:n` 等诊断标签异常**：阻止 [XiaoheCorrectionEngine.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/rime/XiaoheCorrectionEngine.kt) 将 C++ 格点 `editTags` 写入候选 `correction` 字段，并在 [CorrectionMarks.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/rime/CorrectionMarks.kt)、[ImeSessionController.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/service/ImeSessionController.kt) 与 [CandidateBar.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/ui/keyboard/CandidateBar.kt) 加入 `isValidMarks` 严格语法校验。
+
+### Changed
+- **用户可见品牌与引导全面统一为 Volare**：更新 [SettingsMainScreen.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/ui/settings/SettingsMainScreen.kt)、[KeyboardSettingsScaffold.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/ui/settings/KeyboardSettingsScaffold.kt)、[DocumentOcrActivity.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/ocr/DocumentOcrActivity.kt) 等设置与引导文案（新增未启用/未选定 Volare 快捷引导卡片）。
+- **候选栏右端改为展开/收起切换按钮**：[SettingsPreferences.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/settings/SettingsPreferences.kt) 与 [CandidateBar.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/ui/keyboard/CandidateBar.kt) 移除右端关闭按钮，统一提供 `▼` 展开与 `▲` 收起交互。
+- **合并底部符号切换键并重构 Page 2 / Page 3 符号页**：[KeyboardLayout.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/ui/keyboard/KeyboardLayout.kt) 与 [CommonSymbolKeyboardLayout.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/ui/keyboard/CommonSymbolKeyboardLayout.kt) 将逗号左侧合并为单一 `?123` 键，并与 `=\<` / `ABC` 共享左下角固定键位。
+
+### Verification
+- 新增 [VolareV14FixesTest.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/test/java/com/kingzcheung/xime/VolareV14FixesTest.kt)（`4/4 PASS`）；45 套单元测试 `270 passed, 0 failed, 2 skipped`。
+- Debug (`60.95 MB`) 与 Release (`33.83 MB`) 产物通过构建；完成 `Medium_Phone_API_37.0` 模拟器全链路验证并生成 9 张截图，详见 [V1_4_FIX_AND_ACCEPTANCE_REPORT.md](file:///Users/JethroLai/Downloads/volāre/volare-dev/V1_4_FIX_AND_ACCEPTANCE_REPORT.md)。
+
 ## [1.3.0] — 编译产物瘦身、Gboard 风格 UI 重构、双拼纠错输出拼音 P0 修复（2026-11-27）
 
 ### Fixed (P0 Double-Pinyin Hanzi Decoding)

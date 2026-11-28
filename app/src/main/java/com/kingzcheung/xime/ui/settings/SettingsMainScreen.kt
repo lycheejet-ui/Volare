@@ -40,6 +40,7 @@ import androidx.compose.material.icons.twotone.Swipe
 import androidx.compose.material.icons.twotone.TableChart
 import androidx.compose.material.icons.twotone.ToggleOn
 import androidx.compose.material.icons.twotone.Vibration
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -47,6 +48,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MediumTopAppBar
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -195,12 +197,52 @@ fun SettingsMainContent(
                         if (!entryStatus.imeEnabled) {
                             FilledTonalButton(onClick = {
                                 context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
-                            }) { Text("启用") }
+                            }) { Text("启用 Volare") }
                         } else if (!entryStatus.imeSelected) {
                             FilledTonalButton(onClick = {
                                 val imm = context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as InputMethodManager
                                 imm.showInputMethodPicker()
-                            }) { Text("切换") }
+                            }) { Text("选择 Volare") }
+                        }
+                    }
+                }
+            }
+            if (!entryStatus.imeEnabled || !entryStatus.imeSelected) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = "启用 Volare",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                            Text(
+                                text = "请在系统输入法列表中启用 Volare，并将 Volare 设为当前输入法。",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = {
+                                    runCatching {
+                                        context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+                                    }.onFailure {
+                                        context.startActivity(Intent(Settings.ACTION_SETTINGS))
+                                    }
+                                }) { Text("打开输入法设置") }
+                                Button(onClick = {
+                                    val imm = context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                                    imm.showInputMethodPicker()
+                                }) { Text("选择输入法") }
+                            }
                         }
                     }
                 }

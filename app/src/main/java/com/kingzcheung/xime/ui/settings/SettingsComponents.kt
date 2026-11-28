@@ -760,7 +760,7 @@ fun CodeDisplayCard(
                             if (showCodeInInputBox) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        text = "CyIME shu ru fa",
+                                        text = "Volare shu ru fa",
                                         fontSize = 12.sp,
                                         color = onSurface,
                                         maxLines = 1
@@ -972,7 +972,7 @@ fun PreeditStyleCard(
 fun CodeDisplayCardPreview_SelectedWithCode() {
     XimeTheme {
         CodeDisplayCard(
-            title = "CyIME",
+            title = "Volare",
             isSelected = true,
             showCodeInInputBox = true,
             onClick = {},
@@ -988,7 +988,7 @@ fun CodeDisplayCardPreview_SelectedWithCode() {
 fun CodeDisplayCardPreview_NotSelectedNoCode() {
     XimeTheme {
         CodeDisplayCard(
-            title = "CyIME",
+            title = "Volare",
             isSelected = true,
             showCodeInInputBox = false,
             onClick = {},

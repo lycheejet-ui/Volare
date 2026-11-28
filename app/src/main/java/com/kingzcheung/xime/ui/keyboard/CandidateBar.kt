@@ -353,16 +353,11 @@ fun CandidateBar(
     // 取消键开着、⊗ 关着时联想左边仍是「‹」（和以前一样）。
     val showCompositionCancel = state !is CandidateBarState.Idle && callbacks.onCancelInput != null &&
         (showCancelButton || (closesAssociation && associationCancelCross))
-    // 开了「候选滑到头回弹展开」又选了「关闭键位置：右边」（11-22 他）：取消／关联想画成「×」放在右边收起键盘那一格，
-    // 左边不放；打字时点它取消、出联想时点它关联想、回到空闲后同一个位置是收起键盘。开关关着时和 1.15.101 一样。
-    // 「右边一处关」= 左右滑展开开着且关闭键放右边：右边那一格只用来关，▾/▴ 不放（展开、收回只靠滑）。
-    // 其余（「经典」，滑不滑都一样）右边照 1.15.101 放 ▾/▴（11-23 他选：左右滑单独做开关，经典也能滑）。
-    val rightCloses = swipeExpand && closeOnRight
-    // 「收键盘」（= 1.15.103，11-24 他：还有人要）：右边打字、联想、展开着都是收起键盘，左边「‹」照取消按钮开关，展开靠滑。
-    val rightHides = swipeExpand && hidesOnRight && !rightCloses
-    // 「经典」不看「显示 ‹ 取消键」「关联想用 ⊗」：那两个开关只管左边（11-23 设置改版，「经典」下不显示它们）。
-    val closeAtRight = rightCloses && state !is CandidateBarState.Idle && callbacks.onCancelInput != null
-    val cancelAtLeft = showCompositionCancel && !rightCloses
+    // V1.4：候选栏最右侧统一提供向下展开 / 向上收起箭头（不再显示 X 关闭按钮）。
+    val rightCloses = false
+    val rightHides = swipeExpand && hidesOnRight
+    val closeAtRight = false
+    val cancelAtLeft = showCompositionCancel
     // 「<」右边那 4dp：开了「候选滑到头回弹展开」、后面是候选行时算拉动区的一部分（11-21 平板上按在空白处拉不动）；
     // 开关关着时和 1.15.101 一样画在拉动区外面。
     val pullLeadingGap = if (swipeExpand && cancelAtLeft && inlineSuggestions.isEmpty()) 4.dp else 0.dp
@@ -424,7 +419,7 @@ fun CandidateBar(
             displayCandidates = emptyList()
             // 展开时和打字候选一样：栏里能放几个放几个，展开页从放不下的那个接着排（用户 11-03：只显示一个「除」）。
             displayAssociation = s.candidates.take(maxOf(PredictionManager.MAX_ASSOCIATION_COUNT, s.highlightIndex + 1))
-            hasAnyMore = s.hasMore
+            hasAnyMore = s.hasMore || s.candidates.size > 1
             showLeftIcon = false
             displayComments = s.comments
         }
@@ -820,7 +815,9 @@ fun CandidateBar(
                             candidateFontFamily = candidateFontFamily,
                             commentFontFamily = commentFontFamily,
                             learned = state is CandidateBarState.ChineseCandidates && candidate in LocalLearnedCandidates.current,
-                            correction = if (showComments && state is CandidateBarState.ChineseCandidates) LocalCorrectedCandidates.current[candidate].orEmpty() else "",
+                            correction = if (showComments && state is CandidateBarState.ChineseCandidates)
+                                LocalCorrectedCandidates.current[candidate]?.takeIf { com.kingzcheung.xime.rime.CorrectionMarks.isValidMarks(it) }.orEmpty()
+                            else "",
                             modifier = if (showDividers && index > 0) Modifier.candidateLeadingDivider(itemDividerColor,
                                 4.dp, candidateTextSize.sp) else Modifier,
                             horizontalPadding = candidateItemPadding,
@@ -965,34 +962,33 @@ fun CandidateBar(
             // 「经典」开了左右滑也照旧放 ▾/▴，滑只是多一种展开办法（11-23）。别的宿主（没有「<」时）右边放「清空」，这时不再放收起。
             val rightClearShown = !candidatePageExpanded && displayAssociation.isNotEmpty() &&
                 callbacks.onClearAssociation != null && callbacks.onCancelInput == null
-            if (rightCloses || rightHides) {
-                if (closeAtRight) {
-                    // 和下面收起键盘、空闲时的收起键同一格：同一个位置先关候选／联想，再点就收起键盘。
-                    KeyboardToolbarButton({ callbacks.onCancelInput?.invoke() }, edgePressedFill,
-                        modifier = Modifier.testTag("candidate-close-right"), restingFill = edgeButtonFill,
-                        slotWidth = edgeSlot, cornerRadius = edgeCorner, continuousPill = true) {
-                        Icon(Icons.Default.Close, contentDescription = if (closesAssociation) "关闭联想" else "取消输入",
-                            tint = protectedVisuals.textColor, modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current))
-                    }
-                } else if (state !is CandidateBarState.Idle && !rightClearShown && callbacks.onHideKeyboard != null) {
-                    KeyboardToolbarButton(callbacks.onHideKeyboard, edgePressedFill,
-                        modifier = Modifier.testTag("candidate-hide"), restingFill = edgeButtonFill,
-                        slotWidth = edgeSlot, cornerRadius = edgeCorner, continuousPill = true) {
-                        Icon(if (isVoiceSticky) Icons.Default.KeyboardDoubleArrowDown else Icons.Default.KeyboardArrowDown,
-                            contentDescription = if (isVoiceSticky) "收起成悬浮条" else "收起键盘",
-                            tint = protectedVisuals.textColor, modifier = Modifier.size(24.dp * LocalCandidateSizeFactor.current))
-                    }
+            if (rightHides && state !is CandidateBarState.Idle && !rightClearShown && callbacks.onHideKeyboard != null) {
+                KeyboardToolbarButton(callbacks.onHideKeyboard, edgePressedFill,
+                    modifier = Modifier.testTag("candidate-hide"), restingFill = edgeButtonFill,
+                    slotWidth = edgeSlot, cornerRadius = edgeCorner, continuousPill = true) {
+                    Icon(if (isVoiceSticky) Icons.Default.KeyboardDoubleArrowDown else Icons.Default.KeyboardArrowDown,
+                        contentDescription = if (isVoiceSticky) "收起成悬浮条" else "收起键盘",
+                        tint = protectedVisuals.textColor, modifier = Modifier.size(24.dp * LocalCandidateSizeFactor.current))
                 }
-            } else if (state !is CandidateBarState.Idle && (candidatePageExpanded || hasAnyMore || isGlidePreview)) {
-                val action = if (candidatePageExpanded) callbacks.onBack else callbacks.onShowMoreCandidates
-                action?.let {
-                    if (isGlidePreview && !candidatePageExpanded && !hasAnyMore) {
-                        Spacer(Modifier.width(edgeSlot ?: 40.dp))
-                    } else {
-                        CandidateExpansionButton(it, edgePressedFill, protectedVisuals.accentColor,
-                            expanded = candidatePageExpanded, rotation = expansionRotation, restingFill = edgeButtonFill,
-                            slotWidth = edgeSlot, cornerRadius = edgeCorner, continuousPill = true)
-                    }
+            } else if (state !is CandidateBarState.Idle &&
+                (candidatePageExpanded || state is CandidateBarState.ChineseCandidates || state is CandidateBarState.AssociationOnly || isGlidePreview)
+            ) {
+                val expandEnabled = candidatePageExpanded || hasAnyMore
+                val action = if (candidatePageExpanded) (callbacks.onCollapseCandidates ?: callbacks.onBack) else callbacks.onShowMoreCandidates
+                if (isGlidePreview && !candidatePageExpanded && !hasAnyMore) {
+                    Spacer(Modifier.width(edgeSlot ?: 40.dp))
+                } else if (action != null) {
+                    CandidateExpansionButton(
+                        onClick = { if (expandEnabled) action() },
+                        background = edgePressedFill,
+                        foreground = protectedVisuals.accentColor.copy(alpha = if (expandEnabled) 1f else 0.35f),
+                        expanded = candidatePageExpanded,
+                        rotation = expansionRotation,
+                        restingFill = edgeButtonFill,
+                        slotWidth = edgeSlot,
+                        cornerRadius = edgeCorner,
+                        continuousPill = true,
+                    )
                 }
             }
         }
@@ -1328,7 +1324,9 @@ internal val LocalPreeditStripRow = androidx.compose.runtime.staticCompositionLo
 private fun preeditLineLabel(state: CandidateBarState, preeditText: String, textColor: Color,
     accentColor: Color): Pair<androidx.compose.ui.text.AnnotatedString, Boolean> {
     val highlighted = (state as? CandidateBarState.ChineseCandidates)?.let { it.candidates.getOrNull(it.highlightIndex) }
-    val corrected = highlighted?.let { LocalPreeditLineCorrections.current[it] }.orEmpty()
+    val corrected = highlighted?.let { LocalPreeditLineCorrections.current[it] }
+        ?.takeIf { com.kingzcheung.xime.rime.CorrectionMarks.isValidMarks(it) }
+        .orEmpty()
     return if (corrected.isNotEmpty()) correctionAnnotatedString(corrected, textColor, LocalCorrectionFullScheme.current) to true
         else sentenceSelectionText(preeditText, LocalSentenceSelection.current.value, accentColor) to false
 }
@@ -2520,7 +2518,7 @@ internal fun FixedCandidateStrip(
                     onSentenceSelectionChange = callbacks.onSentenceSelectionChange.takeIf { index == 0 && !showNumberLabels },
                     onSentenceSelectionEnd = callbacks.onSentenceSelectionEnd.takeIf { index == 0 && !showNumberLabels },
                     learned = index < candidates.size && all[index] in learnedCandidates,
-                    correction = if (index < candidates.size) correctedCandidates[all[index]].orEmpty() else "",
+                    correction = if (index < candidates.size) correctedCandidates[all[index]]?.takeIf { com.kingzcheung.xime.rime.CorrectionMarks.isValidMarks(it) }.orEmpty() else "",
                     selectionFill = shiftDragFree && !highlightShown, horizontalPadding = itemPadding, fit = window.fits[index])
                 }
             }
@@ -2662,7 +2660,7 @@ private fun ScrollableCandidateRow(
                     onSentenceSelectionChange = callbacks.onSentenceSelectionChange.takeIf { index == 0 && !showNumberLabels },
                     onSentenceSelectionEnd = callbacks.onSentenceSelectionEnd.takeIf { index == 0 && !showNumberLabels },
                 learned = numbered && all[index] in LocalLearnedCandidates.current,
-                correction = if (numbered) corrections[all[index]].orEmpty() else "",
+                correction = if (numbered) corrections[all[index]]?.takeIf { com.kingzcheung.xime.rime.CorrectionMarks.isValidMarks(it) }.orEmpty() else "",
                 selectionFill = selectionFill,
                 interactive = !hidden, horizontalPadding = itemPadding, fit = fits[index])
         }

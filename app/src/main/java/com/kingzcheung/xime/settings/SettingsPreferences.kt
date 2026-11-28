@@ -706,29 +706,24 @@ object SettingsPreferences {
      * [isCandidateSwipeExpand] 打开时起作用。打开后打字时右边是「×」取消输入、出联想时是「×」关联想、空闲时是收起键盘，
      * 上屏后同一个位置点两下就收起；左边不放按钮。默认关（左边「<」，右边永远收起键盘，同 1.15.104）。
      */
-    fun isCandidateCloseOnRight(context: Context): Boolean =
-        getPrefs(context).getBoolean(KEY_CANDIDATE_CLOSE_ON_RIGHT, false)
+    fun isCandidateCloseOnRight(context: Context): Boolean = false
 
     fun setCandidateCloseOnRight(context: Context, right: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_CANDIDATE_CLOSE_ON_RIGHT, right).apply()
+        getPrefs(context).edit().putBoolean(KEY_CANDIDATE_CLOSE_ON_RIGHT, false).apply()
     }
 
     /**
-     * 设置「候选栏右边的键」：[closes] 为真是「关闭」（右边 × 先关候选、同一处再点收键盘），存成关闭键放右边 + 左右滑展开开着；
-     * 「关闭」只能靠滑展开，所以选它时把「左右滑展开」打开，并记下原来开没开，选回「展开」时恢复。
+     * 设置「候选栏右边的键」：[closes] 现已统一使用展开箭头。
      */
     fun setCandidateRightKeyCloses(context: Context, closes: Boolean) =
-        setCandidateRightKey(context, if (closes) CandidateRightKey.CLOSE else CandidateRightKey.EXPAND)
+        setCandidateRightKey(context, CandidateRightKey.EXPAND)
 
-    /** 候选栏三种用法，见 [CandidateRightKey]。 */
+    /** 候选栏右侧按键策略：Volare V1.4 起固定使用 [CandidateRightKey.EXPAND]（▼/▲ 展开/收起）。 */
     fun candidateRightKey(context: Context): CandidateRightKey {
         val prefs = getPrefs(context)
         if (!prefs.getBoolean(KEY_CANDIDATE_SWIPE_EXPAND, false)) return CandidateRightKey.EXPAND
-        return when {
-            prefs.getBoolean(KEY_CANDIDATE_CLOSE_ON_RIGHT, false) -> CandidateRightKey.CLOSE
-            prefs.getBoolean(KEY_CANDIDATE_RIGHT_HIDES, false) -> CandidateRightKey.HIDE
-            else -> CandidateRightKey.EXPAND
-        }
+        return if (prefs.getBoolean(KEY_CANDIDATE_RIGHT_HIDES, false)) CandidateRightKey.HIDE
+        else CandidateRightKey.EXPAND
     }
 
     /**

@@ -1,9 +1,9 @@
 package com.kingzcheung.xime.ui.keyboard
 
 import com.kingzcheung.xime.util.FileLogger
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -21,46 +19,92 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
-import com.kingzcheung.xime.keyboard.KeyboardDimensions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** 符号键：同一键在中文模式输出全角、英文模式输出半角（per-key 模型） */
+/** 符号键：同一键在中文模式输出全角/常用中文符号、英文模式输出半角 ASCII 符号。 */
 internal data class SymbolKey(val full: String, val ascii: String)
 
-private val row2Keys = listOf(
-    SymbolKey("＠", "@"),
-    SymbolKey("＃", "#"),
-    SymbolKey("＄", "$"),
-    SymbolKey("＆", "&"),
-    SymbolKey("＿", "_"),
-    SymbolKey("－", "-"),
-    SymbolKey("＋", "+"),
-    SymbolKey("（", "("),
-    SymbolKey("）", ")"),
-    SymbolKey("／", "/"),
-)
+internal object UnifiedSymbolPages {
+    val digitsRow: List<String> = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
 
-private val row3Keys = listOf(
-    SymbolKey("＊", "*"),
-    SymbolKey("，", ","),
-    SymbolKey("“", "\""),
-    SymbolKey("’", "'"),
-    SymbolKey("。", "."),
-    SymbolKey("！", "!"),
-    SymbolKey("？", "?"),
-)
+    // 第二页：数字与高频常用符号，行结构与 QWERTY 9/7 字母区对齐。
+    val page2Row2Keys = listOf(
+        SymbolKey("@", "@"),
+        SymbolKey("#", "#"),
+        SymbolKey("￥", "$"),
+        SymbolKey("%", "%"),
+        SymbolKey("&", "&"),
+        SymbolKey("-", "-"),
+        SymbolKey("+", "+"),
+        SymbolKey("（", "("),
+        SymbolKey("）", ")"),
+    )
+
+    val page2LeftKey = SymbolKey("、", "/")
+
+    val page2Row3Keys = listOf(
+        SymbolKey("*", "*"),
+        SymbolKey("“", "\""),
+        SymbolKey("’", "'"),
+        SymbolKey("：", ":"),
+        SymbolKey("；", ";"),
+        SymbolKey("！", "!"),
+        SymbolKey("？", "?"),
+    )
+
+    // 第三页：扩展符号页，覆盖 \ | < > [ ] { } ^ _ ~ 及中文排版/数学常用符号。
+    val page3Row1Keys = listOf(
+        SymbolKey("~", "~"),
+        SymbolKey("·", "`"),
+        SymbolKey("|", "|"),
+        SymbolKey("^", "^"),
+        SymbolKey("_", "_"),
+        SymbolKey("=", "="),
+        SymbolKey("×", "×"),
+        SymbolKey("÷", "÷"),
+        SymbolKey("±", "±"),
+        SymbolKey("°", "°"),
+    )
+
+    val page3Row2Keys = listOf(
+        SymbolKey("\\", "\\"),
+        SymbolKey("[", "["),
+        SymbolKey("]", "]"),
+        SymbolKey("{", "{"),
+        SymbolKey("}", "}"),
+        SymbolKey("<", "<"),
+        SymbolKey(">", ">"),
+        SymbolKey("—", "—"),
+        SymbolKey("…", "…"),
+    )
+
+    val page3LeftKey = SymbolKey("￥", "$")
+
+    val page3Row3Keys = listOf(
+        SymbolKey("《", "£"),
+        SymbolKey("》", "€"),
+        SymbolKey("【", "¥"),
+        SymbolKey("】", "§"),
+        SymbolKey("「", "•"),
+        SymbolKey("」", "«"),
+        SymbolKey("/", "»"),
+    )
+
+    val bottomCommaKey = SymbolKey("，", ",")
+    val bottomPeriodKey = SymbolKey("。", ".")
+}
 
 /** 当前模式下的显示/输出字符 */
-private fun SymbolKey.resolve(asciiMode: Boolean): String = if (asciiMode) ascii else full
+internal fun SymbolKey.resolve(asciiMode: Boolean): String = if (asciiMode) ascii else full
 
 @Composable
 fun CommonSymbolKeyboardLayout(
@@ -90,17 +134,25 @@ fun CommonSymbolKeyboardLayout(
         allowShrink = isFloatingMode, applyGutter = true,
         growthSpacing = keySpacingX?.value to keySpacingY?.value) { bodyModifier ->
     var localAsciiMode by remember(initialAsciiMode) { mutableStateOf(initialAsciiMode ?: isAsciiMode) }
+    var extendedPage by remember { mutableStateOf(false) }
+
+    val inputActions = LocalKeyboardInputActions.current
+    val commitExactSymbol: (String) -> Unit = { sym ->
+        if (sym == "@") {
+            onKeyPress(sym)
+        } else {
+            (inputActions.onCommitExactText ?: inputActions.onCommitText ?: onKeyPress)(sym)
+        }
+    }
 
     val configuration = LocalConfiguration.current
     val isLandscape = !isFloatingMode && configuration.screenWidthDp > configuration.screenHeightDp
-    val isDarkTheme = keyTextColor == Color(0xFFE8EAED)
     val swipeBubble = rememberSwipeBubbleController()
     var keyboardBounds by remember { mutableStateOf(Rect(0f, 0f, 0f, 0f)) }
     val liveKeyboardBounds = remember { LiveBounds() }
     val longPressMenuKeyboard: () -> Rect = remember(liveKeyboardBounds) { { liveKeyboardBounds.current(keyboardBounds, "keyboard") } }
 
     fun processSwipeState(state: SwipeState, bounds: Rect) {
-        // 按键和键盘都按这一刻的位置算，见 [LiveBounds]。
         val origin = liveKeyboardBounds.current(keyboardBounds, "keyboard")
         swipeBubble.update(
             state,
@@ -113,12 +165,14 @@ fun CommonSymbolKeyboardLayout(
         )
     }
 
-
-    // 键缝动效的光层（默认关，关着时是 null）。
     val gapLight = rememberKeyGapLight()
 
-    CompositionLocalProvider(LocalKeyCornerRadius provides keyCornerRadius, LocalLongPressMenuKeyboard provides longPressMenuKeyboard,
-        LocalKeyGapLight provides gapLight) {
+    CompositionLocalProvider(
+        LocalKeyCornerRadius provides keyCornerRadius,
+        LocalLongPressMenuKeyboard provides longPressMenuKeyboard,
+        LocalKeyGapLight provides gapLight,
+        LocalKeyboardPunctuation provides null,
+    ) {
     Box(
         modifier = bodyModifier
             .fillMaxWidth()
@@ -126,23 +180,21 @@ fun CommonSymbolKeyboardLayout(
             .onGloballyPositioned { coordinates ->
                 keyboardBounds = coordinates.boundsInRoot()
                 liveKeyboardBounds.coordinates = coordinates
-            }
-            .padding(bottom = if (isFloatingMode || isLandscape) 0.dp else 0.dp),
+            },
     ) {
-        // 键缝动效的光层：最先画 = 在所有键帽底下，只从键缝里露出来。
         KeyGapLightLayer(gapLight, Modifier.matchParentSize())
         KeyboardSwipeBubbleOverlay(swipeBubble, bubbleBackgroundColor, keyTextColor, specialKeyTextColor, keyboardBounds.width)
         Column(Modifier.fillMaxSize()) {
         LocalKeyboardInputPreferences.current.symbolsFor(SideSymbolTarget.COMMON)?.let { symbols ->
-            FixedSymbolStrip(symbols, LocalKeyboardInputActions.current.onCommitExactText
-                ?: LocalKeyboardInputActions.current.onCommitText ?: onKeyPress)
+            FixedSymbolStrip(symbols, inputActions.onCommitExactText ?: inputActions.onCommitText ?: onKeyPress)
         }
         Box(Modifier.weight(1f)) {
         if (isLandscape) {
             CommonSymbolLandscapeContent(
                 onKeyPress = onKeyPress,
-                row2Keys = row2Keys,
-                row3Keys = row3Keys,
+                onCommitSymbol = commitExactSymbol,
+                extendedPage = extendedPage,
+                onToggleExtendedPage = { extendedPage = !extendedPage },
                 keyBackgroundColor = keyBackgroundColor,
                 keyTextColor = keyTextColor,
                 specialKeyBackgroundColor = specialKeyBackgroundColor,
@@ -175,193 +227,229 @@ fun CommonSymbolKeyboardLayout(
                     .fillMaxHeight()
                     .padding(bottom = KeyboardGridBottomMargin),
             ) {
+                // 第一行（10 键）：第二页为 1-0，第三页为扩展第一排符号
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .fillMaxHeight(),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
-                        ) {
-                            (0..9).forEach { n ->
-                                val digit = ((n + 1) % 10).toString()
-                                KeyButton(
-                                    text = digit,
-                                    onClick = { onKeyPress(digit) },
-                                    backgroundColor = keyBackgroundColor,
-                                    textColor = keyTextColor,
-                                    modifier = Modifier.weight(1f),
-                                    onPress = { onKeyPressDown?.invoke(digit) },
-                                    shadowEnabled = shadowEnabled,
-                                    shadowElevation = shadowElevation,
-                                    shadowShapeRadius = shadowShapeRadius,
-                                    fontSize = KeyboardKeyMetrics.LabelSize,
-                                )
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
-                        ) {
-                            row2Keys.forEach { sym ->
-                                val ch = sym.resolve(localAsciiMode)
-                                KeyButton(
-                                    text = ch,
-                                    onClick = { onKeyPress(ch) },
-                                    backgroundColor = keyBackgroundColor,
-                                    textColor = keyTextColor,
-                                    modifier = Modifier.weight(1f),
-                                    onPress = { onKeyPressDown?.invoke(ch) },
-                                    shadowEnabled = shadowEnabled,
-                                    shadowElevation = shadowElevation,
-                                    shadowShapeRadius = shadowShapeRadius,
-                                    fontSize = KeyboardKeyMetrics.LabelSize,
-                                )
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
-                        ) {
+                    if (!extendedPage) {
+                        UnifiedSymbolPages.digitsRow.forEach { digit ->
                             KeyButton(
-                                text = "符号",
-                                onClick = { onKeyPress("symbol") },
-                                backgroundColor = specialKeyBackgroundColor,
-                                textColor = specialKeyTextColor,
-                                modifier = Modifier.weight(1.3f),
-                                onPress = { onKeyPressDown?.invoke("symbol") },
-                                shadowEnabled = shadowEnabled,
-                                shadowElevation = shadowElevation,
-                                shadowShapeRadius = shadowShapeRadius,
-                                fontSize = 14.sp,
-                            )
-                            row3Keys.forEach { sym ->
-                                val ch = sym.resolve(localAsciiMode)
-                                KeyButton(
-                                    text = ch,
-                                    onClick = { onKeyPress(ch) },
-                                    backgroundColor = keyBackgroundColor,
-                                    textColor = keyTextColor,
-                                    modifier = Modifier.weight(1f),
-                                    onPress = { onKeyPressDown?.invoke(ch) },
-                                    shadowEnabled = shadowEnabled,
-                                    shadowElevation = shadowElevation,
-                                    shadowShapeRadius = shadowShapeRadius,
-                                    fontSize = KeyboardKeyMetrics.LabelSize,
-                                )
-                            }
-                            SwipeableIconKeyButton(
-                                icon = rememberVectorPainter(Icons.AutoMirrored.Filled.Backspace),
-                                onClick = { onKeyPress("delete") },
-                                backgroundColor = specialKeyBackgroundColor,
-                                iconColor = specialKeyTextColor,
-                                modifier = Modifier.weight(1.2f),
-                                swipeText = "清空",
-                                onSwipe = { onKeyPress("clear_composition") },
-                                onLongClick = { onKeyPress("delete") },
-                                onPress = { onKeyPressDown?.invoke("delete") },
-                                followSymbolSwipeDirection = true,
-                                upFeedback = KeyFlickFeedback.DELETE,
-                                swipeUpLabel = "上滑清空",
-                                downFeedback = KeyFlickFeedback.UNDO,
-                                swipeDownLabel = "下滑撤回",
-                                onSwipeUp = { onKeyPress("clear_all") },
-                                onSwipeDown = { onKeyPress("undo_clear") },
-                                distanceDelete = true,
-                                onSwipeStateChange = { state, bounds ->
-                                    processSwipeState(state, bounds)
-                                },
-                                shadowEnabled = shadowEnabled,
-                                shadowElevation = shadowElevation,
-                                shadowShapeRadius = shadowShapeRadius,
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
-                        ) {
-                            KeyButton(
-                                text = LocalTextModeLabel.current,
-                                onClick = { onKeyPress("abc") },
-                                backgroundColor = specialKeyBackgroundColor,
-                                textColor = specialKeyTextColor,
-                                modifier = Modifier.weight(1.2f),
-                                onPress = { onKeyPressDown?.invoke("abc") },
-                                shadowEnabled = shadowEnabled,
-                                shadowElevation = shadowElevation,
-                                shadowShapeRadius = shadowShapeRadius,
-                            )
-                            KeyButton(
-                                text = "123",
-                                onClick = { onKeyPress("number") },
-                                backgroundColor = specialKeyBackgroundColor,
-                                textColor = specialKeyTextColor,
-                                modifier = Modifier.weight(1f),
-                                onPress = { onKeyPressDown?.invoke("number") },
-                                shadowEnabled = shadowEnabled,
-                                shadowElevation = shadowElevation,
-                                shadowShapeRadius = shadowShapeRadius,
-                                fontSize = 14.sp,
-                            )
-                            SpaceKeyButton(
-                                schemaName = "空格",
-                                onClick = { onKeyPress("space") },
+                                text = digit,
+                                onClick = { onKeyPress(digit) },
                                 backgroundColor = keyBackgroundColor,
                                 textColor = keyTextColor,
-                                modifier = Modifier.weight(2.5f),
-                                onPress = { onKeyPressDown?.invoke("space") },
-                                shadowEnabled = shadowEnabled,
-                                shadowElevation = shadowElevation,
-                                shadowShapeRadius = shadowShapeRadius,
-                                fontSize = 14.sp,
-                            )
-                            LanguageKeyButton(
-                                text = if (localAsciiMode) "中" else "En",
-                                onClick = {
-                                    FileLogger.i("XimeKeyboard", "panel En key tapped: localAsciiMode=$localAsciiMode -> ${!localAsciiMode}, uiAscii=$isAsciiMode")
-                                    localAsciiMode = !localAsciiMode
-                                    onKeyPress("ime_switch")
-                                },
-                                backgroundColor = specialKeyBackgroundColor,
-                                textColor = specialKeyTextColor,
                                 modifier = Modifier.weight(1f),
+                                onPress = { onKeyPressDown?.invoke(digit) },
                                 shadowEnabled = shadowEnabled,
                                 shadowElevation = shadowElevation,
                                 shadowShapeRadius = shadowShapeRadius,
-                                fontSize = 12.sp,
+                                fontSize = KeyboardKeyMetrics.LabelSize,
                             )
-                            ActionKeyButton(
-                                text = enterKeyText,
-                                onClick = { onKeyPress("enter") },
-                                backgroundColor = specialKeyBackgroundColor,
-                                textColor = specialKeyTextColor,
-                                modifier = Modifier.weight(1.2f),
-                                onPress = { onKeyPressDown?.invoke("enter") },
+                        }
+                    } else {
+                        UnifiedSymbolPages.page3Row1Keys.forEach { sym ->
+                            val ch = sym.resolve(localAsciiMode)
+                            KeyButton(
+                                text = ch,
+                                onClick = { commitExactSymbol(ch) },
+                                backgroundColor = keyBackgroundColor,
+                                textColor = keyTextColor,
+                                modifier = Modifier.weight(1f),
+                                onPress = { onKeyPressDown?.invoke(ch) },
                                 shadowEnabled = shadowEnabled,
                                 shadowElevation = shadowElevation,
                                 shadowShapeRadius = shadowShapeRadius,
-                                fontSize = 14.sp,
+                                fontSize = KeyboardKeyMetrics.LabelSize,
                             )
                         }
                     }
                 }
+
+                // 第二行（9 键居中，与 QWERTY ASDFGHJKL 几何对齐）
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                ) {
+                    Spacer(modifier = Modifier.weight(0.5f))
+                    val row2 = if (!extendedPage) UnifiedSymbolPages.page2Row2Keys else UnifiedSymbolPages.page3Row2Keys
+                    row2.forEach { sym ->
+                        val ch = sym.resolve(localAsciiMode)
+                        KeyButton(
+                            text = ch,
+                            onClick = { commitExactSymbol(ch) },
+                            backgroundColor = keyBackgroundColor,
+                            textColor = keyTextColor,
+                            modifier = Modifier.weight(1f),
+                            onPress = { onKeyPressDown?.invoke(ch) },
+                            shadowEnabled = shadowEnabled,
+                            shadowElevation = shadowElevation,
+                            shadowShapeRadius = shadowShapeRadius,
+                            fontSize = KeyboardKeyMetrics.LabelSize,
+                        )
+                    }
+                    Spacer(modifier = Modifier.weight(0.5f))
+                }
+
+                // 第三行（左符号键 1.5f + 7 键 + 退格 1.5f，与 QWERTY Shift/ZXCVBNM/Backspace 对齐）
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                ) {
+                    val leftSym = (if (!extendedPage) UnifiedSymbolPages.page2LeftKey else UnifiedSymbolPages.page3LeftKey).resolve(localAsciiMode)
+                    KeyButton(
+                        text = leftSym,
+                        onClick = { commitExactSymbol(leftSym) },
+                        backgroundColor = specialKeyBackgroundColor,
+                        textColor = specialKeyTextColor,
+                        modifier = Modifier.weight(1.5f),
+                        onPress = { onKeyPressDown?.invoke(leftSym) },
+                        shadowEnabled = shadowEnabled,
+                        shadowElevation = shadowElevation,
+                        shadowShapeRadius = shadowShapeRadius,
+                        fontSize = KeyboardKeyMetrics.LabelSize,
+                    )
+                    val row3 = if (!extendedPage) UnifiedSymbolPages.page2Row3Keys else UnifiedSymbolPages.page3Row3Keys
+                    row3.forEach { sym ->
+                        val ch = sym.resolve(localAsciiMode)
+                        KeyButton(
+                            text = ch,
+                            onClick = { commitExactSymbol(ch) },
+                            backgroundColor = keyBackgroundColor,
+                            textColor = keyTextColor,
+                            modifier = Modifier.weight(1f),
+                            onPress = { onKeyPressDown?.invoke(ch) },
+                            shadowEnabled = shadowEnabled,
+                            shadowElevation = shadowElevation,
+                            shadowShapeRadius = shadowShapeRadius,
+                            fontSize = KeyboardKeyMetrics.LabelSize,
+                        )
+                    }
+                    SwipeableIconKeyButton(
+                        icon = rememberVectorPainter(Icons.AutoMirrored.Filled.Backspace),
+                        onClick = { onKeyPress("delete") },
+                        backgroundColor = specialKeyBackgroundColor,
+                        iconColor = specialKeyTextColor,
+                        modifier = Modifier.weight(1.5f),
+                        swipeText = "清空",
+                        onSwipe = { onKeyPress("clear_composition") },
+                        onLongClick = { onKeyPress("delete") },
+                        onPress = { onKeyPressDown?.invoke("delete") },
+                        followSymbolSwipeDirection = true,
+                        upFeedback = KeyFlickFeedback.DELETE,
+                        swipeUpLabel = "上滑清空",
+                        downFeedback = KeyFlickFeedback.UNDO,
+                        swipeDownLabel = "下滑撤回",
+                        onSwipeUp = { onKeyPress("clear_all") },
+                        onSwipeDown = { onKeyPress("undo_clear") },
+                        distanceDelete = true,
+                        onSwipeStateChange = { state, bounds ->
+                            processSwipeState(state, bounds)
+                        },
+                        shadowEnabled = shadowEnabled,
+                        shadowElevation = shadowElevation,
+                        shadowShapeRadius = shadowShapeRadius,
+                    )
+                }
+
+                // 第四行（底排单一固定位置切换键：第二页 =\< -> 第三页，第三页 ABC -> 字母页；与 QWERTY 权重严格一致）
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                ) {
+                    val switchLabel = if (!extendedPage) "=\\<" else "ABC"
+                    KeyButton(
+                        text = switchLabel,
+                        onClick = {
+                            if (!extendedPage) {
+                                extendedPage = true
+                            } else {
+                                onKeyPress("abc")
+                            }
+                        },
+                        backgroundColor = specialKeyBackgroundColor,
+                        textColor = specialKeyTextColor,
+                        modifier = Modifier.weight(1.5f).testTag("mode-switch-key"),
+                        onPress = { onKeyPressDown?.invoke("mode_change") },
+                        shadowEnabled = shadowEnabled,
+                        shadowElevation = shadowElevation,
+                        shadowShapeRadius = shadowShapeRadius,
+                        fontSize = 15.sp,
+                    )
+                    val comma = UnifiedSymbolPages.bottomCommaKey.resolve(localAsciiMode)
+                    KeyButton(
+                        text = comma,
+                        onClick = { commitExactSymbol(comma) },
+                        backgroundColor = keyBackgroundColor,
+                        textColor = keyTextColor,
+                        modifier = Modifier.weight(1f),
+                        onPress = { onKeyPressDown?.invoke(comma) },
+                        shadowEnabled = shadowEnabled,
+                        shadowElevation = shadowElevation,
+                        shadowShapeRadius = shadowShapeRadius,
+                        fontSize = KeyboardKeyMetrics.LabelSize,
+                    )
+                    SpaceKeyButton(
+                        schemaName = "空格",
+                        onClick = { onKeyPress("space") },
+                        backgroundColor = keyBackgroundColor,
+                        textColor = keyTextColor,
+                        modifier = Modifier.weight(3.8f),
+                        onPress = { onKeyPressDown?.invoke("space") },
+                        shadowEnabled = shadowEnabled,
+                        shadowElevation = shadowElevation,
+                        shadowShapeRadius = shadowShapeRadius,
+                        fontSize = 14.sp,
+                    )
+                    val period = UnifiedSymbolPages.bottomPeriodKey.resolve(localAsciiMode)
+                    KeyButton(
+                        text = period,
+                        onClick = { commitExactSymbol(period) },
+                        backgroundColor = keyBackgroundColor,
+                        textColor = keyTextColor,
+                        modifier = Modifier.weight(1f),
+                        onPress = { onKeyPressDown?.invoke(period) },
+                        shadowEnabled = shadowEnabled,
+                        shadowElevation = shadowElevation,
+                        shadowShapeRadius = shadowShapeRadius,
+                        fontSize = KeyboardKeyMetrics.LabelSize,
+                    )
+                    LanguageKeyButton(
+                        text = if (localAsciiMode) "中" else "En",
+                        onClick = {
+                            FileLogger.i("XimeKeyboard", "panel En key tapped: localAsciiMode=$localAsciiMode -> ${!localAsciiMode}, uiAscii=$isAsciiMode")
+                            localAsciiMode = !localAsciiMode
+                            onKeyPress("ime_switch")
+                        },
+                        backgroundColor = specialKeyBackgroundColor,
+                        textColor = specialKeyTextColor,
+                        modifier = Modifier.weight(1f),
+                        shadowEnabled = shadowEnabled,
+                        shadowElevation = shadowElevation,
+                        shadowShapeRadius = shadowShapeRadius,
+                        fontSize = 12.sp,
+                    )
+                    ActionKeyButton(
+                        text = enterKeyText,
+                        onClick = { onKeyPress("enter") },
+                        backgroundColor = specialKeyBackgroundColor,
+                        textColor = specialKeyTextColor,
+                        modifier = Modifier.weight(1.7f),
+                        onPress = { onKeyPressDown?.invoke("enter") },
+                        shadowEnabled = shadowEnabled,
+                        shadowElevation = shadowElevation,
+                        shadowShapeRadius = shadowShapeRadius,
+                        fontSize = 14.sp,
+                    )
+                }
+            }
             }
         }
-    }
-    }
+        }
     }
     }
     }
@@ -371,8 +459,9 @@ fun CommonSymbolKeyboardLayout(
 @Composable
 internal fun CommonSymbolLandscapeContent(
     onKeyPress: (String) -> Unit,
-    row2Keys: List<SymbolKey>,
-    row3Keys: List<SymbolKey>,
+    onCommitSymbol: (String) -> Unit = onKeyPress,
+    extendedPage: Boolean = false,
+    onToggleExtendedPage: () -> Unit = {},
     keyBackgroundColor: Color,
     keyTextColor: Color,
     specialKeyBackgroundColor: Color,
@@ -392,6 +481,12 @@ internal fun CommonSymbolLandscapeContent(
         horizontal = keySpacingX ?: 2.dp,
         vertical = keySpacingY ?: 2.dp,
     )
+    val row1 = if (!extendedPage) UnifiedSymbolPages.digitsRow else UnifiedSymbolPages.page3Row1Keys.map { it.resolve(isAsciiMode) }
+    val row2 = (if (!extendedPage) UnifiedSymbolPages.page2Row2Keys else UnifiedSymbolPages.page3Row2Keys).map { it.resolve(isAsciiMode) }
+    val leftSym = (if (!extendedPage) UnifiedSymbolPages.page2LeftKey else UnifiedSymbolPages.page3LeftKey).resolve(isAsciiMode)
+    val row3 = (if (!extendedPage) UnifiedSymbolPages.page2Row3Keys else UnifiedSymbolPages.page3Row3Keys).map { it.resolve(isAsciiMode) }
+    val comma = UnifiedSymbolPages.bottomCommaKey.resolve(isAsciiMode)
+    val period = UnifiedSymbolPages.bottomPeriodKey.resolve(isAsciiMode)
 
     Row(
         modifier = Modifier
@@ -404,33 +499,11 @@ internal fun CommonSymbolLandscapeContent(
                 .fillMaxHeight(),
         ) {
             CompositionLocalProvider(LocalKeyVisualPadding provides keyVisualPadding) {
-                Row(modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)) {
-                    (1..5).forEach { n ->
-                        val digit = n.toString()
-                        KeyButton(
-                            text = digit,
-                            onClick = { onKeyPress(digit) },
-                            backgroundColor = keyBackgroundColor,
-                            textColor = keyTextColor,
-                            modifier = Modifier.weight(1f),
-                            onPress = { onKeyPressDown?.invoke(digit) },
-                            shadowEnabled = shadowEnabled,
-                            shadowElevation = shadowElevation,
-                            shadowShapeRadius = shadowShapeRadius,
-                            fontSize = 16.sp,
-                        )
-                    }
-                }
-                Row(modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)) {
-                    row2Keys.take(5).forEach { sym ->
-                        val ch = sym.resolve(isAsciiMode)
+                Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                    row1.take(5).forEach { ch ->
                         KeyButton(
                             text = ch,
-                            onClick = { onKeyPress(ch) },
+                            onClick = { if (!extendedPage) onKeyPress(ch) else onCommitSymbol(ch) },
                             backgroundColor = keyBackgroundColor,
                             textColor = keyTextColor,
                             modifier = Modifier.weight(1f),
@@ -442,26 +515,39 @@ internal fun CommonSymbolLandscapeContent(
                         )
                     }
                 }
-                Row(modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)) {
+                Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                    row2.take(5).forEach { ch ->
+                        KeyButton(
+                            text = ch,
+                            onClick = { onCommitSymbol(ch) },
+                            backgroundColor = keyBackgroundColor,
+                            textColor = keyTextColor,
+                            modifier = Modifier.weight(1f),
+                            onPress = { onKeyPressDown?.invoke(ch) },
+                            shadowEnabled = shadowEnabled,
+                            shadowElevation = shadowElevation,
+                            shadowShapeRadius = shadowShapeRadius,
+                            fontSize = 16.sp,
+                        )
+                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
                     KeyButton(
-                        text = "符号",
-                        onClick = { onKeyPress("symbol") },
+                        text = leftSym,
+                        onClick = { onCommitSymbol(leftSym) },
                         backgroundColor = specialKeyBackgroundColor,
                         textColor = specialKeyTextColor,
                         modifier = Modifier.weight(1.3f),
-                        onPress = { onKeyPressDown?.invoke("symbol") },
+                        onPress = { onKeyPressDown?.invoke(leftSym) },
                         shadowEnabled = shadowEnabled,
                         shadowElevation = shadowElevation,
                         shadowShapeRadius = shadowShapeRadius,
-                        fontSize = 12.sp,
+                        fontSize = 14.sp,
                     )
-                    row3Keys.take(4).forEach { sym ->
-                        val ch = sym.resolve(isAsciiMode)
+                    row3.take(4).forEach { ch ->
                         KeyButton(
                             text = ch,
-                            onClick = { onKeyPress(ch) },
+                            onClick = { onCommitSymbol(ch) },
                             backgroundColor = keyBackgroundColor,
                             textColor = keyTextColor,
                             modifier = Modifier.weight(1f),
@@ -473,38 +559,39 @@ internal fun CommonSymbolLandscapeContent(
                         )
                     }
                 }
-                Row(modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)) {
+                Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
                     KeyButton(
-                        text = LocalTextModeLabel.current,
-                        onClick = { onKeyPress("abc") },
+                        text = if (!extendedPage) "=\\<" else "ABC",
+                        onClick = {
+                            if (!extendedPage) onToggleExtendedPage() else onKeyPress("abc")
+                        },
                         backgroundColor = specialKeyBackgroundColor,
                         textColor = specialKeyTextColor,
-                        modifier = Modifier.weight(1.2f),
-                        onPress = { onKeyPressDown?.invoke("abc") },
-                        shadowEnabled = shadowEnabled,
-                        shadowElevation = shadowElevation,
-                        shadowShapeRadius = shadowShapeRadius,
-                    )
-                    KeyButton(
-                        text = "123",
-                        onClick = { onKeyPress("number") },
-                        backgroundColor = specialKeyBackgroundColor,
-                        textColor = specialKeyTextColor,
-                        modifier = Modifier.weight(1.2f),
-                        onPress = { onKeyPressDown?.invoke("number") },
+                        modifier = Modifier.weight(1.3f).testTag("mode-switch-key"),
+                        onPress = { onKeyPressDown?.invoke("mode_change") },
                         shadowEnabled = shadowEnabled,
                         shadowElevation = shadowElevation,
                         shadowShapeRadius = shadowShapeRadius,
                         fontSize = 12.sp,
+                    )
+                    KeyButton(
+                        text = comma,
+                        onClick = { onCommitSymbol(comma) },
+                        backgroundColor = keyBackgroundColor,
+                        textColor = keyTextColor,
+                        modifier = Modifier.weight(1f),
+                        onPress = { onKeyPressDown?.invoke(comma) },
+                        shadowEnabled = shadowEnabled,
+                        shadowElevation = shadowElevation,
+                        shadowShapeRadius = shadowShapeRadius,
+                        fontSize = 16.sp,
                     )
                     SpaceKeyButton(
                         schemaName = "空格",
                         onClick = { onKeyPress("space") },
                         backgroundColor = keyBackgroundColor,
                         textColor = keyTextColor,
-                        modifier = Modifier.weight(1.25f),
+                        modifier = Modifier.weight(1.6f),
                         onPress = { onKeyPressDown?.invoke("space") },
                         shadowEnabled = shadowEnabled,
                         shadowElevation = shadowElevation,
@@ -523,45 +610,11 @@ internal fun CommonSymbolLandscapeContent(
                 .fillMaxHeight(),
         ) {
             CompositionLocalProvider(LocalKeyVisualPadding provides keyVisualPadding) {
-                Row(modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)) {
-                    (6..9).forEach { n ->
-                        val digit = n.toString()
-                        KeyButton(
-                            text = digit,
-                            onClick = { onKeyPress(digit) },
-                            backgroundColor = keyBackgroundColor,
-                            textColor = keyTextColor,
-                            modifier = Modifier.weight(1f),
-                            onPress = { onKeyPressDown?.invoke(digit) },
-                            shadowEnabled = shadowEnabled,
-                            shadowElevation = shadowElevation,
-                            shadowShapeRadius = shadowShapeRadius,
-                            fontSize = 16.sp,
-                        )
-                    }
-                    KeyButton(
-                        text = "0",
-                        onClick = { onKeyPress("0") },
-                        backgroundColor = keyBackgroundColor,
-                        textColor = keyTextColor,
-                        modifier = Modifier.weight(1f),
-                        onPress = { onKeyPressDown?.invoke("0") },
-                        shadowEnabled = shadowEnabled,
-                        shadowElevation = shadowElevation,
-                        shadowShapeRadius = shadowShapeRadius,
-                        fontSize = 16.sp,
-                    )
-                }
-                Row(modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)) {
-                    row2Keys.drop(5).forEach { sym ->
-                        val ch = sym.resolve(isAsciiMode)
+                Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                    row1.drop(5).forEach { ch ->
                         KeyButton(
                             text = ch,
-                            onClick = { onKeyPress(ch) },
+                            onClick = { if (!extendedPage) onKeyPress(ch) else onCommitSymbol(ch) },
                             backgroundColor = keyBackgroundColor,
                             textColor = keyTextColor,
                             modifier = Modifier.weight(1f),
@@ -573,14 +626,27 @@ internal fun CommonSymbolLandscapeContent(
                         )
                     }
                 }
-                Row(modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)) {
-                    row3Keys.drop(4).forEach { sym ->
-                        val ch = sym.resolve(isAsciiMode)
+                Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                    row2.drop(5).forEach { ch ->
                         KeyButton(
                             text = ch,
-                            onClick = { onKeyPress(ch) },
+                            onClick = { onCommitSymbol(ch) },
+                            backgroundColor = keyBackgroundColor,
+                            textColor = keyTextColor,
+                            modifier = Modifier.weight(1f),
+                            onPress = { onKeyPressDown?.invoke(ch) },
+                            shadowEnabled = shadowEnabled,
+                            shadowElevation = shadowElevation,
+                            shadowShapeRadius = shadowShapeRadius,
+                            fontSize = 16.sp,
+                        )
+                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                    row3.drop(4).forEach { ch ->
+                        KeyButton(
+                            text = ch,
+                            onClick = { onCommitSymbol(ch) },
                             backgroundColor = keyBackgroundColor,
                             textColor = keyTextColor,
                             modifier = Modifier.weight(1f),
@@ -615,9 +681,7 @@ internal fun CommonSymbolLandscapeContent(
                         shadowShapeRadius = shadowShapeRadius,
                     )
                 }
-                Row(modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)) {
+                Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
                     SpaceKeyButton(
                         schemaName = "空格",
                         onClick = { onKeyPress("space") },
@@ -630,12 +694,24 @@ internal fun CommonSymbolLandscapeContent(
                         shadowShapeRadius = shadowShapeRadius,
                         fontSize = 12.sp,
                     )
+                    KeyButton(
+                        text = period,
+                        onClick = { onCommitSymbol(period) },
+                        backgroundColor = keyBackgroundColor,
+                        textColor = keyTextColor,
+                        modifier = Modifier.weight(0.8f),
+                        onPress = { onKeyPressDown?.invoke(period) },
+                        shadowEnabled = shadowEnabled,
+                        shadowElevation = shadowElevation,
+                        shadowShapeRadius = shadowShapeRadius,
+                        fontSize = 16.sp,
+                    )
                     LanguageKeyButton(
                         text = if (isAsciiMode) "中" else "En",
                         onClick = { onToggleAsciiMode?.invoke() },
                         backgroundColor = specialKeyBackgroundColor,
                         textColor = specialKeyTextColor,
-                        modifier = Modifier.weight(0.7f),
+                        modifier = Modifier.weight(0.75f),
                         shadowEnabled = shadowEnabled,
                         shadowElevation = shadowElevation,
                         shadowShapeRadius = shadowShapeRadius,

@@ -339,7 +339,9 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             service.dismissInlineSuggestions()
         }
 
-        val correctedMap = candidatesWithComments.filter { it.correction.isNotEmpty() }.associate { it.text to it.correction }
+        val correctedMap = candidatesWithComments
+            .filter { com.kingzcheung.xime.rime.CorrectionMarks.isValidMarks(it.correction) }
+            .associate { it.text to it.correction }
         val rerankedRows = rerankWithContextIfEligible(
             isT9Schema = isT9Schema,
             isAsciiMode = isAsciiMode,
@@ -552,7 +554,9 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             service.dismissInlineSuggestions()
         }
 
-        val correctedMap = candidatesWithComments.filter { it.correction.isNotEmpty() }.associate { it.text to it.correction }
+        val correctedMap = candidatesWithComments
+            .filter { com.kingzcheung.xime.rime.CorrectionMarks.isValidMarks(it.correction) }
+            .associate { it.text to it.correction }
         val rerankedRows = rerankWithContextIfEligible(
             isT9Schema = isT9Schema,
             isAsciiMode = isAsciiMode,

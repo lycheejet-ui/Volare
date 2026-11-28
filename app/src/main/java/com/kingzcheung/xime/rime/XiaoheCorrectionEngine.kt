@@ -267,10 +267,13 @@ object XiaoheCorrectionEngine {
                 outActions.add(normalizedActions[origIdx])
             } else {
                 val comment = if (c.isCorrected) c.pinyin else ""
-                val corr = if (c.isCorrected) c.editTags.ifBlank { c.pinyin } else ""
-                outCands.add(RimeCandidate(text = c.text, comment = comment, correction = corr))
+                val tag = if (c.isCorrected) c.editTags.ifBlank { c.pinyin } else ""
+                // 注意：RimeCandidate.correction 只供 CandidateBar.preeditLineLabel 按 CorrectionMarks
+                // ("typed=correct") 语法渲染预编辑拼音；C++ lattice 内部标签（如 extra_mid:n、sub_init:q->w）
+                // 严禁写入 correction 字段，只能留在 correctedTags 供内部个性化统计使用。
+                outCands.add(RimeCandidate(text = c.text, comment = comment, correction = ""))
                 outActions.add(CandidateAction.plugin(c.text))
-                if (corr.isNotEmpty()) tags[c.text] = corr
+                if (tag.isNotEmpty()) tags[c.text] = tag
             }
         }
 

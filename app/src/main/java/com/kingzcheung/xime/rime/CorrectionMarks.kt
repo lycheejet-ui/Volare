@@ -24,6 +24,14 @@ sealed interface CorrectionMark {
 }
 
 object CorrectionMarks {
+    private val TOKEN_REGEX = Regex("""^[a-zA-Z'üÜ]+(=[a-zA-Z'üÜ]+)?$""")
+
+    /** 校验字符串是否符合拼音纠错标记语法（空格分隔的 typed 或 typed=correct），拒绝内部遥测/状态标签（如 extra_mid:n）。 */
+    fun isValidMarks(marks: String): Boolean {
+        val tokens = marks.trim().split(' ').filter { it.isNotEmpty() }
+        return tokens.isNotEmpty() && tokens.all { TOKEN_REGEX.matches(it) }
+    }
+
     /** The engine's typed side is already keys; its corrected side is dictionary pinyin. */
     fun doublePinyin(marks: String, scheme: com.kingzcheung.xime.settings.DoublePinyinScheme): String =
         marks.split(' ').joinToString(" ") { syllable ->

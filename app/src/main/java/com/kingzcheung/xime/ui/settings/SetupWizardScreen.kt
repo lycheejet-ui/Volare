@@ -102,7 +102,7 @@ private fun exportPreparationLog(context: Context) {
  * 原生编译卡住时没法在进程里打断，只有重开进程；librime 按校验和判断，已经编完的词库一般不重编。
  */
 private fun restartForPreparation(context: Context) {
-    com.kingzcheung.xime.util.FileLogger.w("SetupWizard", "User restarted CyIME after preparation stalled")
+    com.kingzcheung.xime.util.FileLogger.w("SetupWizard", "User restarted Volare after preparation stalled")
     com.kingzcheung.xime.util.FileLogger.flushNow()
     val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
         ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK) ?: return
