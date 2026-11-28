@@ -444,6 +444,7 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
                     Triple(current, _page.value, _keyboardState.value)
                 } else if (current is KeyboardViewState.NumberPanel || current is KeyboardViewState.CommonSymbolPanel) {
                     FileLogger.i("XimeKeyboard", "AsciiModeChanged skipped: current=$current (panel)")
+                    _savedKbStateBeforePanel = initialKeyboardLayoutState(action.isAsciiMode, action.schemaId)
                     Triple(current, _page.value, _keyboardState.value)
                 } else if (!action.isAsciiMode && isHandwritingSchema(action.schemaId)) {
                     Triple(KeyboardViewState.Handwriting, KeyboardPage.Main(MainType.HANDWRITING), KeyboardLayoutState.Chinese)

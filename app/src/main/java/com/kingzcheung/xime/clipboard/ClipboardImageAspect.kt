@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.LruCache
+import java.io.FileNotFoundException
+import java.io.IOException
 
 /**
  * 「按图片比例」要的宽高比：只读图片头（不解码），按地址记在内存里，同一张图只读一次。
@@ -18,8 +20,20 @@ internal object ClipboardImageAspect {
     fun read(context: Context, uri: String): Float? {
         known.get(uri)?.let { return it }
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        runCatching {
-            context.contentResolver.openInputStream(Uri.parse(uri))?.use { BitmapFactory.decodeStream(it, null, options) }
+        try {
+            context.contentResolver.openInputStream(Uri.parse(uri))?.use {
+                BitmapFactory.decodeStream(it, null, options)
+            }
+        } catch (_: SecurityException) {
+            return null
+        } catch (_: FileNotFoundException) {
+            return null
+        } catch (_: IOException) {
+            return null
+        } catch (_: IllegalArgumentException) {
+            return null
+        } catch (_: IllegalStateException) {
+            return null
         }
         if (options.outWidth <= 0 || options.outHeight <= 0) return null
         return (options.outWidth.toFloat() / options.outHeight).also { known.put(uri, it) }

@@ -1,0 +1,32 @@
+package com.kingzcheung.xime.keyboard
+
+import com.kingzcheung.xime.ui.keyboard.KeyboardLayoutState
+
+/**
+ * 一次性符号输入自动返回策略：
+ * 在符号/扩展符号面板成功提交非数字、非纯字母的符号后自动切回字母 QWERTY 主键盘；
+ * 数字键与未确认提交的按键保持当前面板不变，避免连续输入数字被打断。
+ */
+internal object SymbolAutoReturnPolicy {
+
+    fun isSymbolPage(page: KeyboardPage, layoutState: KeyboardLayoutState): Boolean =
+        when (page) {
+            is KeyboardPage.Panel -> page.type == PanelType.COMMON_SYMBOL
+            is KeyboardPage.Overlay -> page.route is OverlayRoute.Symbol
+            is KeyboardPage.Main -> layoutState == KeyboardLayoutState.CommonSymbol
+        }
+
+    fun isAutoReturnSymbol(text: String): Boolean {
+        if (text.isEmpty() || text.isBlank()) return false
+        if (text.all { it in '0'..'9' || it in '０'..'９' }) return false
+        if (text.all { it in 'a'..'z' || it in 'A'..'Z' }) return false
+        return true
+    }
+
+    fun shouldAutoReturn(
+        page: KeyboardPage,
+        layoutState: KeyboardLayoutState,
+        committedText: String,
+        commitAccepted: Boolean,
+    ): Boolean = commitAccepted && isSymbolPage(page, layoutState) && isAutoReturnSymbol(committedText)
+}

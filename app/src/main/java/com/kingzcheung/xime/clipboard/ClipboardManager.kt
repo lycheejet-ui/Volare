@@ -102,7 +102,19 @@ class ClipboardManager private constructor(private val context: Context) {
                 part.uri?.takeIf { it.isNotBlank() }?.let { return it }
                 part.intentUri?.takeIf { it.isNotBlank() }?.let { return it }
             }
-            return parts.firstNotNullOfOrNull { part -> part.coerce()?.toString()?.takeIf { it.isNotBlank() } }
+            return parts.firstNotNullOfOrNull { part ->
+                try {
+                    part.coerce()?.toString()?.takeIf { it.isNotBlank() }
+                } catch (_: SecurityException) {
+                    null
+                } catch (_: java.io.IOException) {
+                    null
+                } catch (_: IllegalArgumentException) {
+                    null
+                } catch (_: IllegalStateException) {
+                    null
+                }
+            }
         }
 
         internal const val RECENT_CLIP_ON_OPEN_MS = 30_000L

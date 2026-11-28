@@ -216,7 +216,7 @@ private fun ClipboardPanelDisplaySettings(onNavigateToGroups: () -> Unit) {
                 if (!on) images.enableRecentScreenshots(false)
                 else if (images.hasPhotoAccess()) images.enableRecentScreenshots(true)
                 // Same permission screen as the menu; it turns the switch on when access is granted.
-                else context.startActivity(Intent(context, ImageAccessActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                else ImageAccessActivity.launch(context)
             },
             costItem = PerformanceCosts.Item.RECENT_SCREENSHOTS,
         )

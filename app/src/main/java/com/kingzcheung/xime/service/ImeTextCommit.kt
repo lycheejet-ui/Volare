@@ -238,20 +238,30 @@ internal class ImeTextCommit(private val service: XimeInputMethodService) {
         val submit: suspend () -> Unit = literal@ {
             if (owner != service.uiState.value.inputSessionId) return@literal
             if (service.keyRouter.usesDirectFieldInput) {
-                service.keyRouter.commitDirectFieldLiteral(literal)
+                val accepted = service.keyRouter.commitDirectFieldLiteral(literal)
+                if (!hardware) maybeAutoReturnFromSymbolPanel(literal, accepted)
                 return@literal
             }
             // 候选栏上是邮箱后缀（刚打了 @）：接着打的点、数字是后缀的一部分。中文键盘的句号按半角 . 上屏，不补空格。
             val emailDomain = !hardware && EmailSuffixes.isSuggestionList(service.candidateState.value.associationCandidates)
             val output = if (emailDomain && literal in EmailSuffixes.DOTS) "." else paired
             // 角标、符号面板打的标点同样跟英文选词后自动补的空格换位置（默认关）。
-            if (service.keyRouter.englishAutoSpace.isArmed && service.keyRouter.consumeEnglishAutoSpace(literal)) return@literal
+            if (service.keyRouter.englishAutoSpace.isArmed && service.keyRouter.consumeEnglishAutoSpace(literal)) {
+                if (!hardware) maybeAutoReturnFromSymbolPanel(literal, true)
+                return@literal
+            }
             // 角标、长按、标点键打的撇号：正在打英文（西、德、法、意、马来）词时接进这个词（what's、l'eau），补全接着出；
             // 马来语的连字符同样接进词里（kanak-kanak）。
             if (!hardware && !emailDomain && (literal == WORD_APOSTROPHE || literal == WORD_HYPHEN) &&
-                service.keyRouter.commitWordApostrophe(literal)) return@literal
+                service.keyRouter.commitWordApostrophe(literal)) {
+                maybeAutoReturnFromSymbolPanel(literal, true)
+                return@literal
+            }
             // 英文标点后自动加空格（默认关）：只管屏幕键盘，成对符号不在其中。
-            if (!hardware && !emailDomain && paired == literal && service.keyRouter.commitEnglishPunctuationSpace(literal)) return@literal
+            if (!hardware && !emailDomain && paired == literal && service.keyRouter.commitEnglishPunctuationSpace(literal)) {
+                maybeAutoReturnFromSymbolPanel(literal, true)
+                return@literal
+            }
             val engine = service.rimeEngine
             if (isT9Schema(service.uiState.value.currentSchemaId)) {
                 // 前驱九键已结束，但它的候选刷新在 Main 队列；先让这一帧同步落地。
@@ -264,11 +274,14 @@ internal class ImeTextCommit(private val service: XimeInputMethodService) {
             if (!hardware && isComposingDigit(literal) && service.keyRouter.typePhraseCodeDigit(literal)) return@literal
             val capitalsDigit = isComposingDigit(literal) &&
                 screenDigitKeepsCapitals(service.uiState.value.currentSchemaId, engine.getInput())
-            if (candidateFirst && !capitalsDigit && !emailDomain && owner == service.uiState.value.inputSessionId &&
-                commitCandidateAndPunctuation(paired, caret)) {
-                // 打着 Abc 点数字行：首选上屏接数字，这串字母加数字记进英文记忆（下面直接上屏数字的路同样记）。
-                if (!hardware && isComposingDigit(literal)) service.keyRouter.rememberEnglishDigits()
-                return@literal
+            if (candidateFirst && !capitalsDigit && !emailDomain && owner == service.uiState.value.inputSessionId) {
+                val candPunctCommitted = commitCandidateAndPunctuation(paired, caret)
+                if (candPunctCommitted != null) {
+                    // 打着 Abc 点数字行：首选上屏接数字，这串字母加数字记进英文记忆（下面直接上屏数字的路同样记）。
+                    if (!hardware && isComposingDigit(literal)) service.keyRouter.rememberEnglishDigits()
+                    if (!hardware) maybeAutoReturnFromSymbolPanel(paired, candPunctCommitted)
+                    return@literal
+                }
             }
             if (owner != service.uiState.value.inputSessionId) return@literal
             // 数字后面点中文键盘的「。」「，」：先上半角（3.14、1,000），接着打的不是数字时再改成全角（11-25，见 DigitSeparatorGuess）。
@@ -280,7 +293,8 @@ internal class ImeTextCommit(private val service: XimeInputMethodService) {
                     DigitSeparatorGuess.digitBefore(runCatching { service.currentInputConnection?.getTextBeforeCursor(1, 0) }.getOrNull())
                 }
             }
-            val committed = commitCompositionAndLiteral(half?.toString() ?: output, asTyped = true, caret = caret)
+            val deliveredLiteral = half?.toString() ?: output
+            val committed = commitCompositionAndLiteral(deliveredLiteral, asTyped = true, caret = caret)
             if (committed && half != null) withContext(Dispatchers.Main) { service.digitSeparatorGuess.arm(half) }
             // 打 @（中文符号面板是全角 ＠）时给邮箱后缀（默认开），给着后缀时接着打的点、数字重新筛；
             // 邮箱框走上面的直接上屏，在那里给。
@@ -292,6 +306,7 @@ internal class ImeTextCommit(private val service: XimeInputMethodService) {
                 service.keyRouter.rememberEnglishDigits()
                 service.keyRouter.offerDigitPhrases()
             }
+            if (!hardware) maybeAutoReturnFromSymbolPanel(deliveredLiteral, committed)
         }
         return submit
     }
@@ -344,20 +359,36 @@ internal class ImeTextCommit(private val service: XimeInputMethodService) {
         return result.accepted
     }
 
+    /** 在符号/扩展符号页成功提交非数字/非纯字母符号后自动切回 QWERTY 主键盘。 */
+    internal suspend fun maybeAutoReturnFromSymbolPanel(committedText: String, accepted: Boolean) {
+        if (!accepted || !com.kingzcheung.xime.keyboard.SymbolAutoReturnPolicy.isAutoReturnSymbol(committedText)) return
+        withContext(Dispatchers.Main) {
+            val vm = service.keyboardViewModel
+            if (com.kingzcheung.xime.keyboard.SymbolAutoReturnPolicy.shouldAutoReturn(
+                    page = vm.page.value,
+                    layoutState = vm.keyboardState.value,
+                    committedText = committedText,
+                    commitAccepted = true,
+                )
+            ) {
+                vm.returnToTextKeyboard()
+            }
+        }
+    }
+
     /**
      * 「标点上屏首选」：中文打字中点断句标点，先像空格那样上屏高亮的候选（平常就是首选；九键「下一项」换过高亮时是高亮那个），
-     * 候选只用掉一部分编码时，剩下的按首选接上，最后接标点。没在打中文时返回 false，照旧走先上屏字母的路。
+     * 候选只用掉一部分编码时，剩下的按首选接上，最后接标点。没在打中文时返回 null，照旧走先上屏字母的路。
      */
-    private suspend fun commitCandidateAndPunctuation(literal: String, caret: CommitCaret): Boolean {
+    private suspend fun commitCandidateAndPunctuation(literal: String, caret: CommitCaret): Boolean? {
         val state = service.uiState.value
         if (state.isAsciiMode || state.inputProfile.language != com.kingzcheung.xime.settings.InputLanguage.CHINESE ||
-            state.inputProfile.mode != com.kingzcheung.xime.settings.InputMode.KEYBOARD) return false
+            state.inputProfile.mode != com.kingzcheung.xime.settings.InputMode.KEYBOARD) return null
         val snapshot = service.candidateState.value
-        if (!snapshot.isComposing || snapshot.pendingEnglishText.isNotEmpty() || snapshot.isShowingRecentClipboard) return false
+        if (!snapshot.isComposing || snapshot.pendingEnglishText.isNotEmpty() || snapshot.isShowingRecentClipboard) return null
         val index = snapshot.spaceCandidateIndex(state.inputProfile)
         if (index in snapshot.candidates.indices) service.keyRouter.selectCandidateAsync(index, snapshot = snapshot)
-        commitCompositionAndLiteral(literal, asTyped = false, caret = caret)
-        return true
+        return commitCompositionAndLiteral(literal, asTyped = false, caret = caret)
     }
 
     internal fun deleteClipboardChars(count: Int) {

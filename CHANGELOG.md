@@ -5,6 +5,22 @@
 
 ---
 
+## [1.4.1] — 符号选中自动返回字母键盘、剪贴板最近截图 FC 修复与版本号升级（2026-11-29）
+
+### Fixed
+- **修复开启或使用剪贴板“最近截图”导致应用 FC 崩溃**：
+  - 在 [AndroidManifest.xml](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/AndroidManifest.xml) 恢复 [ImageAccessActivity.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/clipboard/ImageAccessActivity.kt) 注册、最小必要媒体权限（`READ_MEDIA_IMAGES`、`READ_MEDIA_VISUAL_USER_SELECTED`、`READ_EXTERNAL_STORAGE`）及图片分享 `<queries>`，消除主线程 `ActivityNotFoundException` 崩溃。
+  - 在 [ImageAccessActivity.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/clipboard/ImageAccessActivity.kt)、[ClipboardImages.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/clipboard/ClipboardImages.kt)、[ClipboardImageAspect.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/clipboard/ClipboardImageAspect.kt)、[ClipboardManager.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/clipboard/ClipboardManager.kt)、[ImeKeyboardCallbacks.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/service/ImeKeyboardCallbacks.kt) 与 [ClipboardBoardView.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/ui/menubar/ClipboardBoardView.kt) 补齐安全启动包装、图片尺寸头离主线程预校验、精细化异常捕获、720px/RGB565 降采样请求及失效占位界面。
+- **实现符号/扩展符号选中后自动返回 QWERTY 字母键盘**：
+  - 新增 [SymbolAutoReturnPolicy.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/keyboard/SymbolAutoReturnPolicy.kt)，接入 [ImeTextCommit.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/service/ImeTextCommit.kt)、[ImeKeyRouter.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/service/ImeKeyRouter.kt)、[ImeKeyboardCallbacks.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/service/ImeKeyboardCallbacks.kt) 与 [KeyboardViewModel.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/main/java/com/kingzcheung/xime/viewmodel/KeyboardViewModel.kt)：确认符号提交成功后自动切回 QWERTY（含中英文模式保持），数字键连按仍停留数字/常用符号页。
+
+### Changed
+- **版本号升级**：[build.gradle.kts](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/build.gradle.kts) 更新为 `versionCode = 10401`、`versionName = "1.4.1"`。
+
+### Verification
+- 新增 [VolareV141BugfixTest.kt](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/src/test/java/com/kingzcheung/xime/VolareV141BugfixTest.kt)；12 套筛选单元测试 **`88 passed, 0 failed, 0 skipped`**。
+- 构建 [Volare-1.4.1-debug-arm64-v8a.apk](file:///Users/JethroLai/Downloads/volāre/volare-dev/app/build/outputs/apk/debug/Volare-1.4.1-debug-arm64-v8a.apk)（`60.01 MB`）并完成 `Medium_Phone_API_37.0` 模拟器全链路实测与 5 张截图归档，详见 [V1_4_1_BUGFIX_REPORT.md](file:///Users/JethroLai/Downloads/volāre/volare-dev/V1_4_1_BUGFIX_REPORT.md)。
+
 ## [1.4.0] — 品牌残留清理、候选栏交互、预编辑异常与统一符号页优化（2026-11-28）
 
 ### Fixed

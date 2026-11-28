@@ -234,8 +234,21 @@ internal fun rememberImeKeyboardCallbacks(
                             null -> android.widget.Toast.makeText(service, "请先选中支持图片的输入框", android.widget.Toast.LENGTH_SHORT).show()
                             true -> service.clipboardManager.images.clearPasteFailure()
                         }
-                    } catch (_: Exception) {
+                    } catch (e: SecurityException) {
+                        android.util.Log.w("ImeKeyboardCallbacks", "Clipboard image access revoked (${e.javaClass.simpleName})")
+                        android.widget.Toast.makeText(service, "图片访问权限已失效，请重新获取", android.widget.Toast.LENGTH_SHORT).show()
+                    } catch (e: java.io.FileNotFoundException) {
+                        android.util.Log.w("ImeKeyboardCallbacks", "Clipboard image missing (${e.javaClass.simpleName})")
+                        android.widget.Toast.makeText(service, "无法读取图片，图片不存在或已移除", android.widget.Toast.LENGTH_SHORT).show()
+                    } catch (e: java.io.IOException) {
+                        android.util.Log.w("ImeKeyboardCallbacks", "Clipboard image I/O error (${e.javaClass.simpleName})")
                         android.widget.Toast.makeText(service, "图片无法读取，请重新选择（最大 32 MiB）", android.widget.Toast.LENGTH_SHORT).show()
+                    } catch (e: IllegalArgumentException) {
+                        android.util.Log.w("ImeKeyboardCallbacks", "Clipboard image invalid (${e.javaClass.simpleName})")
+                        android.widget.Toast.makeText(service, "图片无法读取，请重新选择（最大 32 MiB）", android.widget.Toast.LENGTH_SHORT).show()
+                    } catch (e: IllegalStateException) {
+                        android.util.Log.w("ImeKeyboardCallbacks", "Clipboard image state error (${e.javaClass.simpleName})")
+                        android.widget.Toast.makeText(service, "图片已不可用，请重新选择", android.widget.Toast.LENGTH_SHORT).show()
                     }
                 }
             },
@@ -276,15 +289,17 @@ internal fun rememberImeKeyboardCallbacks(
             // 雾凇 26 键打着 Unicode 码（U26）时角标、长按的数字也接进编码（U2603 → ☃）。
             onCommitText = { text ->
                 if (service.inputReadiness.ticket() != null) {
-                    val schemeCode = if (numberPanelShown(service)) null else service.keyRouter.schemeCodeKey(text)
+                    val suppressSchemeCode = symbolOrNumberPanelShown(service)
+                    val schemeCode = if (suppressSchemeCode) null else service.keyRouter.schemeCodeKey(text)
                     if (schemeCode != null) service.keyRouter.handleKeyPress(schemeCode, false)
-                    else if (!numberPanelShown(service) && service.keyRouter.unicodeCodeDigit(text)) service.keyRouter.handleKeyPress(text, false)
+                    else if (!suppressSchemeCode && service.keyRouter.unicodeCodeDigit(text)) service.keyRouter.handleKeyPress(text, false)
                     else service.textCommit.commitLiteralText(text)
                 }
             },
             onCommitExactText = { text ->
                 if (service.inputReadiness.ticket() != null) {
-                    val schemeCode = if (numberPanelShown(service)) null else service.keyRouter.schemeCodeKey(text)
+                    val suppressSchemeCode = symbolOrNumberPanelShown(service)
+                    val schemeCode = if (suppressSchemeCode) null else service.keyRouter.schemeCodeKey(text)
                     if (schemeCode != null) service.keyRouter.handleKeyPress(schemeCode, false)
                     else service.textCommit.commitLiteralText(text, preserveWidth = true)
                 }
@@ -681,6 +696,11 @@ private fun spaceCursorSelecting(service: XimeInputMethodService): Boolean =
         if (it) service.keyboardViewModel.onCharacterTyped()
     }
 
-/** 数字面板上的 . / 是数字和运算符，不当方案编码键（#87）。 */
-private fun numberPanelShown(service: XimeInputMethodService): Boolean =
-    service.keyboardViewModel.keyboardState.value is com.kingzcheung.xime.ui.keyboard.KeyboardLayoutState.Number
+/** 数字面板与统一符号面板上的字符不视为拼音方案编码键（#87）。 */
+private fun symbolOrNumberPanelShown(service: XimeInputMethodService): Boolean {
+    val kb = service.keyboardViewModel.keyboardState.value
+    val page = service.keyboardViewModel.page.value
+    return kb is com.kingzcheung.xime.ui.keyboard.KeyboardLayoutState.Number ||
+        kb is com.kingzcheung.xime.ui.keyboard.KeyboardLayoutState.CommonSymbol ||
+        (page as? com.kingzcheung.xime.keyboard.KeyboardPage.Overlay)?.route is OverlayRoute.Symbol
+}

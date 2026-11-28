@@ -2116,10 +2116,13 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                         // 给着邮箱后缀时接着打的数字、点、减号是后缀的一部分（数字键盘以前不给后缀：@ 走这里直接上屏）。
                         // 这时候选栏已经在上面清掉了，按按键前记下的算。
                         val emailDomain = emailSuffixesShown
+                        var commitAccepted = false
                         val literal = withEditor {
                             service.textCommit.keyboardLiteral(routeResult.commitText, numberPanel = isNumberKeyboard)
                                 .also {
-                                    service.commitText(it)
+                                    service.deepSeekCoordinator.cancelAll()
+                                    val result = service.commitTextAndPredict(it, isPaste = false)
+                                    commitAccepted = result.accepted
                                     if (isNumberKeyboard && com.kingzcheung.xime.calculator.CalculatorEngine.isCalculatorKey(key))
                                         syncCalculatorWithEditor(it)
                                 }
@@ -2134,6 +2137,9 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                             offerEmailSuffixesAfterAt()
                         // 数字键盘打的数字：对得上「我的短语」编码的短语放到候选栏（默认开）。
                         if (isNumberKeyboard && key.length == 1 && key[0] in '0'..'9') offerDigitPhrases()
+                        if (isCommonSymbolKeyboard) {
+                            service.textCommit.maybeAutoReturnFromSymbolPanel(literal, commitAccepted)
+                        }
                         needsUIUpdate = true
                         return@command
                     }

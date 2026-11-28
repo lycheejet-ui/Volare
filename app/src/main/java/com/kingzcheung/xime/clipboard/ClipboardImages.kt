@@ -260,6 +260,9 @@ class ClipboardImages private constructor(private val context: Context) {
                         require(total > 0) { "Empty image" }
                     }
                 }
+                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeFile(file.absolutePath, bounds)
+                require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Unreadable image bounds" }
                 val hash = digest.digest().toHex()
                 // 同一张图换了个地址又来（粘贴后宿主又复制一次、同一张截图、再选一次）：
                 // 按内容认出来，只把原来那条挪到最前，不再多出一张。
@@ -371,10 +374,27 @@ class ClipboardImages private constructor(private val context: Context) {
         mutex.withLock {
             // Disabling the automatic feed does not discard explicitly pinned images.
             val includeRecent = recentScreenshotsEnabled()
-            media = if (hasPhotoAccess()) runCatching { queryRecentScreenshots(includeRecent) }
-                .getOrElse { clipboardMediaAfterRefreshFailure(media, includeRecent, pinnedKeys(), hidden,
-                    includeGalleryPhotos = includeRecent && recentPhotosWanted()) }
-                else emptyList()
+            media = if (hasPhotoAccess()) {
+                try {
+                    queryRecentScreenshots(includeRecent)
+                } catch (e: SecurityException) {
+                    android.util.Log.w("ClipboardImages", "Photo access unavailable (${e.javaClass.simpleName})")
+                    clipboardMediaAfterRefreshFailure(media, includeRecent, pinnedKeys(), hidden,
+                        includeGalleryPhotos = includeRecent && recentPhotosWanted())
+                } catch (e: IllegalArgumentException) {
+                    android.util.Log.w("ClipboardImages", "Screenshot query invalid (${e.javaClass.simpleName})")
+                    clipboardMediaAfterRefreshFailure(media, includeRecent, pinnedKeys(), hidden,
+                        includeGalleryPhotos = includeRecent && recentPhotosWanted())
+                } catch (e: IllegalStateException) {
+                    android.util.Log.w("ClipboardImages", "Screenshot query state error (${e.javaClass.simpleName})")
+                    clipboardMediaAfterRefreshFailure(media, includeRecent, pinnedKeys(), hidden,
+                        includeGalleryPhotos = includeRecent && recentPhotosWanted())
+                } catch (e: java.io.IOException) {
+                    android.util.Log.w("ClipboardImages", "Screenshot I/O error (${e.javaClass.simpleName})")
+                    clipboardMediaAfterRefreshFailure(media, includeRecent, pinnedKeys(), hidden,
+                        includeGalleryPhotos = includeRecent && recentPhotosWanted())
+                }
+            } else emptyList()
             // A screenshot taken in the last minute gets the same paste hint as a copied image.
             // It is read locally only; it enters clipboard history only if the user pastes it.
             // Only a screenshot gets the hint; a photo just taken with the camera is not offered for pasting.

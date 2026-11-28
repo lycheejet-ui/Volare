@@ -173,10 +173,9 @@ internal fun ConnectedClipboardBoard(
         },
         onPhotoAccess = {
             if (store.recentScreenshotsEnabled()) store.enableRecentScreenshots(false)
-            else context.startActivity(Intent(context, ImageAccessActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            else ImageAccessActivity.launch(context)
         },
-        onPick = { context.startActivity(Intent(context, ImageAccessActivity::class.java)
-            .putExtra("pick_image", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+        onPick = { ImageAccessActivity.launch(context, pickImage = true) },
         onSystemPaste = onSystemPaste, onShare = onImageShare, onPullRemote = onPullRemote, modifier = modifier,
         onAddPinned = onAddPinned, onEditText = onEditText, onDismissFailure = store::clearPasteFailure,
         onRecognizeDocument = onRecognizeDocument, onTranslateText = onTranslateText,
@@ -197,7 +196,7 @@ internal fun ConnectedClipboardBoard(
         incognito = incognito && showControls,
         onIncognitoOff = { com.kingzcheung.xime.settings.SettingsPreferences.setIncognito(context, false) },
         screenshotAccess = screenshotsNeedAccess && showControls,
-        onAllowScreenshots = { context.startActivity(Intent(context, ImageAccessActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+        onAllowScreenshots = { ImageAccessActivity.launch(context) },
         onHideScreenshots = { store.enableRecentScreenshots(false) },
         closeAfterPaste = closeAfterPaste, onCloseAfterPasteChange = { value ->
             closeAfterPaste = value
@@ -1005,8 +1004,9 @@ private fun ClipboardRecordCard(
             is ClipboardCard.Image -> {
                 val context = LocalContext.current
                 val density = LocalDensity.current
-                val widthPx = constraints.maxWidth.coerceAtLeast(1)
+                val widthPx = constraints.maxWidth.coerceIn(1, 720)
                 val uri = card.item.uri
+                var loadFailed by remember(uri) { mutableStateOf(false) }
                 // Only 「完整」「按图片比例」 read the picture's size; a known one is used at once, so reopening never jumps.
                 val aspect by produceState(ClipboardImageAspect.cached(uri), uri, imageHeight) {
                     if (imageHeight.followsPicture && value == null)
@@ -1015,29 +1015,64 @@ private fun ClipboardRecordCard(
                         }
                 }
                 val cardHeight = previewHeight ?: clipboardImageCardHeight(imageHeight,
-                    with(density) { widthPx.toDp().value }, recordsHeightDp, aspect).dp
-                val heightPx = with(density) { cardHeight.roundToPx() }
-                val thumbnail = remember(context, card.item.uri, widthPx, heightPx) {
-                    ImageRequest.Builder(context).data(card.item.uri)
-                        .size(widthPx, heightPx.coerceAtLeast(1)).build()
+                    with(density) { constraints.maxWidth.coerceAtLeast(1).toDp().value }, recordsHeightDp, aspect).dp
+                val heightPx = with(density) { cardHeight.roundToPx() }.coerceIn(1, 720)
+                val thumbnail = remember(context, uri, widthPx, heightPx) {
+                    ImageRequest.Builder(context).data(uri)
+                        .size(widthPx, heightPx)
+                        .precision(coil.size.Precision.INEXACT)
+                        .allowRgb565(true)
+                        .build()
                 }
                 // 「完整」fills the card's width like the others (user 11-18: a tall screenshot shown whole left wide
                 // empty strips on both sides). The card already follows the picture's shape, so only a picture taller
                 // than the board is cut, and it keeps its top (a screenshot's top is what tells it apart).
                 val keepTop = previewHeight == null && imageHeight == ClipboardImageHeight.FULL
-                AsyncImage(thumbnail, card.item.label, contentScale = ContentScale.Crop,
-                    alignment = if (keepTop) Alignment.TopCenter else Alignment.Center,
-                    modifier = if (previewHeight == null) Modifier.fillMaxWidth().height(cardHeight)
-                    else Modifier.fillMaxSize())
-                Canvas(Modifier.matchParentSize().testTag("clipboard-image-hatch:${card.key}")) {
-                    val spacing = 36.dp.toPx()
-                    var x = -size.height
-                    while (x < size.width) {
-                        val start = Offset(x, size.height)
-                        val end = Offset(x + size.height, 0f)
-                        drawLine(Color.Black.copy(alpha = .14f), start, end, 1.5.dp.toPx())
-                        drawLine(Color.White.copy(alpha = .16f), start, end, .5.dp.toPx())
-                        x += spacing
+                val imageModifier = if (previewHeight == null) Modifier.fillMaxWidth().height(cardHeight)
+                    else Modifier.fillMaxSize()
+                if (loadFailed) {
+                    Column(
+                        imageModifier.padding(8.dp).testTag("clipboard-image-unavailable:${card.key}"),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(
+                            Icons.Default.Image,
+                            contentDescription = "图片不可用",
+                            tint = colors.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        if (previewHeight == null || cardHeight >= 56.dp) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "图片不可用",
+                                color = colors.onSurfaceVariant,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                } else {
+                    AsyncImage(
+                        model = thumbnail,
+                        contentDescription = card.item.label,
+                        contentScale = ContentScale.Crop,
+                        alignment = if (keepTop) Alignment.TopCenter else Alignment.Center,
+                        onSuccess = { loadFailed = false },
+                        onError = { loadFailed = true },
+                        modifier = imageModifier,
+                    )
+                    Canvas(Modifier.matchParentSize().testTag("clipboard-image-hatch:${card.key}")) {
+                        val spacing = 36.dp.toPx()
+                        var x = -size.height
+                        while (x < size.width) {
+                            val start = Offset(x, size.height)
+                            val end = Offset(x + size.height, 0f)
+                            drawLine(Color.Black.copy(alpha = .14f), start, end, 1.5.dp.toPx())
+                            drawLine(Color.White.copy(alpha = .16f), start, end, .5.dp.toPx())
+                            x += spacing
+                        }
                     }
                 }
             }
@@ -1111,8 +1146,25 @@ private fun ClipboardGroupSortList(cards: List<ClipboardCard>, chosenKeys: Set<S
                         else clipboardPreviewText(card.item.text).lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty(),
                         Modifier.weight(1f), color = colors.onSurface, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     is ClipboardCard.Image -> {
-                        AsyncImage(card.item.uri, card.item.label, Modifier.size(32.dp).clip(RoundedCornerShape(4.dp)),
-                            contentScale = ContentScale.Crop)
+                        val rowContext = LocalContext.current
+                        val thumbPx = with(LocalDensity.current) { 32.dp.roundToPx().coerceIn(1, 256) }
+                        var thumbFailed by remember(card.item.uri) { mutableStateOf(false) }
+                        val thumbRequest = remember(rowContext, card.item.uri, thumbPx) {
+                            ImageRequest.Builder(rowContext).data(card.item.uri)
+                                .size(thumbPx, thumbPx)
+                                .precision(coil.size.Precision.INEXACT)
+                                .allowRgb565(true)
+                                .build()
+                        }
+                        if (thumbFailed) {
+                            Icon(Icons.Default.Image, contentDescription = "图片不可用",
+                                modifier = Modifier.size(32.dp), tint = colors.onSurfaceVariant)
+                        } else {
+                            AsyncImage(thumbRequest, card.item.label,
+                                modifier = Modifier.size(32.dp).clip(RoundedCornerShape(4.dp)),
+                                contentScale = ContentScale.Crop,
+                                onError = { thumbFailed = true })
+                        }
                         Text(card.item.label, Modifier.weight(1f).padding(start = 8.dp), color = colors.onSurface,
                             fontSize = 15.sp, maxLines = 1)
                     }
