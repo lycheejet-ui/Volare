@@ -37,7 +37,7 @@ internal fun VerificationCodeSettingsCard(enabled: Boolean, onToggle: (Boolean) 
         SettingsToggleItem(
             Icons.TwoTone.Sms,
             "新短信验证码自动提取",
-            "在验证码输入框内通过系统一次性授权提取短信验证码，无需短信权限；仅留存内存、不进剪贴板历史，10 分钟后自动清除",
+            "在验证码输入框内通过系统一次性授权提取短信验证码，无需短信权限；仅留存内存 120 秒、不进剪贴板历史，插入后立即清除",
             enabled,
             onToggle,
         )

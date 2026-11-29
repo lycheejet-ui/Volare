@@ -63,8 +63,8 @@ android {
         minSdk = libs.versions.androidMinSdk.get().toInt()
         targetSdk = libs.versions.androidTargetSdk.get().toInt()
         // 基于 CyIME 1.15.107 (20261548) 二次开发
-        versionCode = 10401
-        versionName = "1.4.1"
+        versionCode = 10600
+        versionName = "1.6.0"
 
 
         // Isolated Compose rendering on a local x86 emulator; ordinary device tests keep the full app.

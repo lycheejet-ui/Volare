@@ -46,11 +46,11 @@ class OtpEditorDetectorTest {
         assertTrue(OtpEditorDetector.shouldPrepareConsent(enLabel))
     }
 
-    @Test fun numericAndNumberPasswordFieldsTriggerConsent() {
-        val numeric = EditorInfo().apply {
+    @Test fun numberPasswordTriggersConsentWhilePlainNumericDoesNot() {
+        val plainNumeric = EditorInfo().apply {
             inputType = InputType.TYPE_CLASS_NUMBER
         }
-        assertTrue(OtpEditorDetector.shouldPrepareConsent(numeric))
+        assertFalse(OtpEditorDetector.shouldPrepareConsent(plainNumeric))
 
         val numPassword = EditorInfo().apply {
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD

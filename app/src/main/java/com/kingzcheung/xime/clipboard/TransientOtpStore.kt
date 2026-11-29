@@ -10,8 +10,8 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 object TransientOtpStore {
     const val OTP_CLIP_LABEL = "volare_verification_code"
-    const val OTP_TTL_MS = 10 * 60_000L
-    const val OTP_SUGGESTION_MS = 3 * 60_000L
+    const val OTP_TTL_MS = 120_000L
+    const val OTP_SUGGESTION_MS = 120_000L
 
     @Volatile
     internal var clock: () -> Long = System::currentTimeMillis

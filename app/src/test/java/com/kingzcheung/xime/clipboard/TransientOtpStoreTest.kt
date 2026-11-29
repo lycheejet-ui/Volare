@@ -32,17 +32,15 @@ class TransientOtpStoreTest {
         assertEquals("482910", TransientOtpStore.activeSuggestion()?.text)
     }
 
-    @Test fun suggestionWindowAndTenMinuteTtlExpireCleanly() {
+    @Test fun suggestionWindowAnd120sTtlExpireCleanly() {
         assertTrue(TransientOtpStore.offer("918273"))
 
-        now += TransientOtpStore.OTP_SUGGESTION_MS - 1
+        now += TransientOtpStore.OTP_TTL_MS - 1
         assertEquals("918273", TransientOtpStore.activeSuggestion()?.text)
-
-        now += 2
-        assertNull(TransientOtpStore.activeSuggestion())
         assertEquals("918273", TransientOtpStore.activeCode()?.text)
 
         now = 1_000_000L + TransientOtpStore.OTP_TTL_MS
+        assertNull(TransientOtpStore.activeSuggestion())
         assertNull(TransientOtpStore.activeCode())
         assertNull(TransientOtpStore.code.value)
     }

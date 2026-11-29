@@ -51,7 +51,8 @@ object OtpEditorDetector {
         }
 
         val inputClass = info.inputType and InputType.TYPE_MASK_CLASS
-        if (inputClass == InputType.TYPE_CLASS_NUMBER) {
+        val variation = info.inputType and InputType.TYPE_MASK_VARIATION
+        if (inputClass == InputType.TYPE_CLASS_NUMBER && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD) {
             return true
         }
 
