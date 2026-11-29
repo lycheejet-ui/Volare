@@ -83,6 +83,7 @@ internal fun ContactsSuggestionSettings() {
                         denied = false
                         ContactSuggestions.clear()
                     } else if (ContactSuggestions.hasPermission(context) || pickedNames.isNotEmpty()) {
+                        hasPermission = ContactSuggestions.hasPermission(context)
                         SettingsPreferences.setContactsSuggestionEnabled(context, true)
                         enabled = true
                         denied = false
