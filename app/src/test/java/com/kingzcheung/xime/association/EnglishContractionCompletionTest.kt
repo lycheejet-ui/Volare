@@ -1,6 +1,6 @@
 package com.kingzcheung.xime.association
 
-import com.kingzcheung.xime.glide.EnglishContractions
+import com.kingzcheung.xime.association.EnglishContractions
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame

@@ -145,7 +145,6 @@ import com.kingzcheung.xime.keyboard.PanelType
 import com.kingzcheung.xime.keyboard.ToolbarAction
 import com.kingzcheung.xime.settings.CandidateCommentMode
 import com.kingzcheung.xime.settings.SettingsPreferences
-import com.kingzcheung.xime.speech.RecognitionState
 
 @Immutable
 data class CandidateBarVisuals(
@@ -248,18 +247,11 @@ fun CandidateBar(
     inlineSuggestions: List<*> = listOf<Any>(),
     @SuppressLint("ModifierParameter") modifier: Modifier = Modifier,
     isFloatingMode: Boolean = false,
-    isVoiceSticky: Boolean = false,
-    voiceAmplitude: Float = 0f,
-    voiceSpectrum: FloatArray = FloatArray(16),
-    voiceRecognitionState: RecognitionState = RecognitionState.IDLE,
-    voicePluginName: String = "",
     /** 点拼音打开编辑；参数是点在第几个字母后面（算不出来是 null，光标照旧）。 */
     onEditPreedit: ((Int?) -> Unit)? = null,
     showPreeditPreview: Boolean = true,
     showNumberLabels: Boolean = false,
     inlinePreeditEditor: (@Composable () -> Unit)? = null,
-    glidePreviewText: String = "",
-    isGlidePreview: Boolean = false,
 ) {
     val glass = LocalKeyboardInputPreferences.current.frostedGlass
     val glassEnabled = glass.enabled
@@ -344,9 +336,8 @@ fun CandidateBar(
     }
     // 候选栏两端最多两个按钮（用户 11-03）：左边取消，最右展开候选，位置固定。左边打字和联想都是「<」，
     // 设置「关联想用 ⊗」打开后联想时才是 ⊗（用户 11-03：两种状态图标不一样）；
-    // 收起键盘只在空闲（没有候选）时有。手写候选也是纯联想态，但那里的取消是撤销当前字，仍用「<」。
-    val closesAssociation = state is CandidateBarState.AssociationOnly &&
-        !(page is KeyboardPage.Main && page.type == MainType.HANDWRITING)
+    // 收起键盘只在空闲（没有候选）时有。
+    val closesAssociation = state is CandidateBarState.AssociationOnly
     // 两个开关分开管（11-24 用户反馈：关掉取消键后联想就没办法关了）：「显示 ‹ 取消键」管打字时左边的「‹」，
     // 「关联想用 ⊗」管联想时左边的 ⊗——取消键关着、⊗ 开着，联想时左边照样有 ⊗。两个都关时联想左边不放键（和以前一样）；
     // 取消键开着、⊗ 关着时联想左边仍是「‹」（和以前一样）。
@@ -360,11 +351,7 @@ fun CandidateBar(
     // 「<」右边那 4dp：开了「候选滑到头回弹展开」、后面是候选行时算拉动区的一部分（11-21 平板上按在空白处拉不动）；
     // 开关关着时和 1.15.101 一样画在拉动区外面。
     val pullLeadingGap = if (swipeExpand && cancelAtLeft && inlineSuggestions.isEmpty()) 4.dp else 0.dp
-    // 手写候选的注释是读音，单字也放得下：「自动」在手写里照样显示，只有「隐藏」才不显示
-    // （用户 10-31：手机竖屏「自动」把手写读音藏掉了，忘了读音的字正要靠它）。
-    val commentsAllowed = rememberCandidateCommentsAllowed().let {
-        if (it == CandidateCommentMode.AUTO && page is KeyboardPage.Main && page.type == MainType.HANDWRITING) CandidateCommentMode.SHOW else it
-    }
+    val commentsAllowed = rememberCandidateCommentsAllowed()
     // 终端里编码一律显示在候选栏（见 TerminalEditor）。
     // 超过 22sp 的部分由 ScaledCandidateBar 整条放大，这里写 22sp 那一档（见 candidateBarTextSp）。
     val candidateTextSize = candidateBarTextSp(rememberCandidateTextSize())
@@ -457,8 +444,8 @@ fun CandidateBar(
             (barShownAssociations >= 0 && barShownAssociations >= displayAssociation.size)
         else -> false
     }
-    val pullExpands = swipeExpand && pullExpand != null && !candidatePageExpanded && hasAnyMore && !barShowsAll && !isGlidePreview
-    val pullCollapse = callbacks.onCollapseCandidates?.takeIf { swipeExpand && candidatePageExpanded && !isGlidePreview }
+    val pullExpands = swipeExpand && pullExpand != null && !candidatePageExpanded && hasAnyMore && !barShowsAll
+    val pullCollapse = callbacks.onCollapseCandidates?.takeIf { swipeExpand && candidatePageExpanded }
     val associationHighlight = (state as? CandidateBarState.AssociationOnly)?.highlightIndex
         ?.takeIf { it in displayAssociation.indices }
     // 换了一组候选回到最前；「下一项」移动联想高亮时，高亮已完整露出就不滚，移出栏外才滚到刚好露出，
@@ -476,11 +463,9 @@ fun CandidateBar(
         targetValue = if (candidatePageExpanded) CANDIDATE_EXPANSION_ARROW_EXPANDED_DEGREES else 0f,
         animationSpec = tween(200, easing = FastOutSlowInEasing), label = "candidateExpansion",
     )
-    val existingPreedit = (state as? CandidateBarState.ChineseCandidates)?.let {
+    val preeditText = (state as? CandidateBarState.ChineseCandidates)?.let {
         it.preeditText.ifEmpty { it.inputText }
     }.orEmpty()
-    val preeditText = if (glidePreviewText.isEmpty()) existingPreedit else
-        listOf(existingPreedit, glidePreviewText).filter { it.isNotBlank() }.joinToString(" ")
     val previewPrefs = LocalKeyboardInputPreferences.current
     // 编码只显示在选中的一处：显示在输入框时不再另浮气泡（用户 11-01「只显示一处」；另设开关被他否掉：「这是想干什么」）。
     val showPreedit = showPreeditPreview && showInputTextRow && preeditText.isNotEmpty() &&
@@ -644,7 +629,7 @@ fun CandidateBar(
                         val panelHasToolbarBack = page is KeyboardPage.Overlay &&
                             (page.route is OverlayRoute.Menu || page.route is OverlayRoute.SchemaList || page.route is OverlayRoute.Edit ||
                                 page.route is OverlayRoute.Emoji || page.route is OverlayRoute.Clipboard || page.route is OverlayRoute.AiAssistant)
-                        if ((page is KeyboardPage.Main && page.type == MainType.HANDWRITING || panelHasToolbarBack) && callbacks.onBack != null) {
+                        if (panelHasToolbarBack && callbacks.onBack != null) {
                             KeyboardBackButton(callbacks.onBack, iconButtonContainer, protectedVisuals.textColor,
                                 modifier = Modifier.testTag("toolbar-leading"), slotWidth = toolbarSlot)
                         } else {
@@ -702,16 +687,10 @@ fun CandidateBar(
 
             // 11-21 恢复 1.15.101 的候选行（他：「原来的方案你还强制改了」）：打字候选照旧能左右滑看后面的，联想照旧走下面能滑的那行，
             // 展开靠右边 ▾。往左拉展开只是附加，设置「候选滑到头回弹展开」打开才有：滑到头再往左拉过门槛松手展开（[PullToExpandCandidates]）。
-            if (state is CandidateBarState.ChineseCandidates || (isGlidePreview && state is CandidateBarState.AssociationOnly) ||
+            if (state is CandidateBarState.ChineseCandidates ||
                 (splitGapX != null && state !is CandidateBarState.Idle) ||
                 (candidatePageExpanded && state is CandidateBarState.AssociationOnly && state.hasMore)) {
-                val previewAssociations = isGlidePreview && state is CandidateBarState.AssociationOnly
-                val stripCallbacks = if (isGlidePreview) callbacks.copy(
-                    onVisibleCandidatesChanged = null,
-                    onVisibleAssociationsChanged = null,
-                    onCandidateSelect = if (previewAssociations) { index -> callbacks.onAssociationSelect?.invoke(index); Unit }
-                        else callbacks.onCandidateSelect,
-                ) else if (swipeExpand) callbacks.copy(
+                val stripCallbacks = if (swipeExpand) callbacks.copy(
                     // 记下栏里露全了几个（见 barShowsAll），再照常往上报。
                     onVisibleCandidatesChanged = { shown -> barShownCandidates = shown.size; callbacks.onVisibleCandidatesChanged?.invoke(shown) },
                     onVisibleAssociationsChanged = { shown -> barShownAssociations = shown.size; callbacks.onVisibleAssociationsChanged?.invoke(shown) },
@@ -719,8 +698,8 @@ fun CandidateBar(
                 PullToExpandCandidates(pullExpands, { pullExpand?.invoke() }, protectedVisuals.textColor,
                     Modifier.weight(1f).fillMaxHeight(), onCollapse = pullCollapse, leadingGap = pullLeadingGap) {
                 FixedCandidateStrip(
-                    candidates = if (previewAssociations) displayAssociation else displayCandidates,
-                    associations = if (previewAssociations) emptyList() else displayAssociation,
+                    candidates = displayCandidates,
+                    associations = displayAssociation,
                     comments = displayComments,
                     visuals = protectedVisuals, callbacks = stripCallbacks,
                     fontSize = candidateTextSize.sp,
@@ -729,11 +708,10 @@ fun CandidateBar(
                     commentMode = commentsAllowed,
                     highlightIndex = (state as? CandidateBarState.ChineseCandidates)?.highlightIndex ?: 0,
                     // 纯联想：高亮跟着「下一项」走，没有高亮时一个都不标（和原来的联想行一样）。
-                    associationHighlight = (state as? CandidateBarState.AssociationOnly)?.highlightIndex
-                        ?.takeUnless { previewAssociations },
+                    associationHighlight = (state as? CandidateBarState.AssociationOnly)?.highlightIndex,
                     showNumberLabels = showNumberLabels,
                     gapWindowX = splitGapX,
-                    scrollable = state is CandidateBarState.ChineseCandidates && !isGlidePreview,
+                    scrollable = state is CandidateBarState.ChineseCandidates,
                     // 开了「候选滑到头回弹展开」：栏里只排一屏（11-22 他：「一个屏幕就是一页」）——一开始露出来的候选，
                     // 加上栏尾露半截的那一个；把它露全就到头，再往左拉就展开。不用滑完「每页候选词数」那 20 个（群里：「划到头太费时间」）。
                     // 一屏没排满（平板宽屏）时接上展开列表把这一屏填满，多出来的照样不排，尾巴不会越滑越远。
@@ -857,10 +835,10 @@ fun CandidateBar(
                         SplitGapRow(splitGapX, Modifier.weight(1f).fillMaxHeight().onGloballyPositioned {
                             editor?.toolbarArea = it.boundsInRoot()
                         }, left = { leftWidth, rightWidth ->
-                            ToolbarHalf(toolbarActions, protectedVisuals, iconButtonTint, voiceAmplitude, voiceRecognitionState,
+                            ToolbarHalf(toolbarActions, protectedVisuals, iconButtonTint,
                                 callbacks.onReorderToolbar, leftWidth, rightWidth, rightSide = false)
                         }, right = { leftWidth, rightWidth ->
-                            ToolbarHalf(toolbarActions, protectedVisuals, iconButtonTint, voiceAmplitude, voiceRecognitionState,
+                            ToolbarHalf(toolbarActions, protectedVisuals, iconButtonTint,
                                 callbacks.onReorderToolbar, leftWidth, rightWidth, rightSide = true)
                         })
                     } else if (inlineSuggestions.isEmpty()) {
@@ -869,7 +847,7 @@ fun CandidateBar(
                             modifier = Modifier.weight(1f).onGloballyPositioned {
                                 editor?.toolbarArea = it.boundsInRoot()
                             }) { action ->
-                            ToolbarActionButton(action, protectedVisuals, iconButtonTint, voiceAmplitude, voiceRecognitionState,
+                            ToolbarActionButton(action, protectedVisuals, iconButtonTint,
                                 modifier = Modifier.fillMaxWidth())
                         }
                     }
@@ -894,7 +872,7 @@ fun CandidateBar(
                         }
                     } else if (callbacks.onHideKeyboard != null) {
                         Spacer(modifier = Modifier.width(4.dp))
-                        HideKeyboardButton(callbacks.onHideKeyboard, iconButtonContainer, isVoiceSticky,
+                        HideKeyboardButton(callbacks.onHideKeyboard, iconButtonContainer,
                             protectedVisuals.textColor, toolbarSlot)
                     }
                 }
@@ -946,18 +924,16 @@ fun CandidateBar(
                 KeyboardToolbarButton(callbacks.onHideKeyboard, edgePressedFill,
                     modifier = Modifier.testTag("candidate-hide"), restingFill = edgeButtonFill,
                     slotWidth = edgeSlot, cornerRadius = edgeCorner, continuousPill = true) {
-                    Icon(if (isVoiceSticky) Icons.Default.KeyboardDoubleArrowDown else Icons.Default.KeyboardArrowDown,
-                        contentDescription = if (isVoiceSticky) "收起成悬浮条" else "收起键盘",
+                    Icon(Icons.Default.KeyboardArrowDown,
+                        contentDescription = "收起键盘",
                         tint = protectedVisuals.textColor, modifier = Modifier.size(24.dp * LocalCandidateSizeFactor.current))
                 }
             } else if (state !is CandidateBarState.Idle &&
-                (candidatePageExpanded || state is CandidateBarState.ChineseCandidates || state is CandidateBarState.AssociationOnly || isGlidePreview)
+                (candidatePageExpanded || state is CandidateBarState.ChineseCandidates || state is CandidateBarState.AssociationOnly)
             ) {
                 val expandEnabled = candidatePageExpanded || hasAnyMore
                 val action = if (candidatePageExpanded) (callbacks.onCollapseCandidates ?: callbacks.onBack) else callbacks.onShowMoreCandidates
-                if (isGlidePreview && !candidatePageExpanded && !hasAnyMore) {
-                    Spacer(Modifier.width(edgeSlot ?: 40.dp))
-                } else if (action != null) {
+                if (action != null) {
                     CandidateExpansionButton(
                         onClick = { if (expandEnabled) action() },
                         background = edgePressedFill,
@@ -977,18 +953,16 @@ fun CandidateBar(
     }
 }
 
-/** 收起键盘；语音听写中收起成底部悬浮条，语音继续。 */
 @Composable
 private fun HideKeyboardButton(
     onHide: () -> Unit,
     background: Color,
-    isVoiceSticky: Boolean,
     tint: Color,
     slotWidth: androidx.compose.ui.unit.Dp?,
 ) {
     KeyboardToolbarButton(onHide, background, modifier = Modifier.testTag("toolbar-hide"), slotWidth = slotWidth) {
-        Icon(if (isVoiceSticky) Icons.Default.KeyboardDoubleArrowDown else Icons.Default.KeyboardArrowDown,
-            contentDescription = if (isVoiceSticky) "收起成悬浮条" else "收起键盘",
+        Icon(Icons.Default.KeyboardArrowDown,
+            contentDescription = "收起键盘",
             tint = tint, modifier = Modifier.size(24.dp * LocalCandidateSizeFactor.current))
     }
 }
@@ -1007,23 +981,15 @@ internal fun toolbarPillSize(slot: androidx.compose.ui.unit.Dp): androidx.compos
 @Composable
 internal fun ToolbarActionButton(
     action: ToolbarAction, visuals: CandidateBarVisuals, tint: Color,
-    amplitude: Float, voiceState: RecognitionState,
     source: MutableInteractionSource = remember { MutableInteractionSource() },
     modifier: Modifier = Modifier,
 ) {
     val inlineEditor = LocalInlineQuickActionEditor.current
-    val voiceActive = action.active && action.item.id == "voice"
-    // 外圈（胶囊底色）固定，内圈只跟随实时音量；峰值按分贝映射，正常说话也能明显撑开。
-    val voiceLevel by animateFloatAsState(
-        if (voiceActive && voiceState == RecognitionState.LISTENING) microphoneLevel(amplitude) else 0f,
-        animationSpec = tween(100), label = "microphoneLevel")
     val pressed by source.collectIsPressedAsState()
     // Hover/focus events must not cancel a release fade and leave a permanent glow.
     val pressAlpha by animateFloatAsState(if (pressed) 1f else 0f,
         animationSpec = tween(if (pressed) 0 else 300), label = "toolbar-press")
-    // The disc appears only while pressed or on (no resting disc, glass or not). Under glass
-    // the active tool is filled solidly with an inverted glyph; voice keeps its pulsing glow.
-    val glassActiveFill = visuals.glassControlBackground?.takeIf { action.active && !voiceActive }?.let { fill ->
+    val glassActiveFill = visuals.glassControlBackground?.takeIf { action.active }?.let { fill ->
         val surface = fill.copy(alpha = 1f)
         if (textContrast(visuals.accentColor, surface) >= 3f) visuals.accentColor.copy(alpha = 1f) else tint.copy(alpha = 1f)
     }
@@ -1032,37 +998,19 @@ internal fun ToolbarActionButton(
         action.active -> visuals.accentColor
         else -> tint
     }
-    // 大屏参照 Gboard：整格都可点，按下/开启的底色是随格宽向两边拉长的胶囊；窄格仍是圆形。
-    val listening = voiceActive && voiceState == RecognitionState.LISTENING
-    // 液态玻璃：胶囊露出来时（开启常亮，按下随底色淡出）加按键同款细亮边；听写音量光圈不加。
-    val liquidEdge = com.kingzcheung.xime.ui.theme.LiquidGlass.surfacesOn() && !listening
-    val pressMenu = action.pressMenu
-    val pressMenuState = remember { ToolbarPressMenuState() }
-    val pressMenuScope = rememberCoroutineScope()
-    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-    val currentPressMenu by rememberUpdatedState(pressMenu)
-    val currentClick by rememberUpdatedState(action.onClick)
+    val liquidEdge = com.kingzcheung.xime.ui.theme.LiquidGlass.surfacesOn()
     BoxWithConstraints(
         modifier.widthIn(min = 36.dp).height(40.dp).inlineQuickActionTarget(action.item.id)
             .graphicsLayer { alpha = if (inlineEditor?.dragging == action.item.id) 0f else 1f }
-            // 音量光圈画在不裁切的外层：始终正圆、比图标大，宽格也不会被拉成胶囊。
-            .then(if (listening) Modifier.microphoneLevelHalo({ voiceLevel }, visuals.accentColor) else Modifier)
-            .semantics {
-                selected = action.active
-                if (voiceActive) stateDescription = if (voiceState == RecognitionState.PROCESSING) "正在转录" else "正在聆听，点击结束"
-            }
-            .then(if (inlineEditor?.active == true) Modifier else if (pressMenu != null) Modifier.toolbarPressMenu({ currentPressMenu }, pressMenuState, source, pressMenuScope,
-                onLongPress = { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) },
-                onClick = { currentClick() })
-            else Modifier.clickable(interactionSource = source, indication = null, onClick = action.onClick)),
+            .semantics { selected = action.active }
+            .then(if (inlineEditor?.active == true) Modifier else Modifier.clickable(interactionSource = source, indication = null, onClick = action.onClick)),
         contentAlignment = Alignment.Center,
     ) {
-    if (pressMenu != null) ToolbarPressMenuPopup(pressMenuState)
     Box(
         Modifier.inlineQuickActionMotion(action.item.id).testTag("toolbar-visual:${action.item.id}")
-            .size(if (listening) androidx.compose.ui.unit.DpSize(36.dp, 36.dp) else toolbarPillSize(maxWidth))
+            .size(toolbarPillSize(maxWidth))
             .clip(CircleShape)
-            .background(if (listening) Color.Transparent else glassActiveFill ?: visuals.glassControlBackground?.let { fill ->
+            .background(glassActiveFill ?: visuals.glassControlBackground?.let { fill ->
                 if (action.active) androidx.compose.ui.graphics.lerp(fill, visuals.accentColor, 0.18f).copy(alpha = fill.alpha)
                 else fill.copy(alpha = fill.alpha * pressAlpha)
             } ?: if (action.active) visuals.accentColor.copy(alpha = 0.28f)
@@ -1072,9 +1020,6 @@ internal fun ToolbarActionButton(
                 else Modifier),
         contentAlignment = Alignment.Center,
     ) {
-        if (voiceActive && voiceState == RecognitionState.PROCESSING) {
-            androidx.compose.material3.CircularProgressIndicator(Modifier.size(36.dp), color = visuals.accentColor, strokeWidth = 2.dp)
-        }
         ToolbarButtonIcon(action.item, tint = iconTint, modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current), active = action.active)
     }
     }
@@ -1082,22 +1027,6 @@ internal fun ToolbarActionButton(
 
 /** 胶囊的圆角：比任何胶囊的半高都大，细亮边按半高画成全圆头。 */
 private val CAPSULE_RADIUS = 999.dp
-
-/** 麦克风峰值（0~1 线性）转成 0~1 的显示音量：-50 dB 以下当静音，-15 dB 以上算满，小声说话也能明显撑开。 */
-internal fun microphoneLevel(peak: Float): Float {
-    if (peak <= 0f) return 0f
-    val db = 20f * kotlin.math.log10(peak.coerceAtMost(1f))
-    return ((db + 50f) / 35f).coerceIn(0f, 1f)
-}
-
-/**
- * 麦克风音量光圈：以控件中心画正圆，静音 30dp（比 22dp 图标大一圈），满音量 42dp。
- * 展开键盘的工具栏和收起后的悬浮条共用，外观一致。
- */
-internal fun Modifier.microphoneLevelHalo(level: () -> Float, color: Color): Modifier = drawBehind {
-    val value = level()
-    drawCircle(color.copy(alpha = 0.30f + 0.30f * value), radius = (30.dp.toPx() + 12.dp.toPx() * value) / 2f)
-}
 
 @Composable
 private fun ClipboardPreviewBar(
@@ -2636,8 +2565,8 @@ private fun Modifier.candidateBaseline(fontSize: androidx.compose.ui.unit.TextUn
 /** 分体工具栏的一侧：按两侧宽度比例分配图标；拖动排序后合回整条顺序保存。 */
 @Composable
 private fun ToolbarHalf(
-    actions: List<ToolbarAction>, visuals: CandidateBarVisuals, tint: Color, amplitude: Float,
-    voiceState: RecognitionState, onReorder: ((List<String>) -> Unit)?,
+    actions: List<ToolbarAction>, visuals: CandidateBarVisuals, tint: Color,
+    onReorder: ((List<String>) -> Unit)?,
     leftWidth: androidx.compose.ui.unit.Dp, rightWidth: androidx.compose.ui.unit.Dp, rightSide: Boolean,
 ) {
     val total = (leftWidth.value + rightWidth.value).coerceAtLeast(1f)
@@ -2652,7 +2581,7 @@ private fun ToolbarHalf(
         }
     }
     ReorderableToolbar(mine, visuals.accentColor, save, modifier = Modifier.fillMaxSize()) { action ->
-        ToolbarActionButton(action, visuals, tint, amplitude, voiceState, modifier = Modifier.fillMaxWidth())
+        ToolbarActionButton(action, visuals, tint, modifier = Modifier.fillMaxWidth())
     }
 }
 

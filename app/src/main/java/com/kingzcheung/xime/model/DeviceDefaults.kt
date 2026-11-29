@@ -7,13 +7,11 @@ import com.kingzcheung.xime.runtime.adaptation.DeviceCapabilityProbe
 import com.kingzcheung.xime.runtime.adaptation.DeviceKeyEffectDefaults
 import com.kingzcheung.xime.settings.KeyEffectPreferences
 import com.kingzcheung.xime.settings.SettingsPreferences
-import com.kingzcheung.xime.speech.SpeechModelCatalog
 
 /** A conservative first-run recommendation, not a benchmark or an ongoing override. */
 object DeviceDefaults {
     internal const val VERSION = "device_model_defaults_version"
     internal const val TIER = "device_model_defaults_tier"
-    private const val VOICE = "device_default_voice_model"
 
     fun initialize(context: Context) = initialize(context) { DeviceCapabilityProbe.read(context) }
 
@@ -34,7 +32,6 @@ object DeviceDefaults {
                 if (com.kingzcheung.xime.BuildConfig.BUNDLED_MODELS) BundledModelInstaller.bundledIds(context) else emptySet())
             val effects = DeviceKeyEffectDefaults.choose(hardware)
             editor.putString(TIER, profile.tier.name)
-                .putString(VOICE, profile.voiceModel)
                 // 新装默认连续联想（用户 11-08）；老用户没存过这项时仍按单次读，不跟着变。
                 .putBoolean(SettingsPreferences.KEY_ASSOCIATION_SINGLE_MODE, false)
                 .putBoolean(KeyEffectPreferences.GLOW, effects.glow)
@@ -67,8 +64,7 @@ object DeviceDefaults {
      */
     private fun applyElderDefaults(context: Context) {
         SettingsPreferences.setToolbarButtons(context,
-            listOf(ToolbarButton.VOICE, ToolbarButton.HANDWRITING_LOOKUP, ToolbarButton.CAPTION, ToolbarButton.OCR,
-                ToolbarButton.EMOJI, ToolbarButton.CLIPBOARD, ToolbarButton.SCHEMA).map { it.id })
+            listOf(ToolbarButton.OCR, ToolbarButton.EMOJI, ToolbarButton.CLIPBOARD, ToolbarButton.SCHEMA).map { it.id })
         SettingsPreferences.setCurrentSchema(context, "t9_pinyin")
         SettingsPreferences.setCandidateTextSize(context, ELDER_CANDIDATE_SP)
         val config = context.resources.configuration
@@ -78,17 +74,6 @@ object DeviceDefaults {
 
     private const val ELDER_CANDIDATE_SP = 24
     private const val ELDER_HEIGHT_PERCENT = 40
-
-    fun voiceModel(context: Context): String {
-        val initial = SettingsPreferences.getPrefsPublic(context).getString(VOICE, null)
-        // This key stores an automatic recommendation. Explicit selections live in asr_model
-        // and take priority in AsrModelManager, including a deliberate Zipformer selection.
-        return when (initial) {
-            null, SpeechModelCatalog.ZIPFORMER, SpeechModelCatalog.ZIPFORMER_TWO_PASS,
-            SpeechModelCatalog.TWO_PASS -> SpeechModelCatalog.PARAFORMER
-            else -> initial
-        }
-    }
 
     fun supportsRefinement(lowRam: Boolean, memoryBytes: Long, cores: Int): Boolean =
         !lowRam && memoryBytes >= 6L * 1024 * 1024 * 1024 && cores >= 4

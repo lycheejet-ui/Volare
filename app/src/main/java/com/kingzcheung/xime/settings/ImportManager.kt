@@ -2,9 +2,6 @@ package com.kingzcheung.xime.settings
 
 import android.content.Context
 import android.net.Uri
-import com.kingzcheung.xime.plugin.core.model.PluginInfo
-import com.kingzcheung.xime.plugin.core.runtime.PluginManager
-import com.kingzcheung.xime.plugin.core.runtime.installer.InstallerManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -34,16 +31,9 @@ object ImportManager {
             val message: String = if (success) "导入成功" else "导入失败",
         ) : ImportResult()
 
-        /** 插件（.xipk）安装结果。 */
-        data class Plugin(val pluginInfo: PluginInfo?) : ImportResult()
-
         data class Failed(val reason: String) : ImportResult()
         data class Unsupported(val fileName: String) : ImportResult()
     }
-
-    /** 判断文件名是否为插件包（仅 .xipk）。 */
-    fun isPluginFile(name: String): Boolean =
-        name.endsWith(".xipk", ignoreCase = true)
 
     /** 从 URI 导入（文件选择器、分享等）。按文件名自动路由；方案、词库装好后自动应用（#340），不用再点「应用方案更改」。 */
     suspend fun import(context: Context, uri: Uri): ImportResult = route(context, uri).also { result ->
@@ -62,15 +52,8 @@ object ImportManager {
             return@withContext ImportResult.Failed("「$name」是应用安装程序，请选择 Rime 方案包")
         }
 
-        if (isPluginFile(name)) {
-            when (val r = PluginManager.installerManager.installPluginFromUri(uri)) {
-                is InstallerManager.InstallResult.Success -> {
-                    // 覆盖安装：正在运行的旧版立刻换成新版
-                    PluginManager.reloadIfRunning(r.pluginInfo.id)
-                    ImportResult.Plugin(r.pluginInfo)
-                }
-                is InstallerManager.InstallResult.Failure -> ImportResult.Failed(r.reason)
-            }
+        if (false) {
+            ImportResult.Unsupported(name)
         } else {
             if (name.isBlank() || name == "." || name == ".." || '/' in name || '\\' in name)
                 return@withContext ImportResult.Failed("文件名不能包含目录")

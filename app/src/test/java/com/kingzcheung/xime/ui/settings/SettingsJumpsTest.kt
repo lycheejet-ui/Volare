@@ -42,15 +42,12 @@ class SettingsJumpsTest {
     /** 「已被「X」锁定」里的 X 都能跳过去，在那边关掉就解锁。 */
     @Test fun everyLockPointsAtARealSetting() {
         val all = listOf(
-            KeyboardInputPreferences(symbolInputMode = SymbolInputMode.LONG_PRESS, glideTyping = true,
+            KeyboardInputPreferences(symbolInputMode = SymbolInputMode.LONG_PRESS,
                 cursorGesture = CursorGestureMode.KEYBOARD, doublePinyinSemicolonOnShift = true),
-            KeyboardInputPreferences(chineseGlideTyping = true, shiftSyllableSplit = true),
-            KeyboardInputPreferences(t9GlideTyping = true),
-            // 九键空格上滑输入 0 ↔ 上滑取消（11-22），两个方向各一把。
+            KeyboardInputPreferences(shiftSyllableSplit = true),
+            // 九键空格上滑输入 0（11-22）。
             KeyboardInputPreferences(t9SpaceSwipeUpZero = true),
-            KeyboardInputPreferences(spaceHold = com.kingzcheung.xime.ui.keyboard.SpaceHoldAction.VOICE_TOGGLE, voiceSwipeCancel = true),
         ).flatMap { InputGestureLocks.of(it) }.map { it.message }.distinct()
-        assertTrue(all.size >= 7)
         for (message in all) {
             val names = bracketed.findAll(message).map { it.groupValues[1] }.toList()
             assertEquals(message, 1, names.size)

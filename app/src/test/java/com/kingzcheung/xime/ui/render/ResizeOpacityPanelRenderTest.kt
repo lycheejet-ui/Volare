@@ -248,7 +248,7 @@ class ResizeOpacityPanelRenderTest {
                         Column {
                             CandidateBar(CandidateBarState.Idle,
                                 toolbarActions = listOf(ToolbarButton.EMOJI, ToolbarButton.EDIT, ToolbarButton.CLIPBOARD,
-                                    ToolbarButton.VOICE).map { ToolbarAction(ToolbarButtonItem.Builtin(it)) {} },
+                                    ToolbarButton.SCHEMA).map { ToolbarAction(ToolbarButtonItem.Builtin(it)) {} },
                                 visuals = CandidateBarVisuals(palette.background, palette.text, palette.function,
                                     palette.accent, isDarkTheme = true), callbacks = CandidateBarCallbacks({}))
                             KeyboardLayout({}, vm, KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {}),

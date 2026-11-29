@@ -22,7 +22,6 @@ import com.kingzcheung.xime.keyboard.ToolbarButton
 import com.kingzcheung.xime.keyboard.ToolbarButtonItem
 import com.kingzcheung.xime.settings.FrostedGlassConfig
 import com.kingzcheung.xime.settings.SettingsPreferences
-import com.kingzcheung.xime.speech.RecognitionState
 import com.kingzcheung.xime.ui.keyboard.CandidateBarVisuals
 import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
 import com.kingzcheung.xime.ui.keyboard.LocalKeyboardInputPreferences
@@ -148,7 +147,7 @@ class LiquidGlassSurfacesRenderTest {
                             listOf("on" to true, "rest" to false).forEach { (state, active) ->
                                 Box(Modifier.width(60.dp).background(Color.Black).testTag("$name-$state")) {
                                     ToolbarActionButton(ToolbarAction(ToolbarButtonItem.Builtin(ToolbarButton.CLIPBOARD), active) {},
-                                        visuals, Color.White, 0f, RecognitionState.IDLE, modifier = Modifier.fillMaxWidth())
+                                        visuals, Color.White, modifier = Modifier.fillMaxWidth())
                                 }
                             }
                         }

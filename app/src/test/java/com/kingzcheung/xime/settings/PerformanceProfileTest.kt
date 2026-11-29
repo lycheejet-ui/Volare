@@ -26,14 +26,6 @@ class PerformanceProfileTest {
         PerformanceProfile.presets.forEach { (tier, values) -> assertEquals(tier, PerformanceProfile.matching(values)) }
         val high = PerformanceProfile.presets.getValue(PerformanceTier.HIGH)
         assertNull(PerformanceProfile.matching(high.copy(keyGlow = false)))
-        assertNull(PerformanceProfile.matching(high.copy(speechRefinerIdleMinutes = 5)))
-    }
-
-    @Test fun `presets release the second pass before the whole engine`() {
-        PerformanceProfile.presets.values.forEach {
-            val engine = it.speechEngineIdleMinutes
-            assertTrue(it.toString(), engine == 0 || it.speechRefinerIdleMinutes in 1..engine)
-        }
     }
 
     @Test fun autoHoldsOnlyWhileTheValuesAreStillTheDetectedTier() {
@@ -71,41 +63,28 @@ class PerformanceProfileTest {
         assertEquals(0, PerformanceProfile.score(low))
         assertEquals(45, PerformanceProfile.score(medium))
         assertEquals(88, PerformanceProfile.score(high))
-        assertEquals(100, PerformanceProfile.score(PerformanceSettings(true, true, 0, 0)))
-    }
-
-    @Test fun refinerKeptLongerThanTheWholeEngineDoesNotScoreMore() {
-        val low = PerformanceProfile.presets.getValue(PerformanceTier.LOW)
-        assertEquals(PerformanceProfile.score(low), PerformanceProfile.score(low.copy(speechRefinerIdleMinutes = 0)))
-    }
-
-    @Test fun offLevelValuesScoreLikeTheNearestSliderLevel() {
-        val medium = PerformanceProfile.presets.getValue(PerformanceTier.MEDIUM)
-        assertEquals(PerformanceProfile.idleLevelIndex(30), PerformanceProfile.idleLevelIndex(25))
-        assertEquals(PerformanceProfile.score(medium), PerformanceProfile.score(medium.copy(speechEngineIdleMinutes = 25)))
+        assertEquals(100, PerformanceProfile.score(PerformanceSettings(true, true)))
     }
 
     @Test fun lowerTiersAlsoTurnOffHeavyEffectsButHighNeverTurnsThemOn() {
         val high = PerformanceProfile.presets.getValue(PerformanceTier.HIGH)
-        // 高配不管后四项：开着点按气泡、液态玻璃也还是高配。
+        // 高配不管后几项：开着点按气泡、液态玻璃也还是高配。
         assertEquals(PerformanceTier.HIGH, PerformanceProfile.matching(high.copy(pressBubble = true, liquidGlass = true)))
         val medium = PerformanceProfile.presets.getValue(PerformanceTier.MEDIUM)
         assertEquals(PerformanceTier.MEDIUM, PerformanceProfile.matching(medium.copy(pressBubble = true)))
         assertNull(PerformanceProfile.matching(medium.copy(liquidGlass = true)))
-        val low = PerformanceProfile.presets.getValue(PerformanceTier.LOW)
-        assertNull(PerformanceProfile.matching(low.copy(handwritingLive = true)))
-        // 选档：前四项换成这档的，要关的关掉，没开的不替用户打开。
-        val everything = PerformanceSettings(true, true, 0, 0, true, true, true, true)
-        assertEquals(low, PerformanceProfile.applied(everything, PerformanceTier.LOW))
-        assertEquals(medium.copy(pressBubble = true, glidePreview = true, handwritingLive = true),
+        // 选档：前两项换成这档的，要关的关掉，没开的不替用户打开。
+        val everything = PerformanceSettings(true, true, liquidGlass = true, pressBubble = true, keyGapLight = true)
+        assertEquals(PerformanceProfile.presets.getValue(PerformanceTier.LOW), PerformanceProfile.applied(everything, PerformanceTier.LOW))
+        assertEquals(medium.copy(pressBubble = true, keyGapLight = true),
             PerformanceProfile.applied(everything, PerformanceTier.MEDIUM))
-        assertEquals(high, PerformanceProfile.applied(PerformanceSettings(false, false, 1, 1), PerformanceTier.HIGH))
+        assertEquals(high, PerformanceProfile.applied(PerformanceSettings(false, false), PerformanceTier.HIGH))
         PerformanceTier.entries.forEach { assertEquals(it, PerformanceProfile.matching(PerformanceProfile.applied(everything, it))) }
     }
 
     @Test fun onlyTheLowTierTurnsTheKeyGapLightOff() {
         // 键缝动效默认关，档位只关不开：低配关掉，中配、高配照原样，哪一档都不会替用户打开。
-        val lit = PerformanceSettings(true, true, 0, 0, keyGapLight = true)
+        val lit = PerformanceSettings(true, true, keyGapLight = true)
         assertFalse(PerformanceProfile.applied(lit, PerformanceTier.LOW).keyGapLight)
         assertTrue(PerformanceProfile.applied(lit, PerformanceTier.MEDIUM).keyGapLight)
         assertTrue(PerformanceProfile.applied(lit, PerformanceTier.HIGH).keyGapLight)

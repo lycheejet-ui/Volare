@@ -52,9 +52,6 @@ class PerformanceCostsTest {
             assertNotNull(item.id, reference.items[item.id]?.keyMs)
             // 11-03 起开销小到不值一提的开关不出这一行（note 为 null），这里只要求表里有数。
         }
-        // 滑行预览那行写的间隔跟代码里的一致。
-        assertTrue(reference.items.getValue("glide_preview").note!!
-            .contains("每 ${com.kingzcheung.xime.ui.keyboard.GLIDE_PREVIEW_INTERVAL_MS} ms"))
     }
 
     @Test fun everyFuzzyGroupHasAnItem() {
@@ -299,10 +296,10 @@ class PerformanceCostsTest {
 
     @Test fun projectedOnlyChangesTheSwitchesTheTierManages() {
         val on = setOf("glass", "liquid_glass", "press_bubble", "key_glow", "neighbor_correction")
-        val low = PerformanceProfile.applied(PerformanceSettings(true, true, 0, 0, liquidGlass = true, pressBubble = true),
+        val low = PerformanceProfile.applied(PerformanceSettings(true, true, liquidGlass = true, pressBubble = true),
             com.kingzcheung.xime.runtime.adaptation.PerformanceTier.LOW)
         assertEquals(setOf("glass", "neighbor_correction"), PerformanceCosts.projected(on, low))
-        val high = PerformanceProfile.applied(PerformanceSettings(false, false, 1, 1, liquidGlass = true, pressBubble = true),
+        val high = PerformanceProfile.applied(PerformanceSettings(false, false, liquidGlass = true, pressBubble = true),
             com.kingzcheung.xime.runtime.adaptation.PerformanceTier.HIGH)
         // 高配只开动效和炫光，其余照旧；液态玻璃要玻璃开着才算。
         assertEquals(on + "key_animation", PerformanceCosts.projected(on, high))
@@ -311,7 +308,7 @@ class PerformanceCostsTest {
 
     @Test fun liquidGlassStrengthOnlyCountsWhileLiquidGlassIsOn() {
         val on = setOf("glass", "liquid_glass", "liquid_glass_strongest", "neighbor_correction")
-        val current = PerformanceSettings(true, true, 0, 0, liquidGlass = true)
+        val current = PerformanceSettings(true, true, liquidGlass = true)
         // 中配关液态玻璃：选的档位跟着不算。
         val medium = PerformanceProfile.applied(current, com.kingzcheung.xime.runtime.adaptation.PerformanceTier.MEDIUM)
         assertFalse("liquid_glass" in PerformanceCosts.projected(on, medium))
@@ -330,7 +327,7 @@ class PerformanceCostsTest {
 
     @Test fun aTierThatTurnsTheKeyGapLightOffDropsEveryEffectOfIt() {
         val on = setOf("key_gap_light", "key_gap_light_typing", "key_gap_light_commit", "neighbor_correction")
-        val current = PerformanceSettings(true, true, 0, 0, keyGapLight = true)
+        val current = PerformanceSettings(true, true, keyGapLight = true)
         val low = PerformanceProfile.applied(current, com.kingzcheung.xime.runtime.adaptation.PerformanceTier.LOW)
         // 低配关总开关：各种动效的开销一起不算，别的开关照旧。
         assertEquals(setOf("neighbor_correction"), PerformanceCosts.projected(on, low))

@@ -4,7 +4,6 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.kingzcheung.xime.plugin.core.runtime.PluginManager
 import com.kingzcheung.xime.rime.RimeConfigHelper
 import com.kingzcheung.xime.rime.RimeEngine
 import com.kingzcheung.xime.rime.SchemaChangeApplier
@@ -192,12 +191,6 @@ class SchemaSettingsViewModel(application: Application) : AndroidViewModel(appli
                     if (!result.success || (result.pendingPackageId == null && '\n' in result.message))
                         reportImport(result.message)
                     else showToast(result.message)
-                }
-                is ImportManager.ImportResult.Plugin -> {
-                    withContext(Dispatchers.IO) { PluginManager.loadEnabledPlugins() }
-                    refresh()
-                    _importCompleted.emit(null)
-                    showToast("插件「${result.pluginInfo?.name}」安装成功")
                 }
                 is ImportManager.ImportResult.Failed -> reportImport("导入失败：${result.reason}")
                 is ImportManager.ImportResult.Unsupported -> showToast("不支持的文件类型")

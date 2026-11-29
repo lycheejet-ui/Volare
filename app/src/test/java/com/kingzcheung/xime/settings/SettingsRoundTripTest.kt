@@ -3,7 +3,6 @@ package com.kingzcheung.xime.settings
 import android.content.Context
 import android.content.SharedPreferences
 import com.kingzcheung.xime.ui.keyboard.CursorGestureMode
-import com.kingzcheung.xime.ui.keyboard.FormulaDelimiter
 import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
 import com.kingzcheung.xime.ui.keyboard.QwertyStaggerMode
 import com.kingzcheung.xime.ui.keyboard.SpaceHoldAction
@@ -81,12 +80,12 @@ class SettingsRoundTripTest {
     /** 各布局、角标、光标、手写等设置都存在同一个对象里：每一项改成非默认值保存后都要原样读回。 */
     @Test fun keyboardInputSettingsReadBackEveryField() {
         val changed = KeyboardInputPreferences().copy(
-            spaceHold = SpaceHoldAction.VOICE_TOGGLE, cursorGesture = CursorGestureMode.KEYBOARD,
+            spaceHold = SpaceHoldAction.REPEAT, cursorGesture = CursorGestureMode.KEYBOARD,
             cursorHoldSeconds = 0.5f, languageMenuHoldSeconds = 0.3f, symbolKeyHoldSeconds = 1.5f, candidateDragPercent = 30f, neighborCorrection = false,
             fourteenLetterSwipe = false, fourteenLetterSwipeDp = 30f, symbolInputMode = SymbolInputMode.LONG_PRESS, symbolLongPressSeconds = 0.45f,
-            reverseSymbolSwipe = true, clearAllWhileComposing = true, clearBeforeCursorOnly = true, kanaDirectionHints = true, flickDirectionDisc = false, glideTyping = true,
-            t9FlickLetters = true, letterLongPressMenu = true, cursorStepDp = 14f, cursorSwipeLines = 1.75f, keyTextScale = 1.3f, handwritingPauseSeconds = 0.8f,
-            formulaDelimiter = FormulaDelimiter.entries.last { it != FormulaDelimiter.DOLLAR }, fixedSymbols = "，\n。",
+            reverseSymbolSwipe = true, clearAllWhileComposing = true, clearBeforeCursorOnly = true, kanaDirectionHints = true, flickDirectionDisc = false,
+            t9FlickLetters = true, letterLongPressMenu = true, cursorStepDp = 14f, cursorSwipeLines = 1.75f, keyTextScale = 1.3f,
+            fixedSymbols = "，\n。",
             qwertyStagger = QwertyStaggerMode.PHYSICAL, qwertyStaggerCustom = 0.25f,
             qwertyCommaKey = false, qwertyPeriodKey = false, shiftTapLocks = true,
         )
@@ -114,15 +113,6 @@ class SettingsRoundTripTest {
             S.getFloatingWidthDp(context, true), S.getFloatingRotation(context, true)))
         assertEquals(listOf<Any>(false, 5, 40, 0), listOf<Any>(S.isFloatingMode(context, false),
             S.getFloatingOffsetX(context, false), S.getFloatingOffsetY(context, false), S.getFloatingWidthDp(context, false)))
-    }
-
-    /** 剪贴板同步页显示的插件 = 后台实际在用的插件：偏好不可用或没选时都是第一个已启用的。 */
-    @Test fun clipboardSyncShowsThePluginTheServiceUses() {
-        val available = listOf("a" to 1, "b" to 2)
-        assertEquals("b", com.kingzcheung.xime.ui.settings.effectiveClipboardSyncPlugin(available, "b")?.first)
-        assertEquals("a", com.kingzcheung.xime.ui.settings.effectiveClipboardSyncPlugin(available, "")?.first)
-        assertEquals("a", com.kingzcheung.xime.ui.settings.effectiveClipboardSyncPlugin(available, "removed")?.first)
-        assertEquals(null, com.kingzcheung.xime.ui.settings.effectiveClipboardSyncPlugin(emptyList<Pair<String, Int>>(), "a"))
     }
 
     private val context = mock<Context>()

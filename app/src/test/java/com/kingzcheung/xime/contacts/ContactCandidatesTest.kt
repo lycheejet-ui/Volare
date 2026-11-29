@@ -43,10 +43,10 @@ class ContactCandidatesTest {
         assertSame(same, ContactCandidates.merge(same, emptyList()))
     }
 
-    @Test fun pluginActionsAreKept() {
-        val base = CandidateRows(listOf("甲", "乙"), listOf("", "插件"), listOf(CandidateAction.engine(0), CandidateAction.plugin("乙")))
+    @Test fun directActionsAreKept() {
+        val base = CandidateRows(listOf("甲", "乙"), listOf("", "建议"), listOf(CandidateAction.engine(0), CandidateAction.direct("乙")))
         val out = ContactCandidates.merge(base, ContactCandidates.items(listOf(zhang), true, false))
-        assertEquals(listOf(CandidateAction.engine(0), CandidateAction.contact("张三"), CandidateAction.plugin("乙")), out.actions)
-        assertEquals(listOf("", "", "插件"), out.comments)
+        assertEquals(listOf(CandidateAction.engine(0), CandidateAction.contact("张三"), CandidateAction.direct("乙")), out.actions)
+        assertEquals(listOf("", "", "建议"), out.comments)
     }
 }

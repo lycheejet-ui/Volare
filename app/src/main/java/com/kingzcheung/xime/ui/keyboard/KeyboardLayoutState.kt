@@ -116,13 +116,6 @@ fun isT9Schema(schemaId: String): Boolean =
 fun isStrokeSchema(schemaId: String): Boolean =
     InputProfiles.current(schemaId).layout.kind == LayoutKind.STROKE_KEYPAD
 
-/**
- * 判断是否为手写方案：仅认 keyboard.handwriting.schemas 绑定声明，
- * 未声明的方案一律全键盘（手写方案不经过 rime 引擎）。
- */
-fun isHandwritingSchema(schemaId: String): Boolean =
-    InputProfiles.current(schemaId).layout.kind == LayoutKind.HANDWRITING
-
 /** 分体只适用于26键，不能把14键、九键、手写、日语九键或蜂窝布局拆开。 */
 internal fun supportsSplitKeyboard(schemaId: String, asciiMode: Boolean): Boolean =
     InputProfiles.current(schemaId, asciiMode).layout.let {

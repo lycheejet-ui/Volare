@@ -274,9 +274,6 @@ class FeedbackManager(private val context: Context) {
             soundIds["mahjong:delete"] = pool.load(context, R.raw.kb_rec_backspace, 1)
             soundIds["mahjong:space"] = pool.load(context, R.raw.kb_rec_space, 1)
             soundIds["mahjong:enter"] = pool.load(context, R.raw.kb_rec_enter, 1)
-            soundIds["voice_start"] = pool.load(context, R.raw.kb_voice_start, 1)
-            soundIds["voice_end"] = pool.load(context, R.raw.kb_voice_end, 1)
-            soundIds["handwriting_erase"] = pool.load(context, R.raw.kb_handwriting_erase, 1)
         }
     }
 

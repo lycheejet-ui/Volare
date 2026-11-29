@@ -219,24 +219,7 @@ private fun T9KeyboardSwipeOverlay(
     val longPressMenuKeyboard: () -> Rect = remember(liveKeyboardBounds) { { liveKeyboardBounds.current(keyboardBounds, "keyboard") } }
     val dragSpace = LocalKeyDragSpace.current
     var dragArea by remember { mutableStateOf(Rect.Zero) }
-    val input = LocalKeyboardInputPreferences.current
-    val glide = input.t9GlideTyping && input.cursorGesture != CursorGestureMode.KEYBOARD
-    val glideKeys = remember(glide, controller, uiState.inputProfile) { if (glide) mutableMapOf<Char, Rect>() else null }
-    val trail = remember(glideKeys, controller) { GlideTrail() }
-    val glideScope = rememberCoroutineScope()
     val glideContext = LocalContext.current.applicationContext
-    // 全拼、双拼九键按词表比对整条线（别的用户 11-03：路过的键都算进去，正确率低）；其他九键方案只取起点、拐弯和终点。
-    val glideProfile = uiState.inputProfile
-    val glideDoublePinyin = if (glideProfile.scheme == com.kingzcheung.xime.settings.InputScheme.DOUBLE_PINYIN)
-        com.kingzcheung.xime.settings.DoublePinyinSchemes.find(uiState.currentSchemaId) else null
-    val glideDictionary = glideProfile.language == com.kingzcheung.xime.settings.InputLanguage.CHINESE &&
-        (glideProfile.scheme == com.kingzcheung.xime.settings.InputScheme.PINYIN || glideDoublePinyin != null)
-    // 提前读入词表，第一次滑行少等一点。
-    androidx.compose.runtime.LaunchedEffect(glide, glideDictionary) {
-        if (glide && glideDictionary) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching { com.kingzcheung.xime.glide.GlideLexicon.pinyin(glideContext) }
-        }
-    }
 
     fun processSwipeState(state: SwipeState, bounds: Rect) {
         // 按键和键盘都按这一刻的位置算，见 [LiveBounds]。
@@ -270,50 +253,9 @@ private fun T9KeyboardSwipeOverlay(
     KeyGapLightUncover(gapLight)
 
     CompositionLocalProvider(LocalKeyCornerRadius provides keyCornerRadius, LocalLongPressMenuKeyboard provides longPressMenuKeyboard,
-        LocalT9GlideKeys provides glideKeys,
         LocalKeyGapLight provides gapLight) {
     Box(
         modifier = modifier
-            // 键位与轨迹原点同用键盘卡片坐标：旋转的悬浮键盘滑行落在手指下的键（未旋转时与 boundsInRoot 相同）。
-            .t9GlideTyping(glideKeys, trail, { dragArea.topLeft }, callbacks.inputAdmissionTicket) { xs, ys ->
-                val keys = glideKeys?.mapValues { (_, rect) ->
-                    com.kingzcheung.xime.keyboard.LetterKeyRect(rect.left, rect.top, rect.width, rect.height)
-                } ?: return@t9GlideTyping
-                if (keys.isEmpty()) return@t9GlideTyping
-                // 输入框归属在抬手时确定；识别完成前换了输入框则作废（与 26 键滑行相同）。
-                val inputContext = runCatching { callbacks.captureInputContext() }.getOrNull() ?: return@t9GlideTyping
-                val dictionary = glideDictionary
-                val doublePinyin = glideDoublePinyin
-                // 这一笔之前组合里已有的数字，同一条线按它挑（他 11-23：先打 hua 再划 xing 永远出 zhong）。在主线程读。
-                val before = runCatching { callbacks.t9GlideComposition() }.getOrNull().orEmpty()
-                glideScope.launch {
-                    // 很短又认不出：快打时手指一抖被当成了滑行，按点了起点那个键算，不吞这一下（用户 11-11）。
-                    val glide = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                        runCatching {
-                            com.kingzcheung.xime.glide.GlideLexicon.t9Glide(glideContext, keys, xs, ys, dictionary, doublePinyin,
-                                before = before)
-                        }.getOrNull()
-                    }
-                    val digits = glide?.digits.orEmpty()
-                        .ifEmpty { com.kingzcheung.xime.glide.shortGlideTapKey(keys, xs, ys)?.toString().orEmpty() }
-                    if (digits.isEmpty()) return@launch
-                    kotlinx.coroutines.withContext(inputContext) {
-                        // 同一笔的其他词（#214）：先登记，打入后整个组合（前面已有的 + 这一笔）出现时候选栏在首选之后给出。
-                        callbacks.onT9GlideAlternatives?.invoke(before + digits,
-                            glide?.alternatives.orEmpty().takeIf { glide?.digits == digits }.orEmpty())
-                        var typedIntoEngine = true
-                        for (digit in digits) {
-                            val key = digit.toString()
-                            if (callbacks.onPreeditKeyInput?.invoke(key) == true) typedIntoEngine = false
-                            else controller.onDigitPressed(key)
-                        }
-                        // 同一笔的其他读音进左栏（#582）；改的是编码中间时不给。
-                        if (typedIntoEngine && glide != null && glide.digits == digits) {
-                            controller.offerGlideLine(digits, glide.codes, doublePinyin)
-                        }
-                    }
-                }
-            }
             .onGloballyPositioned { coordinates ->
                 keyboardBounds = coordinates.boundsInRoot()
                 liveKeyboardBounds.coordinates = coordinates
@@ -403,7 +345,6 @@ private fun T9KeyboardSwipeOverlay(
             KeyboardThemes.getAccentColor(uiState.themeId, uiState.isDarkTheme), Modifier.matchParentSize())
         ShiftSlideLine(ctrlTargets, { dragArea.topLeft },
             KeyboardThemes.getAccentColor(uiState.themeId, uiState.isDarkTheme), Modifier.matchParentSize())
-        if (glide) GlideTrailOverlay(trail, accentColor, Modifier.matchParentSize())
     }
     }
 }
@@ -765,8 +706,7 @@ private fun T9KeyboardContent(
                     }
                 }
                 T9SpaceKey(
-                    schemaName = "拼音", isSttEnabled = uiState.isSttEnabled,
-                    voiceSticky = uiState.voiceSticky,
+                    schemaName = "拼音",
                     onSwipeUp = if (spaceUpZero && !typing) ({ commitDirect("0") }) else null,
                     // 开着就一直写 0 角标（打字时上滑不接，角标照旧在，和别的键角标一样不随状态闪）。
                     cornerLabel = if (spaceUpZero) "0" else null,
@@ -774,7 +714,6 @@ private fun T9KeyboardContent(
                     // 没反转时上角标是下拉出来的。
                     swipeDownward = LocalKeyboardInputPreferences.current.let { !it.bottomPunctuationSwipeUp && !it.reverseSymbolSwipe },
                     onKeyPress = onKeyPress, onKeyPressDown = onKeyPressDown,
-                    onVoiceModeChange = callbacks.onVoiceModeChange,
                     backgroundColor = keyBackgroundColor, textColor = keyTextColor,
                     modifier = Modifier.weight(NineGridFrame.BOTTOM_SPACE),
                     shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius,
@@ -1042,8 +981,6 @@ internal fun T9DigitKey(
     val inputPreferences = LocalKeyboardInputPreferences.current
     // 九键拂动：左上右下依次为各字母，点按仍是九键输入，数字（原上滑动作）改为长按。
     val flick = inputPreferences.t9FlickLetters && currentOnLongPressSelect != null
-    val glideKeys = LocalT9GlideKeys.current
-    val dragSpace = LocalKeyDragSpace.current
 
     SwipeableKeyButton(
         text = t9LetterLabel(letters, uppercaseLetters),
@@ -1051,9 +988,7 @@ internal fun T9DigitKey(
         backgroundColor = backgroundColor,
         textColor = textColor,
         fontSize = fontSize,
-        modifier = if (glideKeys == null) modifier else modifier.onGloballyPositioned {
-            glideKeys[digit.single()] = dragSpace.bounds(it)
-        },
+        modifier = modifier,
         onPress = { currentOnPress?.invoke() },
         // 九键长按跟设置里三张卡走（11-24 长按方案）：「滑动＋字母气泡」才弹「大写 数字 小写」这一排，
         // 「长按输入」长按出数字（withSymbolInput），「滑动输入」长按没反应。拂动模式长按出数字，不受影响。
@@ -1387,11 +1322,8 @@ internal fun ResetKey(
 @Composable
 private fun T9SpaceKey(
     schemaName: String,
-    isSttEnabled: Boolean,
-    voiceSticky: Boolean = false,
     onKeyPress: (String) -> Unit,
     onKeyPressDown: ((String) -> Unit)?,
-    onVoiceModeChange: ((Boolean) -> Unit)?,
     backgroundColor: Color,
     textColor: Color,
     modifier: Modifier = Modifier,
@@ -1405,8 +1337,7 @@ private fun T9SpaceKey(
 
     SpaceKeyButton(onClick = { onKeyPress("space") }, backgroundColor = backgroundColor,
         textColor = textColor, schemaName = schemaName, modifier = modifier,
-        onPress = { onKeyPressDown?.invoke("space") }, voiceSticky = voiceSticky,
-        isSttEnabled = isSttEnabled, onVoiceModeChange = onVoiceModeChange,
+        onPress = { onKeyPressDown?.invoke("space") },
         shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius,
         onSwipeUp = onSwipeUp, swipeUpLabel = if (onSwipeUp != null) "0" else null, cornerLabel = cornerLabel,
         swipeDownward = swipeDownward)

@@ -2,7 +2,6 @@ package com.kingzcheung.xime.settings
 
 import android.content.Context
 import androidx.annotation.WorkerThread
-import com.kingzcheung.xime.handwriting.training.HandwritingContribution
 import com.kingzcheung.xime.rime.RimeConfigHelper
 import com.kingzcheung.xime.rime.RimeEngine
 import okhttp3.MediaType.Companion.toMediaType
@@ -31,7 +30,7 @@ import java.util.zip.GZIPOutputStream
  *   接收端没建好时地址为空，页面上只有「分享」。
  */
 object DictContribution {
-    const val UPLOAD_URL = HandwritingContribution.UPLOAD_URL
+    const val UPLOAD_URL = ""
     const val MAX_UPLOAD_BYTES = 1L * 1024 * 1024
 
     const val CONSENT_TEXT = "这些词只用于改进 CyIME 词库，整理出的词库会随 CyIME 公开发布。" +

@@ -245,7 +245,7 @@ class DeepSeekAutoCorrectionCoordinator(
                 if (usedTexts.add(sug.text)) {
                     newTexts.add(sug.text)
                     newComments.add("AI")
-                    newActions.add(CandidateAction.plugin(sug.text))
+                    newActions.add(CandidateAction.direct(sug.text))
                 }
             }
 

@@ -10,7 +10,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
-import com.kingzcheung.xime.ui.keyboard.normalizeHandwritingPause
 import com.kingzcheung.xime.ui.keyboard.normalizeCursorHoldSeconds
 import com.kingzcheung.xime.ui.keyboard.normalizeLanguageMenuHoldSeconds
 import com.kingzcheung.xime.ui.keyboard.normalizeSymbolKeyHoldSeconds
@@ -19,7 +18,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kingzcheung.xime.ui.keyboard.SpaceHoldAction
-import com.kingzcheung.xime.ui.keyboard.FormulaDelimiter
 import androidx.compose.foundation.clickable
 import com.kingzcheung.xime.ui.keyboard.CursorGestureMode
 import com.kingzcheung.xime.ui.keyboard.cursorDistanceMillimeters
@@ -31,7 +29,7 @@ import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
 import com.kingzcheung.xime.settings.SettingsPreferences
 
 /** Groups of [InputExperienceSettings]; the 布局与显示 sub-pages each show some of them. */
-internal enum class InputExperiencePart { SYMBOLS, DELETE, FLICK_DISC, KANA, CURSOR, EDGE, TIMING, HANDWRITING, KEY_TEXT }
+internal enum class InputExperiencePart { SYMBOLS, DELETE, FLICK_DISC, KANA, CURSOR, EDGE, TIMING, KEY_TEXT }
 
 /** 「时长与距离」里的几项（设置搜索点中其中一项时自动展开，见 [InputExperienceSettings] 的 collapsedSummary）。 */
 internal val TIMING_SEARCH_KEYS = setOf("长按空格多久开始", "从中间滑到边缘走几行", "光标每移动一字所需距离", "上下滑输入符号的距离",
@@ -88,23 +86,16 @@ internal fun InputExperienceSettings(
             Column(Modifier.settingsSearchAnchor("按键角标的符号和数字", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("按键角标的符号和数字", style = MaterialTheme.typography.titleSmall)
                 val corner = com.kingzcheung.xime.ui.keyboard.CornerInputChoice.of(settings)
-                // 26 键滑行开着时角标的滑动输入用不了：两张「滑动」卡置灰，下面写明是哪个滑行锁的，点名字跳过去关掉。
-                val glideLock = com.kingzcheung.xime.ui.keyboard.InputGestureLocks.glideCornerLock(settings)
-                // 只开着九键滑行：锁的是九键 2～9 键，字母键照常（长按卡照画下滑那一行，说明写九键的）。
-                val t9OnlyLock = glideLock?.by == com.kingzcheung.xime.ui.keyboard.InputGestureLocks.T9_GLIDE_LOCK
                 // 图例跟上面两个角标提示开关走（用户 11-08）：关掉的角标不画、不列。
                 val hints = com.kingzcheung.xime.ui.keyboard.rememberSwipeHintsEnabled()
                 Row(Modifier.fillMaxWidth().choiceCardRowHeight(176.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     com.kingzcheung.xime.ui.keyboard.CornerInputChoice.entries.forEach { choice ->
                         IllustratedChoiceCard(choice.label, corner == choice,
                             onClick = { settings = choice.applyTo(settings); settings.save(context) },
-                            enabled = glideLock == null || choice == com.kingzcheung.xime.ui.keyboard.CornerInputChoice.LONG_PRESS,
                             modifier = Modifier.weight(1f).then(if (choice == com.kingzcheung.xime.ui.keyboard.CornerInputChoice.SWIPE_BUBBLE)
                                 Modifier.settingsSearchAnchor("长按弹出字母气泡") else Modifier),
                             tag = "corner-input:${choice.name}", titleMaxLines = 2, illustrationPadding = 2.dp) {
-                            // 被滑行锁成长按时字母键下滑用来滑词：长按卡不画「下滑出下角标」那一行，下角标改在长按弹出的两格里选（用户 11-11）。
-                            val lowerReachable = glideLock == null || t9OnlyLock || choice != com.kingzcheung.xime.ui.keyboard.CornerInputChoice.LONG_PRESS
-                            CornerInputIllustration(choice, settings.reverseSymbolSwipe, hints.up, hints.down && lowerReachable)
+                            CornerInputIllustration(choice, settings.reverseSymbolSwipe, hints.up, hints.down)
                         }
                     }
                 }
@@ -115,14 +106,9 @@ internal fun InputExperienceSettings(
                     com.kingzcheung.xime.ui.keyboard.CornerInputChoice.SWIPE -> "滑动输入角标，松手上屏。"
                     com.kingzcheung.xime.ui.keyboard.CornerInputChoice.SWIPE_BUBBLE ->
                         "长按字母弹出大小写和声调，九键弹出大写、数字、小写。"
-                    com.kingzcheung.xime.ui.keyboard.CornerInputChoice.LONG_PRESS -> (if (glideLock != null && !t9OnlyLock)
-                        "长按弹出上下角标，松手出上方的，右移一格出下方的。"
-                        else "长按输入上方角标。") +
-                            "九键长按出数字。"
+                    com.kingzcheung.xime.ui.keyboard.CornerInputChoice.LONG_PRESS -> "长按输入上方角标。九键长按出数字。"
                 } + hiddenNote, style = MaterialTheme.typography.bodySmall)
-                glideLock?.let { SettingsLockNote(if (t9OnlyLock) "${it.message}：九键改为长按输入数字和角标"
-                    else "${it.message}：角标改为长按输入") }
-                // 只在「长按输入」（含被滑行锁成长按）时有用，这时才显示（用户 11-08：关闭角标滑动后要能调长按时间）。
+                // 只在「长按输入」时有用，这时才显示（用户 11-08：关闭角标滑动后要能调长按时间）。
                 if (corner == com.kingzcheung.xime.ui.keyboard.CornerInputChoice.LONG_PRESS) {
                     // 搜索「长按时间」等落到上面「按键角标的符号和数字」（SettingsSearch 的关键词），不单设锚点：没选长按时这里不显示。
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -336,27 +322,6 @@ internal fun InputExperienceSettings(
                         }
                     }
                 }
-                // 语音总开关关着时，这里选了语音也不会开麦（键盘上只提示去打开），写明，免得以为没生效。
-                if (spaceHold == SpaceHoldAction.VOICE_TOGGLE && !SettingsPreferences.isSttEnabled(context)) {
-                    SettingsLockNote("打开「语音转文本」后可用")
-                }
-                // 上滑取消只在按住说话时起作用，选了语音开关才显示（别人提的需求，默认关，11-02）。
-                if (spaceHold == SpaceHoldAction.VOICE_TOGGLE) {
-                    // 和「九键与 14 键 › 空格上滑输入 0」互锁（他 11-22）：被锁时置灰、写明被谁锁，点名字跳过去。
-                    val swipeCancelLock = com.kingzcheung.xime.ui.keyboard.InputGestureLocks.lockFor(settings,
-                        com.kingzcheung.xime.ui.keyboard.InputGestureLock.Option.VOICE_SWIPE_CANCEL, true)
-                        ?.takeIf { !settings.voiceSwipeCancel }
-                    Row(Modifier.settingsSearchAnchor("上滑取消").fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("上滑取消", style = MaterialTheme.typography.titleSmall)
-                            Text("说话时上滑松手，不上屏", style = MaterialTheme.typography.bodySmall)
-                            if (swipeCancelLock != null) SettingsLockNote(swipeCancelLock.message)
-                        }
-                        Switch(checked = settings.voiceSwipeCancel, enabled = swipeCancelLock == null,
-                            colors = settingsSwitchColors(), modifier = Modifier.testTag("voice-swipe-cancel"),
-                            onCheckedChange = { settings = settings.copy(voiceSwipeCancel = it); settings.save(context) })
-                    }
-                }
             }
             HorizontalDivider()
             run {
@@ -414,7 +379,7 @@ internal fun InputExperienceSettings(
             // 触发时长跟着空格当前的长按功能放，标题写明它控制的是哪个功能。
             @Composable fun spaceHoldSlider() {
                 val actionText = when (settings.effectiveSpaceHold) {
-                    SpaceHoldAction.CURSOR -> "移动光标"; SpaceHoldAction.REPEAT -> "连续输入空格"; SpaceHoldAction.VOICE_TOGGLE -> "说话"
+                    SpaceHoldAction.CURSOR -> "移动光标"; SpaceHoldAction.REPEAT -> "连续输入空格"
                 }
                 Column(Modifier.settingsSearchAnchor("长按空格多久开始", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("长按空格多久开始$actionText：${"%.1f".format(settings.cursorHoldSeconds)} 秒")
@@ -472,46 +437,6 @@ internal fun InputExperienceSettings(
                 Slider(value = settings.symbolKeyHoldSeconds, modifier = Modifier.testTag("symbol-key-hold-slider"),
                     onValueChange = { settings = settings.copy(symbolKeyHoldSeconds = normalizeSymbolKeyHoldSeconds(it)) },
                     onValueChangeFinished = { settings.save(context) }, valueRange = 0.1f..2f, steps = 18)
-            }
-            }
-            if (InputExperiencePart.HANDWRITING in parts) {
-            divider()
-            Column(Modifier.settingsSearchAnchor("手写停顿识别", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("手写停顿识别：${"%.1f".format(settings.handwritingPauseSeconds)} 秒")
-                Text("停笔这么久后开始识别", style = MaterialTheme.typography.bodySmall)
-                Slider(value = settings.handwritingPauseSeconds, modifier = Modifier.testTag("handwriting-pause-slider"),
-                    onValueChange = { settings = settings.copy(handwritingPauseSeconds = normalizeHandwritingPause(it)) },
-                    onValueChangeFinished = { settings.save(context) }, valueRange = 0.1f..2.5f, steps = 23)
-            }
-            Row(Modifier.settingsSearchAnchor("手写边写边识别", bleed = 16.dp, bleedVertical = 6.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("手写边写边识别", style = MaterialTheme.typography.titleSmall)
-                    Text("每写一笔就识别，不用等停顿",
-                        style = MaterialTheme.typography.bodySmall)
-                    PerformanceCostNote(com.kingzcheung.xime.settings.PerformanceCosts.Item.HANDWRITING_LIVE)
-                }
-                Switch(checked = settings.handwritingRecognizeWhileWriting, colors = settingsSwitchColors(),
-                    modifier = Modifier.testTag("handwriting-recognize-while-writing"), onCheckedChange = {
-                        settings = settings.copy(handwritingRecognizeWhileWriting = it); settings.save(context)
-                    })
-            }
-            Column(Modifier.settingsSearchAnchor("手写公式两边的标记", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("手写公式两边的标记", style = MaterialTheme.typography.titleSmall)
-                Text("公式上屏时两边加的标记", style = MaterialTheme.typography.bodySmall)
-                // 没装公式手写模型时手写板没有公式模式，这一项暂时不起作用：照常显示并写明。
-                val formulaReady = remember { com.kingzcheung.xime.handwriting.FormulaRecognizer.isAvailable(context) }
-                if (!formulaReady) SettingsJumpText("下载公式手写模型后可用，见「手写 › 已安装的手写模型」。",
-                    jumps = listOf("手写 › 已安装的手写模型"),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                FormulaDelimiter.entries.forEach { option ->
-                    Row(Modifier.fillMaxWidth().clickable { settings = settings.copy(formulaDelimiter = option); settings.save(context) }
-                        .padding(vertical = 4.dp).testTag("formula-delimiter:${option.name}"),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = settings.formulaDelimiter == option,
-                            onClick = { settings = settings.copy(formulaDelimiter = option); settings.save(context) })
-                        Text(option.label)
-                    }
-                }
             }
             }
             if (InputExperiencePart.KEY_TEXT in parts) {

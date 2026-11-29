@@ -92,7 +92,7 @@ class SplitRightGRenderTest {
                             palette.background, glass)) {
                         KeyboardLayout({}, vm, KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {}),
                             KeyboardUiState(currentSchemaId = c.schema, themeId = c.theme, isDarkTheme = dark,
-                                isAsciiMode = c.ascii, isFloatingMode = c.floating, isVoiceMode = c.voice),
+                                isAsciiMode = c.ascii, isFloatingMode = c.floating),
                             c.ascii, Modifier.requiredSize(width, height))
                     }
                 }

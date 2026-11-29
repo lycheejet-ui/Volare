@@ -8,7 +8,6 @@ import com.kingzcheung.xime.settings.LeaveEnglishOnOpen
 import com.kingzcheung.xime.settings.OrientationLayouts
 import com.kingzcheung.xime.settings.SchemaManager
 import com.kingzcheung.xime.settings.SettingsPreferences
-import com.kingzcheung.xime.ui.keyboard.isHandwritingSchema
 import com.kingzcheung.xime.util.FileLogger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -27,26 +26,14 @@ internal class EditorInputPreparation(private val service: XimeInputMethodServic
             val stored = if (service.editorInputPolicy.scoped) saved
                 else OrientationLayouts.prepared(service, saved, InputModes.available(service.uiState.value.schemas))
             val selectable = selectableWithStored(stored, available, { SchemaManager.getEnabledSchemas(service) },
-                ::isHandwritingSchema) { SchemaManager.isSchemaCompiled(service, it) }
+                { false }) { SchemaManager.isSchemaCompiled(service, it) }
             val policy = service.editorInputPolicy
             var target = policy.schemaOverride ?: LanguagePreferences.nativeSchema(stored, selectable, LanguagePreferences.enabled(service))
-            if (policy.directInput && isHandwritingSchema(target)) {
-                target = engine.getCurrentSchema().takeIf { it in available } ?: available.firstOrNull() ?: return@postRimeJob
-            }
-            var missingHandwriting = false
-            if (isHandwritingSchema(target)) {
-                com.kingzcheung.xime.model.ModelStorage.migrateLegacyForModel(service, "ochwpro")
-                val directory = com.kingzcheung.xime.model.ModelStorage.getModelDir(service, "ochwpro")
-                missingHandwriting = !java.io.File(directory, "ochwpro.onnx").isFile ||
-                    !java.io.File(directory, "char_index.json").isFile
-                if (missingHandwriting) target = available.firstOrNull() ?: return@postRimeJob
-            }
-            val handwriting = isHandwritingSchema(target)
-            if (!handwriting && target !in available && !SchemaManager.isSchemaCompiled(service, target)) {
+            if (target !in available && !SchemaManager.isSchemaCompiled(service, target)) {
                 target = available.firstOrNull() ?: return@postRimeJob
             }
             val current = engine.getCurrentSchema()
-            val nativeTarget = if (handwriting) current else target
+            val nativeTarget = target
             if (nativeTarget.isEmpty()) return@postRimeJob
             service.schemaController.applyPageSizeSetting(nativeTarget)
             if (!prepareEditorEngine(current, nativeTarget, engine::switchSchema,
@@ -56,7 +43,7 @@ internal class EditorInputPreparation(private val service: XimeInputMethodServic
                 return@postRimeJob
             }
             // #404「打开键盘时退出英文」（默认关）：进新输入框时从英文切回方案自己的语言，和按语言键切回去一样写回。
-            if (!handwriting && LeaveEnglishOnOpen.applies(LeaveEnglishOnOpen.enabled(service), restarting, policy.scoped,
+            if (LeaveEnglishOnOpen.applies(LeaveEnglishOnOpen.enabled(service), restarting, policy.scoped,
                     policy.engineAsciiOverride(), engine.isAsciiMode(),
                     InputLanguage.forSchema(nativeTarget) in LanguagePreferences.enabled(service))) {
                 engine.setOption("ascii_mode", false)
@@ -76,11 +63,10 @@ internal class EditorInputPreparation(private val service: XimeInputMethodServic
                     service.schemaNameStale
                 service.schemaNameStale = false
                 service.uiState.value = service.uiState.value.copy(currentSchemaId = target, isAsciiMode = ascii)
-                if (policy.scoped && !handwriting) {
-                    service.keyboardViewModel.discardTemporaryHandwriting()
+                if (policy.scoped) {
                     service.keyboardViewModel.switchMain(com.kingzcheung.xime.keyboard.MainType.FULL)
                 }
-                service.keyboardViewModel.applyPreparedEditorKeyboard(ascii, target, handwriting,
+                service.keyboardViewModel.applyPreparedEditorKeyboard(ascii, target, false,
                     restarting && !policy.scoped, policy.field.numberPanel ||
                         numberEditor && SettingsPreferences.isAutoNumberKeyboardEnabled(service))
                 service.keyboardViewModel.synchronizeInputSession(service.uiState.value.inputSessionId,
@@ -88,7 +74,6 @@ internal class EditorInputPreparation(private val service: XimeInputMethodServic
                 policy.completePreparation(ascii, target)
                 if (refreshName) service.sessionController.updateSchemaName()
                 else service.sessionController.refreshSchemaSwitches()
-                if (missingHandwriting) android.widget.Toast.makeText(service, "请先下载手写模型", android.widget.Toast.LENGTH_LONG).show()
             }
         }
     }

@@ -18,7 +18,6 @@ internal val MenuSettingsTitles: Map<ToolbarButton, String> = mapOf(
     ToolbarButton.GLASS to "玻璃效果",
     ToolbarButton.INCOGNITO to "无痕模式",
     ToolbarButton.TRADITIONAL to "繁体输出",
-    ToolbarButton.GLIDE to "滑行输入",
     ToolbarButton.T9_FLICK to "拂动选字母",
     ToolbarButton.FOURTEEN_SWIPE to "左右滑动选字母",
     ToolbarButton.KANA_HINTS to "假名方向提示",
@@ -26,9 +25,8 @@ internal val MenuSettingsTitles: Map<ToolbarButton, String> = mapOf(
     ToolbarButton.AI_ASSISTANT to "DeepSeek AI 助手",
 )
 
-/** [item] 长按要去的设置；插件按钮去这个插件的那一页（[pluginPageRoute]）。没有对应设置时为 null。 */
+/** [item] 长按要去的设置。没有对应设置时为 null。 */
 internal fun menuSettingsEntry(item: ToolbarButtonItem): SettingsSearchEntry? = when (item) {
     is ToolbarButtonItem.Builtin ->
         MenuSettingsTitles[item.button]?.let { label -> SettingsSearchIndex.firstOrNull { it.title == label } }
-    is ToolbarButtonItem.Plugin -> SettingsSearchEntry(item.label, "", pluginPageRoute(item.pluginId), anchor = null)
 }

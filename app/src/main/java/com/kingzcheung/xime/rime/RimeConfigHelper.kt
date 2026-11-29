@@ -128,10 +128,7 @@ object RimeConfigHelper {
     fun moveOffDisabledSchema(context: Context): String? {
         val current = SettingsPreferences.getCurrentSchema(context)
         val enabled = SchemaManager.getEnabledSchemas(context)
-        // 键盘配置还没读进来时 isHandwritingSchema 认不出手写，再按方案本身的描述认一遍，不能把用户从手写换走。
-        val handwriting = com.kingzcheung.xime.ui.keyboard.isHandwritingSchema(current) ||
-            com.kingzcheung.xime.settings.InputProfiles.describe(current).layout.kind == com.kingzcheung.xime.settings.LayoutKind.HANDWRITING
-        val fallback = replacementForDisabled(current, enabled, handwriting) ?: return null
+        val fallback = replacementForDisabled(current, enabled, handwriting = false) ?: return null
         SettingsPreferences.setCurrentSchema(context, fallback)
         com.kingzcheung.xime.settings.InputModes.selectProfile(context, fallback)
         FileLogger.w(TAG, "Current schema $current is disabled, moved to $fallback")

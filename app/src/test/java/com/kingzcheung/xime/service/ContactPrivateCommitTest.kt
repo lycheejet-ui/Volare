@@ -57,6 +57,6 @@ class ContactPrivateCommitTest {
     @Test fun contactActionsAreMarkedPrivate() {
         assertTrue(CandidateAction.contact("13800138000").isPrivate)
         assertTrue(CandidateAction.contact("张三").isPluginCandidate)
-        assertTrue(!CandidateAction.plugin("张三").isPrivate)
+        assertTrue(!CandidateAction.direct("张三").isPrivate)
     }
 }

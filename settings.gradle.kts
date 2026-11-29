@@ -29,4 +29,3 @@ dependencyResolutionManagement {
 
 rootProject.name = "Volare"
 include(":app")
-include(":plugin-core")

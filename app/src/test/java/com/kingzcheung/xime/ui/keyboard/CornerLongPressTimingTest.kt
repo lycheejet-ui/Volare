@@ -79,17 +79,14 @@ class CornerLongPressTimingTest {
         AppFonts.initialize(app)
     }
 
-    /** [glide]：接上滑行回调，键盘才真的开滑行（同 GlideCornerHintTest）；只开设置项、没有回调时滑行不生效。 */
-    private fun showLetters(glide: Boolean = false) {
+    private fun showLetters() {
         val app = app()
         val vm = KeyboardViewModel(app)
         rule.setContent {
             CompositionLocalProvider(LocalKeyboardExplicitWidth provides true, LocalKeyboardInputPreferences provides preferences) {
                 MaterialTheme {
                     Box(Modifier.requiredSize(400.dp, 260.dp)) {
-                        KeyboardLayout({ typed += it }, vm, KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {},
-                            onGlideWord = if (glide) ({ words, _ -> typed += "glide:${words.first().word}" }) else null,
-                            onGlideCode = if (glide) ({ code, _, _ -> typed += "glide:$code" }) else null),
+                        KeyboardLayout({ typed += it }, vm, KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {}),
                             KeyboardUiState(currentSchemaId = schema), ascii, Modifier.requiredSize(400.dp, 260.dp))
                     }
                 }
@@ -194,64 +191,6 @@ class CornerLongPressTimingTest {
             }.firstOrNull { (_, y) -> y > center }?.first
     }
 
-    /** 滑行接管的键：单个字母，在开着滑行的英文或中文全拼、双拼 26 键上（同 KeyboardLayout 的 glideEnabled）。 */
-    private fun glideOwns(board: Board, key: String) = key.length == 1 && (board.english ||
-        com.kingzcheung.xime.glide.chineseGlideSupported(com.kingzcheung.xime.settings.InputProfiles.current(board.schema, false), board.schema))
-
-    /**
-     * 滑行时长按：到点弹出上下两个角标，不出字；不动松手出 [top]，[slide] 往键盘中间挪大半个键松手出 [bottom]。
-     */
-    private fun pickAndCheck(id: String, tag: String, top: String, bottom: String, slide: Boolean) {
-        val before = typed.size
-        val key = rule.onNodeWithTag(tag, true)
-        // 下角标排在往键盘中间那一侧（11-24 长按方案）：左半边的键往右挪，右半边的键往左挪。弹出前量，弹出后会多一个根。
-        val rootWidth = rule.onRoot().fetchSemanticsNode().size.width
-        val toward = if (key.fetchSemanticsNode().boundsInRoot.center.x > rootWidth / 2f) -1f else 1f
-        rule.mainClock.autoAdvance = false
-        key.performTouchInput { down(center) }
-        rule.mainClock.advanceTimeBy((delaySeconds * 1000).toLong() + 100)
-        assertEquals("$id 到点只弹出两格，不出字", before, typed.size)
-        popup().assertExists("$id 长按到点应弹出上下两个角标")
-        if (slide) key.performTouchInput { moveTo(center + Offset(toward * width * 0.75f, 0f)) }
-        rule.mainClock.advanceTimeBy(50)
-        key.performTouchInput { up() }
-        rule.mainClock.advanceTimeBy(100)
-        rule.mainClock.autoAdvance = true
-        rule.waitForIdle()
-        assertEquals("$id ${if (slide) "往中间挪" else "不动"}松手", listOf(if (slide) bottom else top), typed.drop(before))
-        popup().assertDoesNotExist()
-    }
-
-    @Test fun glideLettersOfferBothCornersOnLongPress() {
-        // 用户 11-11「关闭数字行，滑行输入打不出 !@#$%^&*()」：滑行锁住字母键的滑动后，长按弹出上下两个角标，
-        // 不动松手出上角标、往键盘中间挪一格松手出下角标（11-24 起右半边的键往左挪）；存的仍是「滑动输入」的老用户也一样。
-        // 滑行管不到的键（14/17/18 键的字母对等）存「长按输入」时照旧到点立刻输入上角标。
-        for (stored in listOf(SymbolInputMode.LONG_PRESS, SymbolInputMode.SWIPE_UP)) {
-            preferences = KeyboardInputPreferences(symbolInputMode = stored, symbolLongPressSeconds = delaySeconds,
-                glideTyping = true, chineseGlideTyping = true)
-            if (stored == SymbolInputMode.LONG_PRESS) showLetters(glide = true) else rule.waitForIdle()
-            var menus = 0
-            for (board in layouts) {
-                use(board)
-                letterKeys(board.english).filterIndexed { index, _ -> index % 3 == 0 }.forEach { key ->
-                    val tag = "qwerty-key:$key"
-                    val top = topHint(tag, key)
-                    assertTrue("$board $key 缺上角标", top != null)
-                    if (glideOwns(board, key)) {
-                        val bottom = bottomHint(tag, key)
-                        assertTrue("$board $key 滑行时下角标照样画", bottom != null)
-                        pickAndCheck("$board $key", tag, top!!, bottom!!, slide = false)
-                        pickAndCheck("$board $key", tag, top, bottom, slide = true)
-                        menus++
-                    } else if (stored == SymbolInputMode.LONG_PRESS) {
-                        holdAndCheck("$board $key", rule.onNodeWithTag(tag, true), top) { typed.toList() }
-                    }
-                }
-            }
-            assertTrue("至少查到全拼、双拼、英文 26 键", menus >= 3)
-        }
-    }
-
     // ─── 九键 ───────────────────────────────────────────────
 
     private val committed = mutableListOf<String>()
@@ -328,27 +267,5 @@ class CornerLongPressTimingTest {
     @Test fun nineKeyDigitsCommitAtTheConfiguredDelayWithoutFlickLetters() {
         checkNine(KeyboardInputPreferences(symbolInputMode = SymbolInputMode.LONG_PRESS,
             symbolLongPressSeconds = delaySeconds, t9FlickLetters = false))
-    }
-
-    @Test fun nineKeyDigitsBehaveTheSameWithNineKeyGlideOn() {
-        for (flick in listOf(true, false)) {
-            committed.clear()
-            checkNine(KeyboardInputPreferences(symbolInputMode = SymbolInputMode.LONG_PRESS,
-                symbolLongPressSeconds = delaySeconds, t9FlickLetters = flick, t9GlideTyping = true))
-        }
-    }
-
-    /**
-     * 用户 11-11「开着滑行长按失效…只有九键不会跳转」：存的是「滑动输入」时开九键滑行，2～9 键的滑动给了滑行，
-     * 以前上滑出数字滑不出来、长按也不出；现在和 26 键滑行一样按长按输入，到点出数字。
-     */
-    @Test fun nineKeyGlideTurnsSavedSwipeIntoLongPressDigits() {
-        val prefs = KeyboardInputPreferences(symbolInputMode = SymbolInputMode.SWIPE_UP,
-            symbolLongPressSeconds = delaySeconds, t9FlickLetters = false, t9GlideTyping = true)
-        showNine(prefs)
-        for ((digit, letters) in listOf("2" to "ABC", "5" to "JKL", "7" to "PQRS", "9" to "WXYZ")) {
-            val key = rule.onAllNodesWithText(letters, ignoreCase = true, useUnmergedTree = true).onFirst()
-            holdAndCheck("九键滑行 $digit", key, digit, prefs.showPressBubble) { committed.toList() }
-        }
     }
 }

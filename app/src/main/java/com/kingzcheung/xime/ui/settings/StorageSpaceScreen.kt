@@ -75,7 +75,6 @@ import com.kingzcheung.xime.viewmodel.StorageSpaceViewModel
 @Composable
 fun StorageSpaceScreen(
     onBack: () -> Unit,
-    onNavigateToPlugins: () -> Unit = {},
     onNavigateToModels: () -> Unit = {},
     onNavigateToPerformance: () -> Unit = {},
 ) {
@@ -83,7 +82,6 @@ fun StorageSpaceScreen(
     val viewModel: StorageSpaceViewModel = viewModel()
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val memory by viewModel.memory.collectAsStateWithLifecycle()
-    val releasingVoice by viewModel.releasingVoice.collectAsStateWithLifecycle()
     // 从性能与省电、模型管理回来时重新量一次。
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshMemory() }
     val cleaningId by viewModel.cleaningId.collectAsStateWithLifecycle()
@@ -149,8 +147,7 @@ fun StorageSpaceScreen(
             contentPadding = PaddingValues(vertical = 8.dp)
         ) {
             item {
-                MemorySection(memory, releasingVoice, onRelease = viewModel::releaseVoice,
-                    onNavigateToPerformance = onNavigateToPerformance)
+                MemorySection(memory, onNavigateToPerformance = onNavigateToPerformance)
             }
             item {
                 SettingsSection(title = "数据目录占用") {
@@ -202,8 +199,8 @@ fun StorageSpaceScreen(
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth()
-                                    .then(if (category.navigable) Modifier.clickable {
-                                        if (category.id == StorageStats.ID_MODELS) onNavigateToModels() else onNavigateToPlugins()
+                                    .then(if (category.navigable && category.id == StorageStats.ID_MODELS) Modifier.clickable {
+                                        onNavigateToModels()
                                     } else Modifier)
                                     .padding(16.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -281,8 +278,6 @@ fun StorageSpaceScreen(
 @Composable
 private fun MemorySection(
     memory: MemoryStats.Snapshot?,
-    releasing: Boolean,
-    onRelease: () -> Unit,
     onNavigateToPerformance: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -312,17 +307,8 @@ private fun MemorySection(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
-                    if (process.isVoice) TextButton(enabled = !releasing, onClick = onRelease) {
-                        if (releasing) CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
-                        else Text("释放")
-                    }
                 }
             }
-            if (memory.voice == null) Text(
-                text = "语音模型没在内存里",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
         HorizontalDivider(
             modifier = Modifier.padding(horizontal = 16.dp),

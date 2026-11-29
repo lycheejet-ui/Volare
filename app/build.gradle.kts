@@ -12,7 +12,6 @@ plugins {
 
 apply(from = "build-logic/tasks-native.gradle.kts")
 apply(from = "build-logic/tasks-source-patches.gradle.kts")
-apply(from = "build-logic/tasks-builtin-sync.gradle.kts")
 apply(from = "build-logic/tasks-chinese.gradle.kts")
 apply(from = "build-logic/tasks-word-association.gradle.kts")
 apply(from = "build-logic/tasks-t9-grammar.gradle.kts")
@@ -59,7 +58,6 @@ android {
     // association/dict-words-v1.gz (tasks-word-association.gradle.kts): what follows a whole word, for the association bar.
     sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/word-association-assets").get().asFile)
     sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/rime-manifest").get().asFile)
-    sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/builtin-sync-assets").get().asFile)
     compileSdk = libs.versions.androidCompileSdk.get().toInt()
 
     // JVM 单测中未 mock 的 Android 框架方法（如 android.util.Log）返回默认值而非抛异常，
@@ -283,7 +281,6 @@ androidComponents {
     }
 }
 dependencies {
-    implementation(project(":plugin-core"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.material)
@@ -319,10 +316,8 @@ dependencies {
     // Coil (Image Loading)
     implementation(libs.coil)
 
-    // OkHttp for WebSocket and model download
+    // OkHttp for DeepSeek API and model download
     implementation("com.squareup.okhttp3:okhttp:5.4.0")
-    // okhttp-sse for SSE stream parsing (plugin streaming API)
-    implementation("com.squareup.okhttp3:okhttp-sse:5.4.0")
     // Apache Commons Compress for tar.bz2 extraction
     implementation("org.apache.commons:commons-compress:1.28.0")
 

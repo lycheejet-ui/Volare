@@ -1,7 +1,5 @@
 package com.kingzcheung.xime.keyboard
 
-const val HANDWRITING_SCHEMA_ID = "handwriting"
-
 sealed interface KeyboardPage {
     data class Main(val type: MainType) : KeyboardPage
     data class Panel(val type: PanelType, val returnTo: MainType) : KeyboardPage
@@ -23,9 +21,7 @@ internal fun KeyboardPage.afterEditorPreparation(preparedPage: KeyboardPage): Ke
 
 enum class MainType {
     FULL,
-    HANDWRITING,
     STROKE,
-    VOICE,
 }
 
 enum class PanelType {
@@ -43,5 +39,4 @@ sealed interface OverlayRoute {
     data object Emoji : OverlayRoute
     data object Edit : OverlayRoute
     data object AiAssistant : OverlayRoute
-    data object ToolPanel : OverlayRoute
 }

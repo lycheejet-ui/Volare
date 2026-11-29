@@ -102,7 +102,6 @@ class EnglishAssociationStartupTest {
             assertEquals(1, opens.get())
         } finally {
             job.cancel()
-            com.kingzcheung.xime.plugin.ExtensionManager.release()
         }
     }
 

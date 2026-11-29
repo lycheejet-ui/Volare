@@ -1,8 +1,7 @@
 package com.kingzcheung.xime.service
 
-import com.kingzcheung.xime.glide.EnglishBigrams
-import com.kingzcheung.xime.glide.EnglishContractions
-import com.kingzcheung.xime.glide.glideExtraWords
+import com.kingzcheung.xime.association.EnglishBigrams
+import com.kingzcheung.xime.association.EnglishContractions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -10,11 +9,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** #101 英文下一词：用随包的英文滑行双词表，只给 english.txt 里的词。 */
+/** #101 英文下一词：用随包的英文双词表，只给 english.txt 里的词。 */
 class EnglishNextWordsTest {
     private val contractions = EnglishContractions(File("src/main/assets/english_contractions.txt").readLines().asSequence())
-    private val extra = glideExtraWords(File("src/main/assets/english_glide_words.txt").readLines().asSequence())
-    private val vocabulary = contractions.vocabulary(File("src/main/assets/english.txt").readLines(), extra)
+    private val vocabulary = contractions.vocabulary(File("src/main/assets/english.txt").readLines())
     private val bigrams = File("src/main/assets/english_bigrams.txt").bufferedReader().useLines { EnglishBigrams(vocabulary, it) }
     private val clean = File("src/main/assets/english.txt").readLines().map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toHashSet()
 

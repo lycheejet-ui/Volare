@@ -27,12 +27,6 @@ class SideSymbolTargetTest {
         assertEquals(listOf("，", ", ", "。"), own.symbolsFor(SideSymbolTarget.T9))
     }
 
-    @Test fun fixedSlotBarsAlwaysShowTheirSlotCount() {
-        assertEquals(listOf("！", "，", "。"), SideSymbolTarget.HANDWRITING.resolve(listOf("！")))
-        assertEquals(listOf("a", "b", "c"), SideSymbolTarget.HANDWRITING.resolve(listOf("a", "b", "c", "d")))
-        assertEquals(listOf("；", "：", "！", "？", "，", "。"), SideSymbolTarget.HANDWRITING_ROW.resolve(null))
-    }
-
     @Test fun numberRailKeepsItsOperatorsUntilEditedAlone() {
         // 旧的共用列表不顶掉数字键盘左栏：没单独改过就是原来的 + - * /。
         val shared = KeyboardInputPreferences(fixedSymbols = "，\n。\n……")

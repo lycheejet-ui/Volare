@@ -6,8 +6,6 @@ import com.kingzcheung.xime.runtime.adaptation.DeviceCapabilities
 import com.kingzcheung.xime.runtime.adaptation.DeviceKeyEffectDefaults
 import com.kingzcheung.xime.settings.KeyEffectPreferences
 import com.kingzcheung.xime.settings.SettingsPreferences
-import com.kingzcheung.xime.speech.AsrModelManager
-import com.kingzcheung.xime.speech.SpeechModelCatalog
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -60,18 +58,6 @@ class DeviceModelDefaultsTest {
         }
     }
 
-    @Test fun automaticVoiceDefaultsMigrateButExplicitSelectionsRemain() {
-        for (old in listOf(SpeechModelCatalog.ZIPFORMER, SpeechModelCatalog.ZIPFORMER_TWO_PASS, SpeechModelCatalog.TWO_PASS)) {
-            val stores = Stores()
-            stores.values()["device_default_voice_model"] = old
-            stores.values()[DeviceDefaults.VERSION] = 1
-            assertEquals(SpeechModelCatalog.PARAFORMER, AsrModelManager(stores.context).getSelectedModelId())
-            AsrModelManager(stores.context).setModel(old)
-            DeviceDefaults.initialize(stores.context) { error("must not re-probe") }
-            assertEquals(old, AsrModelManager(stores.context).getSelectedModelId())
-        }
-    }
-
     @Test fun memoryAndFrequencyBoundariesSelectConcreteModels() {
         val cases = listOf(
             device(4 * gib - 1) to DeviceModelTier.LIGHT,
@@ -86,7 +72,6 @@ class DeviceModelDefaultsTest {
         cases.forEach { (hardware, tier) ->
             val profile = DeviceModelProfiles.choose(hardware)
             assertEquals(hardware.toString(), tier, profile.tier)
-            assertEquals(SpeechModelCatalog.SENSEVOICE, profile.voiceModel)
         }
     }
 
@@ -110,44 +95,6 @@ class DeviceModelDefaultsTest {
             thresholds = null).tier)
     }
 
-    @Test fun onlyEditionsThatBundleParaformerStartOnIt() {
-        val voice = { bundled: Set<String> -> DeviceModelProfiles.choose(device(), bundled).voiceModel }
-        assertEquals(SpeechModelCatalog.SENSEVOICE, voice(emptySet()))
-        assertEquals(SpeechModelCatalog.PARAFORMER, voice(setOf(SpeechModelCatalog.PARAFORMER, SpeechModelCatalog.SENSEVOICE)))
-        assertEquals(SpeechModelCatalog.SENSEVOICE, voice(setOf("ochwpro", SpeechModelCatalog.SENSEVOICE)))
-    }
-
-    @Test fun senseVoiceDefaultNeedsNoDownloadAndGainsTheStreamingPreviewOnceParaformerIsThere() {
-        val stores = Stores()
-        val context = stores.context
-        whenever(context.filesDir).thenReturn(files.root)
-        stores.values()["device_default_voice_model"] = SpeechModelCatalog.SENSEVOICE
-        stores.values()[DeviceDefaults.VERSION] = 1
-        fun install(id: String, vararg names: String) = java.io.File(files.root, "models/$id").run {
-            mkdirs(); names.forEach { java.io.File(this, it).writeText("x") }
-        }
-        install(SpeechModelCatalog.SENSEVOICE, "model.int8.onnx", "tokens.txt")
-        val manager = AsrModelManager(context)
-        assertEquals(SpeechModelCatalog.SENSEVOICE, manager.getSelectedModelId(com.kingzcheung.xime.settings.InputLanguage.CHINESE))
-        install(SpeechModelCatalog.PARAFORMER, "decoder.int8.onnx", "encoder.int8.onnx", "tokens.txt")
-        assertEquals(SpeechModelCatalog.TWO_PASS, manager.getSelectedModelId(com.kingzcheung.xime.settings.InputLanguage.CHINESE))
-        assertEquals(SpeechModelCatalog.TWO_PASS, manager.getSelectedModelId(com.kingzcheung.xime.settings.InputLanguage.ENGLISH))
-        // Paraformer has no Japanese; an explicit choice is never upgraded.
-        assertEquals(SpeechModelCatalog.SENSEVOICE, manager.getSelectedModelId(com.kingzcheung.xime.settings.InputLanguage.JAPANESE))
-        manager.setModel(SpeechModelCatalog.SENSEVOICE, com.kingzcheung.xime.settings.InputLanguage.CHINESE)
-        assertEquals(SpeechModelCatalog.SENSEVOICE, manager.getSelectedModelId(com.kingzcheung.xime.settings.InputLanguage.CHINESE))
-    }
-
-    @Test fun legacyJapaneseChoiceDoesNotTurnTheChineseDefaultIntoZipformer() {
-        val stores = Stores()
-        whenever(stores.context.filesDir).thenReturn(files.root)
-        stores.values("asr_model")["selected_model"] = SpeechModelCatalog.ZIPFORMER_JA
-        assertEquals(SpeechModelCatalog.PARAFORMER,
-            AsrModelManager(stores.context).getSelectedModelId(com.kingzcheung.xime.settings.InputLanguage.CHINESE))
-        assertEquals(SpeechModelCatalog.ZIPFORMER_JA, AsrModelManager(stores.context).getSelectedModelId())
-        assertFalse(stores.values("asr_model").containsKey("selected_model_zh"))
-    }
-
     @Test fun missingFrequencyFallsBackToMemoryAndCoresButMissingEssentialsStayConservative() {
         assertEquals(DeviceModelTier.ENHANCED, DeviceModelProfiles.choose(device(frequency = null)).tier)
         assertEquals(DeviceModelTier.STANDARD, DeviceModelProfiles.choose(device(4 * gib, frequency = null)).tier)
@@ -164,7 +111,6 @@ class DeviceModelDefaultsTest {
             val effects = DeviceKeyEffectDefaults.choose(hardware)
             assertEquals(effects.glow, stores.values()[KeyEffectPreferences.GLOW])
             assertEquals(effects.animation, stores.values()[KeyEffectPreferences.ANIMATION])
-            assertEquals(profile.voiceModel, AsrModelManager(context).getSelectedModelId())
             assertEquals(profile.tier.name, stores.values()[DeviceDefaults.TIER])
             assertFalse(SettingsPreferences.isSingleAssociationMode(context))
             // A fresh install starts on 性能与省电 → 自动, so that page does not show 自定义 nobody chose.
@@ -179,15 +125,6 @@ class DeviceModelDefaultsTest {
             assertEquals(hardware.maxCpuKHz, stores.values()["device_initial_max_cpu_khz"])
             assertFalse(stores.values("asr_model").containsKey("selected_model"))
         }
-    }
-
-    @Test fun laterLaunchDoesNotProbeAgainOrOverrideManualChoices() {
-        val stores = Stores()
-        val context = stores.context
-        DeviceDefaults.initialize(context) { device() }
-        AsrModelManager(context).setModel(SpeechModelCatalog.SENSEVOICE)
-        DeviceDefaults.initialize(context) { error("must not re-probe") }
-        assertEquals(SpeechModelCatalog.SENSEVOICE, AsrModelManager(context).getSelectedModelId())
     }
 
     @Test fun existingEffectSettingsAreNotReclassifiedByHardware() {
@@ -214,13 +151,10 @@ class DeviceModelDefaultsTest {
             assertEquals("PRESERVED", stores.values()[DeviceDefaults.TIER])
             // 老用户没碰过联想方式：仍是单次，不被新装默认改成连续。
             assertTrue(SettingsPreferences.isSingleAssociationMode(stores.context))
-            assertEquals(SpeechModelCatalog.PARAFORMER, AsrModelManager(stores.context).getSelectedModelId())
         }
         val stores = Stores()
-        AsrModelManager(stores.context).setModel(SpeechModelCatalog.ZIPFORMER_TWO_PASS)
         SettingsPreferences.setSmartPredictionEnabled(stores.context, false)
         DeviceDefaults.initialize(stores.context) { error("existing choices") }
-        assertEquals(SpeechModelCatalog.ZIPFORMER_TWO_PASS, AsrModelManager(stores.context).getSelectedModelId())
         assertFalse(SettingsPreferences.isSmartPredictionEnabled(stores.context))
     }
 }

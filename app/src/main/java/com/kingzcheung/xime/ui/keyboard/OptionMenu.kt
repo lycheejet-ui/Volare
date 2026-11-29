@@ -55,14 +55,8 @@ import com.kingzcheung.xime.ui.common.CompactMenuStyle
 import com.kingzcheung.xime.ui.theme.LocalKeyboardPalette
 
 /**
- * 翻译栏的「源 ⇄ 目标」和工具栏长按「翻译」弹出的语言列表：样子和语言键长按的菜单一样
- * （同一套颜色、圆角、选中行的底色和对勾），只是选项是插件给的一串文字。
+ * Popup option card/menu helpers shared by compact keyboard option popups.
  */
-
-/** 工具栏长按列表开着：工具栏按住两秒换位置的手势让开，不在选语言时把按钮拖走。 */
-internal object ToolbarPressMenuGate {
-    @Volatile var open: Boolean = false
-}
 
 /**
  * 按住滑动时手指指着第几行（屏幕坐标）。和语言键一样：还没进过列表就在外面松手，什么都不选；
@@ -187,108 +181,6 @@ internal fun OptionMenuPopup(
         // 弹窗是另一个窗口：沿用键盘的密度和字号
         androidx.compose.runtime.CompositionLocalProvider(LocalDensity provides density) {
             OptionMenuCard(title, options, selected, onChoose = onChoose, labels = labels)
-        }
-    }
-}
-
-/** 工具栏长按列表的状态：开着没有、插件给的选项、手指指着哪行、各行的屏幕位置。 */
-internal class ToolbarPressMenuState {
-    var open by androidx.compose.runtime.mutableStateOf(false)
-    var options by androidx.compose.runtime.mutableStateOf<com.kingzcheung.xime.keyboard.PressMenuOptions?>(null)
-    var highlighted by androidx.compose.runtime.mutableStateOf<Int?>(null)
-    val rows = mutableMapOf<Int, Rect>()
-    var origin = Offset.Zero
-
-    fun rowList(): List<Rect> {
-        val count = options?.options?.size ?: return emptyList()
-        return (0 until count).map { rows[it] ?: return emptyList() }
-    }
-}
-
-/**
- * 工具栏按钮带长按列表时的手势：点按照常；按住到长按时间弹出列表，不松手滑到一项再松手就选它，
- * 没进过列表就松手什么都不选。按住后先滑动了算横着翻工具栏，交给外面。
- */
-internal fun Modifier.toolbarPressMenu(
-    menu: () -> com.kingzcheung.xime.keyboard.ToolbarPressMenu?,
-    state: ToolbarPressMenuState,
-    source: androidx.compose.foundation.interaction.MutableInteractionSource,
-    scope: kotlinx.coroutines.CoroutineScope,
-    onLongPress: () -> Unit,
-    onClick: () -> Unit,
-): Modifier = this
-    .onGloballyPositioned { state.origin = it.positionOnScreen() }
-    // 键不随每次重组换：工具栏重组（候选、音量变了）时正在按的手势不能被打断
-    .pointerInput(Unit) {
-        awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false)
-            val press = androidx.compose.foundation.interaction.PressInteraction.Press(down.position)
-            source.tryEmit(press)
-            // true：松手（点按）；false：滑走了或被别人拿走；null：按到了长按时间
-            val tap: Boolean? = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-                var result: Boolean? = null
-                while (result == null) {
-                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
-                    result = when {
-                        change == null -> false
-                        !change.pressed -> { change.consume(); true }
-                        change.isConsumed || (change.position - down.position).getDistance() > viewConfiguration.touchSlop -> false
-                        else -> null
-                    }
-                }
-                result
-            }
-            when (tap) {
-                true -> { source.tryEmit(androidx.compose.foundation.interaction.PressInteraction.Release(press)); onClick() }
-                false -> source.tryEmit(androidx.compose.foundation.interaction.PressInteraction.Cancel(press))
-                null -> {
-                    val menu = menu() ?: run {
-                        source.tryEmit(androidx.compose.foundation.interaction.PressInteraction.Cancel(press))
-                        return@awaitEachGesture
-                    }
-                    ToolbarPressMenuGate.open = true
-                    onLongPress()
-                    state.options = null
-                    state.highlighted = null
-                    state.rows.clear()
-                    state.open = true
-                    val loading = scope.launch { state.options = runCatching { menu.load() }.getOrNull() }
-                    try {
-                        while (true) {
-                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                            change.consume()
-                            state.highlighted = optionMenuSelection(state.rowList(), state.origin + change.position, state.highlighted)
-                            if (!change.pressed) break
-                        }
-                        val options = state.options
-                        val chosen = state.highlighted?.let { options?.options?.getOrNull(it) }
-                        if (options != null && chosen != null && chosen != options.selected) menu.onChoose(options.key, chosen)
-                    } finally {
-                        loading.cancel()
-                        state.open = false
-                        ToolbarPressMenuGate.open = false
-                        source.tryEmit(androidx.compose.foundation.interaction.PressInteraction.Release(press))
-                    }
-                }
-            }
-        }
-    }
-
-/** 长按列表本身：插件的选项回来以后画在按钮下面，不接触摸（选哪行由按钮那里的手势算）。 */
-@Composable
-internal fun ToolbarPressMenuPopup(state: ToolbarPressMenuState) {
-    val options = state.options
-    if (!state.open || options == null || options.options.isEmpty()) return
-    val density = LocalDensity.current
-    val position = remember { BelowAnchorPosition() }
-    Popup(
-        popupPositionProvider = position,
-        properties = PopupProperties(focusable = false, dismissOnBackPress = false, dismissOnClickOutside = false,
-            clippingEnabled = false),
-    ) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalDensity provides density) {
-            OptionMenuCard(options.title, options.options, options.selected, highlighted = state.highlighted,
-                onRowBounds = { index, bounds -> state.rows[index] = bounds }, labels = options.labels)
         }
     }
 }

@@ -56,7 +56,7 @@ class PressOrderTest {
                         val a = spec.configure(KeyGestureActions(text = spec.name, onTap = { typed.append(spec.name) },
                             onPress = {}, onRelease = {}, onPreview = {}))
                         Box(Modifier.size(side).pointerInput(Unit) {
-                            detectExclusiveKeyGestures(reserveDragForGlide = spec.glide, letterGlide = spec.glide) { a }
+                            detectExclusiveKeyGestures { a }
                         })
                     }
                     is Delete -> {

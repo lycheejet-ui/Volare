@@ -60,31 +60,22 @@ class InputGesturePresetsTest {
     }
 
     @Test fun `space hold and keyboard swipe split the old cursor gesture without changing stored values`() {
-        // 原「滑动移动光标：长按空格」= 长按空格三选一的「移动光标」。
+        // 原「滑动移动光标：长按空格」= 长按空格的「移动光标」。
         assertEquals(SpaceHoldAction.CURSOR, CursorChoices.spaceHold(base))
         assertFalse(CursorChoices.keyboardSwipe(base))
-        val keyboard = base.copy(cursorGesture = CursorGestureMode.KEYBOARD, spaceHold = SpaceHoldAction.VOICE_TOGGLE)
+        val keyboard = base.copy(cursorGesture = CursorGestureMode.KEYBOARD, spaceHold = SpaceHoldAction.REPEAT)
         assertTrue(CursorChoices.keyboardSwipe(keyboard))
-        assertEquals(SpaceHoldAction.VOICE_TOGGLE, CursorChoices.spaceHold(keyboard))
+        assertEquals(SpaceHoldAction.REPEAT, CursorChoices.spaceHold(keyboard))
         // 选「移动光标」写回 cursorGesture=SPACE；键盘面板滑动随之关掉。
         assertEquals(CursorGestureMode.SPACE, CursorChoices.withSpaceHold(keyboard, SpaceHoldAction.CURSOR).cursorGesture)
-        // 从「移动光标」换成连续空格：和以前一样，移动光标改到键盘面板滑动（没被滑行锁住时）。
+        // 从「移动光标」换成连续空格：移动光标改到键盘面板滑动。
         val repeat = CursorChoices.withSpaceHold(base, SpaceHoldAction.REPEAT)
         assertEquals(SpaceHoldAction.REPEAT, CursorChoices.spaceHold(repeat))
         assertEquals(CursorGestureMode.KEYBOARD, repeat.cursorGesture)
         // 开关：开=KEYBOARD，关=NONE；长按空格的选择不动。
         assertEquals(CursorGestureMode.NONE, CursorChoices.withKeyboardSwipe(keyboard, false).cursorGesture)
-        assertEquals(SpaceHoldAction.VOICE_TOGGLE, CursorChoices.spaceHold(CursorChoices.withKeyboardSwipe(keyboard, false)))
+        assertEquals(SpaceHoldAction.REPEAT, CursorChoices.spaceHold(CursorChoices.withKeyboardSwipe(keyboard, false)))
         assertEquals(CursorGestureMode.KEYBOARD, CursorChoices.withKeyboardSwipe(repeat.copy(cursorGesture = CursorGestureMode.NONE), true).cursorGesture)
-    }
-
-    @Test fun `keyboard swipe switch says why it cannot be turned on`() {
-        assertNotNull(CursorChoices.keyboardSwipeLock(base))
-        assertEquals("已被「英文滑行」锁定", CursorChoices.keyboardSwipeLock(
-            base.copy(cursorGesture = CursorGestureMode.NONE, glideTyping = true)))
-        assertNull(CursorChoices.keyboardSwipeLock(base.copy(cursorGesture = CursorGestureMode.NONE)))
-        // 已经开着时不锁，关掉总行。
-        assertNull(CursorChoices.keyboardSwipeLock(base.copy(cursorGesture = CursorGestureMode.KEYBOARD, glideTyping = true)))
     }
 
     /** 合成一个选择的几对不再产生锁；剩下的锁照旧。 */
@@ -97,10 +88,6 @@ class InputGesturePresetsTest {
         for (settings in listOf(base, everything)) {
             assertTrue(InputGestureLocks.of(settings).none { it.option in merged })
         }
-        assertNotNull(InputGestureLocks.lockFor(base.copy(glideTyping = true),
-            InputGestureLock.Option.CURSOR_GESTURE, CursorGestureMode.KEYBOARD))
-        assertEquals("已被「键盘面板滑动光标」锁定", InputGestureLocks.lockFor(base.copy(cursorGesture = CursorGestureMode.KEYBOARD),
-            InputGestureLock.Option.GLIDE_TYPING, true)?.message)
         assertEquals("已被「按键角标的符号和数字：长按输入」锁定", InputGestureLocks.lockFor(everything,
             InputGestureLock.Option.T9_FLICK_LETTERS, false)?.message)
         // Shift：先开的锁住另一个。
@@ -118,21 +105,6 @@ class InputGesturePresetsTest {
         assertEquals("已被「双拼辅助码」锁定", InputGestureLocks.lockFor(base.copy(doublePinyinAuxCode = true, shiftSyllableSplit = true),
             InputGestureLock.Option.SHIFT_SYLLABLE_SPLIT, true)?.message)
         assertNull(InputGestureLocks.lockFor(base, InputGestureLock.Option.DOUBLE_PINYIN_AUX_CODE, true))
-    }
-
-    @Test fun `twenty six key glide locks corner symbols to long press and says which glide`() {
-        val glide = base.copy(glideTyping = true)
-        assertEquals(CornerInputChoice.LONG_PRESS, CornerInputChoice.of(glide))
-        assertEquals("已被「英文滑行」锁定", InputGestureLocks.glideCornerLock(glide)?.message)
-        assertEquals("已被「中文滑行」锁定", InputGestureLocks.glideCornerLock(base.copy(chineseGlideTyping = true))?.message)
-        // 用户 11-11「只有九键不会跳转」：九键滑行占了 2～9 键的滑动，同样锁成长按；整个键盘滑动移光标时九键不滑行，不锁。
-        val nine = base.copy(t9GlideTyping = true)
-        assertEquals("已被「九键滑行」锁定", InputGestureLocks.glideCornerLock(nine)?.message)
-        assertEquals(CornerInputChoice.LONG_PRESS, CornerInputChoice.of(CornerInputChoice.SWIPE.applyTo(nine)))
-        assertEquals("关掉九键滑行，存的选择照旧", CornerInputChoice.SWIPE, CornerInputChoice.of(nine.copy(t9GlideTyping = false)))
-        assertNull(InputGestureLocks.glideCornerLock(nine.copy(cursorGesture = CursorGestureMode.KEYBOARD)))
-        assertNull(InputGestureLocks.glideCornerLock(base))
-        assertEquals(CornerInputChoice.SWIPE, CornerInputChoice.of(base))
     }
 
     @Test fun `choosing long press turns nine key flick on`() {

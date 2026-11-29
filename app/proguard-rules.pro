@@ -4,9 +4,6 @@
 -keep class com.kingzcheung.xime.util.** { *; }
 -keep class kotlin.Metadata { *; }
 
--keep class com.kingzcheung.xime.plugin.** { *; }
--keepclassmembers class com.kingzcheung.xime.plugin.** { *; }
-
 -keep class com.kingzcheung.xime.rime.** { *; }
 -keep class com.kingzcheung.xime.**Jni** { *; }
 

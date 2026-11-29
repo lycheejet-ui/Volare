@@ -55,30 +55,20 @@ import com.kingzcheung.xime.keyboard.commonSymbolsFor
 import com.kingzcheung.xime.keyboard.modeSlotTarget
 import com.kingzcheung.xime.settings.QwertySwipeSymbols
 import com.kingzcheung.xime.settings.SettingsPreferences
-import com.kingzcheung.xime.ui.keyboard.HandwritingFrame
 import com.kingzcheung.xime.ui.keyboard.LocalTextModeLabel
 import com.kingzcheung.xime.ui.keyboard.NineGridFrame
 import com.kingzcheung.xime.ui.keyboard.QwertyBottomRowWeights
 import com.kingzcheung.xime.ui.keyboard.SideSymbolTarget
-import com.kingzcheung.xime.ui.keyboard.handwritingKeyLabel
 import com.kingzcheung.xime.ui.keyboard.numberPadRows
 import com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences
 import com.kingzcheung.xime.ui.keyboard.strokeMainLabels
 import com.kingzcheung.xime.ui.keyboard.symbolGridGeometry
 
-/** 「按键符号」里一页编辑哪几条栏：手写侧栏和全屏手写那一排同属手写键盘，合成一页「手写」（用户 11-16）。 */
-internal fun sideSymbolPageTargets(target: SideSymbolTarget): List<SideSymbolTarget> = when (target) {
-    SideSymbolTarget.HANDWRITING, SideSymbolTarget.HANDWRITING_ROW ->
-        listOf(SideSymbolTarget.HANDWRITING, SideSymbolTarget.HANDWRITING_ROW)
-    else -> listOf(target)
-}
+internal fun sideSymbolPageTargets(target: SideSymbolTarget): List<SideSymbolTarget> = listOf(target)
 
-/** 这条栏在「按键符号」里归哪一页（手写展开栏归「手写」页）。 */
-internal fun sideSymbolPage(target: SideSymbolTarget): SideSymbolTarget = sideSymbolPageTargets(target).first()
+internal fun sideSymbolPage(target: SideSymbolTarget): SideSymbolTarget = target
 
-/** 页签名：手写两条栏合成一页，叫「手写」；其余沿用栏名。 */
-internal fun sideSymbolPageLabel(target: SideSymbolTarget): String =
-    if (sideSymbolPage(target) == SideSymbolTarget.HANDWRITING) "手写" else target.label
+internal fun sideSymbolPageLabel(target: SideSymbolTarget): String = target.label
 
 /** 示意图里一排键的高度。 */
 private val SketchRow = 48.dp
@@ -151,13 +141,6 @@ internal fun SideSymbolEditor(target: SideSymbolTarget, onResetReady: ((() -> Un
             SideSymbolTarget.NUMBER -> {
                 SketchCaption(page.where)
                 NumberSketch(items(page).size) { index, modifier -> cell(page, index, modifier) }
-            }
-            SideSymbolTarget.HANDWRITING -> {
-                SketchCaption("手写键盘：右侧删除键下面三格")
-                HandwritingSketch { index, modifier -> cell(SideSymbolTarget.HANDWRITING, index, modifier) }
-                Spacer(Modifier.height(8.dp))
-                SketchCaption("全屏手写：底部删除键左边一排")
-                ExpandedHandwritingSketch { index, modifier -> cell(SideSymbolTarget.HANDWRITING_ROW, index, modifier) }
             }
             SideSymbolTarget.COMMON -> {
                 SketchCaption(page.where + "，后面浅色的是自带的常用符号")
@@ -254,7 +237,7 @@ private fun FixedKey(label: String, modifier: Modifier, dim: Boolean = false) {
 @Composable
 private fun sketchLabel(action: String): String = when (action) {
     "delete" -> "删除"; "enter" -> "回车"; "ime_switch" -> "语言"; "expand" -> "全屏"; "collapse" -> "收起"
-    else -> handwritingKeyLabel(action)
+    else -> action
 }
 
 /**
@@ -346,53 +329,6 @@ private fun HandwritingPad(label: String, modifier: Modifier) {
         .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(7.dp)),
         contentAlignment = Alignment.Center) {
         Text(label, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
-    }
-}
-
-@Composable
-private fun HandwritingBottomRow(expanded: Boolean, height: Dp) {
-    Row(Modifier.fillMaxWidth().height(height)) {
-        HandwritingFrame.bottomKeys(expanded).forEach { (action, weight) ->
-            FixedKey(sketchLabel(action), Modifier.weight(weight).fillMaxHeight())
-        }
-    }
-}
-
-/** 手写键盘：画板右边一列是删除 + 三格，底下一排；比例同 [HandwritingFrame]。 */
-@Composable
-private fun HandwritingSketch(cell: @Composable (Int, Modifier) -> Unit) {
-    // 整块分五排高：底排一排，右列删除 + 三格各一排。
-    val total = SketchRow * 5
-    BoxWithConstraints(Modifier.fillMaxWidth().height(total).testTag("side-symbol-sketch:handwriting")) {
-        val sideWidth = maxWidth * HandwritingFrame.sideKeyFraction
-        val footer = total * HandwritingFrame.FOOTER_FRACTION
-        Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().weight(1f)) {
-                HandwritingPad("手写区", Modifier.weight(1f).fillMaxHeight())
-                Column(Modifier.width(sideWidth).fillMaxHeight()) {
-                    FixedKey(sketchLabel("delete"), Modifier.fillMaxWidth().weight(1f))
-                    repeat(SideSymbolTarget.HANDWRITING.slots ?: 0) { cell(it, Modifier.fillMaxWidth().weight(1f)) }
-                }
-            }
-            HandwritingBottomRow(expanded = false, height = footer)
-        }
-    }
-}
-
-/** 全屏手写：画板铺满，底部是候选栏、展开栏六格 + 删除、底排；比例同 [HandwritingFrame]。 */
-@Composable
-private fun ExpandedHandwritingSketch(cell: @Composable (Int, Modifier) -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxWidth().testTag("side-symbol-sketch:handwriting_row")) {
-        val sideWidth = maxWidth * HandwritingFrame.sideKeyFraction
-        Column(Modifier.fillMaxWidth()) {
-            HandwritingPad("全屏手写区", Modifier.fillMaxWidth().height(SketchRow * 2))
-            FixedKey("候选栏", Modifier.fillMaxWidth().height(28.dp), dim = true)
-            Row(Modifier.fillMaxWidth().height(SketchRow)) {
-                repeat(SideSymbolTarget.HANDWRITING_ROW.slots ?: 0) { cell(it, Modifier.weight(1f).fillMaxHeight()) }
-                FixedKey(sketchLabel("delete"), Modifier.width(sideWidth).fillMaxHeight())
-            }
-            HandwritingBottomRow(expanded = true, height = SketchRow)
-        }
     }
 }
 

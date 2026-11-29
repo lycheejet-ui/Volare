@@ -83,19 +83,6 @@ internal fun rememberImeKeyboardCallbacks(
                     }
                 }
             },
-            onGlideWord = service.keyRouter::commitGlideWord,
-            onGlideCode = service.keyRouter::typeGlideCode,
-            onT9GlideAlternatives = { digits, words ->
-                val state = service.uiState.value
-                service.candidateTransform.t9GlideAlternatives.offer(digits, words, state.currentSchemaId, state.inputSessionId)
-            },
-            glidePreviewer = service.keyRouter::glidePreviewer,
-            onGlideEnglishPreview = service::showGlideEnglishPreview,
-            onGlidePreviewCode = service::showGlidePreviewCode,
-            onGlidePreviewEnd = service::endGlidePreview,
-            onGlidePreviewHold = service::holdGlidePreview,
-            onEnglishGlidePreviewHold = service::holdEnglishGlidePreview,
-            onGlidePreviewFinish = service::finishGlidePreview,
             inputAdmissionTicket = {
                 (if (service.keyRouter.hasPendingCandidateCommit) null else service.inputReadiness.ticket())
                     ?: null.also { service.noteInputDropped("t9_no_ticket") }
@@ -105,11 +92,6 @@ internal fun rememberImeKeyboardCallbacks(
                 if (service.candidateState.value.inputText.isNotEmpty() || service.t9PartialSegments.isNotEmpty() ||
                     service.isSecretEditor()) null
                 else runCatching { service.currentInputConnection?.getTextBeforeCursor(16, 0)?.toString() }.getOrNull()
-            },
-            t9GlideComposition = {
-                // 九键的 inputText 是回显的拼音，数字要看引擎原始输入；组合已清空时不用上一次的。
-                if (service.t9PartialSegments.isNotEmpty() || service.candidateState.value.inputText.isEmpty()) ""
-                else T9GlideAlternatives.digitsOf(service.sessionController.engineInput).orEmpty()
             },
             inputCommands = service.inputCommands,
             onT9UnconsumedDelete = service.keyRouter::processDeleteKey,
@@ -284,7 +266,6 @@ internal fun rememberImeKeyboardCallbacks(
                     service.startActivity(android.content.Intent.createChooser(send, "分享图片").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                 }.onFailure { android.widget.Toast.makeText(service, "没有可接收图片的应用", android.widget.Toast.LENGTH_SHORT).show() }
             },
-            onClipboardPullRemote = { service.clipboardSyncBridge?.pullOnce() },
             // 角标、长按、空格两侧标点键和符号面板上屏的符号：第三方方案把它当编码键时同样先交给 Rime（#87）。
             // 雾凇 26 键打着 Unicode 码（U26）时角标、长按的数字也接进编码（U2603 → ☃）。
             onCommitText = { text ->
@@ -348,14 +329,6 @@ internal fun rememberImeKeyboardCallbacks(
             },
             currentEditorInfo = { service.currentInputEditorInfo },
             onSwitchSchema = { schemaId -> if (service.inputReadiness.ticket() != null) service.schemaController.switchSchema(schemaId) },
-            onSwitchSchemaForLayout = { schemaId ->
-                if (service.inputReadiness.ticket() != null) service.schemaController.switchSchema(schemaId, stayInHandwriting = false)
-            },
-            onHandwritingExpand = { expanded ->
-                com.kingzcheung.xime.ui.keyboard.HandwritingFullscreenMemory.write(service, expanded)
-                service.uiState.value = service.uiState.value.copy(handwritingExpanded = expanded, handwritingRestored = false)
-            },
-            onHandwritingToggle = { service.schemaController.toggleHandwriting() },
             onToggleSchemaSwitch = { sw -> service.sessionController.toggleSchemaSwitch(sw) },
             onHideKeyboard = { service.hideKeyboard() },
             onSwitchKeyboard = {
@@ -374,63 +347,6 @@ internal fun rememberImeKeyboardCallbacks(
                     ).show()
                     service.clipboardManager.copyImageToSystemClipboard(imagePath)
                 }
-            },
-            onVoiceModeChange = { enabled ->
-                if (!enabled) {
-                    // 长按抬手：结束语音会话（提交当前已识别文本并停止识别）
-                    service.endVoiceSession()
-                } else if (!service.uiState.value.isVoiceMode && !service.uiState.value.isSttEnabled) {
-                    // 「语音转文本」总开关关着：屏幕键盘也不开麦，与物理键盘 Alt+H 同一句提示。
-                    android.widget.Toast.makeText(service, "请先在设置中启用语音输入", android.widget.Toast.LENGTH_SHORT).show()
-                } else if (!service.uiState.value.isVoiceMode && !service.editorInputPolicy.field.blocksVoice) {
-                    service.uiState.value = service.uiState.value.copy(
-                        isVoiceMode = true,
-                        voiceSticky = false,
-                        voiceButtonState = VoiceButtonState(bottomActive = true),
-                        voiceRecognizedText = ""
-                    )
-                    service.keyboardViewModel.enterVoice()
-                    service.feedbackManager.performVibration()
-                    service.isTrackingVoiceButtons = true
-                    service.keyboardContainer.enableVoiceButtonTracking()
-                    service.voiceRecordingStarted = true
-                    // 立即提前启动麦克风录音（等 150ms 的话模型常驻时加载极快，
-                    // preStarted 可能还没创建好就被 startRecording 跳过，导致开头丢失）
-                    service.voiceRecognitionHandler.startDelayedPreStart(0)
-                    service.voiceRecognitionHandler.startRecognition()
-                }
-            },
-            onVoiceStickyToggle = {
-                val state = service.uiState.value
-                if (state.isVoiceMode && state.voiceSticky) {
-                    // 再次点击麦克风：停止录音并提交转录。
-                    service.endVoiceSession()
-                } else if (!state.isVoiceMode && !state.isSttEnabled) {
-                    // 「语音转文本」总开关关着：工具栏麦克风和长按空格说话都不开麦（原来只有物理键盘 Alt+H 认这个开关）。
-                    android.widget.Toast.makeText(service, "请先在设置中启用语音输入", android.widget.Toast.LENGTH_SHORT).show()
-                } else if (!state.isVoiceMode && !service.editorInputPolicy.field.blocksVoice) {
-                    // 工具栏独立语音组件，不占用空格或改变键盘页面。
-                    service.feedbackManager.playKeySound("voice_start")
-                    service.uiState.value = service.uiState.value.copy(
-                        isVoiceMode = true,
-                        voiceSticky = true,
-                        voiceButtonState = VoiceButtonState(bottomActive = true),
-                        voiceRecognizedText = ""
-                    )
-                    service.voiceRecordingStarted = true
-                    service.voiceRecognitionHandler.startDelayedPreStart(0)
-                    service.voiceRecognitionHandler.startRecognition()
-                }
-            },
-            onVoiceHoldEnd = {
-                // 按住空格说话松手：结束并上屏。只收尾工具栏同一条语音路径，没开起来（输入框不许语音等）时不开麦。
-                val state = service.uiState.value
-                if (state.isVoiceMode && state.voiceSticky) service.endVoiceSession()
-            },
-            onVoiceHoldCancel = {
-                // 按住空格说话上滑后松手：停麦，这次说的字撤掉，不上屏。
-                val state = service.uiState.value
-                if (state.isVoiceMode && state.voiceSticky) service.cancelVoiceSession()
             },
             onPageDown = { service.keyRouter.pageDown() },
             onPageUp = { service.keyRouter.pageUp() },
@@ -487,16 +403,7 @@ internal fun rememberImeKeyboardCallbacks(
                 service.uiState.value = service.uiState.value.copy(
                     toolbarButtons = layout.toolbar, menuButtons = layout.menu)
             },
-            onOpenToolPanel = { pluginId -> service.openToolPanel(pluginId) },
-            onToolPanelClose = { service.closeToolPanel() },
-            onToolPanelItemClick = { item -> service.commitToolPanelItem(item.text) },
-            onToolPanelAction = { actionId -> service.dispatchToolPanelAction(actionId) },
-            onToolPanelQuickOptions = { pluginId -> service.toolPanelQuickOptions(pluginId) },
-            onToolPanelQuickSelect = { pluginId, key, option -> service.toolPanelQuickSelect(pluginId, key, option) },
-            onToolPanelTextChange = { text -> service.liveToolBar.onTextChanged(text) },
             onClipboardSearchOpen = { service.openClipboardSearch() },
-            onClipboardTranslate = { text -> service.translateClipboardText(text) },
-            clipboardTranslateAvailable = { service.clipboardTranslatePluginId() != null },
             onClipboardSearchClose = { service.closeClipboardSearch(openBoard = true) },
             onClipboardSearchSubmit = { service.submitClipboardSearch() },
             onClipboardSearchSelect = { text -> service.selectClipboardSearchResult(text) },
@@ -512,12 +419,7 @@ internal fun rememberImeKeyboardCallbacks(
             },
             onToolPanelFocusChange = { focused ->
                 val ui = service.uiState.value
-                if (ui.toolPanelVisible && ui.toolPanelDisplay == com.kingzcheung.xime.plugin.core.api.ToolResult.LIVE.name) {
-                    // 翻译栏：点栏进栏；离开只在用户点了应用输入框时（见 setLiveBarFocus）。
-                    if (focused) service.setLiveBarFocus(true)
-                } else {
-                    service.uiState.value = ui.copy(toolPanelInputFocused = ui.toolPanelFocusAfter(focused))
-                }
+                service.uiState.value = ui.copy(toolPanelInputFocused = ui.toolPanelFocusAfter(focused))
             },
             onKeyboardModeChange = { chineseMode ->
                 if (service.isChineseMode != chineseMode) {

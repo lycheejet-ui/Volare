@@ -49,8 +49,8 @@ class SettingsHomeRenderTest {
                 Row {
                     Box(Modifier.width(420.dp).fillMaxHeight()) {
                         SettingsMainContent(onNavigateToSchema = {}, onNavigateToTheme = {}, onNavigateToKeyEffect = {},
-                            onNavigateToLayoutDisplay = {}, onNavigateToDictionary = {}, onNavigateToPlugins = {},
-                            onNavigateToSmartPrediction = {}, onNavigateToSpeechToText = {}, onNavigateToAbout = {})
+                            onNavigateToLayoutDisplay = {}, onNavigateToDictionary = {},
+                            onNavigateToSmartPrediction = {}, onNavigateToAbout = {})
                     }
                     Spacer(Modifier.width(40.dp))
                     Box(Modifier.width(420.dp).fillMaxHeight()) {

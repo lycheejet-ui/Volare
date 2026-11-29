@@ -12,8 +12,6 @@ data class CandidateState(
     val hasPrevPage: Boolean = false,
     val associationCandidates: List<String> = emptyList(),
     val pendingEnglishText: String = "",
-    /** 刚由滑行整词上屏的词；光标仍紧跟它时，下一个点按字母先补空格。 */
-    val glidedWord: String = "",
     val isShowingRecentClipboard: Boolean = false,
     /** 显示剪贴板时 [candidates] 开头有几项是提取出来的链接、长数字（前面的短胶囊），其余是原文。 */
     val clipboardExtractedCount: Int = 0,

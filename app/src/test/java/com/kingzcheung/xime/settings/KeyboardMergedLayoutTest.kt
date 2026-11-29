@@ -1,6 +1,5 @@
 package com.kingzcheung.xime.settings
 
-import com.kingzcheung.xime.ui.keyboard.isHandwritingSchema
 import com.kingzcheung.xime.ui.keyboard.isStrokeSchema
 import com.kingzcheung.xime.ui.keyboard.isT9Schema
 import org.junit.Assert.assertEquals
@@ -176,7 +175,6 @@ class KeyboardMergedLayoutTest {
         assertFalse(isT9Schema("t9_pinyin"))
         assertFalse(isT9Schema("wanxiang_t9"))
         assertFalse(isStrokeSchema("stroke"))
-        assertFalse(isHandwritingSchema("handwriting"))
         assertFalse(isT9Schema(""))
     }
 

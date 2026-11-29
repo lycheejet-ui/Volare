@@ -2,9 +2,16 @@ package com.kingzcheung.xime.settings
 
 import android.content.Context
 import android.content.SharedPreferences
-import com.kingzcheung.xime.plugin.core.runtime.PluginManager
 
 object SettingsPreferences {
+    const val KEY_CONTACTS_SUGGESTION_ENABLED = "contacts_suggestion_enabled"
+
+    fun isContactsSuggestionEnabled(context: Context): Boolean =
+        getPrefs(context).getBoolean(KEY_CONTACTS_SUGGESTION_ENABLED, false)
+
+    fun setContactsSuggestionEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_CONTACTS_SUGGESTION_ENABLED, enabled).apply()
+    }
     fun isSmsCodeEnabled(context: Context): Boolean = getPrefs(context).getBoolean("sms_code_enabled", false)
     fun setSmsCodeEnabled(context: Context, enabled: Boolean) {
         getPrefs(context).edit().putBoolean("sms_code_enabled", enabled).apply()
@@ -373,55 +380,6 @@ object SettingsPreferences {
         }
         editor.apply()
     }
-    private const val KEY_PLUGIN_BUTTONS_PLACED = "quick_actions_plugin_buttons_placed"
-
-    /**
-     * 插件按钮第一次出现（启用、从市场装好）时放进菜单一次；之后用户拖到哪里都不再动。
-     * 返回是否改了菜单。
-     */
-    fun placeNewPluginButtons(context: Context, ids: List<String>): Boolean {
-        val prefs = getPrefs(context)
-        val placed = prefs.getString(KEY_PLUGIN_BUTTONS_PLACED, "").orEmpty().split(",").filter { it.isNotEmpty() }
-        val fresh = ids.filter { it.isNotEmpty() && it !in placed }.distinct()
-        if (fresh.isEmpty()) return false
-        val toolbar = getToolbarButtons(context)
-        val menu = getMenuButtons(context)
-        val updated = com.kingzcheung.xime.keyboard.QuickActionLayout.withPluginButtons(toolbar, menu, fresh)
-        val editor = prefs.edit().putString(KEY_PLUGIN_BUTTONS_PLACED, (placed + fresh).joinToString(","))
-        if (updated != menu) editor.putString(KEY_MENU_BUTTONS, updated.joinToString(","))
-        editor.apply()
-        return updated != menu
-    }
-
-    /**
-     * 卸载插件后把它留下的东西清掉：启用开关、工具栏和菜单里的按钮、「已放过按钮」的记录、语音和剪贴板同步的选用。
-     * 以前只删文件，重新装上时旧的「已启用」又回来了（11-03 平板查到 AI 改写、AI 翻译都是这样）。
-     */
-    fun forgetUninstalledPlugin(context: Context, pluginId: String, buttonIds: Collection<String>) {
-        if (getSttOnlinePluginId(context) == pluginId) setSttOnlinePluginId(context, "")
-        if (getClipboardSyncPluginId(context) == pluginId) setClipboardSyncPluginId(context, "")
-        val prefs = getPrefs(context)
-        val editor = prefs.edit()
-        com.kingzcheung.xime.plugin.core.config.PluginEnablementStore.clear(context, pluginId)
-        val gone = buttonIds.toSet()
-        for (key in listOf(KEY_TOOLBAR_BUTTONS, KEY_MENU_BUTTONS, KEY_PLUGIN_BUTTONS_PLACED)) {
-            val raw = prefs.getString(key, null) ?: continue
-            val ids = raw.split(",").filter { it.isNotEmpty() }
-            val kept = ids.filter { it !in gone }
-            if (kept.size != ids.size) editor.putString(key, kept.joinToString(","))
-        }
-        editor.apply()
-        // 日语插件：卸载就关掉日语、删掉下载的日语词库和引擎（学习记录留着）。
-        if (pluginId == JapanesePlugin.ID) JapanesePlugin.onUninstalled(context)
-    }
-
-    /** 插件按钮现在在哪：设置里「用法」那一行照这个写。 */
-    fun pluginButtonPlace(context: Context, id: String): String = when (id) {
-        in getToolbarButtons(context) -> "toolbar"
-        in getMenuButtons(context) -> "menu"
-        else -> "unused"
-    }
-
     fun setQuickActions(context: Context, layout: com.kingzcheung.xime.keyboard.QuickActionLayout) {
         getPrefs(context).edit()
             .putString(KEY_TOOLBAR_BUTTONS, com.kingzcheung.xime.keyboard.ToolbarButton.normalizeIds(layout.toolbar).joinToString(","))
@@ -521,7 +479,6 @@ object SettingsPreferences {
     const val KEY_SHOW_LEARNED_MARK = "show_learned_mark"
     const val KEY_SHOW_CANDIDATE_CANCEL_BUTTON = "show_candidate_cancel_button"
     const val KEY_ASSOCIATION_CANCEL_CROSS = "association_cancel_cross"
-    const val KEY_HANDWRITING_WUBI_HINTS = "handwriting_wubi_hints"
     const val KEY_CANDIDATE_PRESS_HIGHLIGHT = "candidate_press_highlight"
     /** 候选滑到头回弹展开（11-21 他：默认关，关着时候选栏和 1.15.101 完全一样）。 */
     const val KEY_CANDIDATE_SWIPE_EXPAND = "candidate_swipe_expand"
@@ -1051,23 +1008,6 @@ object SettingsPreferences {
         // 桌面图标（开启“跟随主题色”时）和字幕快捷方式随主题换色。
         com.kingzcheung.xime.ui.theme.IconAppearance.onKeyboardThemeChanged(context, themeId)
     }
-
-    
-    fun isPluginEnabled(context: Context, pluginId: String): Boolean {
-        val installed = PluginManager.getAllInstallPlugins().find { it.id == pluginId }
-        return com.kingzcheung.xime.plugin.core.config.PluginEnablementStore.isEnabled(context, pluginId, installed?.enabled ?: true)
-    }
-
-    fun setPluginEnabled(context: Context, pluginId: String, enabled: Boolean) {
-        com.kingzcheung.xime.plugin.core.config.PluginEnablementStore.setEnabled(context, pluginId, enabled)
-        // 日语插件：开关一拨，日语跟着打开（缺的词库开始下载）或从语言切换里拿掉。
-        if (pluginId == JapanesePlugin.ID) JapanesePlugin.sync(context)
-        // 通讯录插件：关掉立刻丢掉内存里的通讯录，打开（已授权）就后台读入。
-        if (com.kingzcheung.xime.contacts.ContactSuggestions.isContactsPlugin(pluginId)) {
-            val app = context.applicationContext
-            android.os.Handler(android.os.Looper.getMainLooper()).post { com.kingzcheung.xime.contacts.ContactSuggestions.sync(app) }
-        }
-    }
     
     fun isSmartPredictionEnabled(context: Context): Boolean {
         return getPrefs(context).getBoolean(KEY_SMART_PREDICTION_ENABLED, true)
@@ -1264,11 +1204,10 @@ object SettingsPreferences {
 
     /** 整句定稿用哪个模型：SenseVoice 或 X-ASR（X-ASR 下载了才有得选）；没选过时见 [SpeechModelSelection.DEFAULT_WHOLE_FINALIZER]。 */
     fun getSttWholeFinalizer(context: Context): String =
-        com.kingzcheung.xime.speech.SpeechModelSelection.wholeFinalizer(getPrefs(context).getString(KEY_STT_WHOLE_FINALIZER, null))
+        getPrefs(context).getString(KEY_STT_WHOLE_FINALIZER, null).orEmpty()
 
     fun setSttWholeFinalizer(context: Context, model: String) {
-        getPrefs(context).edit().putString(KEY_STT_WHOLE_FINALIZER,
-            com.kingzcheung.xime.speech.SpeechModelSelection.wholeFinalizer(model)).apply()
+        getPrefs(context).edit().putString(KEY_STT_WHOLE_FINALIZER, model).apply()
     }
 
     /**
@@ -1361,16 +1300,7 @@ object SettingsPreferences {
      * 屏蔽外放音（用户 2026-11-04 要的，参照他截图的「压低音量 / 暂停播放 / 不屏蔽」，默认压低音量）：
      * 语音开麦时把正在放的音乐、视频压低或暂停，关麦恢复。开关麦各一次系统调用，没有可测的性能开销，不登记；见 VoiceAudioFocus。
      */
-    fun getSttOtherAudio(context: Context): com.kingzcheung.xime.speech.VoiceOtherAudio =
-        com.kingzcheung.xime.speech.VoiceOtherAudio.fromId(getPrefs(context).getString(KEY_STT_OTHER_AUDIO, null))
-
-    fun setSttOtherAudio(context: Context, mode: com.kingzcheung.xime.speech.VoiceOtherAudio) {
-        getPrefs(context).edit().putString(KEY_STT_OTHER_AUDIO, mode.id).apply()
-    }
-
-    /** VoiceAudioFocus 退回静音媒体音量时记下，进程中途结束也能在下次补回声音。 */
-    internal fun isSttMusicMutedByVoice(context: Context): Boolean =
-        getPrefs(context).getBoolean(KEY_STT_MUSIC_MUTED_BY_VOICE, false)
+    internal fun isSttMusicMutedByVoice(context: Context): Boolean = false
 
     internal fun setSttMusicMutedByVoice(context: Context, muted: Boolean) {
         // 记“静了”要立刻落盘，进程随后被杀也能补回；清除可以慢一点，残留只会多解一次静音。

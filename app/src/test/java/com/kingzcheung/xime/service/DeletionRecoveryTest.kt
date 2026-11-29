@@ -10,8 +10,8 @@ import java.io.File
 /** 「删字后给同音字」（用户反馈 10-31，默认关）：删掉的字排第一，后面同音字；不挡接着删。 */
 class DeletionRecoveryTest {
     private val index by lazy {
-        File("src/main/assets/handwriting/hanzi_pinyin.tsv").bufferedReader(Charsets.UTF_8).useLines { pinyin ->
-            File("src/main/assets/handwriting/hanzi_frequency.tsv").bufferedReader(Charsets.UTF_8).useLines { frequency ->
+        File("src/main/assets/pinyin/hanzi_pinyin.tsv").bufferedReader(Charsets.UTF_8).useLines { pinyin ->
+            File("src/main/assets/pinyin/hanzi_frequency.tsv").bufferedReader(Charsets.UTF_8).useLines { frequency ->
                 HomophoneIndex.parse(pinyin, frequency)
             }
         }

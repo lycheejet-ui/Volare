@@ -48,23 +48,6 @@ internal class ImeTextCommit(private val service: XimeInputMethodService) {
         }
         return accepted
     }
-    internal fun performUndo() {
-        val currentTextBeforeCursor = service.currentInputConnection?.getTextBeforeCursor(1000, 0)?.toString() ?: ""
-        val currentLength = currentTextBeforeCursor.length
-        
-        val charsToDelete = currentLength - service.voiceRecognitionHandler.textLengthBeforeVoiceInput
-        
-        if (charsToDelete > 0) {
-            for (i in 0 until charsToDelete) {
-                service.currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
-                service.currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL))
-            }
-        }
-        
-        service.voiceRecognitionHandler.textBeforeVoiceInput = ""
-        service.voiceRecognitionHandler.textLengthBeforeVoiceInput = 0
-    }
-    
     internal fun performSearch() {
         service.currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
         service.currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
@@ -224,7 +207,6 @@ internal class ImeTextCommit(private val service: XimeInputMethodService) {
         val (paired, caret) = if (!hardware && !service.isTerminalEditor() &&
             com.kingzcheung.xime.settings.SettingsPreferences.isPairedSymbolsEnabled(service))
             PairedSymbols.commitFor(literal) else literal to CommitCaret.NONE
-        service.voiceRecognitionHandler.abandonPendingOnManualInput()
         val owner = service.uiState.value.inputSessionId
         // 「标点上屏首选」（默认关）只管屏幕键盘上的断句标点；实体键盘的逗号句号另有翻页规则，不变。
         // 笔画键盘打着笔画时点符号（主键区的 ，。、左栏）一律先上屏高亮的候选（平常是首选，「下一项」换过就是标亮的那个）：

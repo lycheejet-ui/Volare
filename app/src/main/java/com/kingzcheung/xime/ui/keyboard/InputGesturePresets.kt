@@ -23,8 +23,6 @@ enum class CornerInputChoice(val label: String) {
     companion object {
         /** 角标“长按”时长按总是出角标，气泡出不来；加锁以前两个都开着的，照实际效果认作「长按输入」。 */
         fun of(settings: KeyboardInputPreferences): CornerInputChoice = when {
-            // 开着 26 键滑行时字母键的滑动都给了滑行，角标只能长按出（键盘也按长按处理，见 KeyButton）。
-            InputGestureLocks.glideCornerLock(settings) != null -> LONG_PRESS
             settings.symbolInputMode == SymbolInputMode.LONG_PRESS -> LONG_PRESS
             settings.letterLongPressMenu -> SWIPE_BUBBLE
             else -> SWIPE
@@ -58,22 +56,22 @@ enum class KeyLabelCaseChoice(val label: String) {
  * 长按空格=移动光标 ↔ cursorGesture=SPACE；开关开 ↔ KEYBOARD；其余 ↔ NONE。
  */
 object CursorChoices {
-    val spaceHoldChoices = listOf(SpaceHoldAction.CURSOR, SpaceHoldAction.REPEAT, SpaceHoldAction.VOICE_TOGGLE)
+    val spaceHoldChoices = listOf(SpaceHoldAction.CURSOR, SpaceHoldAction.REPEAT)
 
     fun spaceHold(settings: KeyboardInputPreferences): SpaceHoldAction = settings.effectiveSpaceHold
 
-    /** 选「移动光标」：整个键盘滑动随之关掉（两个都要占手指拖动）；选另两项沿用 [KeyboardInputPreferences.withSpaceHold]。 */
+    /** 选「移动光标」：整个键盘滑动随之关掉（两个都要占手指拖动）；选连续空格沿用 [KeyboardInputPreferences.withSpaceHold]。 */
     fun withSpaceHold(settings: KeyboardInputPreferences, action: SpaceHoldAction): KeyboardInputPreferences =
         if (action == SpaceHoldAction.CURSOR) settings.copy(cursorGesture = CursorGestureMode.SPACE)
         else settings.withSpaceHold(action)
 
     fun keyboardSwipe(settings: KeyboardInputPreferences): Boolean = settings.cursorGesture == CursorGestureMode.KEYBOARD
 
-    /** 开关不能开的原因：长按空格正在移动光标，或被滑行输入锁住。 */
+    /** 开关不能开的原因：长按空格正在移动光标。 */
     fun keyboardSwipeLock(settings: KeyboardInputPreferences): String? = when {
         keyboardSwipe(settings) -> null
-        settings.cursorGesture == CursorGestureMode.SPACE -> "长按空格已经用来移动光标，上面换成连续空格或语音才能开"
-        else -> InputGestureLocks.lockFor(settings, InputGestureLock.Option.CURSOR_GESTURE, CursorGestureMode.KEYBOARD)?.message
+        settings.cursorGesture == CursorGestureMode.SPACE -> "长按空格已经用来移动光标，上面换成连续空格才能开"
+        else -> null
     }
 
     fun withKeyboardSwipe(settings: KeyboardInputPreferences, on: Boolean): KeyboardInputPreferences =
@@ -116,46 +114,14 @@ object InputGestureLocks {
     const val T9_SPACE_UP_ZERO_LOCK = "九键与 14 键 › 空格上滑输入 0"
     const val VOICE_SWIPE_CANCEL_LOCK = "长按空格 › 上滑取消"
 
-    /** 「上滑取消」真在起作用：开着，并且长按空格是语音（只有按住说话时才有上滑取消）。 */
-    fun voiceSwipeCancelActive(settings: KeyboardInputPreferences): Boolean =
-        settings.voiceSwipeCancel && settings.effectiveSpaceHold == SpaceHoldAction.VOICE_TOGGLE
-
     fun of(settings: KeyboardInputPreferences): List<InputGestureLock> = buildList {
-        if (settings.t9GlideTyping && settings.cursorGesture != CursorGestureMode.KEYBOARD) {
-            add(InputGestureLock(InputGestureLock.Option.T9_FLICK_LETTERS, true, "九键滑行"))
-        } else if (settings.symbolInputMode == SymbolInputMode.LONG_PRESS) {
+        if (settings.symbolInputMode == SymbolInputMode.LONG_PRESS) {
             add(InputGestureLock(InputGestureLock.Option.T9_FLICK_LETTERS, false, "按键角标的符号和数字：长按输入"))
-        }
-        // 26 键滑行开着时字母键往任何方向滑都是滑行，角标的滑动输入用不了：锁在「长按输入」，写明是哪个滑行锁的（11-08）。
-        // 九键滑行同样占了 2～9 键的滑动（上滑出数字也滑不出来）：一样锁成长按（用户 11-11「只有九键不会跳转」）。
-        when {
-            settings.glideTyping -> add(InputGestureLock(InputGestureLock.Option.SYMBOL_INPUT_MODE, SymbolInputMode.SWIPE_UP, "英文滑行"))
-            settings.chineseGlideTyping -> add(InputGestureLock(InputGestureLock.Option.SYMBOL_INPUT_MODE, SymbolInputMode.SWIPE_UP, "中文滑行"))
-            settings.t9GlideTyping && settings.cursorGesture != CursorGestureMode.KEYBOARD ->
-                add(InputGestureLock(InputGestureLock.Option.SYMBOL_INPUT_MODE, SymbolInputMode.SWIPE_UP, T9_GLIDE_LOCK))
-        }
-        if (settings.glideTyping) {
-            add(InputGestureLock(InputGestureLock.Option.CURSOR_GESTURE, CursorGestureMode.KEYBOARD, "英文滑行"))
-        } else if (settings.chineseGlideTyping) {
-            add(InputGestureLock(InputGestureLock.Option.CURSOR_GESTURE, CursorGestureMode.KEYBOARD, "中文滑行"))
-        } else if (settings.t9GlideTyping) {
-            add(InputGestureLock(InputGestureLock.Option.CURSOR_GESTURE, CursorGestureMode.KEYBOARD, "九键滑行"))
-        }
-        if (settings.cursorGesture == CursorGestureMode.KEYBOARD) {
-            add(InputGestureLock(InputGestureLock.Option.GLIDE_TYPING, true, "键盘面板滑动光标"))
         }
         if (settings.doublePinyinSemicolonOnShift) {
             add(InputGestureLock(InputGestureLock.Option.SHIFT_SYLLABLE_SPLIT, true, "ing 放在 Shift 键上"))
         } else if (settings.shiftSyllableSplit) {
             add(InputGestureLock(InputGestureLock.Option.SEMICOLON_ON_SHIFT, true, "Shift 键分词"))
-        }
-        // 九键空格上滑输入 0 ↔ 按住说话上滑取消（他 11-22：上滑设成 0 了，上滑就不能再做别的）：先开的锁住另一个。
-        // 两个都开着（加锁以前、备份恢复）时都不锁，关哪个都行。
-        val voiceCancel = voiceSwipeCancelActive(settings)
-        if (settings.t9SpaceSwipeUpZero && !voiceCancel) {
-            add(InputGestureLock(InputGestureLock.Option.VOICE_SWIPE_CANCEL, true, T9_SPACE_UP_ZERO_LOCK))
-        } else if (voiceCancel && !settings.t9SpaceSwipeUpZero) {
-            add(InputGestureLock(InputGestureLock.Option.T9_SPACE_UP_ZERO, true, VOICE_SWIPE_CANCEL_LOCK))
         }
         if (settings.doublePinyinAuxCode) {
             add(InputGestureLock(InputGestureLock.Option.SHIFT_SYLLABLE_SPLIT, true, "双拼辅助码"))
@@ -168,10 +134,6 @@ object InputGestureLocks {
     fun withSymbolInputMode(settings: KeyboardInputPreferences, mode: SymbolInputMode): KeyboardInputPreferences =
         settings.copy(symbolInputMode = mode,
             t9FlickLetters = settings.t9FlickLetters || mode == SymbolInputMode.LONG_PRESS)
-
-    /** 角标的滑动输入被 26 键滑行锁住时返回那把锁（设置页置灰「滑动输入」两张卡并说明原因）。 */
-    fun glideCornerLock(settings: KeyboardInputPreferences): InputGestureLock? =
-        lockFor(settings, InputGestureLock.Option.SYMBOL_INPUT_MODE, SymbolInputMode.SWIPE_UP)
 
     /** 这个值能不能选；不能选时返回锁的原因，设置页据此置灰并显示 [InputGestureLock.message]。 */
     fun lockFor(settings: KeyboardInputPreferences, option: InputGestureLock.Option, value: Any): InputGestureLock? =

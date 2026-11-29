@@ -44,7 +44,7 @@ class PerformanceScaleRenderTest {
             "medium" to { PerformanceProfile.applyPreset(context, PerformanceTier.MEDIUM) },
             "high" to { PerformanceProfile.applyPreset(context, PerformanceTier.HIGH) },
             "custom-73" to { PerformanceProfile.applyCustom(context, high.copy(keyGlow = false)) },
-            "custom-15" to { PerformanceProfile.applyCustom(context, high.copy(keyAnimation = false, speechRefinerIdleMinutes = 1, speechEngineIdleMinutes = 1)) },
+            "custom-15" to { PerformanceProfile.applyCustom(context, high.copy(keyAnimation = false)) },
             // 「CPU 实测」一行测过的样子（假数，只看排版）；前几张是 Robolectric 里读不进原生库的「未测：本机不支持」。
             "auto-cpu-measured" to {
                 com.kingzcheung.xime.runtime.adaptation.CpuBenchmarkRunner.save(context,

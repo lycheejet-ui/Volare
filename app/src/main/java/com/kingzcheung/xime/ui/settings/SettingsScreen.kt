@@ -21,8 +21,6 @@ data class SettingsNavigationRequest(val route: String, val id: Int)
 @Composable
 fun SettingsScreen(
     initialRoute: String? = null,
-    initialPluginId: String? = null,
-    initialPluginSettings: Boolean = false,
     onThemeChanged: () -> Unit = {},
     onWizardBack: () -> Unit = {},
     navigationRequest: SettingsNavigationRequest? = null,
@@ -30,24 +28,15 @@ fun SettingsScreen(
     val navController = rememberNavController()
     val startDestination = if (initialRoute == "manage_dict") SettingsRoutes.Dictionary
     else if (initialRoute == "schema") SettingsRoutes.Schema
-    else if (initialRoute == "plugins") SettingsRoutes.Plugins
     else SettingsRoutes.Main
 
     // Shortcuts enter the existing settings graph with Main underneath, so Back
     // works exactly as it does when the page is opened from the settings home.
     LaunchedEffect(initialRoute) {
-        // 键盘提示「缺手写模型」发的是 model_management，冷启动时也要落到模型页（以前只在设置已打开时才认）。
         val route = if (initialRoute == "model_management") SettingsRoutes.ModelLocal else initialRoute
         // 起始页已处理的几个之外，图里有的页面都可直接进（键盘菜单长按跳到对应设置）；不认识的留在首页。
-        if (route != null && route !in setOf(SettingsRoutes.Main, "manage_dict", SettingsRoutes.Schema, SettingsRoutes.Plugins)) {
+        if (route != null && route !in setOf(SettingsRoutes.Main, "manage_dict", SettingsRoutes.Schema)) {
             runCatching { navController.navigate(route) { launchSingleTop = true } }
-        }
-    }
-
-    LaunchedEffect(initialPluginId) {
-        if (initialPluginId != null) {
-            // 网络授权也从这里进：详情页有域名授权，也能点「设置」「卸载」；面板里的「设置」直接进设置页。
-            navController.navigate(com.kingzcheung.xime.MainActivity.pluginLaunchRoute(initialPluginId, initialPluginSettings))
         }
     }
 
@@ -114,11 +103,8 @@ fun SettingsScreen(
                     onNavigateToKeyEffect = { navController.navigate(SettingsRoutes.KeyEffect) },
                     onNavigateToLayoutDisplay = { navController.navigate(SettingsRoutes.LayoutDisplay) },
                     onNavigateToDictionary = { navController.navigate(SettingsRoutes.Dictionary) },
-                    onNavigateToPlugins = { navController.navigate(SettingsRoutes.Plugins) },
                     onNavigateToModelLocal = { navController.navigate(SettingsRoutes.ModelLocal) },
-                    onNavigateToHandwritingTraining = { navController.navigate(SettingsRoutes.HandwritingTraining) },
                     onNavigateToSmartPrediction = { navController.navigate(SettingsRoutes.SmartPrediction) },
-                    onNavigateToSpeechToText = { navController.navigate(SettingsRoutes.SpeechToText) },
                     onNavigateToAbout = { navController.navigate(SettingsRoutes.About) },
                     onNavigateToClipboard = { navController.navigate(SettingsRoutes.ClipboardPanel) },
                     onNavigateToBackup = { navController.navigate(SettingsRoutes.Backup) },
@@ -167,7 +153,7 @@ fun SettingsScreen(
             arguments = listOf(navArgument("tab") { type = NavType.IntType; defaultValue = 0 }),
         ) { entry ->
             MarketHubContent(
-                initialTab = entry.arguments?.getInt("tab")?.coerceIn(0, 2) ?: 0,
+                initialTab = entry.arguments?.getInt("tab")?.coerceIn(0, 1) ?: 0,
                 onBack = { navController.popBackStack() },
                 onNavigateToDetail = { schemeId ->
                     navController.navigate("schema_market_detail/$schemeId")
@@ -175,16 +161,10 @@ fun SettingsScreen(
                 onNavigateToModelDetail = { modelId ->
                     navController.navigate("model_market_detail/$modelId")
                 },
-                onNavigateToPluginDetail = { pluginId -> openInstalledPlugin(navController, pluginId) },
                 // 方案的已安装管理与「语言与方案 › 已安装的方案」是同一页，不再另开一份本地方案页。
                 onNavigateToLocal = { navController.navigate(SettingsRoutes.Schema) },
                 onNavigateToModelLocal = { navController.navigate(SettingsRoutes.ModelLocal) },
                 onNavigateToLanguages = { navController.navigate("languages") },
-                onNavigateToPlugins = {
-                    if (navController.previousBackStackEntry?.destination?.route == SettingsRoutes.Plugins)
-                        navController.popBackStack()
-                    else navController.navigate(SettingsRoutes.Plugins)
-                },
             )
         }
         composable(SettingsRoutes.ModelLocal) {
@@ -212,47 +192,10 @@ fun SettingsScreen(
                 onBack = { navController.popBackStack() },
             )
         }
-        composable(
-            route = SettingsRoutes.PluginDetail,
-            arguments = listOf(navArgument("pluginId") { type = NavType.StringType }),
-        ) { backStackEntry ->
-            val pluginId = backStackEntry.arguments?.getString("pluginId") ?: return@composable
-            PluginDetailContent(
-                pluginId = pluginId,
-                onBack = { navController.popBackStack() },
-                onOpenSettings = { id -> navController.navigate("${SettingsRoutes.PluginSettings}/$id") },
-            )
-        }
         composable(SettingsRoutes.Theme) {
             ThemeSettingsContent(
                 onBack = { navController.popBackStack() },
                 onThemeChanged = onThemeChanged
-            )
-        }
-        composable(SettingsRoutes.Plugins) {
-            PluginsSettingsContent(
-                onBack = { navController.popBackStack() },
-                onNavigateToPluginMarket = {
-                    if (navController.previousBackStackEntry?.destination?.route == "${SettingsRoutes.Market}?tab={tab}")
-                        navController.popBackStack()
-                    else navController.navigate(SettingsRoutes.MarketPlugins)
-                },
-                onNavigateToPluginSettings = { pluginId ->
-                    navController.navigate("${SettingsRoutes.PluginSettings}/$pluginId")
-                },
-                onNavigateToPluginDetail = { pluginId -> openInstalledPlugin(navController, pluginId) },
-                onNavigateToSpeechToText = { navController.navigate(SettingsRoutes.SpeechToText) },
-                onNavigateToClipboardSync = { navController.navigate(SettingsRoutes.ClipboardSync) }
-            )
-        }
-        composable(
-            route = "${SettingsRoutes.PluginSettings}/{pluginId}",
-            arguments = listOf(navArgument("pluginId") { type = NavType.StringType })
-        ) { backStackEntry ->
-            val pluginId = backStackEntry.arguments?.getString("pluginId")
-            PluginSettingsContent(
-                pluginId = pluginId ?: "",
-                onBack = { navController.popBackStack() }
             )
         }
         composable(SettingsRoutes.Performance) {
@@ -277,22 +220,11 @@ fun SettingsScreen(
                     onNavigate = { navController.navigate(it) })
             }
         }
-        composable(SettingsRoutes.GlideContribute) {
-            GlideContributeScreen(onBack = { navController.popBackStack() })
-        }
         composable(SettingsRoutes.SmartPrediction) {
             SmartPredictionSettingsContent(onBack = { navController.popBackStack() })
         }
         composable(SettingsRoutes.AiAssistant) {
             AiAssistantSettingsContent(onBack = { navController.popBackStack() })
-        }
-        composable(SettingsRoutes.SpeechToText) {
-            SpeechToTextSettingsContent(
-                onBack = { navController.popBackStack() },
-                onNavigateToPluginSettings = { pluginId ->
-                    navController.navigate("${SettingsRoutes.PluginSettings}/$pluginId")
-                },
-            )
         }
         composable(SettingsRoutes.Dictionary) {
             DictionarySettingsContent(
@@ -312,17 +244,10 @@ fun SettingsScreen(
                 onBack = { navController.popBackStack() }
             )
         }
-        composable(SettingsRoutes.ClipboardSync) {
-            ClipboardSyncSettingsContent(
-                onBack = { navController.popBackStack() },
-                onNavigateToPlugins = { navController.navigate(SettingsRoutes.Plugins) },
-            )
-        }
         composable(SettingsRoutes.ClipboardPanel) {
             ClipboardPanelSettingsContent(
                 onBack = { navController.popBackStack() },
                 onNavigateToGroups = { navController.navigate(SettingsRoutes.ClipboardGroups) },
-                onNavigateToSync = { navController.navigate(SettingsRoutes.ClipboardSync) },
             )
         }
         composable(SettingsRoutes.ClipboardGroups) {
@@ -354,7 +279,6 @@ fun SettingsScreen(
         composable(SettingsRoutes.StorageSpace) {
             StorageSpaceScreen(
                 onBack = { navController.popBackStack() },
-                onNavigateToPlugins = { navController.navigate(SettingsRoutes.Plugins) },
                 onNavigateToModels = { navController.navigate(SettingsRoutes.ModelLocal) },
                 onNavigateToPerformance = { navController.navigate(SettingsRoutes.Performance) }
             )
@@ -362,28 +286,6 @@ fun SettingsScreen(
         composable(SettingsRoutes.LogViewer) {
             LogViewerScreen(
                 onBack = { navController.popBackStack() }
-            )
-        }
-        composable(SettingsRoutes.Handwriting) {
-            HandwritingSettingsContent(onBack = { navController.popBackStack() },
-                onOpenModels = { navController.navigate(SettingsRoutes.ModelLocal) },
-                onOpenTraining = { navController.navigate(SettingsRoutes.HandwritingTraining) },
-                onOpenContribute = { navController.navigate(SettingsRoutes.HandwritingContribute) })
-        }
-        composable(SettingsRoutes.HandwritingContribute) {
-            HandwritingTrainingScreen(
-                onBack = { navController.popBackStack() },
-                contribute = true,
-            )
-        }
-        composable(SettingsRoutes.HandwritingTraining) {
-            val context = androidx.compose.ui.platform.LocalContext.current
-            HandwritingTrainingScreen(
-                onBack = { navController.popBackStack() },
-                // 上次停在贡献题就接着写贡献题
-                contribute = androidx.compose.runtime.remember {
-                    com.kingzcheung.xime.handwriting.training.HandwritingContribution.lastOpened(context)
-                },
             )
         }
         composable(SettingsRoutes.Privacy) {
@@ -404,12 +306,4 @@ fun SettingsScreen(
         }
     }
     }
-}
-
-/**
- * 点已装的插件：能用的直接进它的设置页（填密钥、开关、网络授权都在那里）；已下架的进详情页，
- * 那里写着功能去了哪里、可以卸载（11-03「装完了点开啥都没有，空页面」）。
- */
-private fun openInstalledPlugin(navController: androidx.navigation.NavController, pluginId: String) {
-    navController.navigate(pluginPageRoute(pluginId))
 }

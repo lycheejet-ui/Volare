@@ -14,9 +14,9 @@ class CursorGesturePolicyTest {
         }
     }
     @Test fun changingCursorSurfaceKeepsTheUsersOtherSpaceAction() {
-        val voice = KeyboardInputPreferences(spaceHold = SpaceHoldAction.VOICE_TOGGLE)
-        val cursor = voice.copy(cursorGesture = CursorGestureMode.SPACE)
+        val repeat = KeyboardInputPreferences(spaceHold = SpaceHoldAction.REPEAT)
+        val cursor = repeat.copy(cursorGesture = CursorGestureMode.SPACE)
         assertEquals(SpaceHoldAction.CURSOR, cursor.effectiveSpaceHold)
-        assertEquals(SpaceHoldAction.VOICE_TOGGLE, cursor.copy(cursorGesture = CursorGestureMode.KEYBOARD).effectiveSpaceHold)
+        assertEquals(SpaceHoldAction.REPEAT, cursor.copy(cursorGesture = CursorGestureMode.KEYBOARD).effectiveSpaceHold)
     }
 }

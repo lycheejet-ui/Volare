@@ -5,7 +5,6 @@ import android.util.Log
 import com.kingzcheung.xime.association.AssociationManager
 import com.kingzcheung.xime.association.AssociationService
 import com.kingzcheung.xime.BuildConfig
-import com.kingzcheung.xime.plugin.ExtensionManager
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.util.FileLogger
 import kotlinx.coroutines.CoroutineScope
@@ -144,11 +143,6 @@ class PredictionManager(
         
         serviceScope.launch(Dispatchers.IO) {
             try {
-                if (!ExtensionManager.isInitialized()) {
-                    FileLogger.d(TAG, "ExtensionManager not initialized, initializing...")
-                    ExtensionManager.initialize(context)
-                }
-                
                 if (SettingsPreferences.isSmartPredictionEnabled(context)) {
                     try {
                         val initialized = AssociationManager.initialize(context)

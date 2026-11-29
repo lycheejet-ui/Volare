@@ -161,8 +161,6 @@ fun PerformanceSettingsContent(onBack: () -> Unit) {
     var cpuSkipped by remember { mutableStateOf<CpuBenchmarkRunner.Skip?>(null) }
     // 点「重测」测完后写「刚重测」：测得快、数又差不多时，看起来像没反应（GitHub #268）。
     var cpuRetested by remember { mutableStateOf(false) }
-    // 语音关着时不开麦，模型不加载：两个语音滑条不显示，常驻的语音模型也不算开销（存的值不变）。
-    val speech = remember { SettingsPreferences.isSttEnabled(context) }
     val current = PerformanceProfile.matching(settings)
     val costSource = rememberPerformanceCostSource()
     val facts by produceState<CostFacts?>(null, version) {
@@ -193,22 +191,21 @@ fun PerformanceSettingsContent(onBack: () -> Unit) {
     // 等页面先画完再测，免得和打开页面的绘制抢核、把数测高。
     LaunchedEffect(Unit) { if (device.cpu == null) { kotlinx.coroutines.delay(600); measureCpu(force = false) } }
     fun custom(next: PerformanceSettings) { PerformanceProfile.applyCustom(context, next); refresh() }
-    fun voiceResident(s: PerformanceSettings) = speech && s.speechEngineIdleMinutes == 0
     // 某组档位值下的总开销：档位管的几项换成这组值，别的开关、词库、九键模型照现在的算。
     fun loadFor(s: PerformanceSettings): PerformanceCosts.Load? {
         val source = costSource ?: return null
         val f = facts ?: return null
-        return PerformanceCosts.load(source.device, PerformanceCosts.projected(f.on, s), voiceResident(s), f.t9Model, f.dictionaryWords)
+        return PerformanceCosts.load(source.device, PerformanceCosts.projected(f.on, s), false, f.t9Model, f.dictionaryWords)
     }
     val currentLoad = facts?.let { f -> costSource?.let { source ->
-        PerformanceCosts.load(source.device, f.on, voiceResident(settings), f.t9Model, f.dictionaryWords) } }
+        PerformanceCosts.load(source.device, f.on, false, f.t9Model, f.dictionaryWords) } }
     val fullLoad = facts?.let { f -> costSource?.let { source ->
-        PerformanceCosts.load(source.device, PerformanceCosts.fullOn(source.device, f.nineKey), speech,
+        PerformanceCosts.load(source.device, PerformanceCosts.fullOn(source.device, f.nineKey), false,
             f.nineKey && source.device.t9Model != null, f.dictionaryWords) } }
     fun tierLine(tier: PerformanceTier): String {
-        val load = loadFor(PerformanceProfile.applied(settings, tier)) ?: return tierHint(tier, speech)
-        val costDevice = costSource?.device ?: return tierHint(tier, speech)
-        return tierHint(tier, speech) + "\n总开销：" + (PerformanceCosts.describeLoad(load, costDevice) ?: "没有额外开销")
+        val load = loadFor(PerformanceProfile.applied(settings, tier)) ?: return tierHint(tier, false)
+        val costDevice = costSource?.device ?: return tierHint(tier, false)
+        return tierHint(tier, false) + "\n总开销：" + (PerformanceCosts.describeLoad(load, costDevice) ?: "没有额外开销")
     }
     // 开销列表里的开关：和各自设置页写同一个值。
     fun toggle(item: PerformanceCosts.Item, on: Boolean) {
@@ -284,48 +281,12 @@ fun PerformanceSettingsContent(onBack: () -> Unit) {
                         onClick = { if (!cpuRunning) measureCpu(force = true) })
                 }
             }
-            if (speech) item {
-                SettingsSection(title = "明细") {
-                    // 分档横条，与「输入体验」里长按时长等设置同一样式：标题写当前值，下面一行说明，再是分档滑块。
-                    // 二次校正只有「两遍识别」的语音模型才有（SherpaSpeechEngine.hasRefinement）；所有语言都只用一个模型时
-                    // 这一项不起作用，就不显示（用户 11-01），存的值不变。读不出来时照常显示。
-                    val hasSecondPass = remember {
-                        runCatching {
-                            val models = com.kingzcheung.xime.speech.AsrModelManager(context)
-                            com.kingzcheung.xime.settings.InputLanguage.speech.any { language ->
-                                models.getSelectedModelId(language) in setOf(com.kingzcheung.xime.speech.SpeechModelCatalog.TWO_PASS,
-                                    com.kingzcheung.xime.speech.SpeechModelCatalog.ZIPFORMER_TWO_PASS)
-                            }
-                        }.getOrDefault(true)
-                    }
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (hasSecondPass) {
-                            IdleLevelSlider("语音二次校正空闲后释放", settings.speechRefinerIdleMinutes,
-                                "释放后再用时稍慢",
-                                "speech-refiner-idle-slider") { custom(settings.copy(speechRefinerIdleMinutes = it)) }
-                            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                        }
-                        IdleLevelSlider("语音模型空闲后全部释放", settings.speechEngineIdleMinutes,
-                            "“永不”最快，但最占内存",
-                            "speech-engine-idle-slider",
-                            neverWarning = PerformanceCosts.voiceResidentWarning(costSource)) {
-                            custom(settings.copy(speechEngineIdleMinutes = it))
-                        }
-                    }
-                }
-            }
             item {
                 // 当前开着的耗性能的东西合起来的开销，和各开关下面那行同一张表（用户 11-02）；每项右边能直接关（用户 11-03）。
                 val f = facts
                 PerformanceCostTotalSection(costSource, f?.on.orEmpty(), currentLoad.takeIf { f != null },
-                    voiceResident = voiceResident(settings), t9Model = f?.t9Model == true, dictionaryWords = f?.dictionaryWords ?: 0,
+                    voiceResident = false, t9Model = f?.t9Model == true, dictionaryWords = f?.dictionaryWords ?: 0,
                     shownOff = shownOff, onToggle = ::toggle)
-            }
-            item {
-                Text(if (speech) "下次说话时生效。"
-                    else "语音转文本关着。",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 24.dp))
             }
         }
     }

@@ -42,41 +42,8 @@ internal fun isUnicodeCodeInput(input: String) =
 internal fun isUnicodeCodeWithDigit(input: String) = isUnicodeCodeInput(input) && input.any { it in '0'..'9' }
 
 internal class ImeKeyRouter(private val service: XimeInputMethodService) {
-    // Tag only the queued keys from one glide; ordinary typing still publishes every result.
-    private var submittingGlide = false
-    private val glideBatch = ThreadLocal<Boolean>()
-    private val chineseGlideDeletes = ChineseGlideDeleteHistory()
     private var lastLiteralSpaceAtMs: Long = 0L
     private var lastLiteralSpaceSessionId: Long = -1L
-
-    private fun chineseGlideDeleteEnabled(): Boolean = SettingsPreferences.getPrefsPublic(service).getBoolean(
-        com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.DELETE_CHINESE_GLIDE_CHARACTER_KEY, false)
-
-    private fun chineseGlideState(): ChineseGlideDeleteHistory.State? {
-        val snapshot = service.rimeEngine.readPinyinEditSnapshot()
-        if (snapshot.size < 4) return null
-        val caret = snapshot[1].toIntOrNull() ?: return null
-        val confirmed = snapshot[2].toIntOrNull() ?: return null
-        val ui = service.uiState.value
-        return ChineseGlideDeleteHistory.State(snapshot[0], caret, confirmed, snapshot[3],
-            ui.currentSchemaId, ui.inputSessionId, ui.inputTarget, service.rimeEngine.currentCandidateRevision())
-    }
-
-    private fun chineseCodeSyllables(code: String, result: com.kingzcheung.xime.rime.RimeProcessResult?,
-        allowIncomplete: Boolean = false): List<String>? {
-        val ui = service.uiState.value
-        // 导入方案按用户给它选的编码算（#303）：选了双拼就按两码一字切。
-        val isDouble = ui.inputProfile.scheme == com.kingzcheung.xime.settings.InputScheme.DOUBLE_PINYIN ||
-            ui.inputProfile.scheme == com.kingzcheung.xime.settings.InputScheme.EXTERNAL &&
-            com.kingzcheung.xime.glide.ExternalGlideEncodings.parse(SettingsPreferences.getPrefsPublic(service)
-                .getString(com.kingzcheung.xime.glide.ExternalGlideEncodings.KEY, null))[ui.currentSchemaId]
-                .let { it != null && it != com.kingzcheung.xime.glide.ExternalGlideEncodings.PINYIN }
-        return runCatching {
-            com.kingzcheung.xime.glide.chineseCodeSyllables(code, isDouble,
-                listOf(result?.candidates?.firstOrNull()?.comment.orEmpty(), result?.preeditText.orEmpty()),
-                if (isDouble) emptyList() else com.kingzcheung.xime.glide.GlideLexicon.pinyin(service), allowIncomplete)
-        }.getOrNull()
-    }
     @Volatile internal var letterNeighbors: Pair<String, String> = "" to ""
     internal val usesDirectFieldInput: Boolean get() = service.editorInputPolicy.directInput &&
         !service.uiState.value.inputTarget.isInternal
@@ -593,7 +560,6 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         clearPreviousAssociation: Boolean = false,
         afterUpdate: (suspend () -> Unit)? = null,
     ) {
-        if (glideBatch.get() == true) return
         // 日语罗马音的显示归一化收口在 updateUIWithResult（刷新路径同样生效），此处不再单独加工
         val transformed = service.candidateTransform.transformFor(result)
         val state = service.uiState.value
@@ -727,9 +693,6 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         }
     }
 
-    /** 紧挨着的上一笔英文滑行（候选、大小写），连着划时连同它一起选；屏上不再紧跟它就作废。 */
-    private var lastGlide: com.kingzcheung.xime.glide.PreviousGlide? = null
-
     /** 英文单词方案这一轮组字的首字母是「首字母大写」自动打成大写的（回车记词时还原，见 [spellingWithoutAutoCap]）。按键线程读写。 */
     private var wordsAutoCapped = false
 
@@ -747,245 +710,6 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             service.isTerminalEditor() || service.textCommit.isJapaneseProfile()) return false
         return englishSentenceStart(service, service.editorConnection(),
             wordStart = service.candidateState.value.pendingEnglishText.isEmpty())
-    }
-
-    private fun glideCase(case: (String) -> String, start: Boolean): (String) -> String =
-        if (start) { word -> case(word).replaceFirstChar(Char::uppercaseChar) } else case
-
-    /**
-     * 英文滑行整词上屏：与逐字母英文输入同一提交边界。前面紧挨文字时补空格；
-     * 按光标前的词选这一笔的词，紧挨着上一笔滑行时前后两个词一起选，必要时先改掉上一个词（I'm done）。
-     * 上屏后记为当前英文词，其余候选沿用英文候选的回删替换；整对候选连上一个词一起替换。
-     */
-    internal fun commitGlideWord(candidates: List<com.kingzcheung.xime.glide.GlideCandidate>, case: (String) -> String) {
-        val previewToken = service.heldEnglishGlidePreview()
-        if (candidates.isEmpty() || hasPendingCandidateCommit) {
-            if (hasPendingCandidateCommit) service.noteInputDropped("glide_word_pending_commit")
-            previewToken?.let { service.finishGlidePreview(it, false) }
-            return
-        }
-        postRimeJob {
-            withEditor {
-                val connection = service.editorConnection()
-                val batched = previewToken != null && runCatching { connection?.beginBatchEdit() == true }.getOrDefault(false)
-                try {
-                if (!service.uiState.value.isAsciiMode) return@withEditor
-                service.predictionManager.invalidatePendingPredictions()
-                val state = service.candidateState.value
-                val held = previewToken?.takeIf { service.isGlidePreviewHeld(it) }
-                val sentenceStart = service.glideEnglishPreview.value?.sentenceStart
-                val previewContext = if (held != null && sentenceStart != null)
-                    service.glideInputPreview.textBeforePreview(64) else null
-                if (previewContext == null) held?.let { service.clearHeldEnglishGlideInput(it) }
-                val textBefore = previewContext ?: service.editorConnection()?.getTextBeforeCursor(64, 0)?.toString().orEmpty()
-                val replaceSupported = service.supportsEnglishCandidateReplace()
-                val previous = previousGlide(state, textBefore, replaceSupported)
-                val wordCase = glideCase(case, previous == null && (if (previewContext != null) sentenceStart == true else capitalizeEnglishHere()))
-                fun planFor(previous: com.kingzcheung.xime.glide.PreviousGlide?) = com.kingzcheung.xime.glide.planGlideCommit(
-                    candidates, wordCase, previous,
-                    com.kingzcheung.xime.glide.glideContextWord(if (previous != null) textBefore.dropLast(previous.text.length) else textBefore),
-                    com.kingzcheung.xime.glide.GlideLexicon.loadedBigrams(), com.kingzcheung.xime.glide.GlideLexicon.loadedContractions())
-                var plan = planFor(previous)
-                // Replacing an earlier word requires the temporary composition to be
-                // removed first; the ordinary case can commit straight over it.
-                val commitOverPreview = previewContext != null && plan.replacePrevious == null
-                if (previewContext != null && !commitOverPreview) held?.let { service.clearHeldEnglishGlideInput(it) }
-                val head = if (previous == null) null else plan.replacePrevious?.let { replacement ->
-                    if (service.replaceBeforeCursor(previous.text, replacement)) replacement else null
-                } ?: previous?.text
-                // 换上一个词没成功（宿主拒绝）就只选这一笔，不留整对候选。
-                if (previous != null && plan.replacePrevious != null && head == previous.text) plan = planFor(null)
-                val word = plan.word
-                val before = if (commitOverPreview) textBefore.lastOrNull()
-                    else service.editorConnection()?.getTextBeforeCursor(1, 0)?.lastOrNull()
-                val text = com.kingzcheung.xime.glide.glideCommitText(word, before)
-                if (!service.commitTextAndPredict(text, isPaste = false, allowPrediction = false).accepted) return@withEditor
-                lastGlide = com.kingzcheung.xime.glide.PreviousGlide(word, candidates.take(com.kingzcheung.xime.glide.PAIR_TOP), wordCase)
-                service.candidateState.value = state.copy(
-                    inputText = "", preeditText = "", isComposing = false,
-                    candidates = emptyList(), candidateComments = emptyList(), candidateActions = emptyList(),
-                    pendingEnglishText = if (plan.pair && head != null) head + text else word, glidedWord = word,
-                    associationCandidates = if (service.isSecretEditor()) emptyList() else plan.alternatives,
-                    // 滑行是整词输入，像英文单词方案一样照常给候选，不看「智能联想」。
-                    englishReplaceSupported = replaceSupported, englishCompletionOff = false,
-                    hasNextPage = false, hasPrevPage = false, isShowingRecentClipboard = false,
-                )
-                } finally {
-                    previewToken?.let { service.finishGlidePreview(it, false) }
-                    if (batched) runCatching { connection?.endBatchEdit() }
-                }
-            }
-        }
-    }
-
-    /** 紧挨着光标的上一笔滑行；屏上已经不紧跟它（或宿主不能回改）时为空。 */
-    private fun previousGlide(state: CandidateState, textBefore: String, replaceSupported: Boolean) = lastGlide?.takeIf {
-        replaceSupported && state.glidedWord.isNotEmpty() && it.text == state.glidedWord &&
-            state.pendingEnglishText.endsWith(state.glidedWord) && textBefore.endsWith(state.glidedWord)
-    }
-
-    /**
-     * 英文滑行实时预览：手指还没抬起时，按和 [commitGlideWord] 同一套上下文规则算出“现在抬手会上屏什么”。
-     * 一笔滑行只在开头读一次光标前的文字，返回的函数不再碰输入框，可在后台线程调用。
-     */
-    internal fun glidePreviewer(): ((List<com.kingzcheung.xime.glide.GlideCandidate>, (String) -> String) -> com.kingzcheung.xime.ui.keyboard.GlideEnglishPreview)? {
-        if (!service.uiState.value.isAsciiMode) return null
-        val state = service.candidateState.value
-        val textBefore = runCatching { service.editorConnection()?.getTextBeforeCursor(64, 0)?.toString() }.getOrNull().orEmpty()
-        val previous = previousGlide(state, textBefore, service.supportsEnglishCandidateReplace())
-        val before = com.kingzcheung.xime.glide.glideContextWord(if (previous != null) textBefore.dropLast(previous.text.length) else textBefore)
-        val sentenceStart = previous == null && capitalizeEnglishHere()
-        return { candidates, case ->
-            val plan = com.kingzcheung.xime.glide.planGlideCommit(candidates, glideCase(case, sentenceStart), previous, before,
-                com.kingzcheung.xime.glide.GlideLexicon.loadedBigrams(), com.kingzcheung.xime.glide.GlideLexicon.loadedContractions())
-            com.kingzcheung.xime.ui.keyboard.GlideEnglishPreview(
-                if (plan.replacePrevious != null) plan.preview
-                else com.kingzcheung.xime.glide.glideCommitText(plan.word, textBefore.lastOrNull()),
-                listOf(plan.word) + plan.alternatives, sentenceStart)
-        }
-    }
-
-    /**
-     * 中文滑行：一个词的编码按点按同一路径逐键送进 Rime，已打的拼音、分段选词、邻键纠错和候选刷新都不变。
-     * 接在未上屏的编码后面时先补音节分隔符（xi 后面划 an 是 xi'an，不会并成 xian）。
-     */
-    internal fun typeGlideCode(code: String, alternatives: List<String>, previewToken: Long?) {
-        if (code.isEmpty() || hasPendingCandidateCommit) {
-            // 上一次点候选宿主没收、等重试时，这一笔不打；记下来，导出日志能看出是这里丢的。
-            if (hasPendingCandidateCommit) service.noteInputDropped("glide_pending_commit")
-            previewToken?.let { service.finishGlidePreview(it, false) }
-            return
-        }
-        prepareGlideAlternatives(code, alternatives)
-        // The editor's snapshot predates this glide; queued edits still finish in FIFO order.
-        service.keyboardCallbacks?.onDismissPreeditEditor?.invoke()
-        val trackGlide = chineseGlideDeleteEnabled()
-        var beforeGlide: ChineseGlideDeleteHistory.State? = null
-        var typedTail: ChineseGlideDeleteHistory.TypedTail? = null
-        var typedSyllables: List<String>? = null
-        if (trackGlide) postRimeJob("glide_delete_start") {
-            beforeGlide = chineseGlideState()
-            typedTail = beforeGlide?.let { chineseGlideDeletes.typedTail(it) }
-            typedSyllables = typedTail?.let { chineseCodeSyllables(it.code, service.rimeEngine.readQueuedResult(), allowIncomplete = true) }
-        }
-        val input = service.candidateState.value.inputText
-        submittingGlide = previewToken != null
-        try {
-            if (input.isNotEmpty() && input.last() != '\'') handleKeyPress("'", false)
-            code.forEach { handleKeyPress(it.toString(), false) }
-        } finally {
-            submittingGlide = false
-        }
-        // The FIFO barrier reads the final engine state after all of the glide's normal key events.
-        val glideSession = service.uiState.value.inputSessionId
-        val glideSchema = service.uiState.value.currentSchemaId
-        postRimeJob("glide_finish") {
-            val result = service.rimeEngine.readQueuedResult()
-            val caretSnapshot = service.rimeEngine.readPinyinEditSnapshot()
-            if (trackGlide) {
-                typedTail?.takeIf { typedSyllables != null }?.let {
-                    chineseGlideDeletes.record(it.before, beforeGlide, it.code, typedSyllables)
-                }
-                chineseGlideDeletes.record(beforeGlide, chineseGlideState(), code, chineseCodeSyllables(code, result))
-            }
-            if (previewToken == null) {
-                withEditor {
-                    if (result != null && service.rimeEngine.isCandidateRevisionCurrent(result.engineRevision))
-                        service.showInlinePinyinCaret(caretSnapshot, glideSession, glideSchema)
-                }
-                return@postRimeJob
-            }
-            try {
-                val transformed = result?.let { service.candidateTransform.transformFor(it) }
-                withEditor {
-                    if (result != null && service.rimeEngine.isCandidateRevisionCurrent(result.engineRevision)) {
-                        // 这一笔的键是成批送的，不经 sendTransformedResult：双拼打第一个键时留到出结果才清的
-                        // 上一次联想（deferAssociationClear）要在这里清，否则上屏后接着划，旧联想词还挂在候选栏。
-                        service.candidateState.value = service.candidateState.value.copy(associationCandidates = emptyList())
-                        service.sessionController.updateUIWithResult(
-                            transformed?.let { result.copy(candidates = it.candidates.toTypedArray()) } ?: result,
-                            transformed?.actions ?: emptyList(),
-                            updateInputBoxComposition = service.isGlidePreviewHeld(previewToken),
-                        )
-                        service.finishGlidePreview(previewToken, true)
-                        service.showInlinePinyinCaret(caretSnapshot, glideSession, glideSchema)
-                    } else {
-                        // 这一笔的键已经进了引擎，只是读到的结果过期了：按引擎现在的状态再刷一次，别让打进去的字看不见。
-                        FileLogger.w("GlideDrop", "glide finish stale result=${result != null}")
-                        service.finishGlidePreview(previewToken, false)
-                        service.updateUI()
-                    }
-                }
-            } finally {
-                withContext(Dispatchers.Main) { service.finishGlidePreview(previewToken, false) }
-            }
-        }
-    }
-
-    /**
-     * 打这一笔之前，在独立会话里把其后几个编码各预览一次，记下各自的第一个候选（[GlideAlternatives]）；
-     * 打完后候选栏在首选之后给出。组合里已经选过字（部分上屏）时不给，免得换编码时动到已选的部分。
-     */
-    private fun prepareGlideAlternatives(code: String, alternatives: List<String>) {
-        val holder = service.candidateTransform.glideAlternatives
-        val codes = alternatives.filter { it.isNotEmpty() && it != code }.distinct().take(GlideAlternatives.MAX)
-        if (codes.isEmpty()) { holder.clear(); return }
-        val schema = service.uiState.value.currentSchemaId
-        val session = service.uiState.value.inputSessionId
-        postRimeJob("glide_alternatives") {
-            holder.clear()
-            val snapshot = service.rimeEngine.readPinyinEditSnapshot()
-            val input = snapshot.getOrNull(0).orEmpty()
-            val caret = snapshot.getOrNull(1)?.toIntOrNull() ?: input.length
-            if ((snapshot.getOrNull(2)?.toIntOrNull() ?: 0) > 0) return@postRimeJob
-            val revision = service.rimeEngine.glidePreviewRevision()
-            val choices = codes.mapNotNull { alternative ->
-                val preview = runCatching { service.rimeEngine.glidePreview(alternative, revision) }.getOrNull() ?: return@mapNotNull null
-                val text = preview.candidates.firstOrNull()?.text?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-                val (next, nextCaret) = GlideAlternatives.inserted(input, caret, alternative)
-                if (preview.inputText != next) return@mapNotNull null
-                GlideAlternatives.Choice(text, next, nextCaret)
-            }
-            if (choices.isEmpty()) return@postRimeJob
-            val (typed, typedCaret) = GlideAlternatives.inserted(input, caret, code)
-            holder.entry = GlideAlternatives.Entry(typed, typedCaret, schema, session, choices)
-        }
-    }
-
-    /** 点了滑行备选：把这一笔的编码换成它，组合留着。换不了（组合已经变了）时不上屏，什么也不做。 */
-    private fun applyGlideAlternative(input: String, snapshot: CandidateState) {
-        val holder = service.candidateTransform.glideAlternatives
-        val before = holder.entry ?: return
-        val state = service.uiState.value
-        if (before.schema != state.currentSchemaId || before.session != state.inputSessionId) return
-        val choice = holder.choose(input, snapshot.candidates.firstOrNull()) ?: return
-        if (!service.rimeEngine.applyPinyinEdit(before.input, choice.input, choice.caret, expectedSchema = before.schema)) {
-            holder.entry = before
-            return
-        }
-        service.rimeEngine.readQueuedResult()?.let { sendTransformedResult(it) }
-    }
-
-    /**
-     * 点了九键滑行的备选（#214）：整个组合就是这一笔，直接上屏这个词，清掉九键的组合（与通讯录候选同一条上屏路）。
-     * 组合已经变了（不再是这一笔）时什么也不做。上屏的词不是 Rime 选出来的，不记进九键词频。
-     */
-    private suspend fun commitT9GlideAlternative(digits: String, text: String) {
-        val holder = service.candidateTransform.t9GlideAlternatives
-        val state = service.uiState.value
-        // 候选的引擎版本上面已经核对过（这一份候选还是当前组合的）；这里再核对这一笔还登记着、没有分段上屏过。
-        if (text.isEmpty() || service.t9PartialSegments.isNotEmpty() ||
-            !holder.matches(digits, state.currentSchemaId, state.inputSessionId)) {
-            FileLogger.w("InputLatency", "t9 glide alternative dropped: composition changed")
-            return
-        }
-        holder.clear()
-        commitPreparedText(text, t9 = true)
-        // 记住这条线点的是这个词，下次划同一条线先出它（#214）；无痕模式和密码框不记。
-        if (!com.kingzcheung.xime.settings.IncognitoState.active && !service.isSecretEditor())
-            service.serviceScope.launch(Dispatchers.IO) {
-                runCatching { com.kingzcheung.xime.glide.GlideLexicon.rememberT9Choice(service, digits, text) }
-            }
     }
 
     /**
@@ -1118,9 +842,6 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                 (it.candidates.isNotEmpty() || it.focusedT9AssociationIndex != null) &&
                 it.usesT9CandidateNavigation(service.uiState.value.inputProfile)
         }
-        // A language key does not edit text. Keep an outstanding voice final while the
-        // language observer decides whether this is the same native/English pair.
-        if (key != "ime_switch") service.voiceRecognitionHandler.abandonPendingOnManualInput()
         if (service.uiState.value.toolPanelInputFocused) {
             val candState = service.candidateState.value
             val hasComposing = candState.isComposing || candState.inputText.isNotEmpty()
@@ -1161,9 +882,6 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                     if (service.uiState.value.clipboardSearchVisible) service.mainHandler.post { service.submitClipboardSearch() }
                     else if (service.uiState.value.emojiSearchVisible) {
                         if (!hasComposing) service.mainHandler.post { service.closeEmojiSearch(openBoard = false) }
-                    }
-                    else service.mainHandler.post {
-                        if (service.inputReadiness.accepts(admission)) service.triggerToolPanelGenerate()
                     }
                     return
                 }
@@ -1261,8 +979,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         }
         if (latencyKind == "letter") KeyLatencyProbe.fired(service.uiState.value.inputProfile.layout.id)
         val inputContext = InputCommandOwner.requireOwner().context()
-        val commandContext = if (submittingGlide) inputContext + glideBatch.asContextElement(true) else inputContext
-        service.inputCommands.submit(commandContext, kind = latencyKind) command@{
+        service.inputCommands.submit(inputContext, kind = latencyKind) command@{
             KeyLatencyProbe.started()
             InputCommandOwner.requireOwner().requireCurrent(service.inputReadiness, service.uiState.value.inputSessionId)
             if (!service.inputReadiness.accepts(admission) || hasPendingCandidateCommit) return@command
@@ -1306,23 +1023,18 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                     val emailDomainTyping = EmailSuffixes.isSuggestionList(service.candidateState.value.associationCandidates)
                     service.candidateState.value = service.candidateState.value.copy(associationCandidates = emptyList())
                     val current = service.candidateState.value
-                    // 滑行出词后直接点字母：光标仍紧跟那个词时自动补空格；空格、删除或标点之后不补。
-                    // 连着划两个词时当前英文词是整对（I'm done），光标仍紧跟这一笔的词就算。
-                    val afterGlide = current.glidedWord.isNotEmpty() && current.pendingEnglishText.endsWith(current.glidedWord) &&
-                        service.currentInputConnection?.getTextBeforeCursor(current.glidedWord.length, 0)
-                            ?.toString() == current.glidedWord
                     // Japanese 英数 follows 全角／半角, so full-width letters can be typed directly.
                     val fullWidthLetter = service.textCommit.isJapaneseProfile() && service.textCommit.isFullWidthPunctuation()
                     // 西、德、法、意、俄语键盘和英文同一个「首字母大写」开关（以前只有英文会自动大写）；韩文没有大小写。
                     val autoCaps = !isShifted && !ExplicitLowercase.consume(key) && capitalizeEnglishHere()
                     // 越南语 Telex：这个字母给光标前的词加声调或变音（vieet → viêt），换掉光标前的词；只是追加字母时照常往下走。
-                    if (letterLanguage == com.kingzcheung.xime.settings.LetterLanguage.VIETNAMESE && !afterGlide && !fullWidthLetter) {
+                    if (letterLanguage == com.kingzcheung.xime.settings.LetterLanguage.VIETNAMESE && !fullWidthLetter) {
                         val typed = if (isShifted || autoCaps) key.uppercase().takeIf { it.length == 1 } ?: key else key.lowercase()
                         val word = current.pendingEnglishText
                         val telex = vietnameseTelex.type(word, typed[0])
                         if (telex != word + typed) {
                             if (service.replaceBeforeCursor(word, telex)) {
-                                val replaced = current.copy(pendingEnglishText = telex, glidedWord = "")
+                                val replaced = current.copy(pendingEnglishText = telex)
                                 service.candidateState.value = replaced
                                 return@withEditor replaced
                             }
@@ -1331,7 +1043,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                         }
                     }
                     val next = commitEnglishLetter(current, key, isShifted || autoCaps,
-                        service::supportsEnglishCandidateReplace, afterGlide = afterGlide,
+                        service::supportsEnglishCandidateReplace,
                         completionOn = SettingsPreferences.isSmartPredictionEnabled(service)) {
                         val letter = if (fullWidthLetter) fullWidthLetters(it) else it
                         service.commitTextAndPredict(letter, isPaste = false, allowPrediction = false).accepted
@@ -2366,17 +2078,6 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         ).skippingAssociation(SettingsPreferences.isDeleteSkipsAssociation(service), candState.isShowingRecentClipboard)
         if (target == DeletionTarget.WAIT) return
         if (hold?.allowsDeletion(target.consumesImeContent) == false) return
-        if (target == DeletionTarget.COMPOSITION && chineseGlideDeleteEnabled()) {
-            val current = chineseGlideState()
-            val lastGlide = chineseGlideDeletes.last(current)
-            if (current != null && lastGlide != null && service.rimeEngine.isCandidateRevisionCurrent(current.revision) &&
-                service.rimeEngine.applyPinyinEdit(current.input, lastGlide.remainingInput, lastGlide.removeStart,
-                    current.confirmed, current.confirmedText, expectedSchema = current.schema)) {
-                chineseGlideDeletes.removed(chineseGlideState())
-                service.rimeEngine.readQueuedResult()?.let { sendTransformedResult(it) }
-                return
-            }
-        }
         // 数字/符号键盘：直接发送系统退格，不经过 Rime
         // 防止 T9 残留状态被 Rime 退格修改导致 UI 不一致
         val layoutState = service.keyboardViewModel.keyboardState.value
@@ -2573,11 +2274,6 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             snapshot.candidateActions.getOrNull(index)
         } else {
             null
-        }
-        pendingAction?.glideInput?.let { input ->
-            if (isT9Schema(service.uiState.value.currentSchemaId)) commitT9GlideAlternative(input, pendingAction.commitText)
-            else applyGlideAlternative(input, snapshot)
-            return
         }
         val sessionSamples = com.kingzcheung.xime.keyboard.VolareTouchSession.snapshotSamples()
         if (pendingAction != null && pendingAction.isPluginCandidate) {

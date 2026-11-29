@@ -13,18 +13,10 @@ import com.kingzcheung.xime.runtime.adaptation.PerformanceTiers
 data class PerformanceSettings(
     val keyAnimation: Boolean,
     val keyGlow: Boolean,
-    /** 空闲多少分钟后卸掉 SenseVoice 第二遍、保留 Paraformer；0 = 永不。 */
-    val speechRefinerIdleMinutes: Int,
-    /** 空闲多少分钟后卸掉全部语音模型；0 = 常驻。 */
-    val speechEngineIdleMinutes: Int,
     /** 液态玻璃（主题与外观）；玻璃关着时它不起作用，算不开。 */
     val liquidGlass: Boolean = false,
     /** 点按弹出气泡（主题与外观）。 */
     val pressBubble: Boolean = false,
-    /** 滑行时实时显示词（26 键）。 */
-    val glidePreview: Boolean = false,
-    /** 手写边写边识别。 */
-    val handwritingLive: Boolean = false,
     /** 键缝动效的总开关（按键效果）；默认关，只有低配档会把它关掉。 */
     val keyGapLight: Boolean = false,
 )
@@ -42,16 +34,13 @@ object PerformanceProfile {
     private const val KEY_AUTO_TIER = "device_performance_auto_tier"
 
     val presets: Map<PerformanceTier, PerformanceSettings> = mapOf(
-        PerformanceTier.LOW to PerformanceSettings(keyAnimation = false, keyGlow = false,
-            speechRefinerIdleMinutes = 1, speechEngineIdleMinutes = 1),
-        PerformanceTier.MEDIUM to PerformanceSettings(keyAnimation = true, keyGlow = false,
-            speechRefinerIdleMinutes = 5, speechEngineIdleMinutes = 30),
-        PerformanceTier.HIGH to PerformanceSettings(keyAnimation = true, keyGlow = true,
-            speechRefinerIdleMinutes = 30, speechEngineIdleMinutes = 0),
+        PerformanceTier.LOW to PerformanceSettings(keyAnimation = false, keyGlow = false),
+        PerformanceTier.MEDIUM to PerformanceSettings(keyAnimation = true, keyGlow = false),
+        PerformanceTier.HIGH to PerformanceSettings(keyAnimation = true, keyGlow = true),
     )
 
     /** 档位只关不开的几项（见 [PerformanceSettings]）：高配不动，中配关液态玻璃，低配全关。 */
-    enum class Extra { LIQUID_GLASS, PRESS_BUBBLE, GLIDE_PREVIEW, HANDWRITING_LIVE, KEY_GAP_LIGHT }
+    enum class Extra { LIQUID_GLASS, PRESS_BUBBLE, KEY_GAP_LIGHT }
 
     val turnsOff: Map<PerformanceTier, Set<Extra>> = mapOf(
         PerformanceTier.HIGH to emptySet(),
@@ -62,59 +51,42 @@ object PerformanceProfile {
     private fun PerformanceSettings.isOn(extra: Extra): Boolean = when (extra) {
         Extra.LIQUID_GLASS -> liquidGlass
         Extra.PRESS_BUBBLE -> pressBubble
-        Extra.GLIDE_PREVIEW -> glidePreview
-        Extra.HANDWRITING_LIVE -> handwritingLive
         Extra.KEY_GAP_LIGHT -> keyGapLight
     }
 
-    private fun PerformanceSettings.core() = PerformanceSettings(keyAnimation, keyGlow, speechRefinerIdleMinutes, speechEngineIdleMinutes)
+    private fun PerformanceSettings.core() = PerformanceSettings(keyAnimation, keyGlow)
 
-    /** 选这一档之后这几项是什么样：前四项换成这档的值，[turnsOff] 里的关掉，其余照旧。 */
+    /** 选这一档之后这几项是什么样：前两项换成这档的值，[turnsOff] 里的关掉，其余照旧。 */
     fun applied(current: PerformanceSettings, tier: PerformanceTier): PerformanceSettings {
         val preset = checkNotNull(presets[tier])
         val off = turnsOff.getValue(tier)
         return preset.copy(
             liquidGlass = current.liquidGlass && Extra.LIQUID_GLASS !in off,
             pressBubble = current.pressBubble && Extra.PRESS_BUBBLE !in off,
-            glidePreview = current.glidePreview && Extra.GLIDE_PREVIEW !in off,
-            handwritingLive = current.handwritingLive && Extra.HANDWRITING_LIVE !in off,
             keyGapLight = current.keyGapLight && Extra.KEY_GAP_LIGHT !in off,
         )
     }
 
     fun read(context: Context): PerformanceSettings {
         val prefs = SettingsPreferences.getPrefsPublic(context)
-        val input = com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
         return PerformanceSettings(
             KeyEffectPreferences.animationEnabled(prefs), KeyEffectPreferences.glowEnabled(prefs),
-            SettingsPreferences.getSttRefinerIdleMinutes(context), SettingsPreferences.getSttEngineIdleMinutes(context),
             liquidGlass = FrostedGlassPreferences.readProfiles(context).dark.enabled && SettingsPreferences.glassLiquid(context),
             pressBubble = SettingsPreferences.shouldShowPressBubble(context),
-            glidePreview = input.glidePreview,
-            handwritingLive = input.handwritingRecognizeWhileWriting,
             keyGapLight = KeyGapLightPreferences.enabled(prefs))
     }
 
-    /** 空闲释放时间的几个档：1、5、10、30、60 分钟和“永不”（0）。明细滑条和 [score] 共用。 */
+    /** 空闲释放时间的几个档：1、5、10、30、60 分钟和“永不”（0）。 */
     val idleLevels = listOf(1, 5, 10, 30, 60, 0)
 
-    /** 落在第几档；旧设置里不在档上的值算最接近的那档（与滑条显示一致）。 */
+    /** 落在第几档；旧设置里不在档上的值算最接近的那档。 */
     fun idleLevelIndex(minutes: Int): Int = idleLevels.indexOf(minutes).takeIf { it >= 0 }
         ?: idleLevels.indices.filter { idleLevels[it] != 0 }.minBy { kotlin.math.abs(idleLevels[it] - minutes) }
 
-    /**
-     * 配置高低，0～100：0 = 这页能调到的最省（低配），100 = 全开。按这页管的几项算：
-     * 语音模型全部释放前常驻多久 40 分，二次校正模型常驻多久 30 分（最多跟全部释放一样久），
-     * 按键动效 15 分，炫光 15 分；释放时间按滑条档位等分。三档都用同一算法，所以选中某档时正好落在那档的刻度上。
-     */
+    /** 配置高低，0～100。 */
     fun score(settings: PerformanceSettings): Int {
-        val top = (idleLevels.size - 1).toDouble()
-        val engine = idleLevelIndex(settings.speechEngineIdleMinutes) / top
-        // 全部释放时校正模型也一起卸掉，比全部释放更晚的设置不多算。
-        val refiner = minOf(idleLevelIndex(settings.speechRefinerIdleMinutes) / top, engine)
-        val points = 40 * engine + 30 * refiner +
-            (if (settings.keyAnimation) 15 else 0) + (if (settings.keyGlow) 15 else 0)
-        return Math.round(points).toInt().coerceIn(0, 100)
+        val points = (if (settings.keyAnimation) 50 else 0) + (if (settings.keyGlow) 50 else 0)
+        return points.coerceIn(0, 100)
     }
 
     /** 当前值对应的档位；null = 自定义。前四项要和这档一样，这档要关的几项要关着；高配不管后面几项。 */
@@ -185,12 +157,7 @@ object PerformanceProfile {
      * 语音释放也写同一档，否则新装就显示“自定义”，好像用户改过。
      */
     internal fun writeFirstRunAuto(editor: android.content.SharedPreferences.Editor, tier: PerformanceTier) {
-        val settings = checkNotNull(presets[tier])
-        // 动效、炫光由 DeviceDefaults 按 DeviceKeyEffectDefaults 写，与这一档相同（PerformanceProfileTest 检查）。
-        editor.putInt(SettingsPreferences.KEY_STT_REFINER_IDLE_MINUTES, settings.speechRefinerIdleMinutes)
-            .putInt(SettingsPreferences.KEY_STT_ENGINE_IDLE_MINUTES, settings.speechEngineIdleMinutes)
-            .putBoolean(SettingsPreferences.KEY_STT_KEEP_ENGINE_ALIVE, settings.speechEngineIdleMinutes == 0)
-            .putBoolean(KEY_AUTO, true)
+        editor.putBoolean(KEY_AUTO, true)
             .putString(KEY_AUTO_TIER, tier.name)
         // 按键浮标 11-09 起默认开，不再“本来就关着”：这档要关它（低配）时新装就关上，性能页才显示“自动”而不是“自定义”。
         if (Extra.PRESS_BUBBLE in turnsOff.getValue(tier)) editor.putBoolean(SettingsPreferences.KEY_SHOW_PRESS_BUBBLE, false)
@@ -234,8 +201,6 @@ object PerformanceProfile {
             PerformanceCosts.set(context, when (extra) {
                 Extra.LIQUID_GLASS -> PerformanceCosts.Item.LIQUID_GLASS
                 Extra.PRESS_BUBBLE -> PerformanceCosts.Item.PRESS_BUBBLE
-                Extra.GLIDE_PREVIEW -> PerformanceCosts.Item.GLIDE_PREVIEW
-                Extra.HANDWRITING_LIVE -> PerformanceCosts.Item.HANDWRITING_LIVE
                 // 只关总开关，各种动效的分项和细调项留着，再打开时还是原来那样。
                 Extra.KEY_GAP_LIGHT -> PerformanceCosts.Item.KEY_GAP_LIGHT
             }, false)
@@ -246,6 +211,5 @@ object PerformanceProfile {
         val prefs = SettingsPreferences.getPrefsPublic(context)
         KeyEffectPreferences.setAnimationEnabled(prefs, settings.keyAnimation)
         KeyEffectPreferences.setGlowEnabled(prefs, settings.keyGlow)
-        SettingsPreferences.setSttIdleLadder(context, settings.speechRefinerIdleMinutes, settings.speechEngineIdleMinutes)
     }
 }

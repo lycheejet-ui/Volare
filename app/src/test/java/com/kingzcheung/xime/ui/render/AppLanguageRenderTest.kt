@@ -45,8 +45,8 @@ class AppLanguageRenderTest {
             XimeTheme(darkTheme = false) {
                 Box(Modifier.width(420.dp).fillMaxHeight()) {
                     SettingsMainContent(onNavigateToSchema = {}, onNavigateToTheme = {}, onNavigateToKeyEffect = {},
-                        onNavigateToLayoutDisplay = {}, onNavigateToDictionary = {}, onNavigateToPlugins = {},
-                        onNavigateToSmartPrediction = {}, onNavigateToSpeechToText = {}, onNavigateToAbout = {})
+                        onNavigateToLayoutDisplay = {}, onNavigateToDictionary = {},
+                        onNavigateToSmartPrediction = {}, onNavigateToAbout = {})
                 }
             }
         }

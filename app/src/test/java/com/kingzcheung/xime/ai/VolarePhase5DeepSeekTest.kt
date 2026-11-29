@@ -445,7 +445,7 @@ class VolarePhase5DeepSeekTest {
         assertFalse("Unverified hallucination must be dropped", "幻觉乱造词" in reordered.candidates)
         val idx = reordered.candidates.indexOf("策士")
         assertEquals("AI", reordered.candidateComments[idx])
-        assertEquals(CandidateAction.plugin("策士"), reordered.candidateActions[idx])
+        assertEquals(CandidateAction.direct("策士"), reordered.candidateActions[idx])
     }
 
     @Test

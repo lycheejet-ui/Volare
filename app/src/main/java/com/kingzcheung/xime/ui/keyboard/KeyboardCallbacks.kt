@@ -9,32 +9,10 @@ data class KeyboardCallbacks(
     val onKeyPress: (String, Boolean) -> Unit,
     val onLetterNeighbors: ((String, String) -> Unit)? = null,
     val onXiaoheKeyRects: ((String) -> Unit)? = null,
-    /**
-     * 英文滑行：识别出的候选（去撇号的小写写法和轨迹代价）与按 Shift 改大小写的规则；
-     * 输入法按上下文（连着划时连同上一个词）选出上屏的词，其余作为可替换的英文候选。
-     */
-    val onGlideWord: ((List<com.kingzcheung.xime.glide.GlideCandidate>, (String) -> String) -> Unit)? = null,
-    /** 中文滑行：识别出的一个词的编码（全拼或双拼），按点按同一路径接进当前编码；其后几个编码作候选栏里的备选。 */
-    val onGlideCode: ((String, List<String>, Long?) -> Unit)? = null,
-    /** 九键滑行：这一笔要打入的数字串和同一笔的备选词，在打入之前登记；候选栏在首选之后给出（#214）。 */
-    val onT9GlideAlternatives: ((String, List<String>) -> Unit)? = null,
-    /** 英文滑行实时预览：每笔开头取一次，返回按上下文算“现在抬手会上屏什么”的函数（可在后台线程调用）。 */
-    val glidePreviewer: (() -> ((List<com.kingzcheung.xime.glide.GlideCandidate>, (String) -> String) -> GlideEnglishPreview)?)? = null,
-    val onGlideEnglishPreview: ((GlideEnglishPreview, Long) -> Unit)? = null,
-    val onGlidePreviewCode: ((String, Long, Int) -> Unit)? = null,
-    val onGlidePreviewEnd: (() -> Unit)? = null,
-    val onGlidePreviewHold: (() -> Long?)? = null,
-    val onEnglishGlidePreviewHold: (() -> Long?)? = null,
-    val onGlidePreviewFinish: ((Long, Boolean) -> Unit)? = null,
     val inputAdmissionTicket: () -> Long? = { 0L },
     val captureInputContext: () -> kotlin.coroutines.CoroutineContext = { kotlin.coroutines.EmptyCoroutineContext },
-    /** 九键组句和中文滑行选编码的上文：组合为空时光标前的已上屏文字；null 表示未知或正在组合。 */
+    /** 九键组句上文：组合为空时光标前的已上屏文字；null 表示未知或正在组合。 */
     val t9LeftContext: () -> String? = { null },
-    /**
-     * 九键滑行抬手时组合里已有的数字（先打 hua 再划 xing 时是 482）；分段上屏过一部分、不是纯数字、没在打字时为空。
-     * 同一条线上的编码按它挑（[com.kingzcheung.xime.glide.T9Glide.preferJoint]）。
-     */
-    val t9GlideComposition: () -> String = { "" },
     val inputCommands: com.kingzcheung.xime.rime.InputCommandQueue? = null,
     val onT9UnconsumedDelete: (suspend (com.kingzcheung.xime.keyboard.RepeatInput?) -> Unit)? = null,
     val onKeyPressDown: ((String) -> Unit)? = null,
@@ -119,19 +97,11 @@ data class KeyboardCallbacks(
     val onSettings: (() -> Unit)? = null,
     val onSettingsPage: ((String) -> Unit)? = null,
     val onSwitchSchema: ((String) -> Unit)? = null,
-    /** 在「布局」一排点了布局：和 [onSwitchSchema] 一样换方案，但开着手写时回到键盘，不再重开手写。 */
-    val onSwitchSchemaForLayout: ((String) -> Unit)? = null,
-    val onHandwritingExpand: ((Boolean) -> Unit)? = null,
-    val onHandwritingToggle: (() -> Unit)? = null,
     val onToggleSchemaSwitch: ((SchemaSwitchUiState) -> Unit)? = null,
     val onHideKeyboard: (() -> Unit)? = null,
     val onSwitchKeyboard: (() -> Unit)? = null,
     val onToolbarEditingAction: ((String) -> Unit)? = null,
     val onCommitImage: ((String) -> Unit)? = null,
-    val onVoiceModeChange: ((Boolean) -> Unit)? = null,
-    val onVoiceStickyToggle: (() -> Unit)? = null,
-    val onVoiceHoldEnd: (() -> Unit)? = null,
-    val onVoiceHoldCancel: (() -> Unit)? = null,
     val onPageDown: (() -> Unit)? = null,
     val onPageUp: (() -> Unit)? = null,
     val onCursorMove: ((Int) -> Unit)? = null,
@@ -140,33 +110,8 @@ data class KeyboardCallbacks(
     val onUpdateToolbarButtons: ((List<String>) -> Unit)? = null,
     /** 工具栏与菜单同时更新：排列编辑器跨区拖动后一次保存。 */
     val onUpdateQuickActions: ((com.kingzcheung.xime.keyboard.QuickActionLayout) -> Unit)? = null,
-    /**
-     * 插件工具栏按钮点击（manifest 声明的 action，如 open_panel）触发。
-     * 宿主据此打开对应插件的通用面板。
-     */
-    val onOpenToolPanel: ((pluginId: String) -> Unit)? = null,
-    /**
-     * 通用工具面板关闭。
-     */
-    val onToolPanelClose: (() -> Unit)? = null,
-    /**
-     * 通用工具面板候选条目点击（AI 生成结果上屏，宿主处理选区替换/追加）。
-     */
-    val onToolPanelItemClick: ((com.kingzcheung.xime.plugin.core.api.PluginResultItem) -> Unit)? = null,
-    /**
-     * passive 纯展示面板的 action 节点点击（InfoPanel）：通知插件 actionId 并刷新面板数据。
-     */
-    val onToolPanelAction: ((actionId: String) -> Unit)? = null,
-    /** 工具栏长按插件按钮：取插件给的长按列表（翻译的目标语言）；没有就是 null。 */
-    val onToolPanelQuickOptions: (suspend (pluginId: String) -> com.kingzcheung.xime.keyboard.PressMenuOptions?)? = null,
-    /** 长按列表里选了一项：翻译栏开着就换，没开就打开再换。 */
-    val onToolPanelQuickSelect: ((pluginId: String, key: String, option: String) -> Unit)? = null,
-    /**
-     * 通用工具面板输入框焦点变化。
-     */
+    /** Tool-panel input focus change (used by clipboard and emoji search). */
     val onToolPanelFocusChange: ((Boolean) -> Unit)? = null,
-    /** 翻译栏（display: live）里的字变了。 */
-    val onToolPanelTextChange: ((String) -> Unit)? = null,
     /** Clipboard search bar: open (from the clipboard board), close, submit to the board, paste a result. */
     val onClipboardSearchOpen: (() -> Unit)? = null,
     val onClipboardSearchClose: (() -> Unit)? = null,
@@ -177,10 +122,8 @@ data class KeyboardCallbacks(
     val onEmojiSearchClose: (() -> Unit)? = null,
     val onEmojiSearchQueryChange: ((String) -> Unit)? = null,
     val onEmojiSearchSelect: ((String) -> Unit)? = null,
-    /** 剪贴板长按「翻译」：用 AI 改写翻这条记录；[clipboardTranslateAvailable] 为 false 时菜单里没有这一项。 */
-    val onClipboardTranslate: ((String) -> Unit)? = null,
-    val clipboardTranslateAvailable: () -> Boolean = { false },
     val onKeyboardModeChange: ((Boolean) -> Unit)? = null,
+    val onSwitchSchemaForLayout: ((String) -> Unit)? = null,
     val onDismissDeploying: (() -> Unit)? = null,
     val onFloatingModeChange: ((Boolean) -> Unit)? = null,
     val onFloatingKeyboardDrag: ((dx: Float, dy: Float) -> Unit)? = null,
@@ -235,11 +178,6 @@ data class KeyboardCallbacks(
     val onTCandidateTransform: ((RimeProcessResult) -> List<com.kingzcheung.xime.service.T9CandidateInjection>?)? = null,
     val onShowQuickSendForm: (() -> Unit)? = null,
     val onReviewOcrText: ((String) -> Unit)? = null,
-    /**
-     * 从剪贴板面板主动拉取远端剪贴板内容（仅剪贴板同步已启用时非空）。
-     * 由剪贴板面板导航头的「拉取」按钮触发。
-     */
-    val onClipboardPullRemote: (() -> Unit)? = null,
     val onHideQuickSendForm: (() -> Unit)? = null,
     val onQuickSendEditItem: ((Long, String, String) -> Unit)? = null,
     val onQuickSendFormFocusChange: ((Boolean) -> Unit)? = null,

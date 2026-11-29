@@ -1,6 +1,5 @@
 package com.kingzcheung.xime.service
 
-import com.kingzcheung.xime.keyboard.HANDWRITING_SCHEMA_ID
 import com.kingzcheung.xime.keyboard.underlyingPage
 import com.kingzcheung.xime.rime.RimeEngine
 import com.kingzcheung.xime.rime.T9InputController
@@ -12,7 +11,6 @@ import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.settings.isPunctuationWidthSwitch
 import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
 import com.kingzcheung.xime.ui.keyboard.isT9Schema
-import com.kingzcheung.xime.ui.keyboard.isHandwritingSchema
 import com.kingzcheung.xime.util.FileLogger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -283,35 +281,10 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             // 不实际消费 engineIndex，仅用于插件候选分流）
             val baseCands = display.displayCandidates
             val baseComments = display.displayComments
-            val byAnchor = t9PluginInjections.filter { it.contactName == null && it.glideInput == null }.groupBy { it.anchorEngineIndex }
-            val mergedCands = ArrayList<String>(baseCands.size + t9PluginInjections.size)
-            val mergedComments = ArrayList<String>(mergedCands.size)
-            val mergedActions = ArrayList<CandidateAction>(mergedCands.size)
-            for ((idx, cand) in baseCands.withIndex()) {
-                byAnchor[idx]?.forEach { inj ->
-                    mergedCands.add(inj.snapshot.text)
-                    mergedComments.add(inj.snapshot.comment)
-                    mergedActions.add(CandidateAction.plugin(inj.snapshot.text))
-                }
-                mergedCands.add(cand)
-                mergedComments.add(baseComments.getOrElse(idx) { "" })
-                mergedActions.add(CandidateAction.engine(idx))
-            }
-            byAnchor[null]?.forEach { inj ->
-                mergedCands.add(inj.snapshot.text)
-                mergedComments.add(inj.snapshot.comment)
-                mergedActions.add(CandidateAction.plugin(inj.snapshot.text))
-            }
-            // 九键滑行的备选（#214）：插在首选之后；已经分段上屏了一部分时不给（这一笔已不是整个组合）。
-            if (service.t9PartialSegments.isEmpty() && mergedCands.isNotEmpty()) {
-                val glide = t9PluginInjections.filter { it.glideInput != null && it.snapshot.text !in mergedCands }
-                glide.forEachIndexed { i, inj ->
-                    mergedCands.add(1 + i, inj.snapshot.text)
-                    mergedComments.add(1 + i, inj.snapshot.comment)
-                    mergedActions.add(1 + i, CandidateAction.glide(inj.snapshot.text, inj.glideInput!!))
-                }
-            }
-            // 通讯录的人名、号码（不学习）：已经分段上屏了一部分时不给，免得只上屏名字丢了前面的字。
+            val mergedCands = baseCands.toMutableList()
+            val mergedComments = baseComments.toMutableList()
+            val mergedActions = List(baseCands.size) { CandidateAction.engine(it) }
+            // 通讯录的人名（不学习）：已经分段上屏了一部分时不给，免得只上屏名字丢了前面的字。
             val contacts = if (service.t9PartialSegments.isNotEmpty()) emptyList() else t9PluginInjections.mapNotNull { inj ->
                 inj.contactName?.let { com.kingzcheung.xime.contacts.ContactItem(inj.snapshot.text, inj.snapshot.comment, it) }
             }
@@ -380,8 +353,6 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         // 展开态时刷新跨页全量候选并重置页码（编码已变化）
         scheduleOmission(isAsciiMode)
         service.refreshExpandedCandidates()
-        // composing 快照 → 插件（input_changed 事件；T9 与候选栏同源显示态）
-        service.pluginEvents.dispatchInputChanged(if (isT9Schema) displayText else inputText)
 
         if (pendingEnglish.isNotEmpty() && !service.isSecretEditor() && service.supportsEnglishCandidateReplace() &&
             !EmailSuffixes.isSuggestionList(service.candidateState.value.associationCandidates)) {
@@ -593,8 +564,6 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         service.refreshExpandedCandidates()
         // 候选展开页：编码删空（候选与联想均空）时自动收起，不留空页
         service.maybeCollapseCandidatePage()
-        // composing 快照 → 插件（input_changed 事件；空编码表示本轮输入结束）
-        service.pluginEvents.dispatchInputChanged(if (isT9Schema) displayText else result.inputText)
 
         if (pendingEnglish.isNotEmpty() && !service.isSecretEditor() && service.supportsEnglishCandidateReplace() &&
             !EmailSuffixes.isSuggestionList(service.candidateState.value.associationCandidates)) {
@@ -631,23 +600,10 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         val revision = schemaRefreshRevision.incrementAndGet()
         val context = service
         service.serviceScope.launch(Dispatchers.IO) {
-            val page = service.keyboardViewModel.page.value
-            val isHandwritingMode = (page.underlyingPage() as? com.kingzcheung.xime.keyboard.KeyboardPage.Main)?.type == com.kingzcheung.xime.keyboard.MainType.HANDWRITING
             val engineSchemaId = service.rimeEngine.getCurrentSchema()
             // session 未就绪时 getCurrentSchema() 返回空串：用持久化方案兜底，
             // 避免空值覆盖已正确的 currentSchemaId/schemaName 导致键盘退化为全键盘
-            val currentSchemaId = when {
-                // 引擎已切到非手写方案时以引擎为准：键盘若仍停留手写页（部署期间
-                // fallback 的残留），钉死 handwriting 会让 UI 与引擎永久脱节，
-                // 表现为选完方案后键盘卡在手写页
-                engineSchemaId.isNotEmpty() && !isHandwritingSchema(engineSchemaId) -> engineSchemaId
-                // 手写页在态时报告当前持久化的手写方案 id（内置为 handwriting，
-                // 第三方手写方案报告其自身 id，方案名/图标显示才正确）
-                isHandwritingMode -> SettingsPreferences.getCurrentSchema(context)
-                    .takeIf { isHandwritingSchema(it) } ?: HANDWRITING_SCHEMA_ID
-                engineSchemaId.isNotEmpty() -> engineSchemaId
-                else -> SettingsPreferences.getCurrentSchema(context)
-            }
+            val currentSchemaId = engineSchemaId.ifEmpty { SettingsPreferences.getCurrentSchema(context) }
             val name = SchemaManager.getSchemaDisplayName(context, currentSchemaId)
 
             val schemas = SchemaManager.keyboardMenuSchemas(context)

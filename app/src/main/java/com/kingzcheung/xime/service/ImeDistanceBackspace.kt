@@ -90,7 +90,7 @@ internal class ImeDistanceBackspace(private val service: XimeInputMethodService,
                     val pending = english.dropLast(text.removedUnits.coerceAtMost(english.length))
                     service.candidateState.value = cs.copy(pendingEnglishText = pending.takeIf {
                         text.remainingContext.endsWith(it) }.orEmpty(), associationCandidates = emptyList(),
-                        deletionRecovery = emptyList(), isShowingRecentClipboard = false, glidedWord = "")
+                        deletionRecovery = emptyList(), isShowingRecentClipboard = false)
                 }
             }
         }

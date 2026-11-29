@@ -28,8 +28,8 @@ class EditorPreparationPageTest {
         assertEquals(OverlayRoute.Clipboard(0), result.route)
     }
 
-    @Test fun preparedHandwritingAndNumberLayoutsRemainBehindTheVisibleTool() {
-        for (prepared in listOf(KeyboardPage.Main(MainType.HANDWRITING),
+    @Test fun preparedStrokeAndNumberLayoutsRemainBehindTheVisibleTool() {
+        for (prepared in listOf(KeyboardPage.Main(MainType.STROKE),
                 KeyboardPage.Panel(PanelType.NUMBER, MainType.FULL))) {
             val result = overlay().afterEditorPreparation(prepared) as KeyboardPage.Overlay
             assertEquals(OverlayRoute.Clipboard(0), result.route)

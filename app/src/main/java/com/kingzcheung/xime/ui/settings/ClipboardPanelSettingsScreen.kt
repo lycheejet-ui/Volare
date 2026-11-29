@@ -97,15 +97,6 @@ fun ClipboardPanelSettingsContent(onBack: () -> Unit, onNavigateToGroups: () -> 
             // 下面几项原来在「剪贴板与同步」页，原样挪来。
             VerificationCodeSettings()
             ClipboardSensitiveSetting()
-            SettingsSection(title = "同步", content = {
-                SettingsItem(
-                    icon = Icons.TwoTone.Sync,
-                    title = "剪贴板同步",
-                    subtitle = "扫码连接电脑，和其他手机、平板互相同步",
-                    onClick = onNavigateToSync,
-                    showArrow = true,
-                )
-            })
             ClipboardExportSetting()
             ClipboardImportSetting()
             Spacer(Modifier.height(8.dp))

@@ -34,16 +34,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import com.kingzcheung.xime.clipboard.ClipboardManager
 import com.kingzcheung.xime.data.EmojiCategory
+import com.kingzcheung.xime.data.EmojiData
 import com.kingzcheung.xime.data.EmojiSearchIndex
 import com.kingzcheung.xime.data.EmojiSkinTone
 import com.kingzcheung.xime.data.RecentUsageStore
-import com.kingzcheung.xime.plugin.ExtensionManager
-import com.kingzcheung.xime.plugin.core.api.PluginResultItem
 import com.kingzcheung.xime.ui.common.CompactMenuStyle
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -94,7 +90,7 @@ private fun EmojiContent(
 ) {
     val context = LocalContext.current
     val clipboardManager = remember { ClipboardManager.getInstance(context) }
-    val allCategories by ExtensionManager.emojiCategoriesFlow.collectAsStateWithLifecycle()
+    val allCategories = remember { EmojiData.categories }
     var recentEmojis by remember {
         mutableStateOf(RecentUsageStore.get(context, RecentUsageStore.KEY_RECENT_EMOJIS))
     }
@@ -103,13 +99,11 @@ private fun EmojiContent(
     }
     var searchOpen by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
-    // One category strip for built-ins and plugins, in exactly the pager's order.
-    // No separate plugin-group bar or bottom navigation consuming content height.
     val categories = remember(allCategories, recentEmojis, favoriteEmojis) {
         listOf(
             EmojiCategory(name = "最近使用", icon = "🕘", emojis = recentEmojis),
             EmojiCategory(name = "收藏", icon = "⭐", emojis = favoriteEmojis),
-        ) + allCategories.filter { !it.isPlugin } + allCategories.filter { it.isPlugin }
+        ) + allCategories
     }
     // 打开时有最近使用就停在「最近使用」；还没有记录时才去第一个内置分类（笑脸，索引 2）。
     val defaultBuiltinIndex = 2
@@ -170,21 +164,7 @@ private fun EmojiContent(
             LazyRow(Modifier.weight(1f).testTag("emoji-categories"), state = tabs,
                 horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                 itemsIndexed(categories) { index, category ->
-                    val samePlugin = category.isPlugin && categories.count { it.isPlugin && it.pluginId == category.pluginId } > 1
-                    val label = if (category.isPlugin) {
-                        if (samePlugin) category.name else category.pluginIcon?.text ?: category.icon
-                    } else category.icon
-                    // Asset-only plugin icons keep their image; the category name is
-                    // always exposed for accessibility and multi-category plugins.
-                    val asset = category.pluginIcon?.assetName.takeIf { category.isPlugin && !samePlugin }
-                    if (asset != null) {
-                        Box(Modifier.size(32.dp).testTag("emoji-category:$index").clip(RoundedCornerShape(8.dp))
-                            .background(if (index == pager.currentPage) accentColor.copy(alpha = .22f) else Color.Transparent)
-                            .tolerantClick { onHapticFeedback?.invoke(); scope.launch { pager.animateScrollToPage(index) } }
-                            .padding(4.dp)) {
-                            AsyncImage(asset, category.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-                        }
-                    } else ExpressionTab(label, index == pager.currentPage, textColor, accentColor,
+                    ExpressionTab(category.icon, index == pager.currentPage, textColor, accentColor,
                         Modifier.testTag("emoji-category:$index"), description = category.name) {
                         onHapticFeedback?.invoke()
                         scope.launch { pager.animateScrollToPage(index) }
@@ -236,36 +216,7 @@ private fun EmojiContent(
             val category = categories[page]
             BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 4.dp)) {
                 val grid = emojiGridGeometry(maxWidth.value, maxHeight.value)
-                val pluginItems = category.emojiItems
-                if (category.isPlugin && pluginItems != null) {
-                    val hasImages = pluginItems.any { it.imageUrl != null }
-                    val columns = if (category.layoutColumns > 0) category.layoutColumns
-                        else if (hasImages) (maxWidth.value / 64f).toInt().coerceAtLeast(1) else grid.columns
-                    val itemHeight = if (category.layoutItemHeightDp > 0) category.layoutItemHeightDp
-                        else if (hasImages) 60 else 40
-                    val rows = remember(pluginItems, columns) { pluginItems.chunked(columns) }
-                    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(if (hasImages) 6.dp else 2.dp)) {
-                        items(rows, key = { it.firstOrNull()?.id ?: it.hashCode() }) { row ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                row.forEach { item ->
-                                    PluginEmojiButton(item, onClick = {
-                                        val imageUrl = item.imageUrl
-                                        when {
-                                            imageUrl != null && onImageEmojiSelect != null -> onImageEmojiSelect(imageUrl)
-                                            imageUrl != null -> {
-                                                val success = clipboardManager.copyImageToSystemClipboard(imageUrl, item.text)
-                                                Toast.makeText(context, if (success) "已复制表情，可粘贴发送" else "复制失败", Toast.LENGTH_SHORT).show()
-                                            }
-                                            else -> onEmojiSelect(item.insertText ?: item.text)
-                                        }
-                                    }, defaultHeightDp = itemHeight, backgroundColor = backgroundColor,
-                                        textColor = textColor, modifier = Modifier.weight(1f))
-                                }
-                                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
-                            }
-                        }
-                    }
-                } else if (category.emojis.isEmpty()) {
+                if (category.emojis.isEmpty()) {
                     PanelEmptyHint("暂无表情记录", textColor, Modifier.fillMaxSize())
                 } else {
                     val rows = remember(category.emojis, grid.columns) { category.emojis.chunked(grid.columns) }
@@ -378,58 +329,3 @@ fun EmojiButton(
     }
 }
 
-@Composable
-fun PluginEmojiButton(
-    emojiItem: PluginResultItem,
-    onClick: () -> Unit,
-    defaultHeightDp: Int = 40,
-    backgroundColor: Color = Color.Unspecified,
-    textColor: Color = Color.Unspecified,
-    modifier: Modifier = Modifier
-) {
-    val context = LocalContext.current
-    val isLightTheme =
-        (backgroundColor.red + backgroundColor.green + backgroundColor.blue) / 3f > 0.5f
-    val buttonBackgroundColor = if (isLightTheme) Color.White.copy(alpha = 0.8f)
-    else Color.LightGray.copy(alpha = 0.15f)
-    val contentColor = if (isLightTheme) Color.Black else textColor
-
-    Box(
-        modifier = modifier
-            .height(defaultHeightDp.dp)
-            .then(
-                if (emojiItem.imageUrl != null) Modifier.aspectRatio(1f)
-                else Modifier.fillMaxWidth()
-            )
-            .clip(RoundedCornerShape(4.dp))
-            .background(buttonBackgroundColor)
-            .tolerantClick(onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 2.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        if (emojiItem.imageUrl != null) {
-            AsyncImage(
-                model = ImageRequest.Builder(context)
-                    .data(emojiItem.imageUrl)
-                    // 高频网格滚动场景：关闭渐显动画，降低加载突发期的重绘压力
-                    .crossfade(false)
-                    .build(),
-                contentDescription = emojiItem.text,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(2.dp),
-                contentScale = ContentScale.Fit
-            )
-        } else {
-            Text(
-                text = emojiItem.text,
-                fontSize = 12.sp,
-                color = contentColor,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                softWrap = true,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}

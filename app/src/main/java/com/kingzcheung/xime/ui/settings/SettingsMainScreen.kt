@@ -90,11 +90,8 @@ fun SettingsMainContent(
     onNavigateToKeyEffect: () -> Unit,
     onNavigateToLayoutDisplay: () -> Unit,
     onNavigateToDictionary: () -> Unit,
-    onNavigateToPlugins: () -> Unit,
     onNavigateToModelLocal: () -> Unit = {},
-    onNavigateToHandwritingTraining: () -> Unit = {},
     onNavigateToSmartPrediction: () -> Unit,
-    onNavigateToSpeechToText: () -> Unit,
     onNavigateToAbout: () -> Unit,
     onNavigateToClipboard: () -> Unit = {},
     onNavigateToBackup: () -> Unit = {},
@@ -441,7 +438,6 @@ internal data class MainEntryStatus(
     val imeEnabled: Boolean = false,
     val imeSelected: Boolean = false,
     val themeName: String = "",
-    val sttEnabled: Boolean = false,
 )
 
 internal fun readMainEntryStatus(context: android.content.Context): MainEntryStatus {
@@ -451,7 +447,6 @@ internal fun readMainEntryStatus(context: android.content.Context): MainEntrySta
         imeEnabled = isCyimeEnabled(context),
         imeSelected = isCyimeSelected(context),
         themeName = if (glass) context.getString(R.string.status_glass_suffix, theme) else theme,
-        sttEnabled = SettingsPreferences.isSttEnabled(context),
     )
 }
 

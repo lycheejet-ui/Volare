@@ -1,13 +1,13 @@
 package com.kingzcheung.xime.service
 
 import android.content.Context
-import com.kingzcheung.xime.glide.GlideLexicon
+import com.kingzcheung.xime.association.EnglishLexicon
 import com.kingzcheung.xime.settings.SettingsPreferences
 
 /**
  * #101 英文下一词（默认关）：英文打完一个词按空格后，候选栏给出常跟在它后面的词。
- * 数据是英文滑行已经在用的双词表（english_bigrams.txt），不另带数据；
- * 只给 english.txt 里的词（去掉了脏话），滑行补的 fuck 之类不出。
+ * 数据是英文双词表（english_bigrams.txt），
+ * 只给 english.txt 里的词（去掉了脏话）。
  */
 internal object EnglishNextWords {
     const val PREF_KEY = "english_next_word"
@@ -24,8 +24,8 @@ internal object EnglishNextWords {
     /** 须在后台线程调用（第一次要读双词表）。 */
     fun predict(context: Context, previous: String): List<String> {
         val key = key(previous) ?: return emptyList()
-        return choose(GlideLexicon.bigrams(context).next(key, LIMIT * 3), cleanWords(context),
-            GlideLexicon.contractions(context)::display)
+        return choose(EnglishLexicon.bigrams(context).next(key, LIMIT * 3), cleanWords(context),
+            EnglishLexicon.contractions(context)::display)
     }
 
     /**

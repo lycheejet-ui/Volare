@@ -18,11 +18,8 @@ import com.kingzcheung.xime.keyboard.MainType
 import com.kingzcheung.xime.keyboard.OverlayRoute
 import com.kingzcheung.xime.keyboard.PanelType
 import com.kingzcheung.xime.keyboard.ToolbarButton
-import com.kingzcheung.xime.keyboard.ToolbarButtonItem
-import com.kingzcheung.xime.plugin.core.api.PluginResultItem
 import com.kingzcheung.xime.settings.KeysConfigHelper
 import com.kingzcheung.xime.settings.SchemaInfo
-import com.kingzcheung.xime.speech.RecognitionState
 import com.kingzcheung.xime.rime.T9InputController
 import com.kingzcheung.xime.ui.keyboard.KeyboardCallbacks
 import com.kingzcheung.xime.ui.keyboard.KeyboardDispatchAction
@@ -30,7 +27,6 @@ import com.kingzcheung.xime.ui.keyboard.KeyboardLayoutState
 import com.kingzcheung.xime.ui.keyboard.transition
 import com.kingzcheung.xime.ui.keyboard.KeyboardLayoutAction
 import com.kingzcheung.xime.ui.keyboard.KeyboardViewState
-import com.kingzcheung.xime.ui.keyboard.isHandwritingSchema
 import com.kingzcheung.xime.ui.keyboard.initialKeyboardLayoutState
 import com.kingzcheung.xime.util.FileLogger
 
@@ -58,11 +54,6 @@ data class KeyboardUiState(
     val isDarkTheme: Boolean = false,
     val darkMode: Int = 2,
     val themeId: String = com.kingzcheung.xime.ui.theme.VolareDesignSystem.CLEAN_THEME_ID,
-    val handwritingExpanded: Boolean = false,
-    val handwritingControlsWidthDp: Int = 0,
-    val handwritingControlsOffsetX: Int = 0,
-    /** 平时（不全屏）键盘的高度：全屏手写时表情、编辑等面板按这个高度放在底部。 */
-    val handwritingNormalHeightDp: Int = 0,
     val clipboardImagesExpanded: Boolean = false,
     val keyboardHeightDp: Int = 0,
     val keyboardBottomPaddingDp: Int = 0,
@@ -72,37 +63,20 @@ data class KeyboardUiState(
     val clipboardItems: List<ClipboardItem> = emptyList(),
     val quickSendItems: List<ClipboardItem> = emptyList(),
     val recentClipboardItems: List<ClipboardItem> = emptyList(),
-    val isVoiceMode: Boolean = false,
-    val voiceSticky: Boolean = false,
-    val voiceBottomActive: Boolean = false,
-    val voiceLeftActive: Boolean = false,
-    val voiceRightActive: Boolean = false,
-    val voicePluginName: String = "",
-    val voiceNotice: String? = null,
     val schemePreparing: String? = null,
-    val voiceRecognitionState: RecognitionState = RecognitionState.IDLE,
-    val voiceRecognizedText: String = "",
-    val isSttEnabled: Boolean = true,
     val toolbarButtons: List<String> = ToolbarButton.DEFAULT_VISIBLE.map { it.id },
     val menuButtons: List<String> = ToolbarButton.DEFAULT_MENU.map { it.id },
-    /** 已启用插件声明的工具栏按钮（候选池），渲染时与内置按钮合并。 */
-    val toolbarPluginButtons: List<ToolbarButtonItem.Plugin> = emptyList(),
     val inputSessionId: Long = 0L,
     val isAddressField: Boolean = false,
     val isFloatingMode: Boolean = false,
-    val isHandwritingMode: Boolean = false,
     val floatingOffsetX: Int = 0,
     val floatingOffsetY: Int = 0,
-    /** 悬浮卡片绕中心的旋转角（度，顺时针为正）。 */
     val floatingRotation: Float = 0f,
     val floatingMinOffsetY: Int = 0,
     val floatingScreenHeightDp: Int = 0,
-    /** 调节中的悬浮宽度（dp）；0 = 本次没在调宽度。 */
     val resizePreviewWidthDp: Int = 0,
-    /** 已保存的悬浮宽度（dp）；0 = 未设置，按高度推导。 */
     val floatingWidthDp: Int = 0,
     val fixedWidthDp: Int = 0,
-    /** Width after window/layout aspect protection; independent of expanded tool panels. */
     val keyboardWidthDp: Int = 0,
     val fixedOffsetX: Int = 0,
     val t9ResetSignal: Long = 0L,
@@ -115,30 +89,13 @@ data class KeyboardUiState(
     val quickSendEditingItemId: Long? = null,
     val quickSendEditingItemText: String = "",
     val quickSendEditingItemCode: String = "",
-    val toolPanelVisible: Boolean = false,
     val toolPanelInputFocused: Boolean = false,
     val clipboardSearchVisible: Boolean = false,
     val emojiSearchVisible: Boolean = false,
     val emojiSearchQuery: String = "",
-    /** Height of the clipboard results above the search bar: the board's pulled-up height minus keyboard and bar. */
     val clipboardSearchResultsHeight: Int = 0,
-    /** Search bar on one row and results without their category row (short screens). */
     val clipboardSearchInline: Boolean = false,
-    /** AI 工具面板放不下两行（手机横屏）：一行的面板，见 toolPanelCompact。 */
-    val toolPanelCompact: Boolean = false,
-    /** 拼音位置选「整行」时键盘在候选栏上面多出来的那一行（dp），见 preeditStripRowDp；没有时 0。 */
     val preeditStripDp: Int = 0,
-    val toolPanelPluginId: String = "",
-    val toolPanelTitle: String = "",
-    val toolPanelPrefillText: String = "",
-    val toolPanelItems: List<PluginResultItem> = emptyList(),
-    val toolPanelLoading: Boolean = false,
-    val toolPanelRequestEpoch: Long = 0,
-    val toolPanelDisplay: String? = null,
-    val toolPanelUiNodes: List<com.kingzcheung.xime.plugin.core.config.UiNode>? = null,
-    /** 翻译栏里正在下载的离线模型进度（0..1），没有在下载时为 null。 */
-    val toolPanelDownloadProgress: Float? = null,
-    val clipboardSyncEnabled: Boolean = false,
 ) {
     val inputProfile: com.kingzcheung.xime.settings.InputProfile get() {
         val entry = schemas.firstOrNull { it.schemaId == currentSchemaId }
@@ -206,44 +163,8 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
     }
 
 
-    /** 是否从 handwriting 进入英文键盘，用于 ASCII 切回时恢复 handwriting */
-    var handwritingShouldReturn: Boolean = false
-
     /** 进入面板前保存的 keyboardState，用于 exitPanel 恢复 */
     private var _savedKbStateBeforePanel: KeyboardLayoutState? = null
-
-    private data class HandwritingReturn(
-        val page: KeyboardPage,
-        val layout: KeyboardLayoutState,
-        val panelLayout: KeyboardLayoutState?,
-    )
-    private var handwritingReturn: HandwritingReturn? = null
-    val hasTemporaryHandwriting: Boolean get() = handwritingReturn != null
-
-    fun enterTemporaryHandwriting() {
-        if (handwritingReturn != null) return
-        val current = _page.value
-        val returnPage = if (current is KeyboardPage.Overlay) current.behind else current
-        handwritingReturn = HandwritingReturn(returnPage, _keyboardState.value, _savedKbStateBeforePanel)
-        _savedKbStateBeforePanel = null
-        _page.value = KeyboardPage.Main(MainType.HANDWRITING)
-        _syncViewState()
-    }
-
-    fun exitTemporaryHandwriting(): Boolean {
-        val saved = handwritingReturn ?: return false
-        handwritingReturn = null
-        _page.value = saved.page
-        _keyboardState.value = saved.layout
-        _savedKbStateBeforePanel = saved.panelLayout
-        _syncViewState()
-        return true
-    }
-
-    fun discardTemporaryHandwriting() { handwritingReturn = null }
-
-    /** 手写板挂上来的“把还没确认的手写字上屏”，实体键盘 Tab 先调它；手写板不在时为 null。 */
-    @Volatile var confirmPendingHandwriting: (() -> Unit)? = null
 
     /** 键盘 ascii 状态机（顶层统一管理各键盘上下文的 ascii 记忆） */
     val asciiStateMachine = KeyboardAsciiStateMachine()
@@ -419,9 +340,7 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
                                 }
                                 vs to kb
                             }
-                            MainType.HANDWRITING -> KeyboardViewState.Handwriting to KeyboardLayoutState.Chinese
                             MainType.STROKE -> KeyboardViewState.StrokeFull to KeyboardLayoutState.Stroke
-                            MainType.VOICE -> KeyboardViewState.Voice to KeyboardLayoutState.English
                         }
                         Triple(vs, KeyboardPage.Main(returnTo), kb)
                     }
@@ -434,19 +353,14 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
             is KeyboardDispatchAction.SwitchToStroke -> {
                 Triple(KeyboardViewState.StrokeFull, KeyboardPage.Main(MainType.FULL), KeyboardLayoutState.Stroke)
             }
-            is KeyboardDispatchAction.SwitchToHandwriting -> {
-                Triple(KeyboardViewState.Handwriting, KeyboardPage.Main(MainType.HANDWRITING), KeyboardLayoutState.Chinese)
-            }
             is KeyboardDispatchAction.AsciiModeChanged -> {
-                if (hasTemporaryHandwriting || current is KeyboardViewState.Overlay) {
+                if (current is KeyboardViewState.Overlay) {
                     FileLogger.i("XimeKeyboard", "AsciiModeChanged skipped: current=$current (overlay)")
                     Triple(current, _page.value, _keyboardState.value)
                 } else if (current is KeyboardViewState.NumberPanel || current is KeyboardViewState.CommonSymbolPanel) {
                     FileLogger.i("XimeKeyboard", "AsciiModeChanged skipped: current=$current (panel)")
                     _savedKbStateBeforePanel = initialKeyboardLayoutState(action.isAsciiMode, action.schemaId)
                     Triple(current, _page.value, _keyboardState.value)
-                } else if (!action.isAsciiMode && isHandwritingSchema(action.schemaId)) {
-                    Triple(KeyboardViewState.Handwriting, KeyboardPage.Main(MainType.HANDWRITING), KeyboardLayoutState.Chinese)
                 } else {
                     val kb = initialKeyboardLayoutState(action.isAsciiMode, action.schemaId)
                     val vs = when (kb) {
@@ -465,19 +379,10 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
                 // 面板（数字/符号）不应被新会话事件重置，否则输入一个数字后键盘会切回全键盘
                 if (current is KeyboardViewState.NumberPanel || current is KeyboardViewState.CommonSymbolPanel) {
                     Triple(current, _page.value, _keyboardState.value)
-                } else if (currentPage is KeyboardPage.Main && currentPage.type == MainType.VOICE) {
-                    // 按住说话中宿主重启了同一个输入框，听写还在继续：语音页留着；听写结束时 exitVoice 再切回。
-                    Triple(current, currentPage, _keyboardState.value)
                 } else if (currentPage is KeyboardPage.Overlay) {
                     // 还开着的面板（编辑/方向盘、剪贴板等）说明是同一输入框重启会话：真正换输入框或收起键盘时
                     // onFinishInput/onWindowHidden 已先关掉面板。有的应用粘贴后会重启输入（如短信），不能因此关面板。
                     Triple(current, currentPage, _keyboardState.value)
-                } else if (currentPage is KeyboardPage.Main && currentPage.type == MainType.HANDWRITING
-                    && (hasTemporaryHandwriting || action.schemaId.isEmpty() || isHandwritingSchema(action.schemaId))
-                ) {
-                    // 仅在当前确为手写方案（或方案未知）时保持手写页；事件携带其他
-                    // schemaId 说明引擎已切换，手写页是残留状态，需走下方重置切回
-                    Triple(_viewState.value, currentPage, _keyboardState.value)
                 } else {
                     val kb = initialKeyboardLayoutState(action.isAsciiMode, action.schemaId)
                     val vs = when (kb) {
@@ -544,8 +449,6 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
         val prevKb = _keyboardState.value
         if (state is KeyboardLayoutState.English) {
             resetShift()
-        } else {
-            handwritingShouldReturn = false
         }
         _keyboardState.value = state
         _syncViewState()
@@ -584,9 +487,7 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
                     is KeyboardLayoutState.CommonSymbol -> KeyboardViewState.CommonSymbolPanel(com.kingzcheung.xime.keyboard.MainType.FULL)
                     else -> KeyboardViewState.ChineseFull
                 }
-                com.kingzcheung.xime.keyboard.MainType.HANDWRITING -> KeyboardViewState.Handwriting
                 com.kingzcheung.xime.keyboard.MainType.STROKE -> KeyboardViewState.StrokeFull
-                com.kingzcheung.xime.keyboard.MainType.VOICE -> KeyboardViewState.Voice
             }
         }
         _viewState.value = vs
@@ -606,22 +507,6 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
         if (type == MainType.FULL) {
             _keyboardState.value = KeyboardLayoutState.Chinese
         }
-        _syncViewState()
-    }
-
-    private var savedKbStateBeforeVoice: KeyboardLayoutState? = null
-
-    fun enterVoice() {
-        savedKbStateBeforeVoice = _keyboardState.value
-        _page.value = KeyboardPage.Main(MainType.VOICE)
-        _syncViewState()
-    }
-
-    fun exitVoice() {
-        val saved = savedKbStateBeforeVoice ?: return
-        _page.value = KeyboardPage.Main(MainType.FULL)
-        _keyboardState.value = saved
-        savedKbStateBeforeVoice = null
         _syncViewState()
     }
 
@@ -656,7 +541,6 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
 
     /** Level 3: 打开覆盖页面，可从任意页面进入 */
     fun showOverlay(route: OverlayRoute, initialBackStack: List<OverlayRoute> = emptyList()) {
-        leaveHandwritingForClipboard(route)
         // Keep the current input surface in place while the tool reveals over it.
         // Symbols still return to text, but only when leaving the symbol panel.
         val current = _page.value
@@ -692,10 +576,6 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
 
     /** Level 3: 在覆盖页面内推入子页 */
     fun pushOverlay(route: OverlayRoute) {
-        if (leaveHandwritingForClipboard(route)) {
-            showOverlay(route)
-            return
-        }
         val current = _page.value
         if (current is KeyboardPage.Overlay) {
             _page.value = current.copy(
@@ -705,20 +585,6 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
             )
             _syncViewState()
         }
-    }
-
-    /** Clipboard owns the normal keyboard area; voice and other tools keep their current rules. */
-    private fun leaveHandwritingForClipboard(route: OverlayRoute): Boolean {
-        if (route !is OverlayRoute.Clipboard || _page.value.textMainType() != MainType.HANDWRITING) return false
-        if (!exitTemporaryHandwriting() || _page.value.textMainType() == MainType.HANDWRITING) {
-            handwritingReturn = null
-            _savedKbStateBeforePanel = null
-            _keyboardState.value = _lastMainLayout.value
-            _page.value = KeyboardPage.Main(MainType.FULL)
-            _syncViewState()
-        }
-        handwritingShouldReturn = false
-        return true
     }
 
     /** Level 3: 在覆盖页面内回退 */
@@ -754,20 +620,13 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
 
     /** Called only after the input FIFO verifies that this is still the same editor session. */
     internal fun applyPreparedEditorKeyboard(
-        isAsciiMode: Boolean, schemaId: String, handwriting: Boolean,
+        isAsciiMode: Boolean, schemaId: String, @Suppress("UNUSED_PARAMETER") handwriting: Boolean = false,
         restarting: Boolean, forceNumberPanel: Boolean,
     ) {
-        if (restarting && !handwriting) return
-        // The picker or the user may already have opened OCR while the engine was preparing.
-        // Snapshot NOW, not when the background work started, so cancel/other tools also win.
+        if (restarting) return
         val visiblePage = _page.value
-        if (handwriting) switchMain(MainType.HANDWRITING)
-        else resetKeyboard(isAsciiMode, schemaId, forceNumberPanel)
+        resetKeyboard(isAsciiMode, schemaId, forceNumberPanel)
         _page.value = visiblePage.afterEditorPreparation(_page.value)
-        // A delayed engine preparation must not reintroduce handwriting beneath an open clipboard.
-        if (visiblePage is KeyboardPage.Overlay && leaveHandwritingForClipboard(visiblePage.route)) {
-            showOverlay(visiblePage.route, visiblePage.backStack)
-        }
         _syncViewState()
     }
 

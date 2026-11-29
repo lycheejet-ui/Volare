@@ -106,8 +106,8 @@ internal object DeletionHomophones {
             val assets = context.applicationContext.assets
             thread(name = "deletion-homophones", isDaemon = true) {
                 try {
-                    index = assets.open("handwriting/hanzi_pinyin.tsv").bufferedReader(Charsets.UTF_8).useLines { pinyin ->
-                        assets.open("handwriting/hanzi_frequency.tsv").bufferedReader(Charsets.UTF_8).useLines { frequency ->
+                    index = assets.open("pinyin/hanzi_pinyin.tsv").bufferedReader(Charsets.UTF_8).useLines { pinyin ->
+                        assets.open("pinyin/hanzi_frequency.tsv").bufferedReader(Charsets.UTF_8).useLines { frequency ->
                             HomophoneIndex.parse(pinyin, frequency)
                         }
                     }

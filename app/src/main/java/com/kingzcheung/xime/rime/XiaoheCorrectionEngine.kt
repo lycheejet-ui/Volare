@@ -272,7 +272,7 @@ object XiaoheCorrectionEngine {
                 // ("typed=correct") 语法渲染预编辑拼音；C++ lattice 内部标签（如 extra_mid:n、sub_init:q->w）
                 // 严禁写入 correction 字段，只能留在 correctedTags 供内部个性化统计使用。
                 outCands.add(RimeCandidate(text = c.text, comment = comment, correction = ""))
-                outActions.add(CandidateAction.plugin(c.text))
+                outActions.add(CandidateAction.direct(c.text))
                 if (tag.isNotEmpty()) tags[c.text] = tag
             }
         }

@@ -69,21 +69,6 @@ class EnglishLiteralInputTest {
         }
     }
 
-    @Test fun letterRightAfterAGlidedWordStartsANewWordWithASpace() {
-        val glided = CandidateState(pendingEnglishText = "hello", glidedWord = "hello", associationCandidates = listOf("hero"))
-        val editor = StringBuilder("hello")
-        val next = requireNotNull(commitEnglishLetter(glided, "w", false, { true }, afterGlide = true) {
-            editor.append(it); true
-        })
-        assertEquals("hello w", editor.toString())
-        assertEquals("w", next.pendingEnglishText)
-        assertEquals("", next.glidedWord)
-        // 之后的字母照常接在新词后面，不再补空格。
-        val after = requireNotNull(commitEnglishLetter(next, "o", false, { true }) { editor.append(it); true })
-        assertEquals("hello wo", editor.toString())
-        assertEquals("wo", after.pendingEnglishText)
-    }
-
     @Test fun rejectedLetterDoesNotAdvanceThePendingWord() {
         val state = CandidateState(pendingEnglishText = "hell")
         assertNull(commitEnglishLetter(state, "o", false, { error("Rejected input must not probe the editor") }) { false })
@@ -202,8 +187,8 @@ class EnglishLiteralInputTest {
         assertEquals("What's", editor.toString())
         assertEquals("What's", state.pendingEnglishText)
         // 撇号不会被当成大写，也不补空格。
-        val glided = CandidateState(pendingEnglishText = "don", glidedWord = "don")
-        assertEquals("don'", requireNotNull(commitEnglishLetter(glided, "'", true, { true }) { true }).pendingEnglishText)
+        val apostropheState = CandidateState(pendingEnglishText = "don")
+        assertEquals("don'", requireNotNull(commitEnglishLetter(apostropheState, "'", true, { true }) { true }).pendingEnglishText)
     }
 
     /** 用户 11-16 要的马来语：叠词 kanak-kanak 的连字符接进正在打的词，补全接着出；别的语言连字符照旧是标点。 */

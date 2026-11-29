@@ -271,8 +271,6 @@ object ModelManager {
                     if (state is ModelDownloadState.Complete) {
                         // 日语词库下好马上解开、引擎设为只读，不等下次 Rime 准备。
                         com.kingzcheung.xime.settings.JapanesePack.afterInstall(context, model.id)
-                        // 轻量版下好汉字手写模型时，生僻字模板一起下。
-                        com.kingzcheung.xime.handwriting.HandwritingRarePack.afterInstall(context, model)
                         notifyInstalledModelsChanged()
                     }
                     onProgress(state)
@@ -333,7 +331,6 @@ object ModelManager {
                 if (file.exists() && !file.delete()) success = false
             }
             if (success) {
-                if (model.category == ModelCategory.ASR) com.kingzcheung.xime.speech.OptimizedEncoder.forget(context, model.id)
                 MarketVersionStore.removeModelVersion(context, model.id)
                 notifyInstalledModelsChanged()
                 _downloadStates.update { it + (model.id to ModelDownloadState.Idle) }

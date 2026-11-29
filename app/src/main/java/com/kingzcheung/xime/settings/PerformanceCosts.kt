@@ -175,7 +175,6 @@ object PerformanceCosts {
             Item.OMISSION_CORRECTION -> SpellingPatches.typo(context, SpellingPatches.Typo.OMISSION)
             Item.DOUBLE_PINYIN_ABBREVIATION -> SpellingPatches.doublePinyinAbbreviation(context)
             Item.MIXED_INPUT -> input.mixedInput
-            Item.CHINESE_GLIDE -> input.chineseGlideTyping
             Item.TRADITIONAL -> input.traditionalOutput
             Item.RARE_CHARACTERS -> input.rareCharacters
             Item.JAPANESE_KANJI -> input.japaneseKanji
@@ -193,14 +192,10 @@ object PerformanceCosts {
             Item.LANGUAGE_KEY_IME_PICKER -> input.languageKeyImePicker
             Item.RECENT_SCREENSHOTS -> com.kingzcheung.xime.clipboard.ClipboardImages.getInstance(context).recentScreenshotsEnabled()
             Item.HIDE_FUNCTION_KEY_HINTS -> input.hideFunctionKeyHints
-            Item.GLIDE_TYPING -> input.glideTyping
-            Item.GLIDE_PREVIEW -> input.glidePreview
-            Item.T9_GLIDE -> input.t9GlideTyping
             Item.LIQUID_GLASS -> FrostedGlassPreferences.readProfiles(context).dark.enabled && SettingsPreferences.glassLiquid(context)
             Item.PRESS_BUBBLE -> SettingsPreferences.shouldShowPressBubble(context)
             Item.DOUBLE_PINYIN_KEY_HINTS -> input.doublePinyinKeyHints
             Item.DELETE_RECOVERY -> SettingsPreferences.isDeleteRecovery(context)
-            Item.HANDWRITING_LIVE -> input.handwritingRecognizeWhileWriting
             Item.TYPING_STATS -> com.kingzcheung.xime.stats.TypingStats.isEnabled(context)
             Item.DIGIT_PHRASES -> com.kingzcheung.xime.service.DigitPhrases.isEnabled(context)
             Item.BACKGROUND_MOTION -> BackgroundMotionPreferences.read(context).enabled
@@ -253,7 +248,6 @@ object PerformanceCosts {
                 SpellingPatches.setTypo(context, typo, on); SpellingPatches.apply(context)
             }
             Item.MIXED_INPUT -> input.copy(mixedInput = on).save(context)
-            Item.CHINESE_GLIDE -> input.copy(chineseGlideTyping = on).save(context)
             Item.TRADITIONAL -> input.copy(traditionalOutput = on).save(context)
             Item.RARE_CHARACTERS -> input.copy(rareCharacters = on).save(context)
             Item.JAPANESE_KANJI -> input.copy(japaneseKanji = on).save(context)
@@ -271,9 +265,6 @@ object PerformanceCosts {
             Item.LANGUAGE_KEY_IME_PICKER -> input.copy(languageKeyImePicker = on).save(context)
             Item.RECENT_SCREENSHOTS -> com.kingzcheung.xime.clipboard.ClipboardImages.getInstance(context).enableRecentScreenshots(on)
             Item.HIDE_FUNCTION_KEY_HINTS -> input.copy(hideFunctionKeyHints = on).save(context)
-            Item.GLIDE_TYPING -> input.copy(glideTyping = on).save(context)
-            Item.GLIDE_PREVIEW -> input.copy(glidePreview = on).save(context)
-            Item.T9_GLIDE -> input.copy(t9GlideTyping = on).save(context)
             // 和主题页一样：开液态玻璃时玻璃没开就一起开；关只关液态这一层，玻璃留给 GLASS 那一项管。
             Item.LIQUID_GLASS -> {
                 if (on) FrostedGlassPreferences.saveProfiles(context, FrostedGlassPreferences.readProfiles(context).withEnabled(true))
@@ -282,7 +273,6 @@ object PerformanceCosts {
             Item.PRESS_BUBBLE -> SettingsPreferences.setShowPressBubble(context, on)
             Item.DOUBLE_PINYIN_KEY_HINTS -> input.copy(doublePinyinKeyHints = on).save(context)
             Item.DELETE_RECOVERY -> SettingsPreferences.setDeleteRecovery(context, on)
-            Item.HANDWRITING_LIVE -> input.copy(handwritingRecognizeWhileWriting = on).save(context)
             Item.TYPING_STATS -> com.kingzcheung.xime.stats.TypingStats.setEnabled(context, on)
             Item.DIGIT_PHRASES -> com.kingzcheung.xime.service.DigitPhrases.setEnabled(context, on)
             Item.BACKGROUND_MOTION -> BackgroundMotionPreferences.setEnabled(context, on)
@@ -695,8 +685,6 @@ object PerformanceCosts {
         Item.KEY_GLOW.id to { s: PerformanceSettings -> s.keyGlow },
         Item.LIQUID_GLASS.id to { s: PerformanceSettings -> s.liquidGlass },
         Item.PRESS_BUBBLE.id to { s: PerformanceSettings -> s.pressBubble },
-        Item.GLIDE_PREVIEW.id to { s: PerformanceSettings -> s.glidePreview },
-        Item.HANDWRITING_LIVE.id to { s: PerformanceSettings -> s.handwritingLive },
         Item.KEY_GAP_LIGHT.id to { s: PerformanceSettings -> s.keyGapLight },
     )
 

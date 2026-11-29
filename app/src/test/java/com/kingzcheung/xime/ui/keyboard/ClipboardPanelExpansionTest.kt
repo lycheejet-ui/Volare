@@ -26,7 +26,7 @@ class ClipboardPanelExpansionTest {
             assertFalse(clipboardPanelCanExpand(page, true, false))
             assertFalse(clipboardPanelCanExpand(page, false, true))
         }
-        for (page in listOf(main, KeyboardPage.Main(MainType.HANDWRITING),
+        for (page in listOf(main, KeyboardPage.Main(MainType.STROKE),
             KeyboardPage.Panel(PanelType.NUMBER, MainType.FULL), overlay(OverlayRoute.Menu),
             overlay(OverlayRoute.Emoji), overlay(OverlayRoute.Edit))) {
             assertFalse("$page", clipboardPanelCanExpand(page, false, false))

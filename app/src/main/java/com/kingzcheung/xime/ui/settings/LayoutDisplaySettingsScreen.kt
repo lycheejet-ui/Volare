@@ -68,7 +68,6 @@ private val LayoutInputCategory.icon: androidx.compose.ui.graphics.vector.ImageV
     get() = when (this) {
         LayoutInputCategory.Qwerty -> Icons.TwoTone.Keyboard
         LayoutInputCategory.Nine -> Icons.TwoTone.Dialpad
-        LayoutInputCategory.Glide -> Icons.TwoTone.Gesture
     }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -122,7 +121,7 @@ private fun LayoutDisplayPage(
         ) {
             if (page == null) item {
                 SettingsSection(title = "各布局", content = {
-                    val categories = listOf(LayoutInputCategory.Qwerty, LayoutInputCategory.Glide)
+                    val categories = listOf(LayoutInputCategory.Qwerty)
                     categories.forEachIndexed { index, category ->
                         if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                         SettingsItem(category.icon, category.title, category.description(false),
@@ -738,16 +737,6 @@ private fun LayoutDisplayPage(
                         }
                     }
 
-                    if (commentMode != com.kingzcheung.xime.settings.CandidateCommentMode.HIDE) {
-                        val prefs = SettingsPreferences.getPrefsPublic(context)
-                        var wubiHints by remember { mutableStateOf(prefs.getBoolean(SettingsPreferences.KEY_HANDWRITING_WUBI_HINTS, false)) }
-                        SettingsToggleItem(Icons.TwoTone.FormatColorFill, "手写候选显示五笔编码",
-                            "用五笔方案时，手写候选显示五笔编码", wubiHints, {
-                                wubiHints = it
-                                prefs.edit().putBoolean(SettingsPreferences.KEY_HANDWRITING_WUBI_HINTS, it).apply()
-                            })
-                    }
-
                     Spacer(modifier = Modifier.height(8.dp))
                 })
             }
@@ -1056,11 +1045,7 @@ internal fun KeyboardAppearanceSettings() {
     }
 }
 
-/** 手写：停顿识别、公式标记；放在「语音与手写」。 */
-@Composable
-internal fun HandwritingSettings() {
-    InputExperienceSettings(setOf(InputExperiencePart.HANDWRITING), "手写")
-}
+/* HandwritingSettings 已在 Batch 3 中移除。 */
 
 /**
  * 「候选栏按钮」下面三个开关的一行，照效果图：没有图标，名字和说明里的 ‹ ⊗ 画成候选栏上的图标。

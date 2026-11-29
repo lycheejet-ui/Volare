@@ -86,17 +86,9 @@ class RemoteModelVersionsTest {
         assertEquals(BuiltinModelCatalog.models.first { it.id == "ochwpro" }.versions.single { it.version == "v1.2" }, v12)
     }
 
-    @Test fun archivePackKeepsItsMirrors() {
-        val pack = merged.first { it.id == BuiltinModelCatalog.HANDWRITING_RARE }.versions.first()
-        assertEquals("v13pack", pack.version)
-        assertEquals(1, pack.archiveMirrors.size)
-    }
-
-    @Test fun unknownModelsAndUnpinnedVersionsAreIgnored() {
+    @Test fun unknownModelsAreIgnored() {
         assertEquals(BuiltinModelCatalog.models.map { it.id }, merged.map { it.id })
         assertFalse(merged.first { it.id == "ochwpro" }.versions.any { it.version == "unpinned" })
-        val untouched = BuiltinModelCatalog.models.first { it.id == BuiltinModelCatalog.JAPANESE_HANDWRITING }
-        assertSame(untouched, merged.first { it.id == untouched.id })
     }
 
     /** 仓库里发出去的那份目录：每个版本 App 都收，模型都是 App 里有的。 */

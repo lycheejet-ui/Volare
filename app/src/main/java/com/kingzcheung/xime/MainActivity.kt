@@ -58,9 +58,7 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         handleSharedIntent(intent)
         // 键盘菜单「设置」带的是首页（main），回到设置首页；长按跳转带具体页面。没带页面的不动导航。
-        // 插件授权页：冷启动走 initialPluginId，已打开时直接进该插件的详情页；面板里的「设置」直接进设置页。
-        (intent.getStringExtra("open_plugin_id")?.let { pluginLaunchRoute(it, intent.getBooleanExtra(EXTRA_OPEN_PLUGIN_SETTINGS, false)) }
-            ?: intent.getStringExtra("open_fragment"))?.let { route ->
+        intent.getStringExtra("open_fragment")?.let { route ->
             settingsNavigationRequest = SettingsNavigationRequest(
                 route, (settingsNavigationRequest?.id ?: 0) + 1,
             )
@@ -71,35 +69,6 @@ class MainActivity : ComponentActivity() {
         private const val TAG = "MainActivity"
         /** A real permission dialog takes the user longer than this to answer. */
         private const val NO_DIALOG_MS = 500L
-
-        /** 插件面板「设置」：直接进插件设置页，不经过详情页（11-03 要点两次设置）。 */
-        const val EXTRA_OPEN_PLUGIN_SETTINGS = "open_plugin_settings"
-
-        /** 打开插件时落到哪一页：一个插件一页，联网授权也在设置页；只有已下架的进详情页。[settings] 留着兼容旧调用。 */
-        @Suppress("UNUSED_PARAMETER")
-        fun pluginLaunchRoute(pluginId: String, settings: Boolean): String =
-            com.kingzcheung.xime.ui.settings.pluginPageRoute(pluginId)
-
-        /** 构造跳转到指定插件那一页的 Intent（联网被拦时，IME 等后台场景调用）。 */
-        fun buildPluginAuthIntent(context: android.content.Context, pluginId: String): Intent {
-            return Intent(context, MainActivity::class.java).apply {
-                putExtra("open_fragment", "plugins")
-                putExtra("open_plugin_id", pluginId)
-                // 设置已打开时只带 NEW_TASK 不会调 onNewIntent，停在旧页面；和 settingsActivityIntent 一样复用。
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            }
-        }
-
-        /** 构造直接打开指定插件设置页的 Intent（键盘里插件面板的「设置」）。 */
-        fun buildPluginSettingsIntent(context: android.content.Context, pluginId: String): Intent {
-            return Intent(context, MainActivity::class.java).apply {
-                putExtra("open_fragment", "plugins")
-                putExtra("open_plugin_id", pluginId)
-                putExtra(EXTRA_OPEN_PLUGIN_SETTINGS, true)
-                // 设置已打开时只带 NEW_TASK 不会调 onNewIntent，停在旧页面；和 settingsActivityIntent 一样复用。
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            }
-        }
     }
 
     override fun onDestroy() {
@@ -172,8 +141,6 @@ class MainActivity : ComponentActivity() {
         }
         
         val openFragment = intent?.getStringExtra("open_fragment")
-        val openPluginId = intent?.getStringExtra("open_plugin_id")
-        val openPluginSettings = intent?.getBooleanExtra(EXTRA_OPEN_PLUGIN_SETTINGS, false) == true
 
         setContent { com.kingzcheung.xime.ui.i18n.ProvideUiTranslations {
             val context = this
@@ -248,8 +215,6 @@ class MainActivity : ComponentActivity() {
                     } else {
                         SettingsScreen(
                             initialRoute = openFragment,
-                            initialPluginId = openPluginId,
-                            initialPluginSettings = openPluginSettings,
                             navigationRequest = settingsNavigationRequest,
                             onThemeChanged = {
                                 darkMode = SettingsPreferences.getEffectiveDarkMode(context)
@@ -313,16 +278,6 @@ class MainActivity : ComponentActivity() {
                         val msg = if (result.pendingPackageId != null) "${result.message}：到「已安装的方案」页确认"
                             else result.message
                         com.kingzcheung.xime.ui.i18n.UiToast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
-                    }
-                }
-                is ImportManager.ImportResult.Plugin -> {
-                    com.kingzcheung.xime.plugin.core.runtime.PluginManager.loadEnabledPlugins()
-                    launch(Dispatchers.Main) {
-                        com.kingzcheung.xime.ui.i18n.UiToast.makeText(
-                            this@MainActivity,
-                            "插件「${result.pluginInfo?.name}」安装成功",
-                            Toast.LENGTH_LONG
-                        ).show()
                     }
                 }
                 is ImportManager.ImportResult.Failed -> {

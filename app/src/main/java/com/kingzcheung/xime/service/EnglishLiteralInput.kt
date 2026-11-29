@@ -43,8 +43,6 @@ internal fun commitEnglishLetter(
     key: String,
     shifted: Boolean,
     replaceSupported: () -> Boolean,
-    /** 光标紧跟刚滑行上屏的词：这个字母开始新词，前面补空格。 */
-    afterGlide: Boolean = false,
     /** 「智能联想」开着：打的词给补全；关着时候选栏什么都不放，见 [showsTypedEnglishWord]。 */
     completionOn: Boolean = true,
     commit: (String) -> Boolean,
@@ -53,11 +51,11 @@ internal fun commitEnglishLetter(
     require(key.length == 1 && (key[0].isLetter() || key == WORD_APOSTROPHE || key == WORD_HYPHEN))
     // ß 没有单个大写字母（uppercase 是 SS）：Shift 时照旧打 ß。
     val text = if (shifted) key.uppercase().takeIf { it.length == 1 } ?: key else key.lowercase()
-    if (!commit(if (afterGlide) " $text" else text)) return null
+    if (!commit(text)) return null
     return state.copy(
         inputText = "", preeditText = "", isComposing = false,
         candidates = emptyList(), candidateComments = emptyList(), candidateActions = emptyList(),
-        pendingEnglishText = (if (afterGlide) "" else state.pendingEnglishText) + text, glidedWord = "",
+        pendingEnglishText = state.pendingEnglishText + text,
         // Deliver the letter before asking the host about optional completion support.
         associationCandidates = emptyList(), englishReplaceSupported = replaceSupported(),
         englishCompletionOff = !completionOn,

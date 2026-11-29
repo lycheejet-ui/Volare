@@ -93,8 +93,6 @@ import com.kingzcheung.xime.model.ModelCategory
 import com.kingzcheung.xime.model.ModelDownloadState
 import com.kingzcheung.xime.model.ModelInfo
 import com.kingzcheung.xime.model.ModelVersion
-import com.kingzcheung.xime.plugin.ExtensionManager
-import com.kingzcheung.xime.plugin.core.runtime.PluginManager
 import com.kingzcheung.xime.settings.MarketScheme
 import com.kingzcheung.xime.settings.MarketSchemeItem
 import com.kingzcheung.xime.settings.SchemeVersion
@@ -115,16 +113,13 @@ fun MarketHubContent(
     onBack: () -> Unit,
     onNavigateToDetail: (String) -> Unit = {},
     onNavigateToModelDetail: (String) -> Unit = {},
-    onNavigateToPluginDetail: (String) -> Unit = {},
-    onNavigateToPlugins: () -> Unit = {},
     onNavigateToLocal: () -> Unit = {},
     onNavigateToModelLocal: () -> Unit = {},
     /** 内置方案（全拼、双拼、九键、14 键）在「语言与方案」里选。 */
     onNavigateToLanguages: () -> Unit = {},
     initialTab: Int = 0,
 ) {
-    // 三页可左右滑动切换，标签跟随；分页状态随返回栈保存，进详情再返回仍回到刚才那页。
-    val pagerState = androidx.compose.foundation.pager.rememberPagerState(initialPage = initialTab) { 3 }
+    val pagerState = androidx.compose.foundation.pager.rememberPagerState(initialPage = initialTab.coerceIn(0, 1)) { 2 }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val tabIndex = pagerState.currentPage
 
@@ -140,8 +135,7 @@ fun MarketHubContent(
                 actions = {
                     TextButton(modifier = Modifier.testTag("market-installed"), onClick = when (tabIndex) {
                         0 -> onNavigateToLocal
-                        1 -> onNavigateToModelLocal
-                        else -> onNavigateToPlugins
+                        else -> onNavigateToModelLocal
                     }) {
                         Text("已安装", style = MaterialTheme.typography.labelMedium)
                     }
@@ -169,11 +163,6 @@ fun MarketHubContent(
                     onClick = { scope.launch { pagerState.animateScrollToPage(1) } },
                     text = { Text("模型") },
                 )
-                Tab(
-                    selected = tabIndex == 2,
-                    onClick = { scope.launch { pagerState.animateScrollToPage(2) } },
-                    text = { Text("插件") },
-                )
             }
             androidx.compose.foundation.pager.HorizontalPager(
                 state = pagerState,
@@ -185,10 +174,9 @@ fun MarketHubContent(
                         onNavigateToDetail = onNavigateToDetail,
                         onNavigateToLanguages = onNavigateToLanguages,
                     )
-                    1 -> ModelsMarketTab(
+                    else -> ModelsMarketTab(
                         onNavigateToDetail = onNavigateToModelDetail,
                     )
-                    else -> PluginsMarketTab(onNavigateToPluginDetail)
                 }
             }
         }
@@ -1688,165 +1676,4 @@ internal fun modelFormatSize(bytes: Long): String {
     }
 }
 
-/* ---------------------------- 插件详情页 ---------------------------- */
-
-/** 已安装插件的详情：基本信息与网络权限。插件不再有商店，只从文件或浏览器导入。 */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun PluginDetailContent(
-    pluginId: String,
-    onBack: () -> Unit,
-    onOpenSettings: (String) -> Unit = {},
-) {
-    val context = LocalContext.current
-    val plugin = remember(pluginId) { PluginManager.getAllInstallPlugins().find { it.id == pluginId } }
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    var confirmUninstall by remember { mutableStateOf(false) }
-    if (confirmUninstall && plugin != null) androidx.compose.material3.AlertDialog(
-        onDismissRequest = { confirmUninstall = false },
-        title = { Text("卸载插件") },
-        text = { Text("确定要卸载「${plugin.name.ifEmpty { plugin.id }}」吗？插件文件和配置会删掉。") },
-        confirmButton = {
-            TextButton(onClick = {
-                confirmUninstall = false
-                scope.launch {
-                    uninstallPluginCompletely(context, plugin.id)
-                    onBack()
-                }
-            }) { Text("卸载", color = MaterialTheme.colorScheme.error) }
-        },
-        dismissButton = { TextButton(onClick = { confirmUninstall = false }) { Text("取消") } },
-    )
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("插件详情") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface,
-                ),
-            )
-        },
-    ) { padding ->
-        if (plugin == null) {
-            MarketCenterBox {
-                Text(
-                    "未找到该插件",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            return@Scaffold
-        }
-        val pluginType = plugin.category.id
-        val (iconContainer, iconContent) = pluginCategoryColors(pluginType)
-        val networkHosts = remember(plugin.id) {
-            (plugin.declaredHosts +
-                ExtensionManager.getConfiguredNetworkHosts(context, plugin.id) +
-                SettingsPreferences.getPluginPendingHosts(context, plugin.id)).distinct()
-        }
-        val listState = rememberLazyListState()
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.settingsGutterScroll(listState).fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(64.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(iconContainer),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            pluginCategoryIcon(pluginType),
-                            contentDescription = null,
-                            tint = iconContent,
-                            modifier = Modifier.size(36.dp),
-                        )
-                    }
-                    Spacer(Modifier.width(16.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            plugin.name.ifEmpty { plugin.id },
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            pluginCategoryLabel(pluginType).ifEmpty { "插件" },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-            if (plugin.description.isNotEmpty()) {
-                item {
-                    Text(
-                        plugin.description,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            if (plugin.versionName.isNotEmpty()) {
-                item { DetailMetaRow("版本", plugin.versionName) }
-            }
-            // 详情页以前只有介绍，点进来什么都做不了（11-03 截图）：这里直接能进设置、能卸载。
-            val retired = plugin.id in com.kingzcheung.xime.settings.XimeIndexSource.RETIRED_PLUGIN_IDS
-            if (retired) item {
-                Text(retiredPluginNote(plugin.id), style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error)
-            }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!retired) FilledTonalButton(onClick = { onOpenSettings(plugin.id) }) { Text("设置") }
-                    OutlinedButton(onClick = { confirmUninstall = true }) { Text("卸载") }
-                }
-            }
-            if (networkHosts.isNotEmpty()) {
-                item {
-                    Text(
-                        "网络权限",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-                item {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            NetworkAccessSection(
-                                pluginId = plugin.id,
-                                pluginName = plugin.name.ifEmpty { plugin.id },
-                                hosts = networkHosts,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** 已下架插件在详情页的一句说明：功能去了哪里。 */
-internal fun retiredPluginNote(id: String): String = when (id.substringAfterLast('.')) {
-    "ai_translate" -> "已并入「AI 改写」，可以卸载。翻译栏是插件市场里的「翻译」"
-    "ai_write" -> "已并入「AI 改写」，可以卸载"
-    "online_asr" -> "已内置：语音转文本 › 在线语音，可以卸载"
-    "typing_stats" -> "已内置：打字统计，可以卸载"
-    "kaomoji" -> "已内置：颜文字键盘，可以卸载"
-    else -> "已不再提供，可以卸载"
-}
+/* 插件详情页已在 Batch 3 中移除。 */

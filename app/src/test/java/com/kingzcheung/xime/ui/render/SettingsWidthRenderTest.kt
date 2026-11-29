@@ -59,8 +59,8 @@ class SettingsWidthRenderTest {
                     Box(Modifier.requiredSize(size.width.dp, size.height.dp)) {
                         SettingsWidthLimit {
                             SettingsMainContent(onNavigateToSchema = {}, onNavigateToTheme = {}, onNavigateToKeyEffect = {},
-                                onNavigateToLayoutDisplay = {}, onNavigateToDictionary = {}, onNavigateToPlugins = {},
-                                onNavigateToSmartPrediction = {}, onNavigateToSpeechToText = {}, onNavigateToAbout = {})
+                                onNavigateToLayoutDisplay = {}, onNavigateToDictionary = {},
+                                onNavigateToSmartPrediction = {}, onNavigateToAbout = {})
                         }
                     }
                 }

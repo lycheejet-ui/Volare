@@ -6,10 +6,7 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
-import com.kingzcheung.xime.plugin.ExtensionManager
-import com.kingzcheung.xime.plugin.PluginConfigStoreImpl
 import com.kingzcheung.xime.util.FileLogger
-import com.kingzcheung.xime.plugin.core.runtime.PluginManager
 import com.kingzcheung.xime.rime.RimeConfigHelper
 import com.kingzcheung.xime.model.ModelRuntime
 import com.kingzcheung.xime.rime.RimeEngine
@@ -94,53 +91,6 @@ class XimeApplication : Application(), ImageLoaderFactory {
         }
         AppFonts.initialize(this)
 
-        val isDebug = BuildConfig.DEBUG
-        PluginManager.configStoreFactory =
-            PluginManager.PluginConfigStoreFactory { app, pluginId ->
-                PluginConfigStoreImpl(app, pluginId)
-            }
-        PluginManager.wsHostApiFactory = { pluginId ->
-            com.kingzcheung.xime.plugin.ws.WsHostApiImpl(this, pluginId)
-        }
-        PluginManager.httpHostApiFactory = { pluginId ->
-            com.kingzcheung.xime.plugin.http.HttpHostApiImpl(this, pluginId)
-        }
-        PluginManager.sseHostApiFactory = { pluginId ->
-            com.kingzcheung.xime.plugin.http.SseHostApiImpl(this, pluginId)
-        }
-        PluginManager.cryptoHostApiFactory = {
-            com.kingzcheung.xime.plugin.crypto.CryptoHostApiImpl()
-        }
-        PluginManager.quickSendHostApiFactory = { _ ->
-            com.kingzcheung.xime.plugin.QuickSendHostApiImpl()
-        }
-        PluginManager.clipboardHostApiFactory = { _ ->
-            com.kingzcheung.xime.plugin.ClipboardHostApiImpl(this)
-        }
-        com.kingzcheung.xime.clipboard.sync.WindowsDevices.initialize(this)
-        PluginManager.initialize(this) {
-            // Available offline in Release too. Preserve existing installs and configuration.
-            if (!PluginManager.installPluginFromAssets(
-                "builtin-plugins/windows-clipboard.xipk", forceOverwrite = false
-            )) Log.e("XimeApplication", "内置 Windows 剪贴板同步初始化失败")
-            if (isDebug) {
-                PluginManager.installPluginsFromAssetsForDebug("plugins")
-            }
-            
-            PluginManager.loadEnabledPlugins()
-            // 装着的翻译、字幕这些随包插件比安装包里的旧：直接用包里的升级。
-            com.kingzcheung.xime.settings.XimeIndexSource.updateBundledPlugins(this@XimeApplication)
-            // 日语也是插件（11-11）：开着日语的老用户升级时自动装上，轻量版缺的引擎马上补下载。
-            com.kingzcheung.xime.settings.JapanesePlugin.migrateOnce(this@XimeApplication)
-        }
-        // 轻量版不带生僻字手写模板（1.16）：下过手写模型的老用户升级后马上补下。
-        applicationScope.launch {
-            runCatching { com.kingzcheung.xime.handwriting.HandwritingRarePack.migrateOnce(this@XimeApplication) }
-                .onFailure { FileLogger.e(TAG, "生僻字手写模板补下载失败", it) }
-        }
-        
-        ExtensionManager.initialize(this)
-
         // 从 xime.yaml 加载配色方案
         KeyboardThemes.initFromConfig(this)
 
@@ -150,7 +100,6 @@ class XimeApplication : Application(), ImageLoaderFactory {
         SettingsPreferences.defaultKeyboardTheme = KeysConfigHelper.loadDefaultThemeId(this)
         SettingsPreferences.defaultDarkMode = KeysConfigHelper.loadDefaultDarkMode(this)
         SettingsPreferences.applyForkThemeDefaults(this)
-        SettingsPreferences.migrateSttUseLocalOnce(this)
 
         // 初始化模型运行时（内存管理 + 生命周期）
         ModelRuntime.attach(this)

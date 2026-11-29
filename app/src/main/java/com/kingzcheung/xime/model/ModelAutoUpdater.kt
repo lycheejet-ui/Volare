@@ -189,10 +189,5 @@ object ModelAutoUpdater {
         }
     }
 
-    /** 换好后让下次加载用新模型；自己写的手写模板保留。 */
-    private fun onReplaced(context: Context, model: ModelInfo) {
-        if (model.id == "ochwpro" && !com.kingzcheung.xime.handwriting.HandwritingEngine.personalModelFile(context).isFile) {
-            com.kingzcheung.xime.handwriting.HandwritingTemplates.onBaseModelUpdated()
-        }
-    }
+    private fun onReplaced(@Suppress("UNUSED_PARAMETER") context: Context, @Suppress("UNUSED_PARAMETER") model: ModelInfo) = Unit
 }

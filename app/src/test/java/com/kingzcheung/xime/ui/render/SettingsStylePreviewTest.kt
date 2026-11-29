@@ -19,7 +19,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.kingzcheung.xime.keyboard.KeyboardPanelLaunch
 import com.kingzcheung.xime.rime.T9InputController
 import com.kingzcheung.xime.service.InputUIState
-import com.kingzcheung.xime.service.VoiceKeyboardContainer
+import com.kingzcheung.xime.service.KeyboardContainer
 import com.kingzcheung.xime.settings.KeysConfigHelper
 import com.kingzcheung.xime.ui.keyboard.*
 import com.kingzcheung.xime.ui.settings.KeyboardPanelSettingsContent
@@ -71,8 +71,7 @@ class SettingsStylePreviewTest {
     }
 
     @Test fun aPassiveKeyboardConsumesTheWholeTouchWithoutDispatchingToItsChildren() {
-        val host = VoiceKeyboardContainer(rule.activity, { InputUIState() }, {}, {}, {}, {}, {}, { false }, {},
-            allowPreviewTouch = { false })
+        val host = KeyboardContainer(rule.activity, allowPreviewTouch = { false })
         var received = 0
         val key = View(rule.activity).apply { setOnTouchListener { _, _ -> received++; true } }
         host.addView(key, ViewGroup.LayoutParams(100, 100))

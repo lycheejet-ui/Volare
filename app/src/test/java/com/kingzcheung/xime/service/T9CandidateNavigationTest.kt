@@ -65,7 +65,7 @@ class T9CandidateNavigationTest {
         listOf(selected.copy(engineRevision = 8), selected.copy(inputText = "28744"),
             selected.copy(candidates = selected.candidates.reversed()),
             selected.copy(candidateComments = listOf("new reading")),
-            selected.copy(candidateActions = listOf(CandidateAction.plugin("plugin text"))),
+            selected.copy(candidateActions = listOf(CandidateAction.direct("direct text"))),
             selected.copy(isComposing = false), selected.copy(isShowingRecentClipboard = true),
             selected.copy(candidates = emptyList()))
             .forEach { assertEquals(0, it.highlightedCandidateIndex) }
@@ -84,7 +84,7 @@ class T9CandidateNavigationTest {
         val focused = composing.advanceT9Candidate(profile)
         listOf(profile.copy(language = InputLanguage.ENGLISH), profile.copy(language = InputLanguage.JAPANESE),
             profile.copy(layout = InputLayout.NUMBER), profile.copy(layout = InputLayout.QWERTY),
-            profile.copy(scheme = InputScheme.STROKE), profile.handwriting())
+            profile.copy(scheme = InputScheme.STROKE))
             .forEach {
                 assertFalse(focused.usesT9CandidateNavigation(it))
                 assertEquals(0, focused.spaceCandidateIndex(it))
@@ -115,9 +115,9 @@ class T9CandidateNavigationTest {
 
     @Test fun identicalLabelsWithDifferentCommitActionsKeepTheirDisplayIndices() {
         val state = composing.copy(candidates = listOf("一样", "一样"),
-            candidateActions = listOf(CandidateAction.engine(4), CandidateAction.plugin("第二个真实文本")))
+            candidateActions = listOf(CandidateAction.engine(4), CandidateAction.direct("第二个真实文本")))
         val focused = state.advanceT9Candidate(profile)
-        assertEquals(CandidateAction.plugin("第二个真实文本"), focused.candidateActions[focused.spaceCandidateIndex(profile)])
+        assertEquals(CandidateAction.direct("第二个真实文本"), focused.candidateActions[focused.spaceCandidateIndex(profile)])
     }
 
     // 用户 10-27 截图：736 显示 pen、左栏 pen 在前、首选 盆，「下一项」高亮到 人 后编码和左栏却没跟着变。

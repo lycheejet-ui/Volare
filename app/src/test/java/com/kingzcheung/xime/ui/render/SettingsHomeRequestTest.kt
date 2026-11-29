@@ -12,7 +12,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.kingzcheung.xime.R
-import com.kingzcheung.xime.plugin.core.runtime.PluginManager
 import com.kingzcheung.xime.ui.settings.SettingsNavigationRequest
 import com.kingzcheung.xime.ui.settings.SettingsRoutes
 import com.kingzcheung.xime.ui.settings.SettingsScreen
@@ -38,7 +37,6 @@ class SettingsHomeRequestTest {
             writeText("xime_index:\n  base_urls: []\n")
         }
         KeyboardThemes.initFromConfig(app)
-        PluginManager.initialize(app)
     }
 
     @Test fun homeRequestLeavesAPageOpenedFromHome() {
@@ -50,13 +48,11 @@ class SettingsHomeRequestTest {
         rule.onNodeWithText("启用按键音").assertDoesNotExist()
     }
 
-    /** 冷启动直接进了插件页（起始页不是首页），之后点「设置」也回到首页。 */
+    /** 冷启动直接进了二级页（起始页不是首页），之后点「设置」也回到首页。 */
     @Test fun homeRequestReplacesAShortcutStartPage() {
         var request by mutableStateOf<SettingsNavigationRequest?>(null)
-        rule.setContent { XimeTheme { SettingsScreen(initialRoute = "plugins", navigationRequest = request) } }
-        rule.onNodeWithContentDescription("从文件安装插件").assertIsDisplayed()
+        rule.setContent { XimeTheme { SettingsScreen(initialRoute = SettingsRoutes.Theme, navigationRequest = request) } }
         request = SettingsNavigationRequest(SettingsRoutes.Main, 1)
         rule.onNodeWithText(rule.activity.getString(R.string.settings_title)).assertIsDisplayed()
-        rule.onNodeWithContentDescription("从文件安装插件").assertDoesNotExist()
     }
 }

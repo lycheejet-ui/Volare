@@ -49,7 +49,6 @@ import com.kingzcheung.xime.ui.keyboard.ToolbarButtonIcon
 fun ToolbarCustomizeView(
     toolbarButtons: List<String>,
     menuButtons: List<String> = emptyList(),
-    pluginButtons: List<ToolbarButtonItem.Plugin> = emptyList(),
     keyTextColor: Color,
     backgroundColor: Color,
     accentColor: Color,
@@ -61,7 +60,7 @@ fun ToolbarCustomizeView(
     /** 当前键盘工具栏／菜单里会出现的入口；其他键盘专用的不列出，保存时保留原位（见 [QuickActionLayout.restoreHidden]）。 */
     isShown: (String) -> Boolean = { true },
 ) {
-    val allButtons = ToolbarButton.CUSTOMIZABLE.map { ToolbarButtonItem.Builtin(it) } + pluginButtons
+    val allButtons = ToolbarButton.CUSTOMIZABLE.map { ToolbarButtonItem.Builtin(it) }
     val itemById = allButtons.associateBy { it.id }
     val saved = QuickActionLayout.normalize(toolbarButtons.filter { it in itemById }, menuButtons.filter { it in itemById })
     val hidden = allButtons.map { it.id }.filterNot { it == QuickActionLayout.PINNED || isShown(it) }.toSet()

@@ -156,7 +156,7 @@ fun LanguageSettingsContent(onOpenSchemaResources: () -> Unit = {}, onOpenDouble
                             remembered = remembered + (language to entry.schemaId)
                             // 正在用的语言：同时改当前方案，开着的键盘马上换过去（用户 11-20）；键盘收着时下次弹出就是新的。
                             val current = SettingsPreferences.getCurrentSchema(context)
-                            val active = current.isNotBlank() && !com.kingzcheung.xime.ui.keyboard.isHandwritingSchema(current) &&
+                            val active = current.isNotBlank() &&
                                 InputModes.languageOf(current, availableProfiles) == language
                             if (entry.schemaId == InputModes.ENGLISH) {
                                 // 英文直接输入不是 Rime 方案，不启用、不部署、不写成当前方案；切到英文时按这里的选择开 ascii。

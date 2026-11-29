@@ -131,14 +131,7 @@ internal fun KeyGestureActions.longPressDelayMillis(systemTimeoutMillis: Long): 
     if (longPressItems.isEmpty() && onLongPress == null) null
     else longPressTimeoutMillis ?: if (longPressItems.isNotEmpty()) 400L else systemTimeoutMillis
 
-/**
- * [reserveDragForGlide]：这个键上的拖动留给滑行（九键滑行、26 键英文/中文滑行），键自己不做上下滑、拂动。
- * 拖动后滑行没接管（没有消费这根手指）时，抬手仍按点按结算（见 [glideDriftIsTap]）。
- */
 internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
-    reserveDragForGlide: Boolean = false,
-    /** 拖动留给的是 26 键字母滑行（不是九键）：没成滑行时按字母滑行的接管距离判点按，见 [glideDriftIsTap]。 */
-    letterGlide: Boolean = false,
     currentActions: () -> KeyGestureActions,
 ) = coroutineScope {
     val gestureScope = this
@@ -222,12 +215,8 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
         var settled = false
         val press = KeyPressOrder.begin {
             // 这一下还是点按（没到长按、没滑出方向、没滑到别的键）才提前出；别的照旧等它自己抬手。
-            // 留给滑行的键挪过了触摸阈值时，按手指现在的位置照抬手的算法判（[glideDriftIsTap]）：后一根手指按下时
-            // 滑行已经改跟后一根，这一根不会再变成滑行。
             if (!settled && !longPressed && !slid && !crossedSwipeThreshold && verticalDrag == null && !flickClaimed &&
-                if (reserveDragForGlide && moved) glideDriftIsTap(down.position, Offset(lastX, lastY), size.width.toFloat(),
-                    size.height.toFloat(), viewConfiguration.touchSlop, letterGlide)
-                else actions.freeDirection || abs(lastX - down.position.x) < horizontalCancelThreshold) {
+                (actions.freeDirection || abs(lastX - down.position.x) < horizontalCancelThreshold)) {
                 settled = true
                 outcome = Outcome.TAP_EARLY
                 longPressJob?.cancel()
@@ -265,7 +254,7 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
                 }
                 val slop = viewConfiguration.touchSlop
                 // 滑到哪个键按哪个键：一出这个键就交给键盘找手指下的键，之后回到本键也由它按（松手按本键）。
-                if (actions.slideOver != null && !longPressed && !reserveDragForGlide) {
+                if (actions.slideOver != null && !longPressed) {
                     val p = change.position
                     if (slid || p.x < 0f || p.y < 0f || p.x > size.width || p.y > size.height) {
                         slid = true
@@ -276,9 +265,7 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
                 // off-centre; a fixed tolerance, so wide tablet keys still flick sideways.
                 val atKeyCentre = actions.freeDirection && moved &&
                     abs(change.position.x - size.width / 2f) <= slop && abs(change.position.y - size.height / 2f) <= slop
-                if (reserveDragForGlide) {
-                    // 留给滑行的拖动不认方向：不上下滑、不拂动，只等滑行接管或抬手。
-                } else if (actions.freeDirection) {
+                if (actions.freeDirection) {
                     if (!longPressed) verticalDrag = when {
                         maxOf(abs(dx), abs(dy)) <= slop || atKeyCentre -> null
                         abs(dy) >= abs(dx) -> true
@@ -287,7 +274,7 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
                     if (verticalDrag != null) flickClaimed = true
                 } else if ((verticalDrag == true && abs(dy) <= slop) || (verticalDrag == false && abs(dx) <= slop))
                     verticalDrag = null
-                if (verticalDrag == null && !longPressed && !actions.freeDirection && !reserveDragForGlide) {
+                if (verticalDrag == null && !longPressed && !actions.freeDirection) {
                     if (abs(dy) > slop && abs(dy) > abs(dx) * 1.1f &&
                         (actions.onUp != null || actions.onDown != null || actions.blockUpSwipe || actions.blockDownSwipe)) verticalDrag = true
                     else if (abs(dx) > slop && abs(dx) > abs(dy) * 1.1f &&
@@ -300,7 +287,7 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
                 val blockedUp = verticalDrag == true && actions.blockUpSwipe && dy < -swipeThreshold
                 val blockedDown = verticalDrag == true && actions.blockDownSwipe && dy > swipeThreshold
                 // Free flicks are decided where the finger lifts, so leaving the centre is not sticky.
-                val outsideCentre = !reserveDragForGlide && actions.freeDirection && !atKeyCentre && maxOf(abs(dx), abs(dy)) > swipeThreshold
+                val outsideCentre = actions.freeDirection && !atKeyCentre && maxOf(abs(dx), abs(dy)) > swipeThreshold
                 crossedSwipeThreshold = if (actions.freeDirection) outsideCentre
                     else crossedSwipeThreshold || up || downSwipe || left || right || blockedUp || blockedDown
                 if (longPressed && items.isNotEmpty()) {
@@ -341,9 +328,6 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
                         downSwipe -> { actions.onDown?.invoke(actions.downText.orEmpty()); Outcome.SWIPE }
                         left -> { actions.onLeft?.invoke(); Outcome.SWIPE }
                         right -> { actions.onRight?.invoke(); Outcome.SWIPE }
-                        reserveDragForGlide && moved ->
-                            if (glideDriftIsTap(down.position, change.position, size.width.toFloat(), size.height.toFloat(),
-                                    viewConfiguration.touchSlop, letterGlide)) { actions.onTap(); tap } else Outcome.NONE_DRIFT
                         !crossedSwipeThreshold && (actions.freeDirection || abs(dx) < horizontalCancelThreshold) -> { actions.onTap(); tap }
                         // 没出字：滑过了阈值（那个方向没有动作），或者横着拖出了取消的距离。
                         crossedSwipeThreshold -> Outcome.NONE_BLOCKED
@@ -353,7 +337,7 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
                 }
                 // Reserve paired-letter drags before the whole-keyboard cursor's
                 // activation distance, even when the user sets a longer threshold.
-                if (slid || longPressed || crossedSwipeThreshold || verticalDrag != null || flickClaimed || actions.reserveHorizontalSwipe && !reserveDragForGlide &&
+                if (slid || longPressed || crossedSwipeThreshold || verticalDrag != null || flickClaimed || actions.reserveHorizontalSwipe &&
                     abs(dx) > viewConfiguration.touchSlop && abs(dx) > abs(dy) * 1.1f) change.consume()
                 else {
                     // 父层光标/滚动手势可能在 Main 后半段消费；取消后不得补出普通字符。
@@ -406,24 +390,6 @@ internal data class LongPressTextMenu(val items: List<String>, val anchor: Int, 
 internal fun longPressIndexByKeyWidth(dx: Float, keyWidth: Float, count: Int): Int {
     val itemWidth = (keyWidth / count).coerceAtLeast(1f)
     return ((dx / itemWidth) + if (count > 1) 0.5f else 0f).toInt().coerceIn(0, count - 1)
-}
-
-/**
- * 留给滑行的键上手指挪过了触摸阈值、滑行却没接管，抬手算不算点了这个键：
- * 抬手点还在这个键上（各边放宽一个触摸阈值），或者离按下点不到滑行接管要走的距离
- * （[DigitStroke.CLAIM_KEY_FRACTION] 个键的短边；快打时按在键边往隔壁抖一下也算这一键）。
- * 26 键字母滑行（[letterGlide]）接管要横竖合起来走满 [GlideTracker.MIN_SPAN_KEYS] 个键（宽、高各按键宽、键高算），
- * 比九键的 0.6 个短边远，竖着更远：以前两条线中间那一段（快打时手指一抖出键 0.6～0.75 个键）既不是滑行也不算点按，
- * 这一下就吞了（用户 11-11「打两个字第二个字被吞」）。现在没到字母滑行的接管距离都算点按。
- * 都不是（拖到左栏、功能键或拖远了又没成滑行）就不出字，和以前滑出键外取消一样。
- */
-internal fun glideDriftIsTap(down: Offset, up: Offset, keyWidth: Float, keyHeight: Float, slop: Float,
-                             letterGlide: Boolean = false): Boolean {
-    val inside = up.x >= -slop && up.x <= keyWidth + slop && up.y >= -slop && up.y <= keyHeight + slop
-    val drift = up - down
-    val belowLetterClaim = letterGlide && keyWidth > 0f && keyHeight > 0f &&
-        kotlin.math.hypot(drift.x / keyWidth, drift.y / keyHeight) < com.kingzcheung.xime.glide.GlideTracker.MIN_SPAN_KEYS
-    return inside || belowLetterClaim || drift.getDistance() < minOf(keyWidth, keyHeight) * DigitStroke.CLAIM_KEY_FRACTION
 }
 
 /** 这个键上新按下的一根手指；已经结算过、还按着的手指不算。 */

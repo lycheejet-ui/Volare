@@ -14,7 +14,7 @@ object AssociationService {
     
     @Volatile private var trieEngine: TrieAssociationEngine? = null
     /** 英文补全用的缩写表（im → I'm）；读不到就不给缩写，补全照常。 */
-    @Volatile private var contractions: com.kingzcheung.xime.glide.EnglishContractions? = null
+    @Volatile private var contractions: EnglishContractions? = null
     @Volatile private var isInitialized = false
     private val initializationMutex = Mutex()
     
@@ -30,10 +30,7 @@ object AssociationService {
                 val engine = TrieAssociationEngine.getInstance()
                 val trieInit = engine.initialize(context)
                 if (trieInit) trieEngine = engine
-                if (trieInit) contractions = runCatching {
-                    context.assets.open(CONTRACTIONS_FILE).bufferedReader()
-                        .useLines { com.kingzcheung.xime.glide.EnglishContractions(it.toList().asSequence()) }
-                }.getOrNull()
+                if (trieInit) contractions = runCatching { EnglishLexicon.contractions(context) }.getOrNull()
                 isInitialized = trieInit
                 Log.i(TAG, "Association service initialized: trie=$trieInit")
                 trieInit
