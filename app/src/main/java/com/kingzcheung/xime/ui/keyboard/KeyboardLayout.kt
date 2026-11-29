@@ -659,7 +659,6 @@ fun KeyboardLayout(
                                 splitRightG = splitRightG,
                             )
                         }
-                    }
 
                     // 第三行
                     if (zhuyin) {
@@ -1285,6 +1284,7 @@ fun KeyboardLayout(
                             )
                     }
                 }
+            }
 
             }
 
