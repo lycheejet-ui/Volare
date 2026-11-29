@@ -21,7 +21,7 @@ class VerificationCodeLayoutTest {
     @get:Rule val rule = createComposeRule()
     private data class Viewport(val width: Int, val font: Float)
 
-    @Test fun settingsKeepPermissionExplanationAndToggleReachable() {
+    @Test fun settingsKeepToggleAndDescriptionReachable() {
         val viewport = mutableStateOf(Viewport(280, 2f))
         val checked = mutableStateOf(false)
         rule.setContent {
@@ -29,16 +29,15 @@ class VerificationCodeLayoutTest {
             CompositionLocalProvider(LocalDensity provides Density(1f, v.font)) {
                 MaterialTheme { Column(Modifier.requiredSize(v.width.dp, 360.dp).testTag("otp-settings-host")
                     .verticalScroll(rememberScrollState())) {
-                    VerificationCodeSettingsCard(checked.value, denied = true) { checked.value = it }
+                    VerificationCodeSettingsCard(checked.value) { checked.value = it }
                 } }
             }
         }
         for (v in listOf(Viewport(240, 2f), Viewport(280, 2f), Viewport(360, 1f))) {
             rule.runOnIdle { viewport.value = v; checked.value = false }
-            rule.onNode(hasClickAction() and hasText("新短信验证码自动复制")).performScrollTo().performClick()
+            rule.onNode(hasClickAction() and hasText("新短信验证码自动提取")).performScrollTo().performClick()
             rule.runOnIdle { assertTrue(checked.value) }
-            rule.onNodeWithText("未获得短信权限", substring = true).performScrollTo()
-            rule.assertGeometry("otp-settings-host", "短信权限设置 $v")
+            rule.assertGeometry("otp-settings-host", "短信验证码设置 $v")
         }
     }
 }

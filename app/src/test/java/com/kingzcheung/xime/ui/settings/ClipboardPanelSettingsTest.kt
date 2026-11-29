@@ -59,17 +59,15 @@ class ClipboardPanelSettingsTest {
     }
 
     /** 用户 11-15：验证码、敏感内容、导出导入从「剪贴板与同步」挪到这一页；同步是插件，这里只有跳过去的入口。 */
-    @Test fun movedItemsAreHereAndSyncIsOneTapAway() {
-        var syncOpened = 0
+    @Test fun movedItemsAreHereWithoutDeletedSync() {
         rule.setContent {
             XimeTheme(darkTheme = false) {
-                ClipboardPanelSettingsContent(onBack = {}, onNavigateToGroups = {}, onNavigateToSync = { syncOpened++ })
+                ClipboardPanelSettingsContent(onBack = {}, onNavigateToGroups = {}, onNavigateToSync = {})
             }
         }
-        listOf("新短信验证码自动复制", "记录密码等敏感内容", "导出剪贴板", "导入剪贴板").forEach {
+        listOf("新短信验证码自动提取", "记录密码等敏感内容", "导出剪贴板", "导入剪贴板").forEach {
             rule.onAllNodesWithText(it).onFirst().performScrollTo()
         }
-        rule.onNodeWithText("剪贴板同步").performScrollTo().performClick()
-        assertEquals(1, syncOpened)
+        rule.onNodeWithText("剪贴板同步").assertDoesNotExist()
     }
 }

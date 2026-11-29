@@ -2580,7 +2580,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 candidates = clipboardBarTexts(recentClipboardItemsState.value),
                 clipboardExtractedCount = com.kingzcheung.xime.clipboard.ClipboardLinkChoices.extractedCount(recentClipboardItemsState.value),
                 clipboardImage = recentImage,
-                smsVerificationCode = clipboardManager.verificationCode.value?.text,
+                smsVerificationCode = com.kingzcheung.xime.clipboard.TransientOtpStore.activeSuggestion()?.text
+                    ?: clipboardManager.verificationCode.value?.text,
                 candidateComments = emptyList(),
                 isShowingRecentClipboard = recentClipboardItemsState.value.isNotEmpty() || recentImage != null
             )
@@ -2591,7 +2592,12 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // 监听clipboardItems变化，更新候选栏
         clipboardCollectorJob?.cancel()
         clipboardCollectorJob = serviceScope.launch {
-            combine(clipboardManager.clipboardItems, clipboardManager.verificationCode, clipboardManager.images.preview) { _, _, _ -> Unit }.collect {
+            combine(
+                clipboardManager.clipboardItems,
+                clipboardManager.verificationCode,
+                com.kingzcheung.xime.clipboard.TransientOtpStore.code,
+                clipboardManager.images.preview,
+            ) { _, _, _, _ -> Unit }.collect {
                 val showCopied = com.kingzcheung.xime.clipboard.clipboardShowsInCandidateBar(this@XimeInputMethodService)
                 val items = clipboardManager.getRecentItems(30, includeCopied = showCopied)
                 if (!canShowClipboardSuggestions(candidateState.value.isComposing,
@@ -2605,7 +2611,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                         candidates = clipboardBarTexts(items),
                         clipboardExtractedCount = com.kingzcheung.xime.clipboard.ClipboardLinkChoices.extractedCount(items),
                         clipboardImage = image,
-                        smsVerificationCode = clipboardManager.verificationCode.value?.text,
+                        smsVerificationCode = com.kingzcheung.xime.clipboard.TransientOtpStore.activeSuggestion()?.text
+                            ?: clipboardManager.verificationCode.value?.text,
                         candidateComments = emptyList(),
                         inputText = "",
                         isComposing = false,
@@ -2649,6 +2656,14 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         openPendingKeyboardPanel()
         // 通讯录插件：启用且授权时后台读入（只在内存），关了就丢掉。
         com.kingzcheung.xime.contacts.ContactSuggestions.sync(this)
+        // F051: 短信验证码开启且当前输入框符合验证码特征时，按需注册 GMS SMS User Consent（无需短信权限）。
+        if (SettingsPreferences.isSmsCodeEnabled(this)) {
+            if (com.kingzcheung.xime.clipboard.OtpEditorDetector.shouldPrepareConsent(info)) {
+                com.kingzcheung.xime.clipboard.SmsOtpConsentManager.arm(this)
+            }
+        } else {
+            com.kingzcheung.xime.clipboard.SmsOtpConsentManager.disarm(this)
+        }
     }
 
     private val trackedConnectionLock = Any()
@@ -2731,10 +2746,12 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             }
         }
         // 验证码已经进了输入框（手打、系统粘贴或应用自动填充）：候选栏不再提示它。
-        val smsCode = if (::clipboardManager.isInitialized) clipboardManager.verificationCode.value?.text else null
+        val smsCode = com.kingzcheung.xime.clipboard.TransientOtpStore.activeSuggestion()?.text
+            ?: if (::clipboardManager.isInitialized) clipboardManager.verificationCode.value?.text else null
         if (smsCode != null && com.kingzcheung.xime.clipboard.ClipboardManager.smsCodeEntered(smsCode,
                 runCatching { currentInputConnection?.getTextBeforeCursor(smsCode.length, 0) }.getOrNull())) {
-            clipboardManager.dismissVerificationCode()
+            com.kingzcheung.xime.clipboard.TransientOtpStore.dismiss()
+            if (::clipboardManager.isInitialized) clipboardManager.dismissVerificationCode()
         }
         val current = candidateState.value
         if (!current.isComposing && current.inputText.isEmpty() &&
@@ -3465,6 +3482,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         glassSurfaceOrigins.clear()
         inputStallWatchdog?.stop()
         com.kingzcheung.xime.association.AssociationManager.flushLearning()
+        com.kingzcheung.xime.clipboard.SmsOtpConsentManager.disarm(this)
         inputReadiness.close()
         serviceScope.cancel()
         super.onDestroy()

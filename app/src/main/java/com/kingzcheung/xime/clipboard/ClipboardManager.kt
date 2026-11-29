@@ -227,7 +227,7 @@ class ClipboardManager private constructor(private val context: Context) {
                 // 手动无痕挡下的一次新复制（不是密码、不是本来就私密的那条）：第一次提示为什么没记进来。
                 val incognitoCopy = manualIncognito && !sensitive && clipKey !in privateClips &&
                     clipData.description.label != INTERNAL_IMAGE_CLIP_LABEL &&
-                    clipData.description.label != VerificationCodeSmsReceiver.CLIP_LABEL &&
+                    clipData.description.label != TransientOtpStore.OTP_CLIP_LABEL &&
                     clipData.description.label != RECEIVED_CLIP_LABEL
                 // A clip copied in a password field (or incognito) stays private: re-reading it within
                 // the next 30 s from a normal field once saved it to history.
@@ -272,7 +272,7 @@ class ClipboardManager private constructor(private val context: Context) {
                 if (!text.isNullOrEmpty()) {
                     // 读到内容才算读过：系统不给读时拿到的是空的，弹出键盘时还要补读。
                     lastReadClipTimestamp = clipData.description.timestamp
-                    if (clipData.description.label == VerificationCodeSmsReceiver.CLIP_LABEL && VerificationCodeExtractor.isCode(text)) {
+                    if (clipData.description.label == TransientOtpStore.OTP_CLIP_LABEL && VerificationCodeExtractor.isCode(text)) {
                         // Automatic SMS codes stay in memory and never enter history or sync.
                         val timestamp = clipData.description.timestamp
                         val expiresAt = smsCodeExpiresAt(timestamp,
@@ -318,6 +318,7 @@ class ClipboardManager private constructor(private val context: Context) {
      * The system clipboard keeps it until [expireSmsCode], so a manual paste still works.
      */
     fun dismissVerificationCode(timestamp: Long? = null) {
+        TransientOtpStore.dismiss(timestamp)
         val code = _verificationCode.value ?: return
         if (timestamp == null || code.timestamp == timestamp) _verificationCode.value = null
     }
@@ -327,7 +328,7 @@ class ClipboardManager private constructor(private val context: Context) {
         if (_verificationCode.value?.timestamp == timestamp) _verificationCode.value = null
         runCatching {
             val description = androidClipboardManager.primaryClipDescription
-            if (description?.label == VerificationCodeSmsReceiver.CLIP_LABEL && description.timestamp == timestamp) {
+            if (description?.label == TransientOtpStore.OTP_CLIP_LABEL && description.timestamp == timestamp) {
                 androidClipboardManager.clearPrimaryClip()
             }
         }.onFailure { Log.w(TAG, "Could not clear expired SMS code", it) }
@@ -388,7 +389,7 @@ class ClipboardManager private constructor(private val context: Context) {
             description.getMimeType(it) == ClipDescription.MIMETYPE_TEXT_PLAIN || description.getMimeType(it) == ClipDescription.MIMETYPE_TEXT_HTML
         }
         if (shouldReadOnOpen(timestamp, lastReadClipTimestamp, System.currentTimeMillis(),
-                smsCode = description.label == VerificationCodeSmsReceiver.CLIP_LABEL, plainText = plainText,
+                smsCode = description.label == TransientOtpStore.OTP_CLIP_LABEL, plainText = plainText,
                 missed = timestamp >= listeningSince)
         ) {
             openTries++
@@ -937,7 +938,7 @@ class ClipboardManager private constructor(private val context: Context) {
      * 所以不进历史、不再同步转发、候选栏提示；到 [ttlMs] 后还没换掉就清掉。
      */
     fun copyReceivedCodeToSystemClipboard(code: String, ttlMs: Long) {
-        val clip = ClipData.newPlainText(VerificationCodeSmsReceiver.CLIP_LABEL, code)
+        val clip = ClipData.newPlainText(TransientOtpStore.OTP_CLIP_LABEL, code)
         clip.description.extras = android.os.PersistableBundle().apply {
             putBoolean("android.content.extra.IS_SENSITIVE", true)
             putLong(CODE_EXPIRES_EXTRA, System.currentTimeMillis() + ttlMs)
@@ -963,7 +964,7 @@ class ClipboardManager private constructor(private val context: Context) {
         val now = System.currentTimeMillis()
         val cutoff = now - seconds * 1000L
         // 候选栏只展示未消费的最近剪贴板项（用户点选上屏后标记 consumed 不再显示）
-        val sms = _verificationCode.value?.takeIf { smsCodeSuggested(it.timestamp, now) }
+        val sms = TransientOtpStore.activeSuggestion(now) ?: _verificationCode.value?.takeIf { smsCodeSuggested(it.timestamp, now) }
         return recentBarItems(sms, _clipboardItems.value, cutoff, includeCopied)
     }
 
@@ -972,6 +973,7 @@ class ClipboardManager private constructor(private val context: Context) {
      * 匹配最近一条未消费的相同文本，避免影响历史重复条目。
      */
     fun markConsumed(text: String) {
+        TransientOtpStore.clearIfMatches(text)
         if (_verificationCode.value?.text == text) _verificationCode.value = null
         scope.launch {
             val item = _clipboardItems.value

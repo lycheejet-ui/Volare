@@ -63,8 +63,9 @@ class ClipboardCategorySwipeTest {
         assertEquals(ClipboardFilter.TEXT, ClipboardFilter.ALL.afterSwipe(1))
         assertEquals(ClipboardFilter.LINK, ClipboardFilter.TEXT.afterSwipe(1))
         assertEquals(ClipboardFilter.TEXT, ClipboardFilter.LINK.afterSwipe(-1))
-        assertEquals(ClipboardFilter.IMAGE, ClipboardFilter.EMAIL.afterSwipe(1))
-        assertEquals(ClipboardFilter.EMAIL, ClipboardFilter.IMAGE.afterSwipe(-1))
+        assertEquals(ClipboardFilter.DATE, ClipboardFilter.EMAIL.afterSwipe(1))
+        assertEquals(ClipboardFilter.IMAGE, ClipboardFilter.DATE.afterSwipe(1))
+        assertEquals(ClipboardFilter.DATE, ClipboardFilter.IMAGE.afterSwipe(-1))
         assertEquals(ClipboardFilter.IMAGE, ClipboardFilter.IMAGE.afterSwipe(1))
         assertEquals(ClipboardFilter.IMAGE, ClipboardFilter.entries.last())
     }

@@ -321,6 +321,9 @@ dependencies {
     implementation(libs.androidx.room3.runtime)
     ksp(libs.androidx.room3.compiler)
 
+    // GMS SMS User Consent API (one-tap OTP extraction without READ_SMS/RECEIVE_SMS)
+    implementation("com.google.android.gms:play-services-auth-api-phone:18.1.0")
+
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 
     debugImplementation(libs.androidx.compose.ui.tooling)

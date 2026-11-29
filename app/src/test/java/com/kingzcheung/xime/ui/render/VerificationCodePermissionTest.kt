@@ -1,8 +1,6 @@
 package com.kingzcheung.xime.ui.render
 
-import android.Manifest.permission.RECEIVE_SMS
 import android.app.Application
-import android.content.pm.PackageManager.PERMISSION_DENIED
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
@@ -28,42 +26,33 @@ import java.io.File
 class VerificationCodePermissionTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
-    @Test fun grantingInSettingsCompletesRequestedEnableButRespectsExplicitOff() {
+    @Test fun togglingPersistsPreferenceWithoutRequestingSmsPermission() {
         val app = rule.activity.application
         val scenario = rule.activityRule.scenario
-        shadowOf(app).denyPermissions(RECEIVE_SMS)
+        SettingsPreferences.setSmsCodeEnabled(app, false)
         rule.setContent { MaterialTheme { VerificationCodeSettings() } }
-        // 第一个开关是「新短信验证码自动复制」；下面还有「验证码发到其他设备」。
+
         val toggle = rule.onAllNodes(isToggleable())[0]
-        val warning = rule.onNodeWithText("未获得短信权限", substring = true)
         toggle.assertIsOff().performClick()
         rule.runOnIdle {
-            val activity = rule.activity
-            val request = shadowOf(activity).lastRequestedPermission
-            assertArrayEquals(arrayOf(RECEIVE_SMS), request.requestedPermissions)
-            activity.onRequestPermissionsResult(request.requestCode, arrayOf(RECEIVE_SMS), intArrayOf(PERMISSION_DENIED))
+            assertNull(shadowOf(rule.activity).lastRequestedPermission)
+            assertTrue(SettingsPreferences.isSmsCodeEnabled(app))
         }
-        scenario.moveToState(Lifecycle.State.CREATED)
-        scenario.moveToState(Lifecycle.State.RESUMED)
-        warning.assertIsDisplayed()
-        toggle.assertIsOff()
-        assertFalse(SettingsPreferences.isSmsCodeEnabled(app))
-        saveImage("denied")
+        toggle.assertIsOn()
+        saveImage("enabled")
 
         scenario.moveToState(Lifecycle.State.CREATED)
-        shadowOf(app).grantPermissions(RECEIVE_SMS)
         scenario.moveToState(Lifecycle.State.RESUMED)
-        warning.assertDoesNotExist()
         toggle.assertIsOn()
         assertTrue(SettingsPreferences.isSmsCodeEnabled(app))
-        saveImage("allowed")
 
         toggle.performClick()
-        scenario.moveToState(Lifecycle.State.CREATED)
-        scenario.moveToState(Lifecycle.State.RESUMED)
-        warning.assertDoesNotExist()
+        rule.runOnIdle {
+            assertNull(shadowOf(rule.activity).lastRequestedPermission)
+            assertFalse(SettingsPreferences.isSmsCodeEnabled(app))
+        }
         toggle.assertIsOff()
-        assertFalse(SettingsPreferences.isSmsCodeEnabled(app))
+        saveImage("disabled")
     }
 
     private fun saveImage(state: String) {
