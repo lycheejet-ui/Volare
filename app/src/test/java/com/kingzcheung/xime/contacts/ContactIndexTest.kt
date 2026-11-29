@@ -85,6 +85,15 @@ class ContactIndexTest {
         assertEquals(listOf("13800000001", "13800000002"), idx.lookup("zhangsan", null).single().phones)
     }
 
+    @Test fun phoneticNameIndexesNamesBeyondStaticPinyinTable() {
+        val idx = ContactIndex.build(
+            listOf(ContactIndex.RawContact(name = "张叁", phones = emptyList(), phoneticName = "zhang san")),
+            ::readings,
+        )
+        assertEquals(listOf("张叁"), idx.lookup("zhangsan", null).map { it.name })
+        assertEquals(listOf("张叁"), idx.lookup(null, ContactIndex.toT9("zhangsan")).map { it.name })
+    }
+
     @Test fun codesWithHanOrDigitsAreNotLookedUp() {
         assertEquals("zhangsan", ContactIndex.lettersOf("zhang'san"))
         assertEquals("zhangsan", ContactIndex.lettersOf("zhang san"))

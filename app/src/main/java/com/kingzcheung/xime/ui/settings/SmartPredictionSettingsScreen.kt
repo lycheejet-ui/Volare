@@ -376,6 +376,10 @@ fun SmartPredictionSettingsContent(
             }
 
             item {
+                ContactsSuggestionSettings()
+            }
+
+            item {
                 LearningDataControls(
                     unique = uiState.cacheSize, observations = uiState.observations,
                     profileSize = uiState.profileSize, busy = uiState.isSaving,

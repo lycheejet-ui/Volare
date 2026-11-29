@@ -15,8 +15,12 @@ class ContactIndex private constructor(
     /** 一个联系人：上屏的名字和号码（号码已去掉空格、横线，+86 的手机号去掉 +86）。 */
     data class Entry(val name: String, val phones: List<String>)
 
-    /** 读通讯录得到的原样数据，号码按「手机优先」排好。 */
-    data class RawContact(val name: String, val phones: List<String>)
+    /** 读通讯录得到的原样数据（仅人名与可选拼音注音，不含电话号码）。 */
+    data class RawContact(
+        val name: String,
+        val phones: List<String> = emptyList(),
+        val phoneticName: String = "",
+    )
 
     val size: Int get() = names.size
 
@@ -83,7 +87,7 @@ class ContactIndex private constructor(
                     val list = map.getOrPut(key) { ArrayList(1) }
                     if (entry !in list) list += entry
                 }
-                for (key in letterKeys(name, readings)) {
+                for (key in letterKeys(name, readings) + phoneticKeys(raw.phoneticName)) {
                     add(byLetters, key.letters)
                     if (key.t9) add(byDigits, toT9(key.letters))
                 }
@@ -114,6 +118,26 @@ class ContactIndex private constructor(
         }
 
         internal data class LetterKey(val letters: String, val t9: Boolean)
+
+        internal fun phoneticKeys(phonetic: String): List<LetterKey> {
+            val trimmed = phonetic.trim()
+            if (trimmed.isEmpty()) return emptyList()
+            val tokens = trimmed.split(' ', '\t', '\'', '-', '·', '•', '・')
+                .mapNotNull { token ->
+                    val cleaned = plainPinyin(token).ifEmpty {
+                        token.filter { it in 'a'..'z' || it in 'A'..'Z' }.lowercase()
+                    }
+                    cleaned.takeIf { it.isNotEmpty() }
+                }
+            if (tokens.isEmpty()) return emptyList()
+            val joined = tokens.joinToString("")
+            val keys = ArrayList<LetterKey>(2)
+            if (joined.length >= MIN_LATIN) keys += LetterKey(joined, t9 = true)
+            if (tokens.size >= MIN_INITIALS) {
+                keys += LetterKey(tokens.joinToString("") { it.first().toString() }, t9 = true)
+            }
+            return keys
+        }
 
         internal fun letterKeys(name: String, readings: (Int) -> String?): List<LetterKey> {
             val compact = name.filterNot { it == ' ' || it == '·' || it == '•' || it == '・' }
