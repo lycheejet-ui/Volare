@@ -167,6 +167,22 @@ object XiaoheCorrectionEngine {
     }
 
     /**
+     * 当 Rime 首选已经是由英文/品牌词库命中的有效英文候选（如 githu/github -> GitHub、
+     * gemin/gemini -> Gemini、diy -> DIY）时，保留 Rime 原有英文首选位置，禁止双拼纠错将其挤后。
+     */
+    internal fun shouldPreserveEnglishTopCandidate(
+        topCandidate: RimeCandidate?,
+        rawKeys: String,
+        exactPathValid: Boolean,
+    ): Boolean {
+        val text = topCandidate?.text ?: return false
+        if (isPureHanziCandidate(text)) return false
+        val hasAsciiLetter = text.any { it in 'a'..'z' || it in 'A'..'Z' }
+        if (!hasAsciiLetter) return false
+        return !exactPathValid || text.any { it in 'A'..'Z' } || rawKeys.length >= 5
+    }
+
+    /**
      * 在给定 [observations]、[baseCandidates] 与 [requestRevision] 下执行小鹤解码器。
      * 返回应展示给用户的候选列表（不会触发任何 commitText），并更新 Shadow 对照聚合指标。
      */
@@ -187,9 +203,11 @@ object XiaoheCorrectionEngine {
 
         val existingByText = baseCandidates.associateBy { it.text }
         val merged = LinkedHashMap<String, RimeCandidate>(baseCandidates.size + validShadow.size)
-        val keepRimeTop = !shadow.top1IsCorrection &&
-            shadow.exactPathValid &&
-            baseCandidates.firstOrNull()?.let { isPureHanziCandidate(it.text) } == true
+        val topCand = baseCandidates.firstOrNull()
+        val keepRimeTop = shouldPreserveEnglishTopCandidate(topCand, shadow.rawKeys, shadow.exactPathValid) ||
+            (!shadow.top1IsCorrection &&
+                shadow.exactPathValid &&
+                topCand?.let { isPureHanziCandidate(it.text) } == true)
 
         if (keepRimeTop) {
             for (orig in baseCandidates) merged[orig.text] = orig
@@ -254,9 +272,11 @@ object XiaoheCorrectionEngine {
         val seenTexts = HashSet<String>(baseCandidates.size + validShadow.size)
         val tags = LinkedHashMap<String, String>()
 
-        val keepRimeTop = !shadow.top1IsCorrection &&
-            shadow.exactPathValid &&
-            baseCandidates.firstOrNull()?.let { isPureHanziCandidate(it.text) } == true
+        val topCand = baseCandidates.firstOrNull()
+        val keepRimeTop = shouldPreserveEnglishTopCandidate(topCand, shadow.rawKeys, shadow.exactPathValid) ||
+            (!shadow.top1IsCorrection &&
+                shadow.exactPathValid &&
+                topCand?.let { isPureHanziCandidate(it.text) } == true)
 
         fun appendShadow(c: XiaoheDecodedCandidate) {
             if (!seenTexts.add(c.text)) return

@@ -20,7 +20,8 @@ fun chineseSha(file: File): String {
 }
 /** cyime_english.dict.yaml: english.txt frequency order, rime-ice spellings for the rest (see the call site). */
 fun cyimeEnglishWords(englishTxt: List<String>, rimeIceLines: List<String>, contractionLines: List<String>,
-                      extraWords: List<String> = emptyList()): String {
+                      extraWords: List<String> = emptyList(),
+                      brandOverrides: Map<String, Pair<String, Int>> = emptyMap()): String {
     val wordPattern = Regex("[A-Za-z][A-Za-z']*")
     val literal = mutableListOf<String>()
     var body = false
@@ -66,15 +67,16 @@ fun cyimeEnglishWords(englishTxt: List<String>, rimeIceLines: List<String>, cont
             else add(contraction(form), weight)
             return@forEach
         }
-        val text = when {
+        val text = brandOverrides[lower]?.first ?: when {
             lower == "i" -> "I"
             lower in spelled -> lower
             else -> listOf(lower.replaceFirstChar { it.uppercaseChar() }, lower.uppercase(java.util.Locale.ROOT))
                 .firstOrNull { it in spelled } ?: lower
         }
-        add(text, weight)
+        add(text, maxOf(weight, brandOverrides[lower]?.second ?: 0))
     }
     literal.forEach { add(it, 1) }
+    brandOverrides.values.forEach { (brand, brandWeight) -> add(brand, brandWeight) }
     // Letters-only words of data/cyime_mixed_words.tsv (PPT, CyIME), as spelled there.
     extraWords.forEach { add(it, 1) }
     return "# Generated from bundled english.txt (order) and rime-ice en_dicts (spellings); licenses retained alongside sources.\n" +
@@ -118,6 +120,10 @@ val prepareChineseDictionaries by tasks.registering {
     inputs.property("unicodeCodes", 2)
     inputs.property("doublePinyinSentences", 1)
     inputs.property("shortcutOrder", 1)
+    // Volare 自定义常见品牌、专有名词与常用英语词库（独立维护，避免与上游 en_dicts 混杂）。
+    val volareEngBrands = file("data/volare_eng_brands.tsv")
+    inputs.file(volareEngBrands)
+    inputs.property("volareEngBrandsVersion", 1)
     inputs.property("englishWordsDictionary", 2)
     inputs.file(file("src/main/assets/english_contractions.txt"))
     val extWeights = file("data/rime_ice_ext_weights.tsv.gz")
@@ -362,7 +368,40 @@ val prepareChineseDictionaries by tasks.registering {
         val meltEng = File(root, "melt_eng.schema.yaml")
         val lowerFour = "  - derive/^.{4,}\$/\\L\$0/\n"
         check(meltEng.readText().split(lowerFour).size == 2) { "Upstream melt_eng lowercase derivation changed" }
-        meltEng.writeText(meltEng.readText().replace(lowerFour, lowerFour + "  - derive/^[A-Z]{2,3}\$/\\L\$0/\n"))
+        meltEng.writeText(meltEng.readText().replace(lowerFour, lowerFour + "  - derive/^[A-Za-z]{2,3}\$/\\L\$0/\n"))
+        // Generate standalone en_dicts/volare_eng.dict.yaml and import it ahead of en_ext/en inside melt_eng.dict.yaml.
+        val volareBrandRows = linkedMapOf<String, Int>()
+        val volareBrandOverrides = linkedMapOf<String, Pair<String, Int>>()
+        volareEngBrands.readLines().filter { it.isNotBlank() && !it.startsWith("#") }.forEach { line ->
+            val fields = line.split('\t')
+            check(fields.size == 3 && fields[0].isNotBlank() && fields[1].matches(Regex("[A-Za-z0-9]+"))) {
+                "Bad row in data/volare_eng_brands.tsv: $line"
+            }
+            val text = fields[0].trim()
+            val code = fields[1].trim()
+            val weight = fields[2].trim().toInt()
+            check(weight > 0) { "Brand weight must be positive: $line" }
+            volareBrandRows.merge("$text\t$code", weight, ::maxOf)
+            val lowerCode = code.lowercase(java.util.Locale.ROOT)
+            if (lowerCode != code) {
+                volareBrandRows.merge("$text\t$lowerCode", weight, ::maxOf)
+            }
+            volareBrandOverrides.merge(lowerCode, text to weight) { prev, next ->
+                if (next.second >= prev.second) next else prev
+            }
+        }
+        check(volareBrandRows.containsKey("GitHub\tgithub") && volareBrandRows.containsKey("iOS\tios")) {
+            "Core Volare brand entries missing in data/volare_eng_brands.tsv"
+        }
+        File(root, "en_dicts/volare_eng.dict.yaml").writeText(
+            "# Volare curated English brand & common words dictionary (generated from app/data/volare_eng_brands.tsv).\n" +
+                "---\nname: volare_eng\nversion: \"1.6.0\"\nsort: by_weight\n...\n" +
+                volareBrandRows.entries.joinToString("\n", postfix = "\n") { (k, w) -> "$k\t$w" }
+        )
+        val meltEngDict = File(root, "melt_eng.dict.yaml")
+        val enExtImport = "  - en_dicts/en_ext"
+        check(meltEngDict.readText().split(enExtImport).size == 2) { "Upstream melt_eng.dict.yaml import_tables changed" }
+        meltEngDict.writeText(meltEngDict.readText().replace(enExtImport, "  - en_dicts/volare_eng\n$enExtImport"))
         acronymFilter.copyTo(File(root, "lua/cyime_acronym_filter.lua"), overwrite = true)
         // English words the user typed by hand come back as candidates (EnglishWordMemory.kt).
         englishMemory.copyTo(File(root, "lua/cyime_en_memory.lua"), overwrite = true)
@@ -419,7 +458,7 @@ val prepareChineseDictionaries by tasks.registering {
         val digits = "22233344455566677778889999"
         // 14 keys: letter pairs share a key sent as its capital (qw → Q …); l and m are keys of their own.
         val keys14 = "ABCDEDGGUJJlmBOOQEATUCQZTZ"
-        for (source in listOf("en_ext", "en")) {
+        for (source in listOf("volare_eng", "en_ext", "en")) {
             File(root, "en_dicts/$source.dict.yaml").useLines { lines ->
                 var body = false
                 lines.forEach { line ->
@@ -429,15 +468,8 @@ val prepareChineseDictionaries by tasks.registering {
                         if (fields.size >= 2 && fields[0].isNotBlank() &&
                             fields[1].length in 2..64 && fields[1].any { it in 'A'..'Z' || it in 'a'..'z' } &&
                             fields[1].all { it.code in 32..126 }) {
-                            // Keep literal spelling as well as upstream aliases (Counter-Strike 2 -> CS2).
-                            // Punctuation is implicit; literal digits retain their value. Do not lose
-                            // an existing word's spelling when its upstream code is an abbreviation.
-                            // en_ext is upstream's curated internet/brand list (ChatGPT, Minecraft); from the
-                            // full word list keep common words and two-letter capitals (QQ, AI, PC).
-                            // The rest of the full list (fuck, shit…: 26 keys type every one of them) at the lowest
-                            // weight, from four letters up so short codes stay Chinese; before, 九键/14 键 could not
-                            // type them at all.
-                            val weight = commonEnglish[fields[0].lowercase(java.util.Locale.ROOT)]
+                            val weight = fields.getOrNull(2)?.toIntOrNull()?.takeIf { source == "volare_eng" && it > 0 }
+                                ?: commonEnglish[fields[0].lowercase(java.util.Locale.ROOT)]
                                 ?: fields.getOrNull(2)?.toIntOrNull()?.takeIf { source == "en_ext" && it > 0 }
                                 ?: 1000.takeIf { source == "en_ext" || fields[0].matches(Regex("[A-Z]{2}")) }
                                 ?: 1.takeIf { fields[0].count { it in 'A'..'Z' || it in 'a'..'z' } >= 4 }
@@ -611,9 +643,10 @@ val prepareChineseDictionaries by tasks.registering {
         // also get their code without the apostrophe (dont -> don't). Capitals are derived in the schema.
         File(root, "cyime_english.dict.yaml").writeText(cyimeEnglishWords(
             file("src/main/assets/english.txt").readLines(),
-            listOf("en_ext", "en").flatMap { File(root, "en_dicts/$it.dict.yaml").readLines() },
+            listOf("volare_eng", "en_ext", "en").flatMap { File(root, "en_dicts/$it.dict.yaml").readLines() },
             file("src/main/assets/english_contractions.txt").readLines(),
-            extraMixed.map { it[0] }.filter { w -> w.all { it in 'A'..'Z' || it in 'a'..'z' } }))
+            extraMixed.map { it[0] }.filter { w -> w.all { it in 'A'..'Z' || it in 'a'..'z' } },
+            volareBrandOverrides))
 
         // Same engine, dictionary and options as Chinese26; only the keyboard arrangement differs.
         // A sentence-final particle (吧, 呗, 呢…, app/data/sentence_final_particles.txt) is penalised as the first
@@ -984,7 +1017,7 @@ val prepareChineseDictionaries by tasks.registering {
             .also { check(it.contains("\n    - lua_filter@*autocap_filter")) { "Upstream double_pinyin_flypy filter list changed" } }
             // English memory as in full pinyin (11-25 他：双拼里打过的 Abc123 也要能补全): the letters typed are the word's.
             .lineSequence().filterNot { it.contains("- lua_translator@*force_gc") }
-            .flatMap { if (it.contains("- lua_filter@*autocap_filter")) sequenceOf(it, "    - lua_filter@*cyime_en_memory") else sequenceOf(it) }
+            .flatMap { if (it.contains("- lua_filter@*autocap_filter")) sequenceOf(it, "    - lua_filter@*cyime_acronym_filter", "    - lua_filter@*cyime_en_memory") else sequenceOf(it) }
             .joinToString("\n")
             .let { withUserPhraseForms(withGreekLetters(withSymbolNames(withDatetimeHints(it)))) }
             // 生僻字 also for double pinyin (GitHub #72, same default-off switch): the Lua translator maps the two keys

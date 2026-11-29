@@ -102,14 +102,25 @@ bool OneKeySubstitution(const std::string& marks) {
   return corrected;
 }
 
+bool EqualsIgnoreCaseAscii(const std::string& a, const std::string& b) {
+  if (a.size() != b.size()) return false;
+  for (size_t i = 0; i < a.size(); ++i) {
+    if (std::tolower(static_cast<unsigned char>(a[i])) !=
+        std::tolower(static_cast<unsigned char>(b[i])))
+      return false;
+  }
+  return true;
+}
+
+bool HasAsciiUppercase(const std::string& text) {
+  return std::any_of(text.begin(), text.end(), [](unsigned char c) { return c >= 'A' && c <= 'Z'; });
+}
+
 // A whole-input candidate that is the typed letters in other capitals (OK when ok was typed).
 bool SameWordOtherCase(const an<Candidate>& c, const std::string& input, size_t end) {
   const auto& text = c->text();
-  if (c->start() != 0 || c->end() != end || text.size() != input.size() || text == input) return false;
-  for (size_t i = 0; i < text.size(); ++i)
-    if (std::tolower(static_cast<unsigned char>(text[i])) != std::tolower(static_cast<unsigned char>(input[i])))
-      return false;
-  return true;
+  if (c->start() != 0 || c->end() != end || text == input) return false;
+  return EqualsIgnoreCaseAscii(text, input);
 }
 
 double SpellingCoverage(const an<Phrase>& phrase) {
@@ -351,20 +362,72 @@ class PolicyTranslation : public Translation {
     // 藕块 欧坑, so ok was 6th with the switch off too (2026-11-11, tablet probe). The variant keeps its place
     // after the Chinese words.
     if (!numeric && !input.empty() && input.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ") == std::string::npos) {
-      const auto exact = std::find_if(head_.begin(), head_.end(), [&](const auto& c) {
-        return c->start() == 0 && c->end() == end_ && c->text() == input && c->type() == "table";
+      auto is_exact_table = [&](const an<Candidate>& c) {
+        return c->start() == 0 && c->end() == end_ &&
+               (c->type() == "table" || c->type() == "user_table");
+      };
+      const auto exact_case = std::find_if(head_.begin(), head_.end(), [&](const auto& c) {
+        return is_exact_table(c) && c->text() == input;
       });
+      const auto first_ci = std::find_if(head_.begin(), head_.end(), [&](const auto& c) {
+        return is_exact_table(c) && EqualsIgnoreCaseAscii(c->text(), input);
+      });
+      const bool input_has_upper = HasAsciiUppercase(input);
+      auto exact = head_.end();
+      if (input_has_upper && exact_case != head_.end()) {
+        exact = exact_case;
+      } else if (first_ci != head_.end() && exact_case != head_.end() && first_ci != exact_case) {
+        const auto p_ci = As<Phrase>(Candidate::GetGenuineCandidate(*first_ci));
+        const auto p_exact = As<Phrase>(Candidate::GetGenuineCandidate(*exact_case));
+        const double w_ci = p_ci ? p_ci->weight() : -1e9;
+        const double w_exact = p_exact ? p_exact->weight() : -1e9;
+        exact = (w_ci > w_exact + 1e-6) ? first_ci : exact_case;
+      } else {
+        exact = (first_ci != head_.end()) ? first_ci : exact_case;
+      }
       if (exact != head_.end()) {
+        const bool brand_or_long = HasAsciiUppercase((*exact)->text()) || end_ >= 5;
         auto insertion = exact;
         while (insertion != head_.begin()) {
           auto previous = insertion - 1;
           const auto phrase = As<Phrase>(Candidate::GetGenuineCandidate(*previous));
-          if (SameWordOtherCase(*previous, input, end_)) { insertion = previous; continue; }
-          if (!phrase || HanCharacters(phrase->text()).empty() ||
-              (SpellingCoverage(phrase) >= 1.0 && !Corrected(phrase))) break;
+          if (exact == exact_case && SameWordOtherCase(*previous, input, end_)) {
+            insertion = previous;
+            continue;
+          }
+          if ((*previous)->type() == "completion") {
+            insertion = previous;
+            continue;
+          }
+          if (!phrase || HanCharacters(phrase->text()).empty()) break;
+          if (SpellingCoverage(phrase) >= 1.0 && !Corrected(phrase)) {
+            const bool is_sentence = As<Sentence>(phrase) != nullptr;
+            if (!is_sentence || !brand_or_long) break;
+          }
           insertion = previous;
         }
         std::rotate(insertion, exact, exact + 1);
+      } else if (end_ >= 4) {
+        // Prefix completion for curated uppercase/brand words (e.g. githu -> GitHub, gemin -> Gemini):
+        // rescue ahead of guessed abbreviations or spelling corrections, while keeping any real Chinese
+        // whole-word/sentence reading ahead.
+        const auto brand_completion = std::find_if(head_.begin(), head_.end(), [&](const auto& c) {
+          const auto phrase = As<Phrase>(Candidate::GetGenuineCandidate(c));
+          return phrase && c->start() == 0 && c->end() == end_ && c->type() == "completion" &&
+                 phrase->language() && phrase->language()->name() == "melt_eng" &&
+                 HasAsciiUppercase(c->text());
+        });
+        if (brand_completion != head_.end()) {
+          auto insertion = brand_completion;
+          while (insertion != head_.begin()) {
+            auto previous = insertion - 1;
+            const auto phrase = As<Phrase>(Candidate::GetGenuineCandidate(*previous));
+            if (!phrase || HanCharacters(phrase->text()).empty() ||
+                (SpellingCoverage(phrase) >= 1.0 && !Corrected(phrase))) break;
+            insertion = previous;
+          }
+          std::rotate(insertion, brand_completion, brand_completion + 1);
+        }
       }
     }
     // Imported English words (CellDictionaryEnglish) come right after the first Chinese

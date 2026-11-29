@@ -11,16 +11,22 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.kingzcheung.xime.rime.RimeCandidate
+import com.kingzcheung.xime.rime.XiaoheCorrectionEngine
+import com.kingzcheung.xime.service.CandidateAction
 import com.kingzcheung.xime.ui.keyboard.KeyboardCallbacks
 import com.kingzcheung.xime.ui.keyboard.KeyboardLayout
 import com.kingzcheung.xime.ui.keyboard.keyboardHeightBounds
 import com.kingzcheung.xime.viewmodel.KeyboardUiState
 import com.kingzcheung.xime.viewmodel.KeyboardViewModel
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import java.io.File
 import kotlin.math.abs
 
 /**
@@ -91,5 +97,174 @@ class VolareV160FixesTest {
         assertTrue(portraitNormal.first < portraitNormal.last)
         assertTrue(portraitNarrow.first < portraitNarrow.last)
         assertTrue(landscapePhone.first <= landscapePhone.last)
+    }
+
+    @Test
+    fun `volare custom English brand lexicon contains all required canonical entries`() {
+        val tsv = listOf(File("data/volare_eng_brands.tsv"), File("app/data/volare_eng_brands.tsv"))
+            .firstOrNull { it.isFile }
+            ?: error("volare_eng_brands.tsv not found from ${File(".").absolutePath}")
+
+        val entries = tsv.readLines()
+            .filter { it.isNotBlank() && !it.startsWith("#") }
+            .associate { line ->
+                val cols = line.split('\t')
+                assertEquals("Invalid brand TSV row: $line", 3, cols.size)
+                assertTrue("Weight must be > 0 in $line", cols[2].toInt() > 0)
+                cols[1].lowercase() to cols[0]
+            }
+
+        val expected = mapOf(
+            "github" to "GitHub",
+            "diy" to "DIY",
+            "gemini" to "Gemini",
+            "motorola" to "Motorola",
+            "macos" to "macOS",
+            "ios" to "iOS",
+            "openai" to "OpenAI",
+            "ai" to "AI",
+            "china" to "China",
+            "apple" to "Apple",
+            "garmin" to "Garmin",
+        )
+        for ((code, canonical) in expected) {
+            assertEquals("Expected exact brand casing for '$code'", canonical, entries[code])
+        }
+    }
+
+    @Test
+    fun `xiaohe correction preserves English brand top candidate instead of overwriting with Hanzi typo`() {
+        val prevMode = XiaoheCorrectionEngine.mode
+        try {
+            XiaoheCorrectionEngine.mode = XiaoheCorrectionEngine.CorrectionMode.RERANK_ENABLED
+
+            // 1) github -> GitHub must stay #1 ahead of corrected shadow "一趟不"
+            val githubShadow = XiaoheCorrectionEngine.XiaoheShadowResult(
+                candidateRevision = 10L,
+                rawKeys = "github",
+                latencyMicros = 120L,
+                exactPathValid = false,
+                top1IsCorrection = true,
+                latticeStatesExpanded = 12,
+                candidates = listOf(
+                    XiaoheCorrectionEngine.XiaoheDecodedCandidate(
+                        text = "一趟不",
+                        pinyin = "yi tang bu",
+                        xiaoheCodes = "yithbu",
+                        editTags = "sub:g->y",
+                        totalScore = -8.0,
+                        acousticScore = -2.0,
+                        lmScore = -6.0,
+                        editCount = 1,
+                        isCorrected = true,
+                        isIncompleteTail = false,
+                    )
+                ),
+            )
+            val githubRes = XiaoheCorrectionEngine.applyWithActions(
+                baseCandidates = listOf(RimeCandidate("GitHub", "")),
+                baseActions = listOf(CandidateAction.engine(0)),
+                shadow = githubShadow,
+                currentRevision = 10L,
+            )
+            assertEquals("GitHub", githubRes.candidates.first().text)
+            assertTrue(githubRes.candidates.any { it.text == "一趟不" })
+
+            // 2) gemini -> Gemini must stay #1 even though ge+mi+ni is valid Xiaohe syllables ("个迷你")
+            val geminiShadow = XiaoheCorrectionEngine.XiaoheShadowResult(
+                candidateRevision = 11L,
+                rawKeys = "gemini",
+                latencyMicros = 100L,
+                exactPathValid = true,
+                top1IsCorrection = false,
+                latticeStatesExpanded = 8,
+                candidates = listOf(
+                    XiaoheCorrectionEngine.XiaoheDecodedCandidate(
+                        text = "个迷你",
+                        pinyin = "ge mi ni",
+                        xiaoheCodes = "gemini",
+                        editTags = "",
+                        totalScore = -7.0,
+                        acousticScore = 0.0,
+                        lmScore = -7.0,
+                        editCount = 0,
+                        isCorrected = false,
+                        isIncompleteTail = false,
+                    )
+                ),
+            )
+            val geminiRes = XiaoheCorrectionEngine.applyWithActions(
+                baseCandidates = listOf(RimeCandidate("Gemini", "")),
+                baseActions = listOf(CandidateAction.engine(0)),
+                shadow = geminiShadow,
+                currentRevision = 11L,
+            )
+            assertEquals("Gemini", geminiRes.candidates.first().text)
+
+            // 3) diy -> DIY must stay #1 ahead of "第一"
+            val diyShadow = XiaoheCorrectionEngine.XiaoheShadowResult(
+                candidateRevision = 12L,
+                rawKeys = "diy",
+                latencyMicros = 80L,
+                exactPathValid = false,
+                top1IsCorrection = true,
+                latticeStatesExpanded = 4,
+                candidates = listOf(
+                    XiaoheCorrectionEngine.XiaoheDecodedCandidate(
+                        text = "第一",
+                        pinyin = "di yi",
+                        xiaoheCodes = "diyi",
+                        editTags = "omit",
+                        totalScore = -6.0,
+                        acousticScore = -2.0,
+                        lmScore = -4.0,
+                        editCount = 1,
+                        isCorrected = true,
+                        isIncompleteTail = false,
+                    )
+                ),
+            )
+            val diyRes = XiaoheCorrectionEngine.applyWithActions(
+                baseCandidates = listOf(RimeCandidate("DIY", "")),
+                baseActions = listOf(CandidateAction.engine(0)),
+                shadow = diyShadow,
+                currentRevision = 12L,
+            )
+            assertEquals("DIY", diyRes.candidates.first().text)
+
+            // 4) Pure Hanzi mistype (nihv -> 你好) still promotes corrected Hanzi over weak Hanzi fallback
+            assertFalse(XiaoheCorrectionEngine.shouldPreserveEnglishTopCandidate(RimeCandidate("泥河", ""), "nihv", false))
+            val hanziShadow = XiaoheCorrectionEngine.XiaoheShadowResult(
+                candidateRevision = 13L,
+                rawKeys = "nihv",
+                latencyMicros = 90L,
+                exactPathValid = false,
+                top1IsCorrection = true,
+                latticeStatesExpanded = 6,
+                candidates = listOf(
+                    XiaoheCorrectionEngine.XiaoheDecodedCandidate(
+                        text = "你好",
+                        pinyin = "ni hao",
+                        xiaoheCodes = "nihc",
+                        editTags = "sub:v->c",
+                        totalScore = -4.0,
+                        acousticScore = -1.5,
+                        lmScore = -2.5,
+                        editCount = 1,
+                        isCorrected = true,
+                        isIncompleteTail = false,
+                    )
+                ),
+            )
+            val hanziRes = XiaoheCorrectionEngine.applyWithActions(
+                baseCandidates = listOf(RimeCandidate("泥河", "")),
+                baseActions = listOf(CandidateAction.engine(0)),
+                shadow = hanziShadow,
+                currentRevision = 13L,
+            )
+            assertEquals("你好", hanziRes.candidates.first().text)
+        } finally {
+            XiaoheCorrectionEngine.mode = prevMode
+        }
     }
 }
