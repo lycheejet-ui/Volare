@@ -62,6 +62,18 @@ class ContactSuggestionsTest {
         assertTrue(ContactSuggestions.isContactText("ZhangSan"))
     }
 
+    @Test fun xiaoheCodesSuggestContactNameWithoutExposingPhoneNumbers() {
+        val raw = ContactIndex.RawContact(
+            name = "欧阳轩",
+            phones = listOf("13912345678"),
+            phoneticName = "ou yang xuan",
+        )
+        ContactSuggestions.setContactsForTest(listOf(raw))
+        val items = ContactSuggestions.itemsFor("ouyhxr", null, doublePinyin = true)
+        assertEquals(listOf("欧阳轩"), items.map { it.text })
+        assertTrue(items.none { item -> item.text.any(Char::isDigit) })
+    }
+
     @Test fun importPickedContactWorksWithoutReadContactsPermissionAndClearsCleanly() {
         val uri = Uri.parse("content://com.android.contacts/contacts/lookup/test/1")
         val cursor = RoboCursor().apply {

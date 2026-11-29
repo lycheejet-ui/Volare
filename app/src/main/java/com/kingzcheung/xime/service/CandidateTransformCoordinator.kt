@@ -91,9 +91,14 @@ internal class CandidateTransformCoordinator(private val service: XimeInputMetho
         val profile = service.uiState.value.inputProfile
         if (profile.language != com.kingzcheung.xime.settings.InputLanguage.CHINESE ||
             profile.mode != com.kingzcheung.xime.settings.InputMode.KEYBOARD) return emptyList()
-        val letters = ContactIndex.lettersOf(preedit) ?: ContactIndex.lettersOf(inputText)
+        val flypy = !t9 && service.uiState.value.currentSchemaId == "double_pinyin_flypy"
+        val letters = if (flypy) {
+            ContactIndex.lettersOf(inputText) ?: ContactIndex.lettersOf(preedit)
+        } else {
+            ContactIndex.lettersOf(preedit) ?: ContactIndex.lettersOf(inputText)
+        }
         val digits = if (t9) ContactIndex.digitsOf(inputText) else null
-        return ContactSuggestions.itemsFor(letters, digits)
+        return ContactSuggestions.itemsFor(letters, digits, doublePinyin = flypy)
     }
 
     fun transformForT9(result: RimeProcessResult): List<T9CandidateInjection>? {

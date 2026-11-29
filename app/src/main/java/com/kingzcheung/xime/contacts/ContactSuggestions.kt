@@ -77,10 +77,10 @@ object ContactSuggestions {
     }
 
     /** 当前编码对得上的人名（密码框由调用方挡，绝不返回号码）。按键线程调用，只查内存。 */
-    internal fun itemsFor(letters: String?, digits: String?): List<ContactItem> {
+    internal fun itemsFor(letters: String?, digits: String?, doublePinyin: Boolean = false): List<ContactItem> {
         val table = index ?: return emptyList()
         if (letters == null && digits == null) return emptyList()
-        val hits = table.lookup(letters, digits)
+        val hits = table.lookup(letters, digits, doublePinyin)
         if (hits.isEmpty()) return emptyList()
         return ContactCandidates.items(hits, names = true, phones = false)
     }

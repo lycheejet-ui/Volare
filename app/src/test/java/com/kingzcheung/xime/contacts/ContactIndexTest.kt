@@ -94,6 +94,18 @@ class ContactIndexTest {
         assertEquals(listOf("张叁"), idx.lookup(null, ContactIndex.toT9("zhangsan")).map { it.name })
     }
 
+    @Test fun xiaoheCodesFindNameOnlyInDoublePinyinMode() {
+        val idx = index("张三" to emptyList())
+        assertEquals("张三", idx.lookup("vhsj", null, doublePinyin = true).single().name)
+        assertTrue(idx.lookup("zhangsan", null, doublePinyin = true).isEmpty())
+
+        val phoneticIdx = ContactIndex.build(
+            listOf(ContactIndex.RawContact("张叁", phoneticName = "zhang san")),
+            ::readings,
+        )
+        assertEquals("张叁", phoneticIdx.lookup("vhsj", null, doublePinyin = true).single().name)
+    }
+
     @Test fun codesWithHanOrDigitsAreNotLookedUp() {
         assertEquals("zhangsan", ContactIndex.lettersOf("zhang'san"))
         assertEquals("zhangsan", ContactIndex.lettersOf("zhang san"))

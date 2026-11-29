@@ -1,13 +1,16 @@
 package com.kingzcheung.xime.contacts
 
+import com.kingzcheung.xime.rime.flypySyllable
+
 /**
  * 通讯录插件的查找表（只在内存里，不写文件，不进备份和同步）。
  *
- * 人名按拼音找：全拼（zhangsan）、三个字以上的名字还能用首字母（ouyangxiaoming 或 oyxm）；
+ * 人名按拼音找：全拼（zhangsan）、小鹤双拼（vhsj）、三个字以上的名字还能用首字母（ouyangxiaoming 或 oyxm）；
  * 九键按数字找（94264726）。英文名按字母找。一次最多给 [MAX_HITS] 个人。
  */
 class ContactIndex private constructor(
     private val byLetters: Map<String, List<Entry>>,
+    private val byFlypy: Map<String, List<Entry>>,
     private val byDigits: Map<String, List<Entry>>,
     private val names: Set<String>,
     private val phones: Set<String>,
@@ -24,9 +27,10 @@ class ContactIndex private constructor(
 
     val size: Int get() = names.size
 
-    /** [letters]：去掉分隔符的拼音或字母；[digits]：九键数字。都对不上返回空表。 */
-    fun lookup(letters: String?, digits: String?): List<Entry> {
-        val a = letters?.let { byLetters[it] }.orEmpty()
+    /** [letters]：去掉分隔符的拼音或字母；[digits]：九键数字；[doublePinyin]：小鹤双拼键位查表。 */
+    fun lookup(letters: String?, digits: String?, doublePinyin: Boolean = false): List<Entry> {
+        val letterMap = if (doublePinyin) byFlypy else byLetters
+        val a = letters?.let { letterMap[it] }.orEmpty()
         val b = digits?.let { byDigits[it] }.orEmpty()
         if (b.isEmpty()) return a.take(MAX_HITS)
         if (a.isEmpty()) return b.take(MAX_HITS)
@@ -72,6 +76,7 @@ class ContactIndex private constructor(
 
         fun build(contacts: List<RawContact>, readings: (Int) -> String?): ContactIndex {
             val byLetters = HashMap<String, MutableList<Entry>>()
+            val byFlypy = HashMap<String, MutableList<Entry>>()
             val byDigits = HashMap<String, MutableList<Entry>>()
             val names = HashSet<String>()
             val phones = HashSet<String>()
@@ -91,8 +96,16 @@ class ContactIndex private constructor(
                     add(byLetters, key.letters)
                     if (key.t9) add(byDigits, toT9(key.letters))
                 }
+                val compact = name.filterNot { it == ' ' || it == '·' || it == '•' || it == '・' }
+                for (combo in hanSyllableCombos(compact, readings)) {
+                    add(byFlypy, combo.joinToString("") { flypySyllable(it) })
+                }
+                val phonetic = phoneticTokens(raw.phoneticName)
+                if (phonetic.size >= MIN_HAN) {
+                    add(byFlypy, phonetic.joinToString("") { flypySyllable(it) })
+                }
             }
-            return ContactIndex(byLetters, byDigits, names, phones)
+            return ContactIndex(byLetters, byFlypy, byDigits, names, phones)
         }
 
         /** 去掉括号里的备注（「张三(公司)」→「张三」）和多余空格；剩下空的返回 null。 */
@@ -119,16 +132,20 @@ class ContactIndex private constructor(
 
         internal data class LetterKey(val letters: String, val t9: Boolean)
 
-        internal fun phoneticKeys(phonetic: String): List<LetterKey> {
+        private fun phoneticTokens(phonetic: String): List<String> {
             val trimmed = phonetic.trim()
             if (trimmed.isEmpty()) return emptyList()
-            val tokens = trimmed.split(' ', '\t', '\'', '-', '·', '•', '・')
+            return trimmed.split(' ', '\t', '\'', '-', '·', '•', '・')
                 .mapNotNull { token ->
                     val cleaned = plainPinyin(token).ifEmpty {
                         token.filter { it in 'a'..'z' || it in 'A'..'Z' }.lowercase()
                     }
                     cleaned.takeIf { it.isNotEmpty() }
                 }
+        }
+
+        internal fun phoneticKeys(phonetic: String): List<LetterKey> {
+            val tokens = phoneticTokens(phonetic)
             if (tokens.isEmpty()) return emptyList()
             val joined = tokens.joinToString("")
             val keys = ArrayList<LetterKey>(2)
@@ -139,13 +156,7 @@ class ContactIndex private constructor(
             return keys
         }
 
-        internal fun letterKeys(name: String, readings: (Int) -> String?): List<LetterKey> {
-            val compact = name.filterNot { it == ' ' || it == '·' || it == '•' || it == '・' }
-            if (compact.isEmpty()) return emptyList()
-            if (compact.all { it in 'a'..'z' || it in 'A'..'Z' || it == '-' || it == '.' || it == '\'' }) {
-                val letters = compact.lowercase().filter { it in 'a'..'z' }
-                return if (letters.length >= MIN_LATIN) listOf(LetterKey(letters, t9 = true)) else emptyList()
-            }
+        private fun hanSyllableCombos(compact: String, readings: (Int) -> String?): List<List<String>> {
             val codePoints = compact.codePoints().toArray()
             if (codePoints.size !in MIN_HAN..MAX_HAN || !codePoints.all(::isHan)) return emptyList()
             val perChar = codePoints.mapIndexed { i, cp ->
@@ -159,9 +170,21 @@ class ContactIndex private constructor(
             for (options in perChar) {
                 combos = combos.flatMap { prefix -> options.map { prefix + it } }.take(MAX_COMBOS)
             }
+            return combos
+        }
+
+        internal fun letterKeys(name: String, readings: (Int) -> String?): List<LetterKey> {
+            val compact = name.filterNot { it == ' ' || it == '·' || it == '•' || it == '・' }
+            if (compact.isEmpty()) return emptyList()
+            if (compact.all { it in 'a'..'z' || it in 'A'..'Z' || it == '-' || it == '.' || it == '\'' }) {
+                val letters = compact.lowercase().filter { it in 'a'..'z' }
+                return if (letters.length >= MIN_LATIN) listOf(LetterKey(letters, t9 = true)) else emptyList()
+            }
+            val combos = hanSyllableCombos(compact, readings)
+            if (combos.isEmpty()) return emptyList()
             val keys = LinkedHashSet<LetterKey>()
             for (combo in combos) keys += LetterKey(combo.joinToString(""), t9 = true)
-            if (perChar.size >= MIN_INITIALS) {
+            if (combos[0].size >= MIN_INITIALS) {
                 for (combo in combos) keys += LetterKey(combo.joinToString("") { it.first().toString() }, t9 = true)
             }
             return keys.toList()
