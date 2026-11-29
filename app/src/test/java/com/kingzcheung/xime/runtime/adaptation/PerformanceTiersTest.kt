@@ -54,7 +54,7 @@ class PerformanceTiersTest {
 
     @Test fun `no thresholds or an old benchmark version count as unmeasured`() {
         assertNull(PerformanceTiers.cpuTier(fast, null))
-        assertNull(PerformanceTiers.cpuTier(fast.copy(version = CpuBenchmark.VERSION - 1), lines))
+        assertNull(PerformanceTiers.cpuTier(fast.copy(version = CPU_BENCH_VERSION - 1), lines))
         assertEquals(PerformanceTiers.Limit.UNMEASURED, PerformanceTiers.explain(device.copy(cpu = fast), null).limit)
         assertEquals(PerformanceTier.MEDIUM, PerformanceTiers.classify(device.copy(cpu = fast), null))
     }

@@ -145,7 +145,7 @@ private val ladder = listOf(PerformanceTier.LOW, PerformanceTier.MEDIUM, Perform
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PerformanceSettingsContent(onBack: () -> Unit, onOpenSetupGuide: (() -> Unit)? = null) {
+fun PerformanceSettingsContent(onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var settings by remember { mutableStateOf(PerformanceProfile.read(context)) }
@@ -320,15 +320,6 @@ fun PerformanceSettingsContent(onBack: () -> Unit, onOpenSetupGuide: (() -> Unit
                 PerformanceCostTotalSection(costSource, f?.on.orEmpty(), currentLoad.takeIf { f != null },
                     voiceResident = voiceResident(settings), t9Model = f?.t9Model == true, dictionaryWords = f?.dictionaryWords ?: 0,
                     shownOff = shownOff, onToggle = ::toggle)
-            }
-            onOpenSetupGuide?.let { open ->
-                item {
-                    SettingsSection(title = "模型") {
-                        SettingsItem(icon = Icons.TwoTone.Tune, title = "按设备推荐配置",
-                            subtitle = "语音、九键、联想用哪些模型，删掉用不到的",
-                            onClick = open, showArrow = true)
-                    }
-                }
             }
             item {
                 Text(if (speech) "下次说话时生效。"

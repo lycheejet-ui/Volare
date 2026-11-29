@@ -75,7 +75,6 @@ import com.kingzcheung.xime.ui.theme.MaterialLevel
 import com.kingzcheung.xime.ui.theme.VisualStyles
 import com.kingzcheung.xime.ui.theme.visualMaterial
 import com.kingzcheung.xime.model.DownloadMirrors
-import com.kingzcheung.xime.update.AppUpdateCatalog
 import com.kingzcheung.xime.util.FileLogger
 import com.kingzcheung.xime.platform.AndroidPlatform
 
@@ -174,7 +173,6 @@ fun AboutContent(
     var verboseLoggingEnabled by remember {
         mutableStateOf(SettingsPreferences.isVerboseLoggingEnabled(context))
     }
-    var launchAdEgg by remember { mutableStateOf(SettingsPreferences.isLaunchAdEggEnabled(context)) }
     
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,

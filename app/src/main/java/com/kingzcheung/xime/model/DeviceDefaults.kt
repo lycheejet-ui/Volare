@@ -74,7 +74,6 @@ object DeviceDefaults {
         val config = context.resources.configuration
         SettingsPreferences.setKeyboardHeightDp(context, maxOf(config.screenWidthDp, config.screenHeightDp) * ELDER_HEIGHT_PERCENT / 100)
         SettingsPreferences.setKeyboardTheme(context, com.kingzcheung.xime.ui.theme.PureBlackTheme.ID)
-        runCatching { com.kingzcheung.xime.ui.caption.CaptionLauncherIcon.setEnabled(context, true) }
     }
 
     private const val ELDER_CANDIDATE_SP = 24

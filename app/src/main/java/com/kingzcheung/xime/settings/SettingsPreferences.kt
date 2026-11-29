@@ -403,9 +403,7 @@ object SettingsPreferences {
         val prefs = getPrefs(context)
         val editor = prefs.edit()
         com.kingzcheung.xime.plugin.core.config.PluginEnablementStore.clear(context, pluginId)
-        // 字幕插件的按钮是内置的 caption：卸载时一起拿掉，再装上时放回菜单「排列」前。
-        val caption = pluginId == com.kingzcheung.xime.ui.caption.CaptionPlugin.ID
-        val gone = buttonIds.toSet() + listOfNotNull(com.kingzcheung.xime.ui.caption.CaptionPlugin.BUTTON_ID.takeIf { caption })
+        val gone = buttonIds.toSet()
         for (key in listOf(KEY_TOOLBAR_BUTTONS, KEY_MENU_BUTTONS, KEY_PLUGIN_BUTTONS_PLACED)) {
             val raw = prefs.getString(key, null) ?: continue
             val ids = raw.split(",").filter { it.isNotEmpty() }
@@ -413,7 +411,6 @@ object SettingsPreferences {
             if (kept.size != ids.size) editor.putString(key, kept.joinToString(","))
         }
         editor.apply()
-        if (caption) com.kingzcheung.xime.ui.caption.CaptionPlugin.sync(context)
         // 日语插件：卸载就关掉日语、删掉下载的日语词库和引擎（学习记录留着）。
         if (pluginId == JapanesePlugin.ID) JapanesePlugin.onUninstalled(context)
     }
@@ -1078,8 +1075,6 @@ object SettingsPreferences {
 
     fun setPluginEnabled(context: Context, pluginId: String, enabled: Boolean) {
         com.kingzcheung.xime.plugin.core.config.PluginEnablementStore.setEnabled(context, pluginId, enabled)
-        // 字幕插件：开关一拨，键盘菜单、下拉快捷开关、桌面图标、设置里的字幕跟着出现或收起。
-        if (pluginId == com.kingzcheung.xime.ui.caption.CaptionPlugin.ID) com.kingzcheung.xime.ui.caption.CaptionPlugin.sync(context)
         // 日语插件：开关一拨，日语跟着打开（缺的词库开始下载）或从语言切换里拿掉。
         if (pluginId == JapanesePlugin.ID) JapanesePlugin.sync(context)
         // 通讯录插件：关掉立刻丢掉内存里的通讯录，打开（已授权）就后台读入。

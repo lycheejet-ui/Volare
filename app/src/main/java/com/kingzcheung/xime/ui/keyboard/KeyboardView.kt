@@ -1064,10 +1064,7 @@ fun KeyboardView(
                 is ToolbarButtonItem.Builtin -> when (item.button) {
                     ToolbarButton.EMOJI -> ({ viewModel.toggleOverlay(OverlayRoute.Emoji) })
                     ToolbarButton.CLIPBOARD -> ({ viewModel.toggleOverlay(OverlayRoute.Clipboard(0)) })
-                    ToolbarButton.OCR -> ({
-                        com.kingzcheung.xime.ocr.OcrGallerySelection.uri.value = null
-                        viewModel.toggleOverlay(OverlayRoute.Ocr)
-                    })
+                    ToolbarButton.OCR -> return null
                     ToolbarButton.SCHEMA -> ({ viewModel.toggleOverlay(OverlayRoute.SchemaList) })
                     ToolbarButton.SYMBOL -> ({ viewModel.toggleOverlay(OverlayRoute.Symbol) })
                     ToolbarButton.FLOAT -> ({ viewModel.closeOverlay(); callbacks.onKeyboardResize?.invoke() })
@@ -1081,9 +1078,7 @@ fun KeyboardView(
                     ToolbarButton.EDIT -> ({ viewModel.toggleOverlay(OverlayRoute.Edit) })
                     ToolbarButton.AI_ASSISTANT -> ({ viewModel.toggleOverlay(OverlayRoute.AiAssistant) })
                     ToolbarButton.SETTINGS -> ({ callbacks.onSettings?.invoke(); viewModel.closeOverlay() })
-                    // 字幕是独立全屏页面，键盘随之收起，麦克风交给字幕页。没装「字幕」插件就不出现（排列页也不列）。
-                    ToolbarButton.CAPTION -> if (com.kingzcheung.xime.ui.caption.CaptionPlugin.isActive(quickContext))
-                        ({ viewModel.closeOverlay(); com.kingzcheung.xime.ui.caption.CaptionActivity.open(quickContext) }) else return null
+                    ToolbarButton.CAPTION -> return null
                     ToolbarButton.ARRANGE -> ({ viewModel.showOverlay(OverlayRoute.ToolbarCustomize) })
                     // 布局手势开关只在适用的布局出现；排列页用同一规则（[quickAction] 为 null 即不列出）。
                     ToolbarButton.GLIDE, ToolbarButton.T9_FLICK, ToolbarButton.FOURTEEN_SWIPE,
@@ -1159,7 +1154,7 @@ fun KeyboardView(
                 ToolbarButton.AI_ASSISTANT -> (page as? KeyboardPage.Overlay)?.route == OverlayRoute.AiAssistant
                 ToolbarButton.EMOJI -> (page as? KeyboardPage.Overlay)?.route == OverlayRoute.Emoji
                 ToolbarButton.CLIPBOARD -> (page as? KeyboardPage.Overlay)?.route is OverlayRoute.Clipboard
-                ToolbarButton.OCR -> (page as? KeyboardPage.Overlay)?.route == OverlayRoute.Ocr
+                ToolbarButton.OCR -> false
                 ToolbarButton.SYMBOL -> (page as? KeyboardPage.Overlay)?.route == OverlayRoute.Symbol
                 ToolbarButton.SCHEMA -> (page as? KeyboardPage.Overlay)?.route == OverlayRoute.SchemaList
                 // 表情、剪贴板等面板盖住手写板时只亮面板那个按钮（#185）
@@ -1259,20 +1254,7 @@ fun KeyboardView(
                 if (handwritingChinese) com.kingzcheung.xime.handwriting.HanziPinyin.comments(handwritingCandidates) else emptyList()
             }
 
-            if (state.showQuickSendForm && state.ocrDraft) {
-                val ocrContext = LocalContext.current
-                com.kingzcheung.xime.ocr.OcrReviewEditor(
-                    text = state.quickSendEditingItemText, textColor = keyTextColor, background = keyBgColor, accent = accentColor,
-                    onFocus = { callbacks.onQuickSendFormFocusChange?.invoke(it) },
-                    onSave = { text ->
-                        val result = com.kingzcheung.xime.ocr.saveOcrDraft(ocrContext, text)
-                        if (result == ClipboardDraftSaveResult.ACCEPTED) callbacks.onHideQuickSendForm?.invoke()
-                        else QuickSendFormEditTextHolder.editText?.error = result.errorMessage
-                    },
-                    onCancel = { callbacks.onHideQuickSendForm?.invoke(); viewModel.closeOverlay() },
-                    onRetake = { callbacks.onHideQuickSendForm?.invoke(); viewModel.showOverlay(OverlayRoute.Ocr) },
-                )
-            } else if (state.showQuickSendForm) {
+            if (state.showQuickSendForm) {
                 val clipboardGroups = com.kingzcheung.xime.clipboard.ClipboardGroupStore.getInstance(LocalContext.current)
                 // Opened from a group's tab: the record goes into that group and is not fixed, so the title says so.
                 val formTitle = remember(state.quickSendEditingItemId) {
@@ -2649,13 +2631,6 @@ fun KeyboardView(
                         hiddenActions = unusedQuickActions,
                         modifier = panelMaterial.fillMaxWidth().fillMaxHeight(),
                     )
-                    is OverlayRoute.Ocr -> com.kingzcheung.xime.ocr.OcrCameraPanel(
-                        active = (page as? KeyboardPage.Overlay)?.route == OverlayRoute.Ocr,
-                        background = keyboardBgColor, textColor = keyTextColor, accent = accentColor,
-                        onClose = { viewModel.closeOverlay(); com.kingzcheung.xime.ocr.DocumentOcrActivity.finishHost() },
-                        onConfirmed = { callbacks.onReviewOcrText?.invoke(it) },
-                        modifier = Modifier.fillMaxSize().padding(bottom = renderedBottomPaddingDp.dp),
-                    )
                     is OverlayRoute.SchemaList -> SchemaListView(
                         availableSchemas = state.schemas,
                         schemas = com.kingzcheung.xime.settings.InputModes.inCurrentLanguage(state.schemas,
@@ -2715,7 +2690,6 @@ fun KeyboardView(
                         imagesExpanded = state.clipboardImagesExpanded,
                         onExpandImages = callbacks.onExpandClipboardImages,
                         onCollapseImages = callbacks.onCollapseClipboardImages,
-                        onRecognizeDocument = { viewModel.showOverlay(OverlayRoute.Ocr) },
                         onOpenSearch = callbacks.onClipboardSearchOpen,
                         onTranslateText = callbacks.onClipboardTranslate?.takeIf { callbacks.clipboardTranslateAvailable() },
                     )

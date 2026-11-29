@@ -6,7 +6,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.kingzcheung.xime.rime.CorrectionMarks
 import com.kingzcheung.xime.rime.RimeCandidate
 import com.kingzcheung.xime.rime.XiaoheCorrectionEngine
-import com.kingzcheung.xime.security.InstallIntegrity
 import com.kingzcheung.xime.service.CandidateAction
 import com.kingzcheung.xime.settings.CandidateRightKey
 import com.kingzcheung.xime.settings.SettingsPreferences
@@ -45,11 +44,6 @@ class VolareV14FixesTest {
     @After
     fun tearDown() {
         XiaoheCorrectionEngine.mode = XiaoheCorrectionEngine.CorrectionMode.SHADOW_ONLY
-    }
-
-    @Test
-    fun installIntegrityCheckIsSkippedForVolare() {
-        assertEquals(InstallIntegrity.Result.SKIPPED, InstallIntegrity.check(context))
     }
 
     @Test

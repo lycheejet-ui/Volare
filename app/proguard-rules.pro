@@ -20,8 +20,3 @@
 -dontwarn java.lang.management.RuntimeMXBean
 
 -processkotlinnullchecks remove
-
--keep class com.kingzcheung.xime.runtime.adaptation.CpuBenchmark {
-    public static void main(java.lang.String[]);
-    native <methods>;
-}

@@ -301,25 +301,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     internal lateinit var keyboardContainer: VoiceKeyboardContainer
     
     internal val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private var runtimeObserver: com.kingzcheung.xime.runtime.adaptation.RuntimeObserver? = null
-
-    /** P1 observes proposals only; no feature subscribes to them as an execution policy yet. */
-    private fun startRuntimeObservation() {
-        if (runtimeObserver == null) {
-            runtimeObserver = com.kingzcheung.xime.runtime.adaptation.RuntimeObserver(
-                CoroutineScope(serviceScope.coroutineContext + Dispatchers.IO),
-                com.kingzcheung.xime.runtime.adaptation.AndroidRuntimeSignalSource(this),
-                { com.kingzcheung.xime.runtime.adaptation.RuntimePreferences.read(this) },
-            ) { observation ->
-                FileLogger.i("RuntimeObservation", "observation only: generation=${observation.generation}, memory=${observation.capabilities.memoryEstimate}, " +
-                    "animation=${observation.proposal.animation.proposed}/${observation.proposal.animation.reasons}, " +
-                    "keyGlow=${observation.proposal.keyGlow.proposed}/${observation.proposal.keyGlow.reasons}, " +
-                    "neuralAdmission=${observation.proposal.neuralPrediction.proposed}/${observation.proposal.neuralPrediction.reasons}, " +
-                    "correctionAdmission=${observation.proposal.voiceCorrection.proposed}/${observation.proposal.voiceCorrection.reasons}")
-            }
-        }
-        runtimeObserver?.start()
-    }
     @Volatile private var keyProcessingThread: Thread? = null
     private var inputStallWatchdog: InputStallWatchdog? = null
     internal val keyProcessingDispatcher = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
@@ -4326,7 +4307,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             hardwareGamePackages.isGame(info?.packageName)
         KeyLatencyProbe.refresh(window.window)
         sessionController.ensurePersonalizationStoresLoaded()
-        startRuntimeObservation()
         DictionaryPrefetch.onShow(this, serviceScope, rimeEngine)
         info?.let { updateEnterKeyText(it) }
         updateHardwareKeyboardConnection()
@@ -4346,7 +4326,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         restoreHandwritingFullscreen()
         applyWindowBackground()
         requestHardwareCursorUpdates()
-        openPendingOcrPanel()
         openPendingKeyboardPanel()
         // 释义词典随设置与下载状态后台加载/释放；选拼音时不占内存。
         com.kingzcheung.xime.gloss.CandidateGlossary.prepare(this)
@@ -4881,7 +4860,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // 离开输入框：之后在网页等处复制的不算密码框里复制的（用户 11-09）。
         privacy.endEditor()
         if (::clipboardManager.isInitialized) clipboardManager.images.dismissPresentedPreview()
-        runtimeObserver?.stop()
         inlineSuggestionManager?.clear()
         setInputLifecycleResumed(false)
         clearInputState()
@@ -4910,7 +4888,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         com.kingzcheung.xime.keyboard.VolareTouchSession.clear()
         super.onFinishInputView(finishingInput)
         softEditorBoundsOnScreen = null
-        runtimeObserver?.stop()
         com.kingzcheung.xime.stats.TypingStats.flush()
         com.kingzcheung.xime.association.AssociationManager.flushLearning()
         // App 收起键盘（点了别处）：听写结束，不再自己弹悬浮条；只有收起按钮才出悬浮条（voiceKeepsListeningAfter）。
@@ -4943,7 +4920,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         super.onWindowHidden()
         resizeInsetsFreeze.forget()
         gameShowExplicit = false
-        com.kingzcheung.xime.runtime.adaptation.CpuBenchmarkRunner.keyboardShown = false
         backgroundMotionWindowShown.value = false
         imeWindowShown = false
         inputStallWatchdog?.stop()
@@ -4971,11 +4947,9 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // 收起动画放完、收起时要清的界面状态重组完，再让界面停下（见 [quietHiddenKeyboard]）。
         mainHandler.removeCallbacks(quietHiddenKeyboard)
         mainHandler.postDelayed(quietHiddenKeyboard, HIDDEN_QUIET_DELAY_MS)
-        com.kingzcheung.xime.ocr.DocumentOcrActivity.finishHiddenHost()
         clearHardwareSurfaceBounds()
         if (::clipboardManager.isInitialized) clipboardManager.images.dismissPresentedPreview()
         if (::clipboardManager.isInitialized) clipboardManager.images.setKeyboardVisible(false)
-        runtimeObserver?.stop()
         clipboardSyncBridge?.setKeyboardVisible(false)
         cancelKeyboardResize()
         if (!keepVoice) clearInputState()
@@ -4996,8 +4970,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         super.onWindowShown()
         // 键盘重新弹出：上次收起时没收到的 Shift 抬起不再算按住（否则候选一直中英对调，空格上屏英文）。
         com.kingzcheung.xime.gloss.CandidateGlossary.physicalShiftHeld.value = false
-        // 键盘一出来 CPU 测速就停（设置页里测到一半也停），不和打字抢 CPU。
-        com.kingzcheung.xime.runtime.adaptation.CpuBenchmarkRunner.keyboardShown = true
         backgroundMotionWindowShown.value = true
         imeWindowShown = true
         wakeHiddenKeyboard()
@@ -5008,10 +4980,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         mainHandler.removeCallbacks(hideGlassBlurWindows)
         glassWindowVisible = true
         glassBlurWindows.values.forEach { it.setVisible(true) }
-        openPendingOcrPanel()
         startVoiceAfterPermission()
         requestHardwareCursorUpdates()
-        startRuntimeObservation()
         // 键盘弹出时对比系统取色与缓存的动态主题色，壁纸取色变化则重建主题并热更新 UI。
         // 每次弹出只做两次资源读取对比，取色未变时零成本。
         KeyboardThemes.refreshDynamicSchemes(this)
@@ -5030,14 +5000,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         if (!com.kingzcheung.xime.util.PermissionHelper.takeVoiceAfterGrant(this)) return
         mainHandler.post {
             if (!settingsPreviewEditor && !uiState.value.isVoiceMode) keyboardCallbacks?.onVoiceStickyToggle?.invoke()
-        }
-    }
-
-    private fun openPendingOcrPanel() {
-        if (settingsPreviewEditor) return
-        if (com.kingzcheung.xime.ocr.DocumentOcrActivity.takePending()) {
-            showScreenKeyboardFromHardware(OverlayRoute.Ocr)
-            keyboardViewModel.showOverlay(OverlayRoute.Ocr)
         }
     }
 
@@ -5551,7 +5513,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         }
         if (rimeEngine.onSchemaSwitched === schemaSwitchPrefetch) rimeEngine.onSchemaSwitched = null
         KeyboardPanelLaunch.previewVisible = false
-        com.kingzcheung.xime.runtime.adaptation.CpuBenchmarkRunner.keyboardShown = false
         if (com.kingzcheung.xime.ui.keyboard.HandwritingGlassRegion.reporter === handwritingGlassRegionReporter)
             com.kingzcheung.xime.ui.keyboard.HandwritingGlassRegion.reporter = null
         if (com.kingzcheung.xime.ui.keyboard.CursorLineMetrics.requester === cursorLineRequester)
@@ -5565,7 +5526,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         hardwareInputManager.unregisterInputDeviceListener(hardwareInputListener)
         inputStallWatchdog?.stop()
         com.kingzcheung.xime.association.AssociationManager.flushLearning()
-        runtimeObserver?.stop()
         stopVoicePillResume()
         inputReadiness.close()
         serviceScope.cancel()

@@ -158,7 +158,7 @@ class DevLearningReceiver : BroadcastReceiver() {
                 val cpu = com.kingzcheung.xime.runtime.adaptation.CpuBenchmarkRunner.cached(app)
                 val device = com.kingzcheung.xime.runtime.adaptation.DeviceCapabilityProbe.read(app)
                 val verdict = com.kingzcheung.xime.runtime.adaptation.PerformanceTiers.explain(device)
-                report("cpu_bench version=${com.kingzcheung.xime.runtime.adaptation.CpuBenchmark.VERSION} " +
+                report("cpu_bench version=${com.kingzcheung.xime.runtime.adaptation.CPU_BENCH_VERSION} " +
                     "single_ns=${cpu?.singleNs ?: -1} dual_ns=${cpu?.dualNs ?: -1} " +
                     "cpus=${com.kingzcheung.xime.runtime.adaptation.CpuBenchmarkRunner.cachedCpus(app).orEmpty()} " +
                     "tier=${verdict.tier} limit=${verdict.limit} cpu_tier=${verdict.cpuTier ?: "none"} " +

@@ -19,18 +19,32 @@ object ReleaseNotes {
     private const val KEY_PROMPT = "prompt_after_update"
 
     private val fileName = Regex("""^(\d+\.\d+\.\d+)\.md$""")
+    private val versionDigits = Regex("""^v?(\d+(?:\.\d+)*)""")
 
     fun versionOf(name: String): String? = fileName.matchEntire(name)?.groupValues?.get(1)
 
+    internal fun compareVersions(a: String, b: String): Int {
+        val pa = versionDigits.find(a.trim())?.groupValues?.get(1)?.split('.')?.map { it.toIntOrNull() ?: 0 } ?: emptyList()
+        val pb = versionDigits.find(b.trim())?.groupValues?.get(1)?.split('.')?.map { it.toIntOrNull() ?: 0 } ?: emptyList()
+        for (i in 0 until maxOf(pa.size, pb.size)) {
+            val d = pa.getOrElse(i) { 0 }.compareTo(pb.getOrElse(i) { 0 })
+            if (d != 0) return d
+        }
+        return 0
+    }
+
+    internal fun isNewer(candidate: String, current: String): Boolean =
+        versionDigits.containsMatchIn(candidate.trim()) && compareVersions(candidate, current) > 0
+
     /** 新的在前。 */
     fun sortNewestFirst(notes: List<ReleaseNote>): List<ReleaseNote> =
-        notes.sortedWith { a, b -> AppUpdateCatalog.compareVersions(b.version, a.version) }
+        notes.sortedWith { a, b -> compareVersions(b.version, a.version) }
 
     /** 打开页面时要展开的版本：上次看过之后、到现在这一版为止的；没有记录时只展开现在这一版。 */
     fun expandedVersions(versions: List<String>, current: String, seen: String?): Set<String> {
-        val upToCurrent = versions.filter { AppUpdateCatalog.compareVersions(it, current) <= 0 }
-        val newer = if (seen == null) emptyList() else upToCurrent.filter { AppUpdateCatalog.isNewer(it, seen) }
-        return (newer.ifEmpty { upToCurrent.filter { AppUpdateCatalog.compareVersions(it, current) == 0 } }).toSet()
+        val upToCurrent = versions.filter { compareVersions(it, current) <= 0 }
+        val newer = if (seen == null) emptyList() else upToCurrent.filter { isNewer(it, seen) }
+        return (newer.ifEmpty { upToCurrent.filter { compareVersions(it, current) == 0 } }).toSet()
     }
 
     /**
@@ -67,15 +81,8 @@ object ReleaseNotes {
         prefs(context).edit().putBoolean(KEY_PROMPT, enabled).apply()
     }
 
-    /** 设置首页的一次性提示；老人版没有版本更新这一组，也不出。 */
-    fun shouldPromptNow(context: Context): Boolean {
-        if (!AppUpdater.supported) return false
-        val current = BuildConfig.VERSION_NAME
-        val seen = seenVersion(context)
-        val fresh = isFreshInstall(context)
-        if (seen == null && fresh) { markSeen(context, current); return false }
-        return shouldPrompt(seen, current, hasNote(context, current), isPromptEnabled(context), fresh)
-    }
+    /** 设置首页的一次性提示；Volare 已停用上游自动更新提示。 */
+    fun shouldPromptNow(context: Context): Boolean = false
 
     /** 首次安装时间等于最后更新时间：装上以后没覆盖安装过。 */
     private fun isFreshInstall(context: Context): Boolean = runCatching {

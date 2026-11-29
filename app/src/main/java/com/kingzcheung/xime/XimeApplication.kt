@@ -83,7 +83,6 @@ class XimeApplication : Application(), ImageLoaderFactory {
         // 网上模型目录存在本机的那份（没联网读过时没有，不花时间）：先于词库准备、自动更新认出已换上的新版模型。
         runCatching { com.kingzcheung.xime.model.ModelManager.loadCachedRemote(this) }
         com.kingzcheung.xime.settings.LanguagePreferences.initialize(this)
-        com.kingzcheung.xime.update.AppUpdater.init(this)
         com.kingzcheung.xime.ui.theme.VisualStyles.current = SettingsPreferences.getVisualStyle(this)
         com.kingzcheung.xime.ui.theme.KeyShapes.current = SettingsPreferences.getKeyShape(this)
         com.kingzcheung.xime.ui.theme.IconAppearance.reload(this)
@@ -118,9 +117,6 @@ class XimeApplication : Application(), ImageLoaderFactory {
         PluginManager.clipboardHostApiFactory = { _ ->
             com.kingzcheung.xime.plugin.ClipboardHostApiImpl(this)
         }
-        PluginManager.offlineTranslateHostApiFactory = { _ ->
-            com.kingzcheung.xime.translate.OfflineTranslateHostApiImpl(this)
-        }
         com.kingzcheung.xime.clipboard.sync.WindowsDevices.initialize(this)
         PluginManager.initialize(this) {
             // Available offline in Release too. Preserve existing installs and configuration.
@@ -134,8 +130,6 @@ class XimeApplication : Application(), ImageLoaderFactory {
             PluginManager.loadEnabledPlugins()
             // 装着的翻译、字幕这些随包插件比安装包里的旧：直接用包里的升级。
             com.kingzcheung.xime.settings.XimeIndexSource.updateBundledPlugins(this@XimeApplication)
-            // 字幕是插件：用过字幕的老用户升级时自动装上；每次启动按插件状态放出或收起字幕的入口。
-            com.kingzcheung.xime.ui.caption.CaptionPlugin.migrateOnce(this@XimeApplication)
             // 日语也是插件（11-11）：开着日语的老用户升级时自动装上，轻量版缺的引擎马上补下载。
             com.kingzcheung.xime.settings.JapanesePlugin.migrateOnce(this@XimeApplication)
         }
@@ -161,7 +155,6 @@ class XimeApplication : Application(), ImageLoaderFactory {
         // 初始化模型运行时（内存管理 + 生命周期）
         ModelRuntime.attach(this)
 
-        com.kingzcheung.xime.model.DefaultModelInstaller.start(this)
         preInitializeRimeEngine()
     }
     

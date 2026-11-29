@@ -115,11 +115,7 @@ fun ModelLocalContent(
         },
     ) { padding ->
         val localModels = uiState.models.filter { it.isDownloaded }
-        // 带模型的安装包内置拍照识别模型（没有删除按钮）；轻量版下载后和其他模型一样列在下面。
-        val builtinOcr = remember(localModels) {
-            com.kingzcheung.xime.ocr.OcrModelFiles.bundled(context) &&
-                localModels.none { it.model.id == com.kingzcheung.xime.model.BuiltinModelCatalog.OCR_MODEL }
-        }
+        val builtinOcr = false
         // 三段都用设置页统一的分组样式：标题 + 一个圆角面板，行样式一致，说明文字只放在所属分组里。
         val listState = rememberLazyListState()
         LazyColumn(

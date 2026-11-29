@@ -48,8 +48,6 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.kingzcheung.xime.BuildConfig
-import com.kingzcheung.xime.model.DownloadMirrors
-import com.kingzcheung.xime.update.AppUpdateCatalog
 import com.kingzcheung.xime.update.ReleaseNote
 import com.kingzcheung.xime.update.ReleaseNoteMarkdown
 import com.kingzcheung.xime.update.ReleaseNotes
@@ -61,7 +59,6 @@ import kotlinx.coroutines.withContext
 @Composable
 fun ReleaseNotesContent(onBack: () -> Unit) {
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
     val current = BuildConfig.VERSION_NAME
     // 先记下打开前看到哪一版，再记成已看过：首页提示随之消失。
     val seenBefore = remember { ReleaseNotes.seenVersion(context) }
@@ -69,7 +66,6 @@ fun ReleaseNotesContent(onBack: () -> Unit) {
     val notes by produceState<List<ReleaseNote>?>(null) {
         value = withContext(Dispatchers.IO) { ReleaseNotes.load(context) }
     }
-    val releasesPage = AppUpdateCatalog.releasesPage(DownloadMirrors.prefersDomestic(context))
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
@@ -98,18 +94,11 @@ fun ReleaseNotesContent(onBack: () -> Unit) {
             }
             if (list.none { it.version == current }) {
                 SettingsSection(title = "Volare $current") {
-                    SettingsListRow("这一版的说明没有带在安装包里", "点这里打开发布页查看",
-                        Modifier.clickable { uriHandler.openUri(releasesPage) }) { OpenIcon() }
+                    SettingsListRow("当前本地版本 Volare $current", "发布说明以版本仓库为准") {}
                 }
             }
             list.forEach { note ->
                 ReleaseNoteCard(note, current, initiallyExpanded = note.version in expandedAtOpen)
-            }
-            Column {
-                SettingsSection(title = "更早的版本") {
-                    SettingsListRow("发布页", "全部版本的说明和安装包",
-                        Modifier.clickable { uriHandler.openUri(releasesPage) }) { OpenIcon() }
-                }
             }
             Spacer(Modifier.height(16.dp))
         }
@@ -117,17 +106,10 @@ fun ReleaseNotesContent(onBack: () -> Unit) {
 }
 
 @Composable
-private fun OpenIcon() {
-    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null,
-        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(end = 12.dp).size(18.dp))
-}
-
-@Composable
 private fun ReleaseNoteCard(note: ReleaseNote, current: String, initiallyExpanded: Boolean) {
     var expanded by remember(note.version) { mutableStateOf(initiallyExpanded) }
     val blocks = remember(note.markdown) { ReleaseNoteMarkdown.withoutTitle(ReleaseNoteMarkdown.blocks(note.markdown)) }
-    val newer = AppUpdateCatalog.isNewer(note.version, current)
+    val newer = ReleaseNotes.isNewer(note.version, current)
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),

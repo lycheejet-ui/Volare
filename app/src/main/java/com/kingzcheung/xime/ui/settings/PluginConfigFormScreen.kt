@@ -289,8 +289,6 @@ fun PluginConfigFormScreen(
                         )
                     }
                 } else if (entryHint != null) item { SettingsNote(entryHint) }
-                // 字幕插件：字幕的设置在宿主里（11-05 从 语音转文本 › 字幕 整组搬来），插件开着才显示。
-                if (pluginId == com.kingzcheung.xime.ui.caption.CaptionPlugin.ID && pluginEnabled) item { CaptionSettingsSection() }
                 // 日语插件：词库和转换引擎下载到哪一步了。
                 if (pluginId == com.kingzcheung.xime.settings.JapanesePlugin.ID && pluginEnabled) item {
                     JapanesePackStatus(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), showReady = true)
@@ -624,9 +622,7 @@ private fun UiNodeEditor(
                 Text(if (buttonBusy) "处理中…" else field.label ?: "")
             }
             val result = buttonResult
-            // 下载模型的按钮：结果就是下面每个模型的状态（下载中带进度条），插件那句「进度在『扩展 › 模型』」不再显示
-            if (showTranslateModels) OfflineTranslateModelRows()
-            else if (!buttonBusy && result != null) {
+            if (!buttonBusy && result != null) {
                 Text(
                     text = if (result.isEmpty()) "结果：成功" else "结果：$result",
                     style = MaterialTheme.typography.bodyMedium,
@@ -639,12 +635,10 @@ private fun UiNodeEditor(
     }
 }
 
-/** 翻译插件设置页的「下载离线模型」按钮（插件的 downloadOffline 动作）。 */
-internal fun pluginButtonShowsTranslateModels(pluginId: String, action: String?): Boolean =
-    pluginId == TRANSLATE_PLUGIN_ID && action == "downloadOffline"
+internal fun pluginButtonShowsTranslateModels(pluginId: String, action: String?): Boolean = false
 
 internal const val TRANSLATE_PLUGIN_ID = "com.kingzcheung.xime.plugin.translate"
 
-/** 插件自己没有设置项、设置由宿主画在插件页里的插件（字幕的开关、日语的下载状态）。 */
+/** 插件自己没有设置项、设置由宿主画在插件页里的插件（日语的下载状态）。 */
 internal fun hasHostSettings(pluginId: String): Boolean =
-    pluginId == com.kingzcheung.xime.ui.caption.CaptionPlugin.ID || pluginId == com.kingzcheung.xime.settings.JapanesePlugin.ID
+    pluginId == com.kingzcheung.xime.settings.JapanesePlugin.ID

@@ -309,8 +309,7 @@ internal class LiveToolBar(private val service: XimeInputMethodService) {
         private const val TIMEOUT_MS = 30_000L
         /** 下载进度重拉栏的最短间隔。 */
         private const val DOWNLOAD_REFRESH_MS = 300L
-        /** 翻译插件离线用的模型（中译英、英译中）。 */
-        private val translateModelIds = com.kingzcheung.xime.translate.OfflineTranslation.directions.map { it.modelId }.toSet()
+        private val translateModelIds = emptySet<String>()
     }
 }
 

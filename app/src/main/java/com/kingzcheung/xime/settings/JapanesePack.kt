@@ -2,7 +2,6 @@ package com.kingzcheung.xime.settings
 
 import android.content.Context
 import com.kingzcheung.xime.model.BuiltinModelCatalog
-import com.kingzcheung.xime.model.DefaultModelInstaller
 import com.kingzcheung.xime.model.ModelInfo
 import com.kingzcheung.xime.model.ModelManager
 import com.kingzcheung.xime.model.ModelStorage
@@ -94,7 +93,6 @@ object JapanesePack {
             runCatching { installDictionary(app) }.onFailure { FileLogger.e(TAG, "日语词库解压失败", it) }
             val models = missing(app)
             if (models.isEmpty()) return@launch
-            DefaultModelInstaller.requestGuided(app, models.map { it.id }.toSet(), allowMetered = false)
             models.forEach { ModelManager.downloadModelInBackground(app, it) }
         }
     }

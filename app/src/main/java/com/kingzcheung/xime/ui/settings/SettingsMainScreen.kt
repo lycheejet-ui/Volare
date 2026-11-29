@@ -112,9 +112,6 @@ fun SettingsMainContent(
             while (true) { entryStatus = readMainEntryStatus(context); kotlinx.coroutines.delay(500) }
         }
     }
-    val waitingModelBytes by com.kingzcheung.xime.model.DefaultModelInstaller.waitingForWifiBytes.collectAsState()
-    val updateState by com.kingzcheung.xime.update.AppUpdater.state.collectAsState()
-    LaunchedEffect(Unit) { com.kingzcheung.xime.update.AppUpdater.checkIfDue(context) }
     var showReleaseNotesNotice by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         showReleaseNotesNotice = withContext(Dispatchers.IO) { com.kingzcheung.xime.update.ReleaseNotes.shouldPromptNow(context) }

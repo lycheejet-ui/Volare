@@ -197,7 +197,7 @@ class SettingsSearchTest {
     /** Volare 已裁剪实时字幕/无障碍字幕，搜索“字幕”不再返回字幕插件条目。 */
     @Test fun captionSettingsAreTrimmedFromSearch() {
         val found = searchSettings("字幕")
-        assertTrue(found.none { it.target == CAPTION_PLUGIN_TARGET })
+        assertTrue(found.none { it.target == "plugin_settings/com.kingzcheung.xime.plugin.caption" })
     }
 
     /** 定位的锚点必须真在页面源码里，改了行标题而没改索引会在这里失败。 */

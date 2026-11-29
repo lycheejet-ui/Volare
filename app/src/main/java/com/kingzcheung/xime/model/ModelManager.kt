@@ -208,10 +208,6 @@ object ModelManager {
         version: ModelVersion?, onlyIfDefaultPending: Boolean): Boolean {
         val target = version ?: model.resolvedVersion() ?: return false
         val source = BundledModelInstaller.packagedSource(context, model, target) ?: return false
-        if (onlyIfDefaultPending && !DefaultModelInstaller.isPendingDefault(context, model.id)) {
-            onProgress(ModelDownloadState.Idle)
-            return true
-        }
         return try {
             onProgress(ModelDownloadState.Downloading(0f, 0, -1))
             source()
@@ -243,10 +239,6 @@ object ModelManager {
         val completionBeforeRequest = guard.completionRevision
         // 自动准备与市场点击同一模型时串行；仅合并排队期间已完成的同版本下载。
         downloadLocks.getOrPut(model.id) { Mutex() }.withLock {
-            if (onlyIfDefaultPending && !DefaultModelInstaller.isPendingDefault(context, model.id)) {
-                onProgress(ModelDownloadState.Idle)
-                return@withLock
-            }
             val target = version ?: model.resolvedVersion()
             val installed = MarketVersionStore.getModelVersion(context, model.id)
             if (guard.completionRevision != completionBeforeRequest && target != null &&
@@ -264,7 +256,7 @@ object ModelManager {
                     runCatching { validateDownloadedModel(ModelStorage.getModelDir(context, model.id), target) }.isSuccess) {
                     // A previous runtime conflict must not force another large network download.
                     val applied = guard.applyExisting(generation,
-                        isStillRequested = { !onlyIfDefaultPending || DefaultModelInstaller.isPendingDefault(context, model.id) }) {
+                        isStillRequested = { true }) {
                         CandidateModelAssets.installDownloaded(context, model, target)
                         MarketVersionStore.setModelVersion(context, model.id, target.version)
                     }
@@ -286,7 +278,7 @@ object ModelManager {
                     onProgress(state)
                 }, version, install = { staging, destination ->
                     guard.install(generation, staging, destination,
-                        isStillRequested = { !onlyIfDefaultPending || DefaultModelInstaller.isPendingDefault(context, model.id) }) {
+                        isStillRequested = { true }) {
                         if (model.category == ModelCategory.CANDIDATE && target != null) {
                             CandidateModelAssets.installDownloaded(context, model, target)
                         }
@@ -343,7 +335,6 @@ object ModelManager {
             if (success) {
                 if (model.category == ModelCategory.ASR) com.kingzcheung.xime.speech.OptimizedEncoder.forget(context, model.id)
                 MarketVersionStore.removeModelVersion(context, model.id)
-                DefaultModelInstaller.markHandled(context, model.id)
                 notifyInstalledModelsChanged()
                 _downloadStates.update { it + (model.id to ModelDownloadState.Idle) }
             }

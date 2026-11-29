@@ -129,7 +129,6 @@ class DeviceModelDefaultsTest {
         install(SpeechModelCatalog.SENSEVOICE, "model.int8.onnx", "tokens.txt")
         val manager = AsrModelManager(context)
         assertEquals(SpeechModelCatalog.SENSEVOICE, manager.getSelectedModelId(com.kingzcheung.xime.settings.InputLanguage.CHINESE))
-        assertFalse(SpeechModelCatalog.PARAFORMER in DefaultModelInstaller.requestedModelIds(context))
         install(SpeechModelCatalog.PARAFORMER, "decoder.int8.onnx", "encoder.int8.onnx", "tokens.txt")
         assertEquals(SpeechModelCatalog.TWO_PASS, manager.getSelectedModelId(com.kingzcheung.xime.settings.InputLanguage.CHINESE))
         assertEquals(SpeechModelCatalog.TWO_PASS, manager.getSelectedModelId(com.kingzcheung.xime.settings.InputLanguage.ENGLISH))
@@ -179,8 +178,6 @@ class DeviceModelDefaultsTest {
             assertEquals(tier, com.kingzcheung.xime.settings.PerformanceProfile.matching(performance))
             assertEquals(hardware.maxCpuKHz, stores.values()["device_initial_max_cpu_khz"])
             assertFalse(stores.values("asr_model").containsKey("selected_model"))
-            val expected = setOf("ochwpro", SpeechModelCatalog.SENSEVOICE)
-            assertEquals(expected, DefaultModelInstaller.requestedModelIds(context).toSet())
         }
     }
 
@@ -191,7 +188,6 @@ class DeviceModelDefaultsTest {
         AsrModelManager(context).setModel(SpeechModelCatalog.SENSEVOICE)
         DeviceDefaults.initialize(context) { error("must not re-probe") }
         assertEquals(SpeechModelCatalog.SENSEVOICE, AsrModelManager(context).getSelectedModelId())
-        assertFalse(DefaultModelInstaller.isPendingDefault(context, SpeechModelCatalog.ZIPFORMER))
     }
 
     @Test fun existingEffectSettingsAreNotReclassifiedByHardware() {
@@ -226,63 +222,5 @@ class DeviceModelDefaultsTest {
         DeviceDefaults.initialize(stores.context) { error("existing choices") }
         assertEquals(SpeechModelCatalog.ZIPFORMER_TWO_PASS, AsrModelManager(stores.context).getSelectedModelId())
         assertFalse(SettingsPreferences.isSmartPredictionEnabled(stores.context))
-    }
-
-    @Test fun senseVoiceDefaultRequestsOnlySenseVoiceAndManualParaformerCorrectionStillWorks() {
-        val stores = Stores()
-        DeviceDefaults.initialize(stores.context) { device() }
-        assertTrue(DefaultModelInstaller.isPendingDefault(stores.context, SpeechModelCatalog.SENSEVOICE))
-        assertFalse(DefaultModelInstaller.isPendingDefault(stores.context, SpeechModelCatalog.PARAFORMER))
-        val manager = AsrModelManager(stores.context)
-        manager.setFirstPassModel(SpeechModelCatalog.PARAFORMER)
-        assertEquals(SpeechModelCatalog.PARAFORMER, manager.getSelectedModelId())
-        manager.setRefinementEnabled(true)
-        assertEquals(SpeechModelCatalog.TWO_PASS, manager.getSelectedModelId())
-        // A manual choice is downloaded by the model centre, never by the first-run queue.
-        assertFalse(DefaultModelInstaller.isPendingDefault(stores.context, SpeechModelCatalog.PARAFORMER))
-    }
-
-    @Test fun disabledOrOnlineFeaturesDoNotAutoDownloadTheirModels() {
-        val stores = Stores()
-        val context = stores.context
-        DeviceDefaults.initialize(context) { device() }
-        SettingsPreferences.setSmartPredictionEnabled(context, false)
-        SettingsPreferences.setSttEnabled(context, false)
-        assertEquals(listOf("ochwpro"), DefaultModelInstaller.requestedModelIds(context))
-        SettingsPreferences.setSttEnabled(context, true)
-        SettingsPreferences.setSttOnlinePluginId(context, "online-provider")
-        assertEquals(listOf("ochwpro"), DefaultModelInstaller.requestedModelIds(context))
-        SettingsPreferences.setSttOnlinePluginId(context, "")
-        // 存的「不用本地」在在线接口没测试通过时不算数：语音仍用本地模型，照常下载。
-        SettingsPreferences.setSttUseLocal(context, false)
-        assertEquals(listOf("ochwpro", "sensevoice-multilingual-int8"), DefaultModelInstaller.requestedModelIds(context))
-    }
-
-    @Test fun completedOrDeletedModelsAreNotAutomaticallyRestored() {
-        val stores = Stores()
-        DeviceDefaults.initialize(stores.context) { device(3 * gib) }
-        val id = SpeechModelCatalog.SENSEVOICE
-        assertTrue(DefaultModelInstaller.isPendingDefault(stores.context, id))
-        DefaultModelInstaller.markHandled(stores.context, id)
-        assertFalse(DefaultModelInstaller.isPendingDefault(stores.context, id))
-        DeviceDefaults.initialize(stores.context) { error("already initialized") }
-        assertFalse(DefaultModelInstaller.isPendingDefault(stores.context, id))
-    }
-
-    @Test fun changingSelectionDuringDownloadPreventsFinalInstallation() {
-        val stores = Stores()
-        val context = stores.context
-        DeviceDefaults.initialize(context) { device(3 * gib) }
-        val guard = ModelInstallGuard()
-        val generation = guard.currentGeneration()
-        val staging = files.newFolder("staging")
-        val destination = files.newFolder("installed")
-        java.io.File(destination, "existing").writeText("preserve")
-        assertTrue(DefaultModelInstaller.isPendingDefault(context, SpeechModelCatalog.SENSEVOICE))
-        SettingsPreferences.setSttEnabled(context, false)
-        assertFalse(guard.install(generation, staging, destination,
-            { DefaultModelInstaller.isPendingDefault(context, SpeechModelCatalog.SENSEVOICE) }) { fail("must not install") })
-        assertEquals("preserve", java.io.File(destination, "existing").readText())
-        assertTrue(staging.exists())
     }
 }

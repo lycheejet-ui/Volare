@@ -1,5 +1,9 @@
 package com.kingzcheung.xime.runtime.adaptation
 
+const val CPU_BENCH_VERSION = 1
+
+data class CpuMeasurement(val singleNs: Long, val dualNs: Long, val version: Int = CPU_BENCH_VERSION)
+
 /** Monotonic timestamps; null means unavailable, never a zero-cost/high-performance device. */
 data class DeviceCapabilities(
     val sampledAtMs: Long,

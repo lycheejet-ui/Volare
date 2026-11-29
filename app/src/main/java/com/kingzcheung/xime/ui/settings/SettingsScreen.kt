@@ -258,8 +258,7 @@ fun SettingsScreen(
             )
         }
         composable(SettingsRoutes.Performance) {
-            PerformanceSettingsContent(onBack = { navController.popBackStack() },
-                onOpenSetupGuide = { navController.navigate(SettingsRoutes.SetupGuide) })
+            PerformanceSettingsContent(onBack = { navController.popBackStack() })
         }
         composable(SettingsRoutes.KeyEffect) {
             KeyEffectSettingsContent(
@@ -292,7 +291,6 @@ fun SettingsScreen(
         composable(SettingsRoutes.SpeechToText) {
             SpeechToTextSettingsContent(
                 onBack = { navController.popBackStack() },
-                onNavigateToSetupGuide = { navController.navigate(SettingsRoutes.SetupGuide) },
                 onNavigateToPluginSettings = { pluginId ->
                     navController.navigate("${SettingsRoutes.PluginSettings}/$pluginId")
                 },
@@ -354,11 +352,6 @@ fun SettingsScreen(
                 onNavigateToLogViewer = { navController.navigate(SettingsRoutes.LogViewer) },
                 onNavigateToStorageSpace = { navController.navigate(SettingsRoutes.StorageSpace) }
             )
-        }
-        composable(SettingsRoutes.SetupGuide) {
-            SetupGuideScreen(firstRun = false, onDone = { navController.popBackStack() },
-                onOpenPerformance = { navController.navigate(SettingsRoutes.Performance) },
-                onOpenRoute = { navController.navigate(it) })
         }
         composable(SettingsRoutes.StorageSpace) {
             StorageSpaceScreen(

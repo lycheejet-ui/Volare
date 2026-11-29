@@ -76,7 +76,6 @@ fun ClipboardView(
     imagesExpanded: Boolean = false,
     onExpandImages: (() -> Unit)? = null,
     onCollapseImages: (() -> Unit)? = null,
-    onRecognizeDocument: (() -> Unit)? = null,
     onOpenSearch: (() -> Unit)? = null,
     onTranslateText: ((String) -> Unit)? = null,
 ) {
@@ -91,7 +90,6 @@ fun ClipboardView(
         onPullRemote = if (pullRemoteAvailable) onPullRemote else null,
         onAddPinned = onQuickSendAddClick,
         onEditText = onQuickSendEditItem,
-        onRecognizeDocument = onRecognizeDocument,
         onOpenSearch = onOpenSearch,
         onTranslateText = onTranslateText,
         modifier = modifier.padding(bottom = bottomPaddingDp.dp))
