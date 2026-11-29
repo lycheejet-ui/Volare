@@ -35,7 +35,6 @@ enum class ToolbarButton(
 ) {
     EMOJI("emoji", "表情", Icons.TwoTone.EmojiEmotions),
     CLIPBOARD("clipboard", "剪贴板", Icons.AutoMirrored.TwoTone.Assignment),
-    OCR("ocr", "拍照识别", Icons.Default.DocumentScanner),
     SCHEMA("schema", "输入方式", Icons.TwoTone.KeyboardAlt),
     SYMBOL("symbol", "符号", Icons.TwoTone.Paid),
     // 保留已保存的旧 ID，悬浮模式统一在键盘调节中设置。
@@ -72,7 +71,6 @@ enum class ToolbarButton(
         val TOGGLES = setOf(SOUND, FLOATING, GLASS, INCOGNITO, FULL_SHAPE, TRADITIONAL) + LAYOUT_GESTURES
 
         private val VOLARE_EXCLUDED = setOf(
-            OCR,
             T9_FLICK, FOURTEEN_SWIPE, KANA_HINTS, FLICK_DISC
         )
         val CUSTOMIZABLE = entries.filterNot { it in VOLARE_EXCLUDED }

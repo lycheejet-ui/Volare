@@ -17,18 +17,6 @@ apply(from = "build-logic/tasks-word-association.gradle.kts")
 apply(from = "build-logic/tasks-t9-grammar.gradle.kts")
 apply(from = "build-logic/tasks-rime-manifest.gradle.kts")
 
-// 关于 › 更新内容：发 Release 用的 docs/<x.y.z>.md 一起打进安装包，看说明不联网。
-val prepareReleaseNotes by tasks.registering(Sync::class) {
-    from(rootProject.file("docs")) {
-        include("*.md")
-        eachFile { if (!name.matches(Regex("""\d+\.\d+\.\d+\.md"""))) exclude() }
-        into("release-notes")
-    }
-    includeEmptyDirs = false
-    into(layout.buildDirectory.dir("generated/release-notes-assets"))
-}
-tasks.named("preBuild").configure { dependsOn(prepareReleaseNotes) }
-
 // 获取 Git 提交哈希
 fun getGitHash(): String {
     return try {
@@ -53,7 +41,6 @@ if (keystorePropertiesFile.exists()) {
 
 android {
     namespace = "com.kingzcheung.xime"
-    sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/release-notes-assets").get().asFile)
     sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/chinese-assets").get().asFile)
     // association/dict-words-v1.gz (tasks-word-association.gradle.kts): what follows a whole word, for the association bar.
     sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/word-association-assets").get().asFile)
@@ -219,6 +206,7 @@ android {
         "cyime_pause_14jian.schema.yaml", "cyime_japanese.txt", "cyime_korean.txt", "cyime_cantonese.txt",
         "cn_en_ziguang.txt", "cn_en_jiajia.txt", "cn_en_sogou.txt", "cn_en_abc.txt", "cn_en_mspy.txt", "cn_en_double_pinyin.txt",
         "t9_sentence.vocab", "cyime_zhuyin_tones.lua", "cyime_aux_zrm.dict.yaml", "cyime_tw.dict.yaml",
+        "*.command",
     ).forEach { androidResources.ignoreAssetsPatterns.add(it) }
     packaging.jniLibs.excludes.add("**/libopencv_java4.so")
     packaging.jniLibs.excludes.add("**/libCyAzooKey.so")

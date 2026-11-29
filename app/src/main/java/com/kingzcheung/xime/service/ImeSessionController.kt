@@ -53,6 +53,8 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
     private var omissionRevision = 0L
     private val omissionPause = OmissionPause()
     private val personalizationLoaded = java.util.concurrent.atomic.AtomicBoolean(false)
+    @Volatile internal var candidateOptionsDirty: Boolean = true
+    @Volatile private var lastCandidateOptionsScheme: InputScheme? = null
 
     internal fun ensurePersonalizationStoresLoaded() {
         if (personalizationLoaded.compareAndSet(false, true)) {
@@ -84,7 +86,10 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         val mode = com.kingzcheung.xime.rime.PersonalizationMode.fromPref(
             SettingsPreferences.getPersonalizationMode(service)
         )
-        if (mode == com.kingzcheung.xime.rime.PersonalizationMode.OFF) {
+        if (mode == com.kingzcheung.xime.rime.PersonalizationMode.OFF ||
+            (mode != com.kingzcheung.xime.rime.PersonalizationMode.ACTIVE &&
+                com.kingzcheung.xime.rime.PersonalEntityStore.defaultInstance.entryCount() == 0)
+        ) {
             return RerankedUiRows(texts, comments, actions)
         }
         val baseActions = if (actions.size == texts.size) {
@@ -745,6 +750,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         persist: Boolean = false,
     ): Boolean {
         if (!RimeEngine.isInitialized()) return false
+        if (!persist && !candidateOptionsDirty && scheme == lastCandidateOptionsScheme) return false
         val prefs = SettingsPreferences.getPrefsPublic(service)
         val traditional = prefs.getBoolean(KeyboardInputPreferences.TRADITIONAL_OUTPUT_KEY, false)
         // 日语长音键：默认 L 键就是 ー；选了单独的 ー 键时 L 是字母 l。翻译器读选项，显示与退格读同一个值。
@@ -800,6 +806,8 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
                 service.rimeEngine.setUserConfigBool("var/option/$name", value)
             }
         }
+        candidateOptionsDirty = false
+        lastCandidateOptionsScheme = scheme
         return changed
     }
 
@@ -851,6 +859,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         service.editorInputPolicy.engineAsciiOverride()?.let { service.rimeEngine.setOption("ascii_mode", it) }
         applyPunctuationWidth(service.rimeEngine.isAsciiMode())
         // 切方案后 uiState 可能还没跟上，使用引擎刚刚切到的方案。
+        candidateOptionsDirty = true
         applyCandidateOptions(scheme = scheme, persist = true)
         val rimeAsciiAfter = service.rimeEngine.isAsciiMode()
         if (rimeAsciiBefore != rimeAsciiAfter) {

@@ -19,7 +19,7 @@ class ZhuyinSchemaFeaturesTest {
 
     @Test fun zhuyinRunsTheChineseOutputFiltersBeforeTaiwanForms() {
         val zhuyin = filters("cyime_zhuyin")
-        val k14 = filters("pinyin_14jian")
+        val k14 = filters("double_pinyin_flypy_14jian")
         val zhTw = zhuyin.indexOf("simplifier@zh_tw")
         assertTrue(zhTw >= 0)
         for (feature in listOf("cyime_datetime", "simplifier@emoji", "simplifier@cyime_symbols")) {

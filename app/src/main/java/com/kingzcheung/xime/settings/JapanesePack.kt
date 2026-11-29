@@ -43,25 +43,18 @@ object JapanesePack {
         File(rimeDir(context), "azookey/dictionary/.cyime-version").readText() == DICTIONARY_VERSION
     }.getOrDefault(false)
 
-    private fun engineBundled(context: Context): Boolean =
-        context.applicationInfo.nativeLibraryDir?.let { File(it, LIBRARY).isFile } == true
+    private fun engineBundled(context: Context): Boolean = false
 
-    /** 这台手机能下载的引擎；32 位 x86 没有（Swift 不支持），那里日语一直只显示罗马字，和以前一样。 */
-    private fun engineModel(): ModelInfo? = ModelManager.getModel(BuiltinModelCatalog.JAPANESE_ENGINE)
+    private fun engineModel(): ModelInfo? = null
 
-    private fun downloadedLibrary(context: Context) =
-        File(ModelStorage.getModelDir(context, BuiltinModelCatalog.JAPANESE_ENGINE), LIBRARY)
-
-    fun engineReady(context: Context): Boolean = engineBundled(context) || engineModel() == null ||
-        ModelManager.isModelDownloaded(context, BuiltinModelCatalog.JAPANESE_ENGINE)
+    fun engineReady(context: Context): Boolean = false
 
     fun dictionaryReady(context: Context): Boolean = dictionaryBundled(context) || dictionaryUnpacked(context)
 
-    fun ready(context: Context): Boolean = engineReady(context) && dictionaryReady(context)
+    fun ready(context: Context): Boolean = false
 
     /** 还要下载的模型；词库下载了还没解开的不算（[installDictionary] 会解）。 */
     fun missing(context: Context): List<ModelInfo> = listOfNotNull(
-        engineModel()?.takeUnless { engineReady(context) },
         ModelManager.getModel(BuiltinModelCatalog.JAPANESE_DICTIONARY)?.takeUnless {
             dictionaryReady(context) || ModelManager.isModelDownloaded(context, it)
         },
@@ -113,32 +106,23 @@ object JapanesePack {
         }
     }
 
-    /** 告诉日语翻译器下载的引擎放在哪。Rime 启动前调用；安装包里带着引擎时翻译器先用包里的。 */
-    fun exportLibraryPath(context: Context) {
-        val path = downloadedLibrary(context).absolutePath
-        runCatching { if (android.system.Os.getenv(LIBRARY_ENV) != path) android.system.Os.setenv(LIBRARY_ENV, path, true) }
-            .onFailure { FileLogger.e(TAG, "设置日语引擎路径失败", it) }
-    }
+    fun exportLibraryPath(context: Context) = Unit
 
-    /** 模型下载装好以后（ModelManager 调用）：词库马上解开，引擎设为只读。 */
+    /** 模型下载装好以后（ModelManager 调用）：词库马上解开。 */
     internal fun afterInstall(context: Context, id: String) {
         val app = context.applicationContext ?: context
-        when (id) {
-            BuiltinModelCatalog.JAPANESE_DICTIONARY -> scope.launch {
+        if (id == BuiltinModelCatalog.JAPANESE_DICTIONARY) {
+            scope.launch {
                 runCatching { installDictionary(app) }.onFailure { FileLogger.e(TAG, "日语词库解压失败", it) }
             }
-            BuiltinModelCatalog.JAPANESE_ENGINE -> runCatching { downloadedLibrary(app).setWritable(false, false) }
         }
     }
 
-    /**
-     * 卸载「日语」插件时：删掉下载的词库、引擎、手写模板和解开的词库，学习记录（rime/azookey/memory）留着。
-     * 先关掉日语再调用（日语方案不在用，翻译器不会再读词库）。安装包里带的不动。
-     */
     internal fun removeDownloads(context: Context) {
         if (dictionaryBundled(context)) return
-        for (id in listOf(BuiltinModelCatalog.JAPANESE_DICTIONARY, BuiltinModelCatalog.JAPANESE_ENGINE))
-            if (ModelManager.getModel(id) != null) ModelManager.deleteModel(context, id)
+        if (ModelManager.getModel(BuiltinModelCatalog.JAPANESE_DICTIONARY) != null) {
+            ModelManager.deleteModel(context, BuiltinModelCatalog.JAPANESE_DICTIONARY)
+        }
         File(rimeDir(context), "azookey/dictionary").deleteRecursively()
     }
 }

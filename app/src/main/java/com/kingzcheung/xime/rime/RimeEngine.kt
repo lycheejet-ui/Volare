@@ -394,6 +394,7 @@ class RimeEngine {
                         notifyDeploymentStatus(true, "正在加载输入法引擎...")
                         nativeInitialize(userDataDir, sharedDataDir)
                         mergedAlphabet = null
+                        appliedNeighborMap = null
                         sessionReplaced()
                         isInitialized = true
 
@@ -511,8 +512,14 @@ class RimeEngine {
         reread = { getProcessResult(it.processed) },
     )
 
+    @Volatile private var appliedNeighborMap: String? = null
+
     /** Called on the serial input executor; properties affect the next native query only. */
-    internal fun setNeighborMap(encoded: String) = locked { nativeSetNeighborMap(encoded) }
+    internal fun setNeighborMap(encoded: String) = locked {
+        if (encoded == appliedNeighborMap) return@locked
+        nativeSetNeighborMap(encoded)
+        appliedNeighborMap = encoded
+    }
 
     fun getProcessResult(processed: Boolean): RimeProcessResult {
         if (!isInitialized) return RimeProcessResult(false, "", "", "", emptyArray(), false, false, false)
@@ -1383,6 +1390,7 @@ class RimeEngine {
         if (isInitialized) {
             mutateLocked {
                 nativeDestroy()
+                appliedNeighborMap = null
                 sessionReplaced()
                 isInitialized = false
             }
@@ -1398,6 +1406,7 @@ class RimeEngine {
         if (restart) {
             notifyDeploymentStatus(true, "正在恢复备份…")
             nativeDestroy()
+            appliedNeighborMap = null
             sessionReplaced()
             isInitialized = false
             candidateRevision.incrementAndGet()

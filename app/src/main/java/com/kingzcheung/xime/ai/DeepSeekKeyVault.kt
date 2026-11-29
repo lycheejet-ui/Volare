@@ -76,20 +76,35 @@ object DeepSeekKeyVault {
     @Volatile
     internal var testCipherOverride: VaultCipher? = null
 
+    @Volatile private var cachedEncoded: String? = null
+    @Volatile private var cachedCipherRef: VaultCipher? = null
+    @Volatile private var cachedHasValidKey: Boolean? = null
+
+    private fun invalidateCache() {
+        cachedEncoded = null
+        cachedCipherRef = null
+        cachedHasValidKey = null
+    }
+
     private fun activeCipher(): VaultCipher = testCipherOverride ?: AndroidKeystoreVaultCipher
 
     fun saveApiKey(context: Context, rawKey: String): Boolean {
         val trimmed = rawKey.trim()
         if (trimmed.isEmpty()) return false
         return runCatching {
-            val encrypted = activeCipher().encrypt(trimmed.toByteArray(Charsets.UTF_8))
+            val cipher = activeCipher()
+            val encrypted = cipher.encrypt(trimmed.toByteArray(Charsets.UTF_8))
             val encoded = Base64.encodeToString(encrypted, Base64.NO_WRAP)
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putString(KEY_CIPHERTEXT, encoded)
                 .apply()
+            cachedEncoded = encoded
+            cachedCipherRef = cipher
+            cachedHasValidKey = true
             true
         }.onFailure {
+            invalidateCache()
             AiSafeLogger.e("Failed to encrypt DeepSeek API key", it)
         }.getOrDefault(false)
     }
@@ -97,19 +112,35 @@ object DeepSeekKeyVault {
     fun loadApiKey(context: Context): String? {
         val encoded = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getString(KEY_CIPHERTEXT, null)
-            ?: return null
+            ?: return null.also { invalidateCache() }
+        val cipher = activeCipher()
         return runCatching {
             val blob = Base64.decode(encoded, Base64.NO_WRAP)
-            val plain = activeCipher().decrypt(blob)
+            val plain = cipher.decrypt(blob)
             String(plain, Charsets.UTF_8).trim().takeIf { it.isNotEmpty() }
+        }.onSuccess { result ->
+            cachedEncoded = encoded
+            cachedCipherRef = cipher
+            cachedHasValidKey = !result.isNullOrEmpty()
         }.onFailure {
+            invalidateCache()
             AiSafeLogger.w("Failed to decrypt DeepSeek API key", it)
         }.getOrNull()
     }
 
-    fun hasApiKey(context: Context): Boolean = !loadApiKey(context).isNullOrEmpty()
+    fun hasApiKey(context: Context): Boolean {
+        val encoded = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_CIPHERTEXT, null)
+            ?: return false.also { invalidateCache() }
+        val cipher = activeCipher()
+        if (cachedEncoded == encoded && cachedCipherRef === cipher) {
+            cachedHasValidKey?.let { return it }
+        }
+        return !loadApiKey(context).isNullOrEmpty()
+    }
 
     fun clearApiKey(context: Context) {
+        invalidateCache()
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .remove(KEY_CIPHERTEXT)

@@ -153,7 +153,7 @@ data class CandidatePageCallbacks(
 private val QUICK_SYMBOLS = listOf("？", "！", "……", "~")
 
 /** 性能打点开关 */
-private const val debugPerfLogging = true
+private const val debugPerfLogging = false
 
 /**
  * 候选展开页主体（三栏）——渲染在真实候选栏正下方（候选栏的在位展开态，非 Overlay 页）：

@@ -901,8 +901,11 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.JAPANESE_KANJI_KEY,
                 com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.KOREAN_HANJA_KEY,
                 com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.CANTONESE_CHARACTERS_KEY,
-                com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.MIXED_INPUT_KEY -> inputCommands.submit {
-                    if (sessionController.applyCandidateOptions(persist = true)) withContext(Dispatchers.Main) { updateUI() }
+                com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.MIXED_INPUT_KEY -> {
+                    sessionController.candidateOptionsDirty = true
+                    inputCommands.submit {
+                        if (sessionController.applyCandidateOptions(persist = true)) withContext(Dispatchers.Main) { updateUI() }
+                    }
                 }
                 SettingsPreferences.KEY_KEY_SHAPE -> {
                     com.kingzcheung.xime.ui.theme.KeyShapes.current = SettingsPreferences.getKeyShape(this@XimeInputMethodService)
@@ -1692,7 +1695,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                     t9RightCandidateSelectedCount = state.t9RightCandidateSelectedCount,
                                     t9SelectedCandidatePinyin = state.t9SelectedCandidatePinyin,
                                     showQuickSendForm = state.showQuickSendForm,
-                                    ocrDraft = state.ocrDraft,
                                     quickSendFormFocused = state.quickSendFormFocused,
                                     quickSendEditingItemId = state.quickSendEditingItemId,
                                     quickSendEditingItemText = state.quickSendEditingItemText,
@@ -3479,7 +3481,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // recreates this service when another keyboard was used in between, and destroying the engine here
         // made the next keyboard open reload every dictionary behind "正在加载词库".
         AssociationManager.release()
-        com.kingzcheung.xime.association.NativeOnnxEngine.releaseSharedEnv()
         keyProcessingDispatcher.close()
         mainHandler.removeCallbacks(quietHiddenKeyboard)
         if (!hiddenQuiet) lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
@@ -3895,10 +3896,18 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         }
         // 英文记忆（11-25 他：英文直出、九键、14 键里打的 Abc123 也要记住）：一个不是字母的字上屏后看它前面的词，
         // 带数字或中间有大写的记进 cyime_en_memory.txt，雾凇 26 键、英文单词方案里打开头就补全。
-        if (!isPaste && delivered.length == 1 && !delivered[0].isLetter() && !com.kingzcheung.xime.settings.IncognitoState.active)
+        if (!isPaste && delivered.length == 1 && !delivered[0].isLetter() && !com.kingzcheung.xime.settings.IncognitoState.active) {
             runCatching { connection.getTextBeforeCursor(64, 0)?.toString() }.getOrNull()
                 ?.takeIf { it.endsWith(delivered) }
-                ?.let { com.kingzcheung.xime.settings.EnglishWordMemory.rememberTyped(SchemaManager.getRimeDir(this), it) }
+                ?.let { beforeWord ->
+                    serviceScope.launch(Dispatchers.IO) {
+                        com.kingzcheung.xime.settings.EnglishWordMemory.rememberTyped(
+                            SchemaManager.getRimeDir(this@XimeInputMethodService),
+                            beforeWord,
+                        )
+                    }
+                }
+        }
         if (isChineseMode) {
             val before = runCatching { connection.getTextBeforeCursor(25, 0)?.toString() }.getOrNull()
             // 有的宿主（抖音直播间评论框等）上屏后马上问，回的是空串或上屏前的旧文字：拿它当联想上下文就没有联想。

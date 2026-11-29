@@ -26,7 +26,6 @@ object SettingsRoutes {
     const val Privacy = "privacy"
     const val Licenses = "licenses"
     const val Credits = "credits"
-    const val ReleaseNotes = "release_notes"
     const val LogViewer = "log_viewer"
     const val ClipboardGroups = "clipboard_groups"
     const val ClipboardPanel = "clipboard_panel"

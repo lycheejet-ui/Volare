@@ -45,7 +45,7 @@ class DeploymentFallbackTest {
     fun `内置方案不引用可被替换的 symbols_yaml`() {
         val dir = File("src/main/assets/rime_chinese")
         val schemas = dir.listFiles().orEmpty().filter { it.name.endsWith(".schema.yaml") }
-        assertTrue(schemas.any { it.name == "pinyin_14jian.schema.yaml" })
+        assertTrue(schemas.any { it.name == "double_pinyin_flypy_14jian.schema.yaml" })
         for (file in schemas) assertFalse(file.name, file.readText().contains("symbols:/"))
         val punctuator = File(dir, "cyime_punctuator.yaml").readText().replace("\r\n", "\n")
         assertTrue(punctuator.contains("\npunctuator:\n  full_shape:\n"))

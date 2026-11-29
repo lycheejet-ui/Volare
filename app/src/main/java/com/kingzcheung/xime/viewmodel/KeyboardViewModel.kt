@@ -84,7 +84,6 @@ data class KeyboardUiState(
     val t9RightCandidateSelectedCount: Long = 0L,
     val t9SelectedCandidatePinyin: String = "",
     val showQuickSendForm: Boolean = false,
-    val ocrDraft: Boolean = false,
     val quickSendFormFocused: Boolean = false,
     val quickSendEditingItemId: Long? = null,
     val quickSendEditingItemText: String = "",

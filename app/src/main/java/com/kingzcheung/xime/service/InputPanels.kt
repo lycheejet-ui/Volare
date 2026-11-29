@@ -6,16 +6,16 @@ package com.kingzcheung.xime.service
  * the window hiding, the compact toolbar) leaves the same state behind.
  */
 internal object QuickSendTransitions {
-    fun open(state: InputUIState, itemId: Long? = null, text: String = "", code: String = "", ocr: Boolean = false) =
+    fun open(state: InputUIState, itemId: Long? = null, text: String = "", code: String = "") =
         state.copy(
-            showQuickSendForm = true, ocrDraft = ocr,
+            showQuickSendForm = true,
             quickSendFormFocused = true, quickSendCodeFocused = false,
             quickSendEditingItemId = itemId, quickSendEditingItemText = text, quickSendEditingItemCode = code,
             enterKeyText = "换行",
         )
 
     fun close(state: InputUIState, enterKeyText: String) = state.copy(
-        showQuickSendForm = false, ocrDraft = false,
+        showQuickSendForm = false,
         quickSendFormFocused = false, quickSendCodeFocused = false,
         quickSendEditingItemId = null, quickSendEditingItemText = "", quickSendEditingItemCode = "",
         enterKeyText = enterKeyText,
@@ -37,10 +37,10 @@ internal object QuickSendTransitions {
  * and the tool panel close, and an overlay (the clipboard board) is left, since its full-screen
  * layer would swallow the form's touches.
  */
-internal fun XimeInputMethodService.openQuickSend(itemId: Long? = null, text: String = "", code: String = "", ocr: Boolean = false) {
+internal fun XimeInputMethodService.openQuickSend(itemId: Long? = null, text: String = "", code: String = "") {
     closeClipboardSearch(openBoard = false)
     keyboardViewModel.closeOverlay()
-    uiState.value = QuickSendTransitions.open(uiState.value, itemId, text, code, ocr)
+    uiState.value = QuickSendTransitions.open(uiState.value, itemId, text, code)
 }
 
 /** Closes the quick-send form if it is open; its editors no longer take input. */

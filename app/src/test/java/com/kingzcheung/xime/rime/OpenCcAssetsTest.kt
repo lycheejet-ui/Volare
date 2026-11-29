@@ -52,7 +52,7 @@ class OpenCcAssetsTest {
         assertTrue(user.indexOf("CyimeUserKeep.txt") in 0 until user.indexOf("STCharacters.ocd2"))
         assertEquals("余\t余", File(opencc, "CyimeUserKeep.txt").readLines().first())
         assertTrue(File(opencc, "cyime_s2tw.json").readText().contains("CyimeSurnames.txt"))
-        val schemas = listOf("t9_pinyin", "pinyin_14jian", "double_pinyin_flypy_14jian")
+        val schemas = listOf("double_pinyin_flypy_14jian")
         for (name in schemas) {
             val text = File("src/main/assets/rime_chinese/$name.schema.yaml").readText()
             assertTrue("$name 缺 traditionalize_user", text.contains("- simplifier@traditionalize_user"))

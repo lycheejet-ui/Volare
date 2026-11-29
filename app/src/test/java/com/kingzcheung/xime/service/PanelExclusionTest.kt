@@ -60,7 +60,7 @@ class PanelExclusionTest {
 
     @Test fun openingTheEditFormClosesSearch() {
         service.openClipboardSearch()
-        service.openQuickSend(text = "识别结果", ocr = true)
+        service.openQuickSend(text = "识别结果")
         assertFalse(uiState.value.clipboardSearchVisible)
         assertFalse(IncognitoState.clipboardSearch)
         assertTrue(uiState.value.showQuickSendForm)

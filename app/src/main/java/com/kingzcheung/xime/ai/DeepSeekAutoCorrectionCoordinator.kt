@@ -65,6 +65,10 @@ class DeepSeekAutoCorrectionCoordinator(
         onReordered: (CandidateState) -> Unit,
     ) {
         val settings = DeepSeekConfig.readSettings(context)
+        if (!settings.masterEnabled || !settings.autoCorrectEnabled || !settings.consentAccepted) {
+            cancelAll()
+            return
+        }
         val hasKey = DeepSeekKeyVault.hasApiKey(context)
         val privacy = AiPrivacyGuard.check(
             settings = settings,

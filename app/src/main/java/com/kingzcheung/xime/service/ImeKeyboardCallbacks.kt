@@ -575,7 +575,6 @@ internal fun rememberImeKeyboardCallbacks(
             },
             // 同 onShowQuickSendForm：编辑入口在剪贴板面板内，先退出 Overlay 防表单被盖
             onQuickSendEditItem = { id, text, code -> service.openQuickSend(itemId = id, text = text, code = code) },
-            onReviewOcrText = { text -> service.openQuickSend(text = text, ocr = true) },
             onHideQuickSendForm = {
                 android.util.Log.d("QuickSendForm", "onHideQuickSendForm invoked")
                 service.closeQuickSend()

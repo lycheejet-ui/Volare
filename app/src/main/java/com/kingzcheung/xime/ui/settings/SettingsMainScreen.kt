@@ -108,10 +108,6 @@ fun SettingsMainContent(
             while (true) { entryStatus = readMainEntryStatus(context); kotlinx.coroutines.delay(500) }
         }
     }
-    var showReleaseNotesNotice by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        showReleaseNotesNotice = withContext(Dispatchers.IO) { com.kingzcheung.xime.update.ReleaseNotes.shouldPromptNow(context) }
-    }
     val density = LocalDensity.current
     val imeBottomPx = WindowInsets.ime.getBottom(density)
     val imeBottomDp = with(density) { imeBottomPx.toDp() }

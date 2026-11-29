@@ -25,8 +25,5 @@ object NativeAbi {
  * 轻量版里一个都没有，照常列出、能下载能删除。
  */
 internal fun packagedPacks(context: Context): Set<String> = buildSet {
-    val libraries = context.applicationInfo.nativeLibraryDir?.let(::File)
-    if (libraries != null && File(libraries, "libopencv_java4.so").isFile) add(BuiltinModelCatalog.OCR_ENGINE)
-    if (libraries != null && File(libraries, "libCyAzooKey.so").isFile) add(BuiltinModelCatalog.JAPANESE_ENGINE)
     if (com.kingzcheung.xime.settings.JapanesePack.dictionaryBundled(context)) add(BuiltinModelCatalog.JAPANESE_DICTIONARY)
 }

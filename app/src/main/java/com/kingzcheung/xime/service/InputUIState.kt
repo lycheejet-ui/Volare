@@ -47,7 +47,6 @@ data class InputUIState(
     val floatingOffsetY: Int = 0,
     val floatingRotation: Float = 0f,
     val showQuickSendForm: Boolean = false,
-    val ocrDraft: Boolean = false,
     val quickSendFormFocused: Boolean = false,
     val quickSendCodeFocused: Boolean = false,
     val quickSendEditingItemId: Long? = null,

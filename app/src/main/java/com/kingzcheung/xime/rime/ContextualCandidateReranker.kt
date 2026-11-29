@@ -93,6 +93,25 @@ class PersonalEntityStore {
     private val lock = Any()
     private val entries = LinkedHashMap<String, Entry>()
     private val burstWindows = HashMap<String, ArrayDeque<Long>>()
+    private val pendingSave = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val saveScheduler: java.util.concurrent.ScheduledExecutorService by lazy {
+        java.util.concurrent.Executors.newSingleThreadScheduledExecutor { runnable ->
+            Thread(runnable, "PersonalEntityStoreSave").apply { isDaemon = true }
+        }
+    }
+
+    fun entryCount(): Int = synchronized(lock) { entries.size }
+
+    fun scheduleSave(context: Context, delayMs: Long = SAVE_DEBOUNCE_MS) {
+        if (IncognitoState.active) return
+        val app = context.applicationContext ?: context
+        if (pendingSave.compareAndSet(false, true)) {
+            saveScheduler.schedule({
+                pendingSave.set(false)
+                save(app)
+            }, delayMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
+    }
 
     private fun tryAcquireBurstQuota(term: String, nowMs: Long): Boolean {
         val deque = burstWindows.getOrPut(term) { ArrayDeque() }
@@ -322,6 +341,7 @@ class PersonalEntityStore {
         const val MAX_BOOSTS_PER_WINDOW = 3
         const val DAY_MS = 86_400_000L
         private const val HALF_LIFE_DAYS = 21.0
+        private const val SAVE_DEBOUNCE_MS = 2_000L
         private const val FILE_NAME = "volare_personal_entities.json"
 
         val defaultInstance: PersonalEntityStore = PersonalEntityStore()
@@ -556,7 +576,7 @@ object ContextualCandidateReranker {
             nowMs = nowMs,
         )
         if (recorded) {
-            PersonalEntityStore.defaultInstance.save(context)
+            PersonalEntityStore.defaultInstance.scheduleSave(context)
         }
         return recorded
     }

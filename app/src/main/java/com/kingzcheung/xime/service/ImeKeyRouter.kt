@@ -571,14 +571,11 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             result.inputText.length >= 2 &&
             baseCands.isNotEmpty() &&
             !service.isSecretEditor() &&
-            !com.kingzcheung.xime.settings.IncognitoState.active
+            !com.kingzcheung.xime.settings.IncognitoState.active &&
+            com.kingzcheung.xime.settings.SpellingPatches.doublePinyinCorrection(service)
         ) {
-            val correctionEnabled = com.kingzcheung.xime.settings.SpellingPatches.doublePinyinCorrection(service)
-            com.kingzcheung.xime.rime.XiaoheCorrectionEngine.mode = if (correctionEnabled) {
+            com.kingzcheung.xime.rime.XiaoheCorrectionEngine.mode =
                 com.kingzcheung.xime.rime.XiaoheCorrectionEngine.CorrectionMode.RERANK_ENABLED
-            } else {
-                com.kingzcheung.xime.rime.XiaoheCorrectionEngine.CorrectionMode.SHADOW_ONLY
-            }
             val personalMode = com.kingzcheung.xime.rime.PersonalizationMode.fromPref(
                 SettingsPreferences.getPersonalizationMode(service)
             )
@@ -912,7 +909,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                     if (key.length == 1 && key[0].isISOControl() &&
                         (service.uiState.value.clipboardSearchVisible || service.uiState.value.emojiSearchVisible)) return
                     if (key.length == 1) {
-                        val isLetter = key.matches(Regex("[a-zA-Z]"))
+                        val isLetter = key.matches(ASCII_LETTER_REGEX)
                         val isChineseMode = !service.uiState.value.isAsciiMode
                         // 微软双拼的分号：打字中和字母一样进 Rime（ing），没在打字时照旧按标点上屏。
                         val semicolonCode = key == ";" && semicolonIsCode()
@@ -1584,7 +1581,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                     // 字母键不进入此分支（即使 pendingEnglish 非空），需要继续积累编码
                     // 英文模式（isAsciiMode）下非字母键（QWERTY 上滑的数字/符号、数字/符号面板）
                     // 直接上屏，不进入 Rime 引擎与 pendingEnglish 累积（上滑字符即输即上）。
-                    if ((state.isAsciiMode || pendingEnglish.isNotEmpty()) && !key.matches(Regex("[a-zA-Z]"))) {
+                    if ((state.isAsciiMode || pendingEnglish.isNotEmpty()) && !key.matches(ASCII_LETTER_REGEX)) {
                         val finalKey = key
                         withEditor {
                             // 直接上屏模式：pendingEnglish 对应字符已逐字落盘，只提交增量键值。
@@ -1600,7 +1597,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                         val japaneseCase = JapaneseTyping.usesKanaCase(state.currentSchemaId, state.isAsciiMode)
                         val keyCode = if (japaneseCase) JapaneseTyping.keyCode(key, isShifted) else if (mergedKey) service.rimeEngine.mergedLetterKeyCode(key[0]) else key.lowercase()[0].code
                         val mask = if (isShifted && !japaneseCase) KeyEvent.META_SHIFT_ON else 0
-                        val isLetter = key.matches(Regex("[a-zA-Z]"))
+                        val isLetter = key.matches(ASCII_LETTER_REGEX)
                         val isShiftedChinese = isShifted && isChinese && isLetter && !japaneseCase
 
                         // 非 ASCII 可打印字符（全角符号/中文标点）：直接上屏，不进入 Rime 引擎。
@@ -2441,14 +2438,14 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                 canLearn = true,
             )
             if (savedEntity) {
-                com.kingzcheung.xime.rime.PersonalEntityStore.defaultInstance.save(service)
+                com.kingzcheung.xime.rime.PersonalEntityStore.defaultInstance.scheduleSave(service)
             }
             if (samples.isNotEmpty()) {
                 var adaptedUpdated = false
                 if (wasCorrected) {
                     val sample = samples.last()
                     val intendedFromTag = correctedTag?.let { tag ->
-                        Regex("""([a-z])>([a-z])""").find(tag.lowercase())?.groupValues?.getOrNull(2)?.firstOrNull()
+                        CORRECTED_TAG_REGEX.find(tag.lowercase())?.groupValues?.getOrNull(2)?.firstOrNull()
                     } ?: sample.typedKey
                     adaptedUpdated = com.kingzcheung.xime.keyboard.TouchAdaptationStore.model.recordCorrectionPicked(
                         posture = sample.posture,
@@ -2955,6 +2952,9 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
     }
 
 }
+
+private val ASCII_LETTER_REGEX = Regex("[a-zA-Z]")
+private val CORRECTED_TAG_REGEX = Regex("""([a-z])>([a-z])""")
 
 /**
  * 方案的字母表和 recognizer 规则写的是半角（万象的 `` ^` `` 部件组字，#118）；句号 。 按 . 算。

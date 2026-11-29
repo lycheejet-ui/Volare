@@ -77,14 +77,12 @@ extern void rime_require_module_lua();
 extern void rime_require_module_octagram();
 extern void rime_require_module_predict();
 extern void rime_require_module_t9();
-extern void rime_require_module_cyime_azookey();
 
 static void declare_librime_module_dependencies() {
   rime_require_module_lua();
   rime_require_module_octagram();
   rime_require_module_predict();
   rime_require_module_t9();
-  rime_require_module_cyime_azookey();
 }
 
 struct ProcessResult {

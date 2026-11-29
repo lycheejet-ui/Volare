@@ -64,8 +64,8 @@ object DeviceDefaults {
      */
     private fun applyElderDefaults(context: Context) {
         SettingsPreferences.setToolbarButtons(context,
-            listOf(ToolbarButton.OCR, ToolbarButton.EMOJI, ToolbarButton.CLIPBOARD, ToolbarButton.SCHEMA).map { it.id })
-        SettingsPreferences.setCurrentSchema(context, "t9_pinyin")
+            listOf(ToolbarButton.EMOJI, ToolbarButton.CLIPBOARD, ToolbarButton.SCHEMA).map { it.id })
+        SettingsPreferences.setCurrentSchema(context, "double_pinyin_flypy")
         SettingsPreferences.setCandidateTextSize(context, ELDER_CANDIDATE_SP)
         val config = context.resources.configuration
         SettingsPreferences.setKeyboardHeightDp(context, maxOf(config.screenWidthDp, config.screenHeightDp) * ELDER_HEIGHT_PERCENT / 100)
