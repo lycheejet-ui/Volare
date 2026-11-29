@@ -87,7 +87,6 @@ data class KeyboardUiState(
     val menuButtons: List<String> = ToolbarButton.DEFAULT_MENU.map { it.id },
     /** 已启用插件声明的工具栏按钮（候选池），渲染时与内置按钮合并。 */
     val toolbarPluginButtons: List<ToolbarButtonItem.Plugin> = emptyList(),
-    val isCalculatorMode: Boolean = false,
     val inputSessionId: Long = 0L,
     val isAddressField: Boolean = false,
     val isFloatingMode: Boolean = false,

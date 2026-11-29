@@ -20,9 +20,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.kingzcheung.xime.gloss.CandidateGlossary
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -40,7 +38,6 @@ class DragToCandidateTest {
 
     private val targets = CandidateDropTargets()
     private val selected = mutableListOf<Int>()
-    private var swapWhileHovering = false
     private var leftSwipes = 0
     private var taps = 0
 
@@ -54,7 +51,6 @@ class DragToCandidateTest {
                     repeat(3) { index ->
                         Box(Modifier.size(80.dp, 40.dp).onGloballyPositioned {
                             targets.put("c$index", it.boundsInRoot()) {
-                                swapWhileHovering = CandidateGlossary.swapHeld(screenShiftHeld = false)
                                 selected += index
                             }
                         })
@@ -93,9 +89,7 @@ class DragToCandidateTest {
         }
         rule.waitForIdle()
         assertEquals(listOf(1), selected)
-        assertTrue(swapWhileHovering)
         assertEquals(0, leftSwipes)
-        assertFalse(CandidateGlossary.t9DragSwap.value)
     }
 
     @Test

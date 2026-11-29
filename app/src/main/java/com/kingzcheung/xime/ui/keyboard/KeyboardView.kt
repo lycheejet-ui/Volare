@@ -116,7 +116,6 @@ import com.kingzcheung.xime.service.ExpandedCandidatePager
 import com.kingzcheung.xime.settings.KeysConfigHelper
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.settings.InputLanguage
-import com.kingzcheung.xime.gloss.CandidateGlossary
 import com.kingzcheung.xime.ui.menubar.ClipboardView
 import com.kingzcheung.xime.ui.menubar.SchemaListView
 import com.kingzcheung.xime.ui.menubar.ToolbarCustomizeView
@@ -214,10 +213,6 @@ fun KeyboardView(
     fixedBottomInsetDp: Int = 0,
     fixedHeightRange: IntRange? = null,
     inputSessionManagedByHost: Boolean = false,
-    /** Index in the displayed candidate source, including the expanded page's optional filter. */
-    hardwareCandidateHighlight: Int? = null,
-    /** Number shortcuts are useful only while a physical keyboard is connected. */
-    hardwareKeyboardConnected: Boolean = false,
     /** Exact fixed-mode destination supplied by the service; absent means docking is unavailable. */
     dockTarget: KeyboardDockTarget? = null,
     onPreviewArrangePositioned: ((android.graphics.Rect) -> Unit)? = null,
@@ -493,8 +488,7 @@ fun KeyboardView(
                 com.kingzcheung.xime.service.JapaneseTyping.usesKanaCase(state.currentSchemaId, false) -> "あいう"
             else -> state.inputProfile.language.displayName
         },
-        LocalKeyboardPunctuation provides if (state.isCalculatorMode &&
-            state.inputProfile.language != com.kingzcheung.xime.settings.InputLanguage.JAPANESE) null else KeyboardPunctuation(
+        LocalKeyboardPunctuation provides KeyboardPunctuation(
             // 全角/半角只作用于中文与日文：英文键盘（含不开 ascii 的英文单词方案）的键面提示与上滑标点保持半角
             full = punctuationFull,
             japanese = state.inputProfile.language == com.kingzcheung.xime.settings.InputLanguage.JAPANESE,
@@ -1467,19 +1461,12 @@ fun KeyboardView(
                 emptyList()
             }
             // 释义模式只换显示用注释；点选仍按索引回到原候选数据（九键靠其中的拼音定位）。
-            val glossRevision = CandidateGlossary.revision
-            val glossChinese = !state.isAsciiMode && state.inputProfile.language == InputLanguage.CHINESE
-            // 按住 Shift（屏幕键、物理键或九键长按“下一项”）时有英文的候选中英对调，此时点选上屏英文。
-            val shiftModeNow by viewModel.shiftMode.collectAsStateWithLifecycle()
-            val glossSwap = glossChinese &&
-                CandidateGlossary.swapHeld(shiftModeNow == com.kingzcheung.xime.viewmodel.ShiftMode.HELD)
             val candidateBarState = remember(
                 cs.candidates, cs.candidateComments, cs.inputText, cs.preeditText, cs.isComposing,
                 cs.associationCandidates, cs.pendingEnglishText, cs.isShowingRecentClipboard, cs.hasNextPage,
-                cs.calculatorCandidates, handwritingCandidates, handwritingComments, showHandwritingCandidates,
+                handwritingCandidates, handwritingComments, showHandwritingCandidates,
                 railExpanded, expandedDataMode, isHandwritingPage, cs.smsVerificationCode, cs.clipboardImage, cs.clipboardExtractedCount,
                 cs.candidateFocus, cs.engineRevision, cs.candidateActions, state.inputProfile,
-                hardwareCandidateHighlight, glossRevision, glossChinese, glossSwap,
                 liveGlide, englishGlide, sentenceEdit, sentenceCode, sentenceWord, sentenceWords, sentenceConfirmed,
             ) {
                 if (sentenceEdit != null) {
@@ -1502,30 +1489,18 @@ fun KeyboardView(
                 } else if (liveGlide != null) {
                     val texts = liveGlide.candidates.map { it.text }
                     val comments = liveGlide.candidates.map { it.comment }
-                    val (shownTexts, shownComments) = when {
-                        glossSwap -> CandidateGlossary.swapped(texts, comments)
-                        glossChinese -> texts to CandidateGlossary.annotate(texts, comments)
-                        else -> texts to comments
-                    }
                     CandidateBarState.ChineseCandidates(
-                        candidates = shownTexts, comments = shownComments,
+                        candidates = texts, comments = comments,
                         inputText = liveGlide.inputText, preeditText = liveGlide.preeditText,
                         hasMore = liveGlide.hasNextPage,
                     )
                 } else {
-                    // 计算器结果只看候选状态自己带的标记（GitHub #289），不受展开页数据影响。
-                    val calculator = cs.showsCalculator
-                    val expandedBar = expandedDataMode && !calculator
+                    val expandedBar = expandedDataMode
                     val barTexts = if (expandedBar) railExpanded.map { it.second.text } else cs.candidates
                     val barComments = if (expandedBar) railExpanded.map { it.second.comment } else cs.candidateComments
-                    val (shownTexts, shownComments) = when {
-                        glossSwap -> CandidateGlossary.swapped(barTexts, barComments)
-                        glossChinese -> barTexts to CandidateGlossary.annotate(barTexts, barComments)
-                        else -> barTexts to barComments
-                    }
                     CandidateBarState.from(
-                        candidates = shownTexts,
-                        candidateComments = shownComments,
+                        candidates = barTexts,
+                        candidateComments = barComments,
                         inputText = cs.inputText,
                         preeditText = cs.shownPreedit(state.inputProfile),
                         isComposing = cs.isComposing,
@@ -1536,13 +1511,11 @@ fun KeyboardView(
                         },
                         isShowingRecentClipboard = cs.isShowingRecentClipboard,
                         hasNextPage = cs.hasNextPage,
-                        isCalculatorActive = calculator,
                         smsVerificationCode = cs.smsVerificationCode,
                         clipboardImage = cs.clipboardImage,
                         clipboardExtractedCount = cs.clipboardExtractedCount,
                         highlightIndex = if (expandedDataMode || !cs.usesT9CandidateNavigation(state.inputProfile)) 0
                             else cs.highlightedCandidateIndex,
-                        hardwareHighlightIndex = hardwareCandidateHighlight,
                         associationHighlightIndex = cs.focusedT9AssociationIndex,
                         // 英文补全不出 ▾，同 1.15.101（11-21 恢复）。
                         expandAssociations = cs.pendingEnglishText.isEmpty(),
@@ -1577,16 +1550,12 @@ fun KeyboardView(
             val correctionMarks = if (correctionVisible) allCorrectionMarks else emptyMap()
             // 贴边拼音的纠正读音可以关（#586）：关掉时照打的字母显示，和气泡一样。
             val lineCorrected = rememberPreeditLineCorrected()
-            // 「拼音显示声调」：双拼显示按键时拼音是按键不是拼法，不标。
-            val preeditToneData = rememberPreeditToneData(inputPreferences.preeditTones &&
-                !(correctionScheme != null && doublePinyinKeysShown))
             // 「显示自造词角标」关着时不画小铅笔，候选宽度也按没角标算；学习照常。
             val learnedMarkVisible = rememberLearnedMarkVisible()
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalLearnedCandidates provides if (learnedMarkVisible) cs.learnedCandidates else emptySet(),
                 LocalCorrectedCandidates provides correctionMarks,
                 LocalPreeditLineCorrections provides if (lineCorrected) allCorrectionMarks else emptyMap(),
-                LocalPreeditToneData provides preeditToneData,
                 // 笔画方案的编码在组字区里自己画（11-23）。
                 LocalStrokeGlyphDrawing provides (!state.isAsciiMode &&
                     state.inputProfile.scheme == com.kingzcheung.xime.settings.InputScheme.STROKE),
@@ -1618,9 +1587,7 @@ fun KeyboardView(
                 isGlidePreview = liveGlide != null || englishGlide != null,
                 page = barPage,
                 candidatePageExpanded = candidatePageExpanded,
-                commentsAreGlosses = glossChinese && CandidateGlossary.isLoaded,
-                showNumberLabels = hardwareKeyboardConnected && !state.isAsciiMode && cs.pendingEnglishText.isEmpty() &&
-                    !showHandwritingCandidates && !expandedDataMode,
+                showNumberLabels = false,
                 isFloatingMode = state.isFloatingMode,
                 isVoiceSticky = state.voiceSticky,
                 voiceAmplitude = voiceAmplitudeState.value,
@@ -1685,7 +1652,7 @@ fun KeyboardView(
                         closePreeditEditor()
                         if (showHandwritingCandidates && index in handwritingCandidates.indices) {
                             selectHandwriting(index)
-                        } else if (expandedDataMode && !cs.showsCalculator) {
+                        } else if (expandedDataMode) {
                             // 展开态候选栏数据源=全量列表（筛选态为其单字子列表）：
                             // 位置索引经 railExpanded 换算全局索引再走全局链路
                             val globalIndex = railExpanded.getOrNull(index)?.first
@@ -1735,7 +1702,7 @@ fun KeyboardView(
                     },
                     onSentenceSelectionChange = { start, end -> updateSentenceDrag(start, end, cs.engineRevision) },
                     onSentenceSelectionEnd = ::endSentenceDrag,
-                    onSentenceSelection = if (sentenceEdit == null && !showHandwritingCandidates && !glossSwap &&
+                    onSentenceSelection = if (sentenceEdit == null && !showHandwritingCandidates &&
                         !state.isAsciiMode && usesSentenceDragEdit(state.inputProfile) &&
                         !expandedDataMode && sentenceDragApplies(cs.candidates.firstOrNull(), inputPreferences.sentenceDragEdit)) { start, end ->
                         callbacks.onOpenSentenceEdit?.invoke(start, end, cs.engineRevision) { owner ->
@@ -1754,7 +1721,7 @@ fun KeyboardView(
                                 android.widget.Toast.makeText(quickContext, "这句话暂时无法按字对应编码", android.widget.Toast.LENGTH_SHORT).show()
                             }
                         }
-                    } else if (sentenceEdit == null && !showHandwritingCandidates && !glossSwap && !state.isAsciiMode &&
+                    } else if (sentenceEdit == null && !showHandwritingCandidates && !state.isAsciiMode &&
                         usesT9DragReselect(state.inputProfile) && callbacks.onReselectSentenceRange != null &&
                         !expandedDataMode && sentenceDragApplies(cs.candidates.firstOrNull(), inputPreferences.sentenceDragEdit)) { start, end ->
                         val sentence = cs.candidates.firstOrNull()
@@ -1893,13 +1860,9 @@ fun KeyboardView(
                     ) t9Controller.firstOptions.indexOf(t9Controller.selectedOption)
                     else if (!isT9Layout) syllableChoices?.selectedIndex ?: -1 else -1
                 // 仅过滤并保留引擎索引；换行在候选区测得实际可用宽度后进行。
-                val glossExpanded = !state.isAsciiMode && state.inputProfile.language == InputLanguage.CHINESE
-                val expandedGlossRevision = CandidateGlossary.revision
-                val currentEntries = remember(allExpanded, singleCharFilter, visibleBarCandidates, glossExpanded, expandedGlossRevision) {
+                val currentEntries = remember(allExpanded, singleCharFilter, visibleBarCandidates) {
                     ExpandedCandidatePager.filterIndices(allExpanded, singleCharFilter).map { gi ->
-                        val comment = allExpanded[gi].comment
-                        CandidateEntry(allExpanded[gi].text,
-                            if (glossExpanded) CandidateGlossary.annotate(allExpanded[gi].text, comment) else comment, gi)
+                        CandidateEntry(allExpanded[gi].text, allExpanded[gi].comment, gi)
                     }.let { entries ->
                         // Exclude only the exact rendered prefix; preserve native selection indices.
                         remainingCandidates(entries, visibleBarCandidates)

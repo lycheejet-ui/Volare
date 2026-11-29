@@ -38,8 +38,6 @@ class SettingsRoundTripTest {
         Case("数字行", true, false, S::setNumberRowEnabled, S::isNumberRowEnabled),
         Case("无痕", true, false, S::setIncognito, S::isIncognito),
         Case("候选注释", CandidateCommentMode.HIDE, CandidateCommentMode.SHOW, S::setCandidateCommentMode, S::candidateCommentMode),
-        Case("候选注释内容", CandidateCommentContent.GLOSS, CandidateCommentContent.PINYIN,
-            S::setCandidateCommentContent, S::candidateCommentContent),
         Case("候选栏取消按钮", true, false, S::setShowCandidateCancelButton, S::shouldShowCandidateCancelButton),
         Case("联想关闭键用叉号", true, false, S::setAssociationCancelCross, S::isAssociationCancelCross),
         Case("编码显示位置", SettingsPreferences.INPUT_TEXT_CANDIDATE_BAR, SettingsPreferences.INPUT_TEXT_INPUT_BOX,

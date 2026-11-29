@@ -1,7 +1,6 @@
 package com.kingzcheung.xime.service
 
 import android.view.KeyEvent
-import com.kingzcheung.xime.settings.HardwareKeyboardOptions
 
 /** 物理键码 → 输入法按键名。 */
 internal fun keyCodeToKey(keyCode: Int, isShifted: Boolean): String? {
@@ -69,18 +68,6 @@ internal fun keyCodeToKey(keyCode: Int, isShifted: Boolean): String? {
 }
 
 /**
- * 实体键盘这个符号是否原样（半角）上屏、不进 Rime：小键盘的数字和运算符号总是原样；Shift 打的符号
- * （" ( ) : ? ! 等）在中文标点下交给 Rime 出全角，和不按 Shift 的 ' ; , 一样（GitHub #290），
- * 英文、半角模式照旧原样。
- */
-internal fun hardwareSymbolIsLiteral(key: String, shifted: Boolean, numpad: Boolean, chinesePunctuation: Boolean): Boolean {
-    if (key.length != 1) return false
-    if (numpad) return true
-    if (!shifted || key[0].isLetter()) return false
-    return !(chinesePunctuation && isLiteralPunctuation(key))
-}
-
-/**
  * #528：雾凇系 26 键里大写字母进编码（zuogeDNAjiance → 做个DNA检测）。整串都是大写字母时，
  * 后面的数字、点不是选第几个候选、也不是翻页，连同大写原样上屏：N1、B12、AGENTS.MD。
  * 夹着拼音的（zuogeDNA）照旧。先看键，键对了才去读编码。
@@ -95,57 +82,3 @@ internal fun compositionIsAllCapitals(input: String?): Boolean = !input.isNullOr
  */
 internal fun screenDigitKeepsCapitals(schemaId: String, input: String?): Boolean =
     schemaId == "rime_ice" && compositionIsAllCapitals(input)
-
-internal fun isHardwareArrow(keyCode: Int): Boolean = keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
-    keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN
-
-/** Paging reserves selected physical key pairs; [modified] excludes Shift so < and > share , and . */
-internal fun hardwareCandidatePageDirection(
-    keyCode: Int,
-    hasInput: Boolean,
-    modified: Boolean,
-    options: HardwareKeyboardOptions = HardwareKeyboardOptions(),
-): Int {
-    if (!hasInput || modified) return 0
-    return when (keyCode) {
-        KeyEvent.KEYCODE_MINUS -> if (options.pageMinusEquals) -1 else 0
-        KeyEvent.KEYCODE_EQUALS -> if (options.pageMinusEquals) 1 else 0
-        KeyEvent.KEYCODE_LEFT_BRACKET -> if (options.pageBrackets) -1 else 0
-        KeyEvent.KEYCODE_RIGHT_BRACKET -> if (options.pageBrackets) 1 else 0
-        KeyEvent.KEYCODE_COMMA -> if (options.pageCommaPeriod) -1 else 0
-        KeyEvent.KEYCODE_PERIOD -> if (options.pageCommaPeriod) 1 else 0
-        else -> 0
-    }
-}
-
-/**
- * 注音（大千）实体键盘按 Shift 打的标点（Shift+, 是「，」、Shift+. 是「。」，同 Rime 注音、微软注音）：
- * 不按 Shift 的 , . / ; - 是注音键，标点都在 Shift 上，交给方案的标点表。字母、数字小键盘、带 Ctrl/Alt/Meta 的不算。
- */
-internal fun isZhuyinHardwarePunctuation(key: String, keyCode: Int, shift: Boolean, ctrl: Boolean, alt: Boolean,
-    meta: Boolean): Boolean = shift && !ctrl && !alt && !meta && key.length == 1 && key[0].code in 0x21..0x7E &&
-    !key[0].isLetterOrDigit() && keyCode !in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_EQUALS
-
-/** 注音（大千）的 , . - 是注音键、Shift 加它们是标点，实体键盘上都不翻页；[ ] = 照旧翻页。 */
-internal fun zhuyinKeepsPagingKey(keyCode: Int): Boolean =
-    keyCode != KeyEvent.KEYCODE_COMMA && keyCode != KeyEvent.KEYCODE_PERIOD && keyCode != KeyEvent.KEYCODE_MINUS
-
-/**
- * 注音（大千）实体键盘按组合键选候选：数字行是注音符号和声调，光按数字是接着打字，所以打字中用
- * Shift+数字（Rime 注音的习惯）或 Ctrl+数字（微软注音的习惯）选第 N 个候选（用户 11-22）。
- * 只认数字行；小键盘、带 Alt/Meta、Shift 和 Ctrl 一起按的都不算。返回这一组里的位置（1 → 0 … 9 → 8，0 → 9）。
- */
-internal fun zhuyinChordDigitIndex(keyCode: Int, shift: Boolean, ctrl: Boolean, alt: Boolean, meta: Boolean): Int? {
-    if (alt || meta || shift == ctrl) return null
-    return hardwareCandidateDigitIndex(keyCode, shifted = false)
-}
-
-/** Only unshifted number-row keys select numbered candidates. */
-internal fun hardwareCandidateDigitIndex(keyCode: Int, shifted: Boolean): Int? {
-    if (shifted) return null
-    return when (keyCode) {
-        in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9 -> keyCode - KeyEvent.KEYCODE_1
-        KeyEvent.KEYCODE_0 -> 9
-        else -> null
-    }
-}

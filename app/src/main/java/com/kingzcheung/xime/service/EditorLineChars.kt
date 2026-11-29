@@ -1,8 +1,22 @@
 package com.kingzcheung.xime.service
 
+import android.graphics.RectF
 import android.view.inputmethod.CursorAnchorInfo
 import android.view.inputmethod.InputConnection
 import com.kingzcheung.xime.platform.AndroidPlatform
+
+/** Editor bounds in screen pixels, used by narrow-keyboard inset avoidance. */
+data class EditorScreenBounds(val left: Float, val top: Float, val right: Float, val bottom: Float)
+
+internal fun resolveSoftEditorBounds(info: CursorAnchorInfo): EditorScreenBounds? {
+    if (!AndroidPlatform.cursorAnchorFilter) return null
+    val local = info.editorBoundsInfo?.editorBounds ?: return null
+    val screen = RectF(local)
+    info.matrix.mapRect(screen)
+    if (!screen.left.isFinite() || !screen.top.isFinite() || !screen.right.isFinite() || !screen.bottom.isFinite() ||
+        screen.right <= screen.left || screen.bottom <= screen.top) return null
+    return EditorScreenBounds(screen.left, screen.top, screen.right, screen.bottom)
+}
 
 /**
  * 向输入框要一次排版，用于移光标“从中间滑到边缘走一行”：只要宽度、字号和光标，不常驻监听。

@@ -43,15 +43,7 @@ data class CandidateState(
     /** 「打数字出短语」放上去的那一组；[digitPhraseText] 是光标前那串数字（原样），选了就换掉它。见 DigitPhrases。 */
     val digitPhrases: List<String> = emptyList(),
     val digitPhraseText: String = "",
-    /**
-     * 数字键盘算式放上去的那一组（结果、算式 = 结果）；[candidates] 还是这一组时候选栏按计算器显示（能滑、没有展开键）。
-     * 计算器引擎不是界面状态，界面按它判断会停在旧值：长算式被当成打字候选，展开页是空的（GitHub #289）。
-     */
-    val calculatorCandidates: List<String> = emptyList(),
-) {
-    /** 候选栏现在放的是不是计算器结果。 */
-    val showsCalculator: Boolean get() = calculatorCandidates.isNotEmpty() && calculatorCandidates == candidates
-}
+)
 
 /**
  * 英文直接输入时候选栏第一个放已打的原词，后面接补全。「智能联想」关着又没有别的词（「英文出短语」、邮箱后缀）时
@@ -77,12 +69,6 @@ internal fun CandidateState.hasSameSelectionSource(current: CandidateState): Boo
         candidateActions == current.candidateActions &&
         expandedCandidates.size <= current.expandedCandidates.size &&
         expandedCandidates.indices.all { expandedCandidates[it] == current.expandedCandidates[it] }
-
-/** The expanded strip and grid use global indices, even for items within the first page. */
-internal fun CandidateState.englishForHeldSelection(index: Int, global: Boolean): String? {
-    val text = if (global) expandedCandidates.getOrNull(index)?.text else candidates.getOrNull(index)
-    return text?.let(com.kingzcheung.xime.gloss.CandidateGlossary::englishFor)
-}
 
 /** A refreshed row elsewhere in the bar does not invalidate the actual item under the finger. */
 internal fun CandidateState.stillOffers(current: CandidateState, index: Int, expanded: RimeCandidate?): Boolean {

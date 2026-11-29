@@ -4,10 +4,6 @@ import android.text.Spanned
 import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 
-/** Replace the typed expression in one write. A moved caret or an unreadable editor keeps its text. */
-internal fun InputConnection.commitCalculatorCandidate(expression: String, replacement: String): Boolean =
-    commitVerifiedCandidate(expression, replacement, keepPrefix = replacement.startsWith(expression + "="))
-
 internal fun InputConnection.commitVerifiedCandidate(expression: String, replacement: String, keepPrefix: Boolean = false): Boolean {
     if (expression.isEmpty() || replacement.isEmpty()) return false
     val host = (this as? TrackedInputConnection)?.base ?: this

@@ -35,13 +35,6 @@ sealed interface CandidateBarState {
         val extractedCount: Int = 0,
     ) : CandidateBarState
 
-    data class Calculator(
-        val candidates: List<String> = emptyList(),
-        val comments: List<String> = emptyList(),
-        val expression: String = "",
-        val result: String = "",
-    ) : CandidateBarState
-
     companion object {
         fun from(
             candidates: List<String>,
@@ -52,12 +45,10 @@ sealed interface CandidateBarState {
             associationCandidates: List<String>,
             isShowingRecentClipboard: Boolean,
             hasNextPage: Boolean,
-            isCalculatorActive: Boolean = false,
             smsVerificationCode: String? = null,
             clipboardImage: com.kingzcheung.xime.clipboard.ClipboardImage? = null,
             clipboardExtractedCount: Int = 0,
             highlightIndex: Int = 0,
-            hardwareHighlightIndex: Int? = null,
             associationHighlightIndex: Int? = null,
             expandAssociations: Boolean = true,
         ): CandidateBarState {
@@ -68,8 +59,6 @@ sealed interface CandidateBarState {
                 isShowingRecentClipboard && (hasCandidates || clipboardImage != null) ->
                     ClipboardDisplay(candidates = candidates, smsVerificationCode = smsVerificationCode, image = clipboardImage,
                         extractedCount = clipboardExtractedCount.coerceIn(0, candidates.size))
-                isCalculatorActive && hasCandidates ->
-                    Calculator(candidates = candidates, comments = candidateComments)
                 isComposing && (hasCandidates || hasInput) ->
                     ChineseCandidates(
                         candidates = candidates,
@@ -78,13 +67,13 @@ sealed interface CandidateBarState {
                         preeditText = preeditText,
                         hasMore = hasCandidates && hasNextPage,
                         associationCandidates = associationCandidates,
-                        highlightIndex = hardwareHighlightIndex ?: highlightIndex,
+                        highlightIndex = highlightIndex,
                     )
                 !isComposing && !hasInput && hasAssociations && !hasCandidates ->
                     AssociationOnly(
                         candidates = associationCandidates,
                         hasMore = expandAssociations && associationCandidates.size > 1,
-                        highlightIndex = hardwareHighlightIndex ?: associationHighlightIndex ?: -1,
+                        highlightIndex = associationHighlightIndex ?: -1,
                     )
                 hasCandidates || hasInput ->
                     ChineseCandidates(
@@ -93,7 +82,7 @@ sealed interface CandidateBarState {
                         inputText = inputText,
                         preeditText = preeditText,
                         hasMore = hasCandidates && hasNextPage,
-                        highlightIndex = hardwareHighlightIndex ?: highlightIndex,
+                        highlightIndex = highlightIndex,
                     )
                 else -> Idle
             }

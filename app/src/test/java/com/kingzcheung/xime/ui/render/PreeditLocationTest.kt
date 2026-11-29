@@ -69,7 +69,6 @@ class PreeditLocationTest {
         doCallRealMethod().whenever(service).endComposingInputBox()
         doCallRealMethod().whenever(service).showInlineEditCaret(any())
         doCallRealMethod().whenever(service).keepInlineEditCaret(any())
-        var hardware by mutableStateOf(false)
         var edits = 0
         val edit = PinyinEditSession(1, "t9_pinyin", snapshot.inputText, "", "", "hou'yuan", 3, true)
         val vm = spy(KeyboardViewModel(app))
@@ -88,11 +87,7 @@ class PreeditLocationTest {
                 AndroidView(factory = { editor }, modifier = Modifier.fillMaxWidth().height(48.dp))
                 Spacer(Modifier.height(52.dp))
                 CompositionLocalProvider(LocalKeyboardInputPreferences provides prefs) {
-                    if (hardware) HardwareKeyboardCandidateBar(inputText = snapshot.inputText, preeditText = code,
-                        candidates = snapshot.candidates, hasNextPage = false, hasPrevPage = false, cursorAnchor = null,
-                        highlightIndex = 0, cardBackgroundColor = Color.White, candidateTextColor = Color.Black,
-                        activeColor = Color.Blue, showPreedit = prefs.showCodeInCandidateBar)
-                    else KeyboardView(vm, KeyboardUiState(currentSchemaId = "t9_pinyin", keyboardHeightDp = 268),
+                    KeyboardView(vm, KeyboardUiState(currentSchemaId = "t9_pinyin", keyboardHeightDp = 268),
                         callbacks, Modifier.fillMaxWidth().height(268.dp).testTag("keyboard"),
                         candidateState = candidates, inputSessionManagedByHost = true)
                 }
@@ -105,14 +100,8 @@ class PreeditLocationTest {
         fun assertCodeInEditor() {
             rule.onNodeWithTag("candidate-preedit", true).assertDoesNotExist()
             rule.onNodeWithTag("inline-preedit", true).assertDoesNotExist()
-            rule.onNodeWithTag("hardware-preedit-card", true).assertDoesNotExist()
-            rule.onNodeWithTag("hardware-docked-preedit", true).assertDoesNotExist()
             rule.runOnIdle { assertEquals("正文$code", editor.text.toString()) }
         }
-        // 实体键盘贴底时拼音画在浮条里（hardware-docked-preedit），不贴底时是浮卡（用户 11-20）。
-        fun assertHardwarePreeditShown() = org.junit.Assert.assertTrue("实体键盘拼音要显示",
-            rule.onAllNodesWithTag("hardware-preedit-card", true).fetchSemanticsNodes().isNotEmpty() ||
-                rule.onAllNodesWithTag("hardware-docked-preedit", true).fetchSemanticsNodes().isNotEmpty())
         location(SettingsPreferences.INPUT_TEXT_INPUT_BOX)
         assertCodeInEditor()
         rule.onNodeWithText("后院").assertExists()
@@ -173,23 +162,6 @@ class PreeditLocationTest {
         val keyboard = rule.onNodeWithTag("keyboard", true).fetchSemanticsNode().boundsInWindow
         org.junit.Assert.assertTrue("气泡的编辑条浮在键盘上方", bounds.bottom <= keyboard.top + 1f)
         shot("candidate")
-        location(SettingsPreferences.INPUT_TEXT_INPUT_BOX)
-        assertCodeInEditor()
-        rule.runOnIdle { hardware = true }
-        assertCodeInEditor()
-        rule.onNodeWithTag("hardware-candidate-card", true).assertExists()
-        location(SettingsPreferences.INPUT_TEXT_CANDIDATE_BAR)
-        assertHardwarePreeditShown()
-        rule.runOnIdle { assertEquals("正文", editor.text.toString()) }
-        try {
-            rule.runOnIdle { TerminalEditor.active = true }
-            location(SettingsPreferences.INPUT_TEXT_INPUT_BOX)
-            assertHardwarePreeditShown()
-            rule.runOnIdle { assertEquals("正文", editor.text.toString()) }
-        } finally {
-            rule.runOnIdle { TerminalEditor.active = false }
-        }
-        rule.runOnIdle { hardware = false }
         location(SettingsPreferences.INPUT_TEXT_INPUT_BOX)
         // 显示在输入框：编码只在输入框里，候选栏上方不另浮气泡。
         rule.onNodeWithTag("candidate-preedit", true).assertDoesNotExist()

@@ -65,16 +65,11 @@ data class InputUIState(
     val menuButtons: List<String> = ToolbarButton.DEFAULT_MENU.map { it.id },
     /** 已启用插件声明的工具栏按钮（候选池）。渲染时与内置按钮合并，插件禁用/卸载后自动不显示。 */
     val toolbarPluginButtons: List<ToolbarButtonItem.Plugin> = emptyList(),
-    val isCompact: Boolean = false,
     val isFloatingMode: Boolean = false,
     val floatingOffsetX: Int = 0,
     val floatingOffsetY: Int = 0,
     /** 悬浮卡片绕中心的旋转角（度，顺时针为正，-90..90），横竖屏分别保存。 */
     val floatingRotation: Float = 0f,
-    /** Current editor's cursor in screen pixels; null until it reports a usable anchor. */
-    val hardwareOptions: com.kingzcheung.xime.settings.HardwareKeyboardOptions = com.kingzcheung.xime.settings.HardwareKeyboardOptions(),
-    val editorBounds: HardwareCursorAnchor? = null,
-    val cursorAnchor: HardwareCursorAnchor? = null,
     val showQuickSendForm: Boolean = false,
     val ocrDraft: Boolean = false,
     val quickSendFormFocused: Boolean = false,

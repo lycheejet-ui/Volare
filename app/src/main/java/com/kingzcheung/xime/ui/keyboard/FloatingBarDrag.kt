@@ -151,7 +151,7 @@ internal fun DraggableFloatingBar(
                 val previewH = if (targetVertical) with(density) { sideDockSize!!.height.roundToPx() } else horizontalHeightPx
                 val at = hardwareToolbarGeometry(constraints.maxWidth, constraints.maxHeight, previewW, previewH, marginPx)
                     .offset(target)
-                val shape = RoundedCornerShape(HardwareCandidateCornerRadius)
+                val shape = RoundedCornerShape(8.dp)
                 Box(Modifier.absoluteOffset { IntOffset(at.x.roundToInt(), at.y.roundToInt()) }
                     .size(with(density) { previewW.toDp() }, with(density) { previewH.toDp() })
                     .clip(shape).background(dockPreviewColor.copy(alpha = 0.12f))

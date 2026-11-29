@@ -98,7 +98,6 @@ fun SettingsMainContent(
     onNavigateToAbout: () -> Unit,
     onNavigateToClipboard: () -> Unit = {},
     onNavigateToBackup: () -> Unit = {},
-    onNavigateToHardwareKeyboard: () -> Unit = {},
     onNavigateToLanguages: () -> Unit = {},
     onNavigateToRoute: (String) -> Unit = {},
 ) {
@@ -314,15 +313,6 @@ fun SettingsMainContent(
                         onClick = { onNavigateToRoute("${SettingsRoutes.LayoutDisplay}?page=gestures") },
                         showArrow = true
                     )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 56.dp),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                    SettingsItem(icon = Icons.TwoTone.KeyboardAlt, title = stringResource(R.string.item_hardware_title), searchKey = "物理键盘",
-                        subtitle = stringResource(R.string.item_hardware_summary), onClick = onNavigateToHardwareKeyboard,
-                        status = if (entryStatus.keyboardConnected) stringResource(R.string.status_connected) else stringResource(R.string.status_not_connected),
-                        statusTone = if (entryStatus.keyboardConnected) SettingsStatusTone.OK else SettingsStatusTone.NEUTRAL)
                 })
             }
 
@@ -446,25 +436,20 @@ fun SettingsMainContent(
     }
 }
 
-/** 首页入口右侧的状态：输入法启用/选中、实体键盘连接、当前主题。 */
+/** 首页入口右侧的状态：输入法启用/选中、当前主题。 */
 internal data class MainEntryStatus(
     val imeEnabled: Boolean = false,
     val imeSelected: Boolean = false,
-    val keyboardConnected: Boolean = false,
     val themeName: String = "",
     val sttEnabled: Boolean = false,
 )
 
 internal fun readMainEntryStatus(context: android.content.Context): MainEntryStatus {
-    val input = context.getSystemService(android.content.Context.INPUT_SERVICE) as? android.hardware.input.InputManager
-    val devices: List<android.view.InputDevice> =
-        input?.let { manager -> manager.inputDeviceIds.map { id -> manager.getInputDevice(id) }.filterNotNull() }.orEmpty()
     val theme = com.kingzcheung.xime.ui.theme.KeyboardThemes.getThemeById(SettingsPreferences.getKeyboardTheme(context)).name
     val glass = com.kingzcheung.xime.settings.FrostedGlassPreferences.read(context).enabled
     return MainEntryStatus(
         imeEnabled = isCyimeEnabled(context),
         imeSelected = isCyimeSelected(context),
-        keyboardConnected = com.kingzcheung.xime.service.hasPhysicalTextKeyboard(devices),
         themeName = if (glass) context.getString(R.string.status_glass_suffix, theme) else theme,
         sttEnabled = SettingsPreferences.isSttEnabled(context),
     )

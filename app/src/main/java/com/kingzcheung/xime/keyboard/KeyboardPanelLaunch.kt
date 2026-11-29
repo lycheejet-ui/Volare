@@ -22,7 +22,7 @@ object KeyboardPanelLaunch {
 
     internal const val PREVIEW_EDITOR = "com.cyletix.cyime.settings.preview"
     internal enum class Example(val option: String) {
-        Keyboard(PREVIEW_EDITOR), Candidates("$PREVIEW_EDITOR/candidates"), Associations("$PREVIEW_EDITOR/associations"), Hardware("$PREVIEW_EDITOR/hardware"),
+        Keyboard(PREVIEW_EDITOR), Candidates("$PREVIEW_EDITOR/candidates"), Associations("$PREVIEW_EDITOR/associations"),
         Letters("$PREVIEW_EDITOR/letters"), Keypad("$PREVIEW_EDITOR/keypad"), DoublePinyin("$PREVIEW_EDITOR/double-pinyin");
 
         /** 只选择显示的键帽，输入引擎继续使用原有语言和方案。 */

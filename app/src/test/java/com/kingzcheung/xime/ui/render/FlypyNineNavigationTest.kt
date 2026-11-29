@@ -11,7 +11,6 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.kingzcheung.xime.gloss.CandidateGlossary
 import com.kingzcheung.xime.rime.RimeCandidate
 import com.kingzcheung.xime.rime.T9InputController
 import com.kingzcheung.xime.service.*
@@ -41,10 +40,6 @@ class FlypyNineNavigationTest {
         KeyboardThemes.initFromConfig(app)
         AppFonts.initialize(app)
         SettingsPreferences.setCandidateCommentMode(app, CandidateCommentMode.SHOW)
-        SettingsPreferences.setCandidateCommentContent(app, CandidateCommentContent.GLOSS)
-        CandidateGlossary.file(app).apply { parentFile!!.mkdirs(); writeText("电脑\tcomputer\n") }
-        CandidateGlossary.prepare(app)
-        rule.waitUntil(5_000) { CandidateGlossary.englishFor("电脑") == "computer" }
         val id = DoublePinyinScheme.t9Id("double_pinyin_flypy")
         val profile = InputProfiles.current(id)
         assertEquals(InputScheme.DOUBLE_PINYIN, profile.scheme)
@@ -58,14 +53,10 @@ class FlypyNineNavigationTest {
             onNextCandidate = { candidate.value = it.advanceT9Candidate(profile) },
             onPreviousCandidate = { candidate.value = it.retreatT9Candidate(profile) },
             onCandidateSelect = { index ->
-                val word = candidate.value.candidates[index]
-                val text = if (CandidateGlossary.swapHeld(false)) candidate.value.englishForHeldSelection(index, false) ?: word else word
-                connection.commitText(text, 1)
+                connection.commitText(candidate.value.candidates[index], 1)
             }, onGlobalCandidateSelect = { index ->
                 globalSelections += index
-                val word = candidate.value.expandedCandidates[index].text
-                val text = if (CandidateGlossary.swapHeld(false)) candidate.value.englishForHeldSelection(index, true) ?: word else word
-                connection.commitText(text, 1)
+                connection.commitText(candidate.value.expandedCandidates[index].text, 1)
             })
         val t9 = mock<T9InputController> {
             on { leftPanelState } doReturn T9InputController.LeftPanelState.IDLE
@@ -79,11 +70,6 @@ class FlypyNineNavigationTest {
                 candidateState = candidate, inputSessionManagedByHost = true)
         }
         val zero = rule.onNodeWithTag("t9-zero-key", true)
-        val differentPages = CandidateState(candidates = listOf("电"),
-            expandedCandidates = listOf(RimeCandidate("电脑", "")))
-        assertNull(differentPages.englishForHeldSelection(0, false))
-        assertEquals("computer", differentPages.englishForHeldSelection(0, true))
-        assertNull(differentPages.englishForHeldSelection(1, true))
         zero.performTouchInput { click(center) }
         assertEquals("0", editor.text.toString())
         rule.runOnIdle {
@@ -101,8 +87,7 @@ class FlypyNineNavigationTest {
             zero.performTouchInput { down(center); moveTo(hit.center - origin); up() }
         }
         drop(1)
-        assertEquals("computer", editor.text.toString())
-        assertFalse(CandidateGlossary.t9DragSwap.value)
+        assertEquals("电脑", editor.text.toString())
         save()
         rule.runOnIdle {
             candidate.value = candidate.value.copy(expandedCandidatesLoaded = true,
@@ -111,13 +96,13 @@ class FlypyNineNavigationTest {
         }
         drop(2)
         assertEquals(listOf(2), globalSelections)
-        assertEquals("computercomputer", editor.text.toString())
+        assertEquals("电脑电脑", editor.text.toString())
         drop(0)
-        assertEquals("computercomputer电", editor.text.toString())
+        assertEquals("电脑电脑电", editor.text.toString())
         rule.runOnIdle { vm.setCandidateStripExtended(false); candidate.value = CandidateState() }
         rule.onNodeWithContentDescription("下一项", true).assertDoesNotExist()
         zero.performTouchInput { click(center) }
-        assertEquals("computercomputer电0", editor.text.toString())
+        assertEquals("电脑电脑电0", editor.text.toString())
     }
 
     private fun save() {

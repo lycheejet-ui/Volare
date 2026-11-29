@@ -847,17 +847,8 @@ private fun T9KeyboardContent(
             val nextCandidate by remember(candidateState, uiState.inputProfile) {
                 androidx.compose.runtime.derivedStateOf { candidateState.value.usesT9CandidateNavigation(uiState.inputProfile) }
             }
-            // 长按“下一项”= 按住 Shift：按住期间候选中英对调，松手就恢复（用户 10-30：松手不恢复就再也变不回去）；
-            // 长按那次松手不切下一项。
-            var glossHoldUsed by remember { mutableStateOf(false) }
-            // 「九键去掉 0 键」开着时没有 0 键（用户 11-15，默认关）：下一项、长按换中英、拖到候选都没有，0 在大回车上滑。
+            // 「九键去掉 0 键」开着时没有 0 键（用户 11-15，默认关）：下一项、拖到候选都没有，0 在大回车上滑。
             val mergeZero = LocalKeyboardInputPreferences.current.t9MergeZeroIntoEnter
-            androidx.compose.runtime.LaunchedEffect(nextCandidate, mergeZero) {
-                if (!nextCandidate || mergeZero) com.kingzcheung.xime.gloss.CandidateGlossary.t9NextHeld.value = false
-            }
-            // 读 revision 让词典加载完成后重组到这里。
-            val glossHoldEnabled = nextCandidate && com.kingzcheung.xime.gloss.CandidateGlossary.revision
-                .let { com.kingzcheung.xime.gloss.CandidateGlossary.isLoaded }
             // 「空格上滑输入 0」开着时 0 在空格上滑，这个键一直是「→」（用户 11-22）：没有候选时点它光标右移、左右滑移光标。
             val arrowOnly = LocalKeyboardInputPreferences.current.t9SpaceSwipeUpZero && !nextCandidate
             val onCursorMove = LocalKeyboardInputActions.current.onCursorMove
@@ -867,20 +858,15 @@ private fun T9KeyboardContent(
                 // 箭头只占图标框中间一小块，按退格等功能图标的视觉高度放大（用户 10-24：太小看不清）。
                 iconSizeDp = T9NextCandidateIconDp,
                 onClick = {
-                    if (glossHoldUsed) glossHoldUsed = false
-                    else if (nextCandidate) {
+                    if (nextCandidate) {
                         callbacks.onDismissPreeditEditor?.invoke()
                         callbacks.onNextCandidate(candidateState.value)
                     } else if (arrowOnly) onCursorMove?.invoke(1)
                     else commitDirect("0")
                 },
                 backgroundColor = keyBackgroundColor, textColor = keyTextColor,
-                // 拖出超过键盘一半宽或高（设置里可调）才算拖动选词（画出拖线），拖到候选上松手等于按住 Shift 选它（有英文上屏英文）；
-                // 没拖那么远仍是本键的左滑「上一项」等手势（用户 10-25）。拖动选词和 26 键 Shift 拖动一样不看释义词典：
-                // 注释是拼音时照样选中文候选（用户 10-31：九键拖不动了）；只有长按对调中英要等词典。
                 modifier = Modifier.weight(1f).testTag("t9-zero-key").dragToCandidate(nextCandidate, dragArea,
-                    fraction = LocalKeyboardInputPreferences.current.candidateDragPercent / 100f).t9NextShiftHold(glossHoldEnabled,
-                    onDown = { glossHoldUsed = false }, onHeld = { glossHoldUsed = true }),
+                    fraction = LocalKeyboardInputPreferences.current.candidateDragPercent / 100f),
                 onSwipeLeft = if (nextCandidate) ({
                     callbacks.onDismissPreeditEditor?.invoke()
                     callbacks.onPreviousCandidate(candidateState.value)

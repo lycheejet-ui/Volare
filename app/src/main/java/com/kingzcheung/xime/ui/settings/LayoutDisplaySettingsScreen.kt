@@ -457,11 +457,6 @@ private fun LayoutDisplayPage(
                                     )
                                 }
                             }
-                            // 拼音标调（用户 11-20「能不能在拼音上显示声调」）：只改气泡／小签里的显示，默认关。
-                            var preeditTones by remember { mutableStateOf(SettingsPreferences.preeditTones(context)) }
-                            SettingsToggleItem(Icons.TwoTone.RecordVoiceOver, "拼音显示声调",
-                                "按首选字标调，如 jiù'shì'zhè'yàng，只改显示",
-                                preeditTones, { preeditTones = it; SettingsPreferences.setPreeditTones(context, it) })
                         }
                     }
                     // 不常改的两项放在这一组最后（11-22 他：按常用程度排）。
@@ -735,7 +730,6 @@ private fun LayoutDisplayPage(
                                     onClick = {
                                         commentMode = mode
                                         SettingsPreferences.setCandidateCommentMode(context, mode)
-                                        com.kingzcheung.xime.gloss.CandidateGlossary.prepare(context)
                                     },
                                     modifier = Modifier.weight(1f), tag = "candidate-comments:${mode.name}") {
                                     CandidateCommentIllustration(mode)
@@ -744,7 +738,6 @@ private fun LayoutDisplayPage(
                         }
                     }
 
-                    // 注释隐藏时内容选项无意义：整段不显示，也不会触发释义词典下载。
                     if (commentMode != com.kingzcheung.xime.settings.CandidateCommentMode.HIDE) {
                         val prefs = SettingsPreferences.getPrefsPublic(context)
                         var wubiHints by remember { mutableStateOf(prefs.getBoolean(SettingsPreferences.KEY_HANDWRITING_WUBI_HINTS, false)) }
@@ -753,46 +746,6 @@ private fun LayoutDisplayPage(
                                 wubiHints = it
                                 prefs.edit().putBoolean(SettingsPreferences.KEY_HANDWRITING_WUBI_HINTS, it).apply()
                             })
-                        var commentContent by remember { mutableStateOf(SettingsPreferences.candidateCommentContent(context)) }
-                        Column(Modifier.settingsSearchAnchor("候选注释内容")) {
-                            Text("候选注释内容", style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp))
-                            // 九键「去掉 0 键，回车加高」开着时没有「下一项」，不写九键那半句（用户 11-15）。
-                            Text("释义：中文候选显示英文，英文候选显示中文",
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 16.dp))
-                            var glossDownloadRequest by remember { mutableStateOf(0) }
-                            if (commentContent == com.kingzcheung.xime.settings.CandidateCommentContent.GLOSS) {
-                                GlossDictionaryStatus(glossDownloadRequest)
-                            }
-                            Row(Modifier.fillMaxWidth().choiceCardRowHeight(136.dp).padding(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                com.kingzcheung.xime.settings.CandidateCommentContent.entries.forEach { content ->
-                                    IllustratedChoiceCard(when (content) {
-                                        com.kingzcheung.xime.settings.CandidateCommentContent.PINYIN -> "拼音"
-                                        com.kingzcheung.xime.settings.CandidateCommentContent.GLOSS -> "释义"
-                                    }, commentContent == content,
-                                        onClick = {
-                                            // 刚选释义且词典没下载：直接开始下载，不让用户去商店找。
-                                            if (content == com.kingzcheung.xime.settings.CandidateCommentContent.GLOSS &&
-                                                commentContent != content) glossDownloadRequest++
-                                            // 「自动」在手机竖屏（候选栏不到 480dp）不显示注释，选了释义也看不到英文（B 站反馈 10-31）。
-                                            // 选释义就是要看释义：自动改成显示，上面的选择跟着变，想窄屏隐藏可以再改回自动。
-                                            if (content == com.kingzcheung.xime.settings.CandidateCommentContent.GLOSS &&
-                                                commentMode == com.kingzcheung.xime.settings.CandidateCommentMode.AUTO) {
-                                                commentMode = com.kingzcheung.xime.settings.CandidateCommentMode.SHOW
-                                                SettingsPreferences.setCandidateCommentMode(context, commentMode)
-                                            }
-                                            commentContent = content
-                                            SettingsPreferences.setCandidateCommentContent(context, content)
-                                            com.kingzcheung.xime.gloss.CandidateGlossary.prepare(context)
-                                        },
-                                        modifier = Modifier.weight(1f), tag = "candidate-comment-content:${content.name}") {
-                                        CandidateCommentContentIllustration(content)
-                                    }
-                                }
-                            }
-                        }
                     }
 
                     Spacer(modifier = Modifier.height(8.dp))

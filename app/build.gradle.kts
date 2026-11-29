@@ -332,9 +332,6 @@ dependencies {
     // Autofill inline suggestions (API 30+)
     implementation(libs.androidx.autofill)
 
-    // exp4j for calculator expression evaluation
-    implementation(libs.exp4j)
-
     implementation(libs.kotlinx.serialization.json)
 
     // Room 3.0 (SQLite)

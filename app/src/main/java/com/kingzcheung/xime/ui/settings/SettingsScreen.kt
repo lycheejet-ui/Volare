@@ -107,7 +107,6 @@ fun SettingsScreen(
         composable(SettingsRoutes.Main) {
             androidx.compose.runtime.CompositionLocalProvider(LocalSettingsSearchAnchors provides false) {
                 SettingsMainContent(
-                    onNavigateToHardwareKeyboard = { navController.navigate(SettingsRoutes.HardwareKeyboard) },
                     onNavigateToLanguages = { navController.navigate("languages") },
                     onNavigateToSchema = { navController.navigate(SettingsRoutes.Schema) },
                     onNavigateToMarket = { navController.navigate(SettingsRoutes.Market) },
@@ -128,7 +127,6 @@ fun SettingsScreen(
             }
         }
         composable(SettingsRoutes.TypingStats) { TypingStatsScreen { navController.popBackStack() } }
-        composable(SettingsRoutes.HardwareKeyboard) { HardwareKeyboardSettingsContent { navController.popBackStack() } }
         composable("languages") {
             LanguageSettingsContent(onBack = { navController.popBackStack() },
                 onOpenSchemaResources = { navController.navigate(SettingsRoutes.Schema) },

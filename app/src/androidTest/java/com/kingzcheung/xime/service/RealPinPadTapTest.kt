@@ -107,14 +107,6 @@ class RealPinPadTapTest {
                     service?.currentInputEditorInfo?.fieldId == fieldId && service?.inputReadiness?.ticket() != null
                 }
                 Thread.sleep(1500)
-                // The emulator's host keyboard counts as a physical keyboard; show the on-screen
-                // pad as the toolbar's "展开屏幕键盘" button would.
-                rule.runOnUiThread {
-                    XimeInputMethodService::class.java.getDeclaredMethod("showScreenKeyboardFromHardware",
-                        com.kingzcheung.xime.keyboard.OverlayRoute::class.java)
-                        .apply { isAccessible = true }.invoke(service, null)
-                }
-                Thread.sleep(1500)
                 // Manual inspection mode: keep the field open so the pad can be driven over adb.
                 InstrumentationRegistry.getArguments().getString("holdSeconds")?.toLongOrNull()?.let { hold ->
                     android.util.Log.i("RealPinPadTapTest", "holding ${field.name}")

@@ -139,7 +139,7 @@ class HandwritingOverlayImeTest {
             rule.runOnUiThread { callbacks.onHandwritingExpand!!.invoke(true) }
             val opening = sampleHeight()
             val expandedHeight = actualIme.currentEffectiveKeyboardHeight
-            assertTrue("Fullscreen grows: normal=$normalHeight full=$expandedHeight heights=$opening page=${actualIme.keyboardViewModel.page.value} requested=${actualIme.uiState.value.handwritingExpanded} compact=${actualIme.uiState.value.isCompact} resize=${actualIme.uiState.value.showKeyboardResize}", expandedHeight > normalHeight * 1.5)
+            assertTrue("Fullscreen grows: normal=$normalHeight full=$expandedHeight heights=$opening page=${actualIme.keyboardViewModel.page.value} requested=${actualIme.uiState.value.handwritingExpanded} resize=${actualIme.uiState.value.showKeyboardResize}", expandedHeight > normalHeight * 1.5)
             assertTrue("Actual service must render intermediate heights: $opening", opening.any { it > normalHeight && it < expandedHeight })
             assertTrue("Host inset must remain normal: $normalInset -> ${hostInset()}", kotlin.math.abs(normalInset - hostInset()) <= 3)
             saveScreen(context, "handwriting-fullscreen-live")

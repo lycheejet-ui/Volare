@@ -374,14 +374,6 @@ class FeedbackManager(private val context: Context) {
         if (clipboardCommitNeedsSound(nowUptime, lastHardwareKeyUptime)) playKeySound("enter")
     }
 
-    /** 外接实体键盘按下时调用；只出声，不振动。 */
-    fun playHardwareKeySound(event: android.view.KeyEvent) {
-        lastHardwareKeyUptime = event.eventTime
-        val sound = HardwareKeySound.soundFor(event.keyCode, event.repeatCount,
-            event.isCtrlPressed, event.isAltPressed, event.isMetaPressed) ?: return
-        playKeySound(sound, hardware = true)
-    }
-
     /**
      * [deleteRepeat]：按住删除键连删的一下。「启用」里调过「长按振动时长/振幅」时用那两项，没调（都为 0）时和按键振动一样。
      */

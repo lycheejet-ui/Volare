@@ -18,6 +18,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -28,6 +31,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.Dp
 import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Mic
@@ -118,7 +123,7 @@ internal fun VoiceCollapsedPill(
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr, LocalFrostedTextSurface provides textSurface) {
             // 底板加一圈浅阴影和细边：玻璃开着、主题底色和页面同色时（黑白浅色），底板本身和页面分不出来，
             // 横条只因压在页面按钮上才像有底，竖条靠在空白处就只剩四个按钮浮着（平板 11-18 截图）。
-            val pillShape = RoundedCornerShape(HardwareCandidateCornerRadius)
+            val pillShape = RoundedCornerShape(8.dp)
             val pillSurface = Modifier
                 .onGloballyPositioned { coordinates ->
                     val bounds = coordinates.boundsInWindow()
@@ -241,6 +246,49 @@ private fun VoicePillBackspace(color: Color, onDelete: () -> Unit, onPress: () -
         Box(Modifier.size(36.dp).clip(CircleShape).background(color.copy(alpha = if (pressed) .14f else 0f)),
             contentAlignment = Alignment.Center) {
             Icon(Icons.AutoMirrored.Filled.Backspace, null, tint = color, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+@Composable
+internal fun HardwareToolbarAction(
+    icon: ImageVector,
+    description: String,
+    tag: String,
+    contentColor: Color,
+    size: Dp = 48.dp,
+    active: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    Box(
+        Modifier.size(size).clickable(source, indication = null, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description; selected = active }.testTag(tag),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(minOf(36.dp, size)).clip(CircleShape)
+            .background(contentColor.copy(alpha = if (active) .22f else if (pressed) .14f else 0f)),
+            contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = contentColor, modifier = Modifier.size(minOf(20.dp, size)))
+        }
+    }
+}
+
+@Composable
+internal fun HardwareToolbarLanguageKey(
+    color: Color, actions: KeyboardInputActions, label: String, onClick: () -> Unit, size: Dp = 48.dp,
+    capsLock: Boolean = false, capsColor: Color = color,
+) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalKeyboardInputActions provides actions) {
+        Box(Modifier.size(size).semantics(mergeDescendants = true) {
+            contentDescription = "当前语言：$label${if (capsLock) "，大写锁定已开启" else ""}，点按切换，长按选择语言"
+        }.testTag("hardware-toolbar-language")) {
+            LanguageKeyButton(onClick = onClick, backgroundColor = Color.Transparent, textColor = color,
+                languageLabel = label, fontSize = 18.sp, shadowEnabled = false, shadowShapeRadius = 24.dp)
+            if (capsLock) androidx.compose.material3.Text("⇪", Modifier.align(Alignment.TopEnd)
+                .padding(top = 3.dp, end = 4.dp).testTag("hardware-toolbar-caps"),
+                color = capsColor, fontSize = 12.sp, lineHeight = 12.sp)
         }
     }
 }

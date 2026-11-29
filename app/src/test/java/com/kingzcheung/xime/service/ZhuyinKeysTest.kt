@@ -73,33 +73,6 @@ class ZhuyinKeysTest {
         assertEquals(LayoutKind.ZHUYIN, InputProfiles.resolveLayout("zhuyin").kind)
     }
 
-    /** 注音用户 11-20：实体键盘打不出标点。, . 是 ㄝ ㄡ，标点在 Shift 上，Shift+, 是「，」（同 Rime 注音）。 */
-    @Test fun `shifted punctuation goes to the schema punctuator`() {
-        fun punct(key: String, code: Int, shift: Boolean = true, ctrl: Boolean = false) =
-            isZhuyinHardwarePunctuation(key, code, shift, ctrl, alt = false, meta = false)
-        assertTrue(punct("<", KeyEvent.KEYCODE_COMMA))
-        assertTrue(punct(">", KeyEvent.KEYCODE_PERIOD))
-        assertTrue(punct("?", KeyEvent.KEYCODE_SLASH))
-        assertTrue(punct(":", KeyEvent.KEYCODE_SEMICOLON))
-        assertTrue(punct("!", KeyEvent.KEYCODE_1))
-        assertFalse("不按 Shift 的 , 是 ㄝ", punct(",", KeyEvent.KEYCODE_COMMA, shift = false))
-        assertFalse("大写字母不是标点", punct("A", KeyEvent.KEYCODE_A))
-        assertFalse("Ctrl 组合键交给应用", punct("<", KeyEvent.KEYCODE_COMMA, ctrl = true))
-        assertFalse("数字小键盘照旧", punct("*", KeyEvent.KEYCODE_NUMPAD_MULTIPLY))
-        // , . - 不翻页（是注音键或 Shift 标点），[ ] = 照旧翻页。
-        assertFalse(zhuyinKeepsPagingKey(KeyEvent.KEYCODE_COMMA))
-        assertFalse(zhuyinKeepsPagingKey(KeyEvent.KEYCODE_PERIOD))
-        assertFalse(zhuyinKeepsPagingKey(KeyEvent.KEYCODE_MINUS))
-        assertTrue(zhuyinKeepsPagingKey(KeyEvent.KEYCODE_LEFT_BRACKET))
-        assertTrue(zhuyinKeepsPagingKey(KeyEvent.KEYCODE_EQUALS))
-        val punctuator = schema.substringAfter("\npunctuator:").substringBefore("\nkey_binder:")
-        assertTrue(punctuator.contains("half_shape/<: { commit: \"，\" }"))
-        assertTrue(punctuator.contains("half_shape/>: { commit: \"。\" }"))
-        // 全角的 < > 在 default.custom.yaml 里是列表，只能写字符串（见 ZhuyinSchemaFeaturesTest）。
-        assertTrue(punctuator.contains("full_shape/<: \"，\""))
-        assertTrue(punctuator.contains("full_shape/>: \"。\""))
-    }
-
     @Test fun `enter commits the bopomofo on screen, not the key codes`() {
         assertTrue(usesMergedLetterKeys(InputLayout.ZHUYIN))
         assertEquals("ㄋㄧˇㄏㄠˇ", rawCompositionCommitText("su3cl3", "ㄋㄧˇ ㄏㄠˇ", t9 = false,

@@ -517,7 +517,6 @@ object SettingsPreferences {
     private const val KEY_INSTALLED_MARKET_IDS = "installed_market_ids"
     const val KEY_SHOW_CANDIDATE_COMMENTS = "show_candidate_comments"
     const val KEY_CANDIDATE_COMMENT_MODE = "candidate_comment_mode"
-    const val KEY_CANDIDATE_COMMENT_CONTENT = "candidate_comment_content"
     const val KEY_SHOW_CORRECTION_MARKS = "show_correction_marks"
     const val KEY_SHOW_LEARNED_MARK = "show_learned_mark"
     const val KEY_SHOW_CANDIDATE_CANCEL_BUTTON = "show_candidate_cancel_button"
@@ -538,11 +537,6 @@ object SettingsPreferences {
     const val KEY_SHOW_PREEDIT_PREVIEW = "show_preedit_preview"
     const val KEY_INLINE_PREEDIT_PREVIEW = "inline_preedit_preview"
     const val KEY_PREEDIT_BUBBLE_OPACITY = "preedit_bubble_opacity"
-    /** 「拼音显示声调」（用户 11-20）：气泡／小签里的拼音按首选的读音标调，只改显示。新键，默认关（拼音显示默认照原样）。 */
-    const val KEY_PREEDIT_TONES = "preedit_tones"
-    fun preeditTones(context: Context) = getPrefs(context).getBoolean(KEY_PREEDIT_TONES, false)
-    fun setPreeditTones(context: Context, enabled: Boolean) =
-        getPrefs(context).edit().putBoolean(KEY_PREEDIT_TONES, enabled).apply()
     /**
      * 小标签、方块、整行里的拼音在首选是纠错来的词时显示改正后的读音、改动的字母标红（#586）。默认开 = 原来的样子；
      * 关掉时照打的字母显示，和气泡一样。不管候选旁边的纠错标记（那个是「显示纠错标记」）。
@@ -648,15 +642,6 @@ object SettingsPreferences {
     fun setCandidateCommentMode(context: Context, mode: CandidateCommentMode) {
         getPrefs(context).edit().putString(KEY_CANDIDATE_COMMENT_MODE, mode.name)
             .putBoolean(KEY_SHOW_CANDIDATE_COMMENTS, mode != CandidateCommentMode.HIDE).apply()
-    }
-
-    fun candidateCommentContent(context: Context): CandidateCommentContent {
-        val stored = getPrefs(context).getString(KEY_CANDIDATE_COMMENT_CONTENT, null)
-        return CandidateCommentContent.entries.firstOrNull { it.name == stored } ?: CandidateCommentContent.PINYIN
-    }
-
-    fun setCandidateCommentContent(context: Context, content: CandidateCommentContent) {
-        getPrefs(context).edit().putString(KEY_CANDIDATE_COMMENT_CONTENT, content.name).apply()
     }
 
     fun showCandidateComments(context: Context): Boolean {

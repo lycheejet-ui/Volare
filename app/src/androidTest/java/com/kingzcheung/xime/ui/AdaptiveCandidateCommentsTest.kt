@@ -110,18 +110,4 @@ class AdaptiveCandidateCommentsTest {
         rule.onNodeWithTag("expanded-candidate:100").performClick()
         rule.runOnIdle { assertEquals(entries.first(), selected) }
     }
-
-    @Test fun hardwareRowsKeepNumbersAndSelectionWhenAnnotationsDisappear() {
-        var selected = -1
-        rule.setContent { Host {
-            androidx.compose.foundation.layout.Box(Modifier.requiredWidth(width.value.dp)) {
-                HardwareCandidateRow(listOf("你好"), listOf("ni hao"), 0, false, false, visuals,
-                    { selected = it }, null, null)
-            }
-        } }
-        rule.onNodeWithText("ni hao").assertDoesNotExist()
-        rule.onNodeWithText("1 你好").performClick()
-        rule.runOnIdle { assertEquals(0, selected); width.value = 720 }
-        rule.onNodeWithText("ni hao").assertIsDisplayed()
-    }
 }

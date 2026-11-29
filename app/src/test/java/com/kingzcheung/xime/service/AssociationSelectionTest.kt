@@ -1,20 +1,9 @@
 package com.kingzcheung.xime.service
 
-import android.view.KeyEvent
 import org.junit.Assert.*
 import org.junit.Test
 
 class AssociationSelectionTest {
-    @Test fun numberRowMapsExactlyToDisplayedLabelsAndShiftNeverSelects() {
-        for (number in 1..9) {
-            assertEquals(number - 1, hardwareCandidateDigitIndex(KeyEvent.KEYCODE_0 + number, false))
-            assertNull(hardwareCandidateDigitIndex(KeyEvent.KEYCODE_0 + number, true))
-        }
-        assertEquals(9, hardwareCandidateDigitIndex(KeyEvent.KEYCODE_0, false))
-        assertEquals("!", keyCodeToKey(KeyEvent.KEYCODE_1, true))
-        assertEquals("@", keyCodeToKey(KeyEvent.KEYCODE_2, true))
-    }
-
     @Test fun rejectedCommitIsNotReportedAsSelectionSuccess() {
         val state = CandidateState(associationCandidates = listOf("世界", "朋友"))
         var attempted = ""

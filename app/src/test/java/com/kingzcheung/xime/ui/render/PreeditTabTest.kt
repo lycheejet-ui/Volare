@@ -38,7 +38,6 @@ import com.kingzcheung.xime.ui.keyboard.PREEDIT_STRIP_ROW_DP
 import com.kingzcheung.xime.ui.keyboard.preeditStripRowDp
 import com.kingzcheung.xime.ui.keyboard.PreeditPopupBoundsKey
 import androidx.compose.ui.unit.toRect
-import com.kingzcheung.xime.ui.keyboard.LocalPreeditToneData
 import com.kingzcheung.xime.ui.theme.KeyboardThemes
 import com.kingzcheung.xime.ui.theme.LocalKeyboardPalette
 import com.kingzcheung.xime.ui.theme.resolveKeyboardPalette
@@ -220,45 +219,6 @@ class PreeditTabTest {
             KeyboardInputPreferences(preeditStyle = SettingsPreferences.PREEDIT_STYLE_LINE), available = true))
         assertEquals("气泡（默认）不留", 0, preeditStripRowDp(KeyboardInputPreferences(), available = true))
         assertEquals("关了拼音编辑栏不留", 0, preeditStripRowDp(strip.copy(showPreeditPreview = false), available = true))
-    }
-
-    /** 「拼音显示声调」（11-20）：开着时小签和气泡都按首选的读音标调；关着（没给读音表）照原样。 */
-    @Test fun tonesFollowTheFirstCandidateOnTabAndBubble() {
-        KeyboardThemes.initFromConfig(context)
-        val asset = { path: String ->
-            listOf("src/main/assets/$path", "app/src/main/assets/$path").map(::File).first { it.isFile }
-        }
-        val tones = com.kingzcheung.xime.rime.PinyinTones.Data(
-            asset("handwriting/hanzi_pinyin.tsv").useLines(Charsets.UTF_8) { com.kingzcheung.xime.handwriting.HanziPinyin.parse(it) }::lookup,
-            asset("pinyin/tone_words.tsv").useLines(Charsets.UTF_8) { com.kingzcheung.xime.rime.PinyinTones.parseWords(it) })
-        val style = mutableStateOf(SettingsPreferences.PREEDIT_STYLE_LINE)
-        val toneData = mutableStateOf<com.kingzcheung.xime.rime.PinyinTones.Data?>(tones)
-        val state = CandidateBarState.ChineseCandidates(listOf("就是这样", "就是", "就"),
-            inputText = "jiushizheyang", preeditText = "jiu shi zhe yang", hasMore = true)
-        rule.setContent {
-            val palette = resolveKeyboardPalette("soft_blue", false)
-            Column(Modifier.fillMaxWidth()) {
-                Box(Modifier.fillMaxWidth().height(200.dp))
-                Box(Modifier.width(400.dp).height(44.dp).background(Color.White)) {
-                    CompositionLocalProvider(LocalKeyboardPalette provides palette,
-                        LocalKeyboardInputPreferences provides KeyboardInputPreferences(preeditStyle = style.value),
-                        LocalPreeditToneData provides toneData.value) {
-                        CandidateBar(state = state,
-                            visuals = CandidateBarVisuals(Color.Transparent, palette.candidateText, Color.Gray, palette.accent, palette.selectedText),
-                            callbacks = CandidateBarCallbacks(onCandidateSelect = {}, onCancelInput = {}, onShowMoreCandidates = {}),
-                            onEditPreedit = {}, modifier = Modifier.fillMaxWidth())
-                    }
-                }
-            }
-        }
-        rule.onNodeWithTag("preedit-tab-text", true).assert(hasShown("jiù shì zhè yàng"))
-        render("preedit-tab-tones.png")
-
-        rule.runOnIdle { style.value = SettingsPreferences.PREEDIT_STYLE_BUBBLE }
-        rule.onNodeWithTag("candidate-preedit-text", true).assert(hasShown("jiù'shì'zhè'yàng"))
-
-        rule.runOnIdle { toneData.value = null }
-        rule.onNodeWithTag("candidate-preedit-text", true).assert(hasShown("jiu'shi'zhe'yang"))
     }
 
     /** 气泡多行时会在 ' 后插零宽空格方便折行（U+200B），比的是去掉它之后的显示串。 */

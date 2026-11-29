@@ -258,7 +258,6 @@ fun CandidateBar(
     showPreeditPreview: Boolean = true,
     showNumberLabels: Boolean = false,
     inlinePreeditEditor: (@Composable () -> Unit)? = null,
-    commentsAreGlosses: Boolean = false,
     glidePreviewText: String = "",
     isGlidePreview: Boolean = false,
 ) {
@@ -437,13 +436,6 @@ fun CandidateBar(
             hasAnyMore = false
             showLeftIcon = true
         }
-        is CandidateBarState.Calculator -> {
-            displayCandidates = s.candidates.take(20)
-            displayComments = s.comments
-            displayAssociation = emptyList()
-            hasAnyMore = false
-            showLeftIcon = false
-        }
     }
     showInputTextRow = when (page) {
         is KeyboardPage.Overlay -> page.route !is OverlayRoute.Clipboard
@@ -521,13 +513,6 @@ fun CandidateBar(
     // 只有主候选栏有这一行（键盘按 [LocalPreeditStripRow] 留出高度）；高度按真实 dp 算，候选栏放大时要除掉放大倍数。
     val stripRowHeight = LocalPreeditStripRow.current / LocalCandidateBarScale.current
     val stripInRow = stripRowHeight > 0.dp && previewPrefs.preeditStyle == SettingsPreferences.PREEDIT_STYLE_STRIP
-    // 「拼音显示声调」（11-20）：按高亮候选的读音给拼音标调，只改这里画出来的字，上屏和编辑还是原来的字母。
-    val toneData = LocalPreeditToneData.current
-    val toneCandidate = (state as? CandidateBarState.ChineseCandidates)?.let { it.candidates.getOrNull(it.highlightIndex) }
-    val toneText: ((String) -> String)? = remember(toneData, toneCandidate) {
-        if (toneData == null || toneCandidate.isNullOrEmpty()) null
-        else ({ text: String -> com.kingzcheung.xime.rime.PinyinTones.mark(text, toneCandidate, toneData) })
-    }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -553,11 +538,9 @@ fun CandidateBar(
         // 留着的这一行一直在（不是打字时才有），免得每打一个词键盘和应用就上下跳一次；没在打字时是空的一截键盘。
         Box(Modifier.fillMaxWidth().height(stripRowHeight).glassTextHalo(textSurface?.halo).testTag("preedit-strip-row")) {
             if (stripInRow && pinyinTabMode) {
-                androidx.compose.runtime.CompositionLocalProvider(LocalPreeditToneText provides toneText) {
-                    val (label, corrected) = preeditLineLabel(state, preeditText, protectedVisuals.textColor, protectedVisuals.accentColor)
-                    PreeditStripRow(LocalPreeditToneText.current?.let { label.withSameLengthText(it) } ?: label,
-                        protectedVisuals.textColor, previewPrefs.preeditAlign, horizontalPadding + 8.dp, onEditPreedit, corrected)
-                }
+                val (label, corrected) = preeditLineLabel(state, preeditText, protectedVisuals.textColor, protectedVisuals.accentColor)
+                PreeditStripRow(label,
+                    protectedVisuals.textColor, previewPrefs.preeditAlign, horizontalPadding + 8.dp, onEditPreedit, corrected)
             }
         }
     }
@@ -572,22 +555,20 @@ fun CandidateBar(
             .glassTextHalo(textSurface?.halo),
         verticalArrangement = Arrangement.Center,
     ) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalPreeditToneText provides toneText) {
-            // 气泡：默认；选了小签但悬浮键盘转了角度时也用气泡（「候选栏左侧」11-20 他要求去掉）。
-            PreeditBubbleHost(showPreedit && (!previewPrefs.preeditOnTopLine || tabRotated)) { hidden ->
-                PreeditPreview(preeditText, protectedVisuals, onEditPreedit,
-                    floatingPreeditColor(themeSurface, visuals.preeditBackgroundColor), hidden, previewPrefs.preeditAlign)
-            }
-            // 整行排进了上面那一行时不再另弹小窗。
-            PreeditBubbleHost(pinyinTabMode && !stripInRow) { hidden ->
-                // 首选是纠错来的：小签显示纠正后的读音，改动的字母标红。
-                val tabColor = preeditTabColor(themeSurface)
-                val tabText = readableThemeText(protectedVisuals.textColor, tabColor.copy(alpha = 1f))
-                val (tabLabel, corrected) = preeditLineLabel(state, preeditText, tabText, protectedVisuals.accentColor)
-                PreeditTab(LocalPreeditToneText.current?.let { tabLabel.withSameLengthText(it) } ?: tabLabel,
-                    tabText, tabColor, previewPrefs.preeditStyle, previewPrefs.preeditAlign, horizontalPadding, cardTopCorner,
-                    with(LocalDensity.current) { barWidthPx.toDp() }, onEditPreedit, hidden, corrected)
-            }
+        // 气泡：默认；选了小签但悬浮键盘转了角度时也用气泡（「候选栏左侧」11-20 他要求去掉）。
+        PreeditBubbleHost(showPreedit && (!previewPrefs.preeditOnTopLine || tabRotated)) { hidden ->
+            PreeditPreview(preeditText, protectedVisuals, onEditPreedit,
+                floatingPreeditColor(themeSurface, visuals.preeditBackgroundColor), hidden, previewPrefs.preeditAlign)
+        }
+        // 整行排进了上面那一行时不再另弹小窗。
+        PreeditBubbleHost(pinyinTabMode && !stripInRow) { hidden ->
+            // 首选是纠错来的：小签显示纠正后的读音，改动的字母标红。
+            val tabColor = preeditTabColor(themeSurface)
+            val tabText = readableThemeText(protectedVisuals.textColor, tabColor.copy(alpha = 1f))
+            val (tabLabel, corrected) = preeditLineLabel(state, preeditText, tabText, protectedVisuals.accentColor)
+            PreeditTab(tabLabel,
+                tabText, tabColor, previewPrefs.preeditStyle, previewPrefs.preeditAlign, horizontalPadding, cardTopCorner,
+                with(LocalDensity.current) { barWidthPx.toDp() }, onEditPreedit, hidden, corrected)
         }
 
         if (state is CandidateBarState.ClipboardDisplay) {
@@ -746,7 +727,6 @@ fun CandidateBar(
                     // 铺满栏高：候选上下的留白、候选之间的空隙点下去也算点最近的候选（#274）。
                     modifier = Modifier.fillMaxSize().candidateGapTaps(),
                     commentMode = commentsAllowed,
-                    commentsAreGlosses = commentsAreGlosses && state is CandidateBarState.ChineseCandidates,
                     highlightIndex = (state as? CandidateBarState.ChineseCandidates)?.highlightIndex ?: 0,
                     // 纯联想：高亮跟着「下一项」走，没有高亮时一个都不标（和原来的联想行一样）。
                     associationHighlight = (state as? CandidateBarState.AssociationOnly)?.highlightIndex
@@ -1278,16 +1258,6 @@ internal val LocalCorrectedCandidates = androidx.compose.runtime.compositionLoca
 internal val LocalCorrectionFullScheme = androidx.compose.runtime.compositionLocalOf<com.kingzcheung.xime.settings.DoublePinyinScheme?> { null }
 /** 「紧贴候选上方」小签用的纠错读音：不受「显示纠错标记」影响，由键盘根部提供。 */
 internal val LocalPreeditLineCorrections = androidx.compose.runtime.compositionLocalOf<Map<String, String>> { emptyMap() }
-/** 「拼音显示声调」用的读音表：开关关着、表还没读完、双拼显示按键时为 null（不标调），由键盘根部提供。 */
-internal val LocalPreeditToneData = androidx.compose.runtime.compositionLocalOf<com.kingzcheung.xime.rime.PinyinTones.Data?> { null }
-/** 气泡和小签画拼音时套上的标调（按高亮候选的读音），null 时原样，见 [PreeditLabel]。 */
-internal val LocalPreeditToneText = androidx.compose.runtime.compositionLocalOf<((String) -> String)?> { null }
-
-/** 换成同样长度的文字（标调只把元音换成带调字母），颜色、光标这些按位置的样式原样保留。 */
-internal fun AnnotatedString.withSameLengthText(transform: (String) -> String): AnnotatedString {
-    val replaced = transform(text)
-    return if (replaced == text || replaced.length != text.length) this else AnnotatedString(replaced, spanStyles, paragraphStyles)
-}
 
 /** 候选行的高度（44dp），两行长候选按它收字号。 */
 internal val LocalCandidateRowHeight = androidx.compose.runtime.staticCompositionLocalOf { 44.dp }
@@ -2155,8 +2125,7 @@ internal fun PreeditLabel(text: String, visuals: CandidateBarVisuals,
         val displayText = if (maxLines > 1) shownText.replace("'", "'\u200B") else shownText
         val plainAnnotated = sentenceSelectionText(displayText, LocalSentenceSelection.current.value, visuals.accentColor,
             preeditWithCaret(displayText, visuals.accentColor, textColor, visuals.selectedTextColor, caretAlpha))
-        val annotated = (LocalPreeditToneText.current?.let { plainAnnotated.withSameLengthText(it) } ?: plainAnnotated)
-            .withDrawnStrokes(LocalStrokeGlyphDrawing.current)
+        val annotated = plainAnnotated.withDrawnStrokes(LocalStrokeGlyphDrawing.current)
         val strokeContent = strokeInlineContent(textColor)
         val textStyle = LocalTextStyle.current.copy(shadow = visuals.textShadow)
         if (maxLines <= 1) {
@@ -2208,7 +2177,7 @@ private class CandidateStripViewport { var firstIndex: Int = 0 }
 /** [completeCount] 个候选连同注释完整可读，展开页从它们之后接着排。
  * [tailPadding]：能滑的候选行末尾补的空白（像素），滑到最末时最后一屏也从一个完整的候选开始。 */
 private class CandidateStripWindow(val split: CandidateWindowSplit, val completeCount: Int, val tailPadding: Int = 0,
-    val glossBodyWidthAt: ((Int) -> Int?)? = null, val fits: Map<Int, CandidateFit> = emptyMap(),
+    val fits: Map<Int, CandidateFit> = emptyMap(),
     /** 能滑的那一行排前几个；只排一屏时比 all 少。 */
     val shownCount: Int = Int.MAX_VALUE)
 
@@ -2276,12 +2245,6 @@ internal fun FixedCandidateStrip(
     itemPadding: androidx.compose.ui.unit.Dp = CANDIDATE_ITEM_PADDING,
     /** 候选栏已按页面定好的注释显示方式（手写里「自动」按显示）；不传就按设置。 */
     commentMode: CandidateCommentMode? = null,
-    commentsAreGlosses: Boolean = false,
-    /**
-     * 最右一个候选字放得下、只有释义被栏边裁掉时也算「显示了」（实体键盘按这个数分组翻页）。
-     * 不算的话每画一次少报一个，下一组少给一个，一路缩到只剩一个（用户 11-19：开「拼音显示英文」只剩一个候选）。
-     */
-    glossEdgeCounts: Boolean = false,
     /**
      * 只排一屏（「候选滑到头回弹展开」打开时）：能滑的那一行只放一开始露出来的候选和栏尾露半截的那一个，
      * 露全它就滑到头了；一屏没排满时调 [onNearEnd] 接上后面的。
@@ -2356,7 +2319,7 @@ internal fun FixedCandidateStrip(
         val correctedCandidates = shownCorrections(LocalCorrectedCandidates.current, commentsShown)
         val fullCorrectionScheme = LocalCorrectionFullScheme.current
         val twoLineHeight = LocalCandidateRowHeight.current - 4.dp
-        val window = remember(twoLineHeight, viewport, all, candidates.size, shownComments, commentsAreGlosses, scrollable, focused, selectedIndex, fontSize, density, measurer, textWidths, inheritedTextStyle, showNumberLabels, itemSpacing, itemPadding, constraints.maxWidth, AppFonts.candidateFontFamily, AppFonts.commentFontFamily, localGap, learnedCandidates, correctedCandidates, fullCorrectionScheme, firstScreenOnly) {
+        val window = remember(twoLineHeight, viewport, all, candidates.size, shownComments, scrollable, focused, selectedIndex, fontSize, density, measurer, textWidths, inheritedTextStyle, showNumberLabels, itemSpacing, itemPadding, constraints.maxWidth, AppFonts.candidateFontFamily, AppFonts.commentFontFamily, localGap, learnedCandidates, correctedCandidates, fullCorrectionScheme, firstScreenOnly) {
             val bodyWidths = HashMap<Int, Int>()
             fun bodyWidth(index: Int): Int = bodyWidths.getOrPut(index) {
                 val numbered = index < candidates.size
@@ -2375,11 +2338,6 @@ internal fun FixedCandidateStrip(
                         (if (index < candidates.size && all[index] in learnedCandidates) learnedCommentGap(fontSize) else 3.dp).roundToPx() }
                 bodyWidth(index) + secondary
             }
-            // 纠错标记和拼音仍要完整。只有释义可以越过本段右边界。
-            val glossBodyWidthAt: ((Int) -> Int?)? = if (commentsAreGlosses && shownComments.isNotEmpty()) { index ->
-                if (index !in candidates.indices || shownComments.getOrNull(index).isNullOrEmpty() || !correctedCandidates[all[index]].isNullOrEmpty()) null
-                else bodyWidth(index)
-            } else null
             fun measureFit(index: Int): CandidateFit? {
                 val full = widthAt(index)
                 if (full <= constraints.maxWidth) return null
@@ -2415,9 +2373,9 @@ internal fun FixedCandidateStrip(
             fun shownWidth(index: Int): Int = fitAt(index)?.totalWidth ?: widthAt(index)
             // The transparent tap padding may cross the edge without clipping the label.
             val edgeWidthAt: ((Int) -> Int)? = if (scrollable && localGap == null) { index ->
-                ((glossBodyWidthAt?.invoke(index) ?: shownWidth(index)) - with(density) { itemPadding.roundToPx() })
+                (shownWidth(index) - with(density) { itemPadding.roundToPx() })
                     .coerceAtLeast(0)
-            } else glossBodyWidthAt?.let { body -> { index: Int -> body(index) ?: shownWidth(index) } }
+            } else null
             val spacing = with(density) { itemSpacing.roundToPx() }
             val split = if (localGap != null) {
                 splitCandidateWindow(all.size, focused, localGap.first, constraints.maxWidth - localGap.second,
@@ -2434,10 +2392,7 @@ internal fun FixedCandidateStrip(
                 for (index in split.range) {
                     if (localGap != null && count == split.leftCount) available = constraints.maxWidth - localGap.second
                     val width = shownWidth(index)
-                    if (width > available) {
-                        if (glossEdgeCounts && localGap == null && (glossBodyWidthAt?.invoke(index) ?: Int.MAX_VALUE) <= available) count++
-                        break
-                    }
+                    if (width > available) break
                     available -= width + spacing
                     count++
                 }
@@ -2447,7 +2402,7 @@ internal fun FixedCandidateStrip(
             val shownCount = if (firstScreenOnly && canScroll && !split.range.isEmpty())
                 (split.range.last + 2).coerceAtMost(all.size) else all.size
             CandidateStripWindow(split, completeCount, if (canScroll)
-                candidateTailPadding(shownCount, constraints.maxWidth, spacing, ::shownWidth) else 0, glossBodyWidthAt,
+                candidateTailPadding(shownCount, constraints.maxWidth, spacing, ::shownWidth) else 0,
                 fits.mapNotNull { (index, fit) -> fit?.let { index to it } }.toMap(), shownCount)
         }
         val visibleIndices = window.split.range
@@ -2479,7 +2434,7 @@ internal fun FixedCandidateStrip(
             }
             val rowItems = if (window.shownCount < all.size) all.subList(0, window.shownCount) else all
             ScrollableCandidateRow(candidates, rowItems, shownComments, visuals, callbacks, fontSize, focused, showNumberLabels,
-                itemSpacing, itemPadding, visibleIndices, window.tailPadding, window.glossBodyWidthAt, window.fits, scrollKey, onUserScroll, onNearEnd,
+                itemSpacing, itemPadding, visibleIndices, window.tailPadding, window.fits, scrollKey, onUserScroll, onNearEnd,
                 corrections = correctedCandidates,
                 selectionFill = shiftDragFree && !highlightShown,
                 onFocusedBounds = { focusedBounds = it; focusedOnScreen = true },
@@ -2540,7 +2495,7 @@ private fun ScrollableCandidateRow(
     candidates: List<String>, all: List<String>, comments: List<String>, visuals: CandidateBarVisuals,
     callbacks: CandidateBarCallbacks, fontSize: androidx.compose.ui.unit.TextUnit, focused: Int,
     showNumberLabels: Boolean, itemSpacing: androidx.compose.ui.unit.Dp, itemPadding: androidx.compose.ui.unit.Dp,
-    shown: IntRange, tailPaddingPx: Int, glossBodyWidthAt: ((Int) -> Int?)?, fits: Map<Int, CandidateFit>, scrollKey: Any?,
+    shown: IntRange, tailPaddingPx: Int, fits: Map<Int, CandidateFit>, scrollKey: Any?,
     onUserScroll: (() -> Unit)?, onNearEnd: (() -> Unit)?,
     /** 已按注释显示与否过滤过的纠错标记（注释不显示时为空）。 */
     corrections: Map<String, String>,
