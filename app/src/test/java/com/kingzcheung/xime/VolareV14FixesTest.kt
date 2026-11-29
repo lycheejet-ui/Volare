@@ -77,11 +77,11 @@ class VolareV14FixesTest {
     fun unifiedSymbolPagesCoverDigitsCommonAndExtendedSymbols() {
         assertEquals((1..9).map { it.toString() } + listOf("0"), UnifiedSymbolPages.digitsRow)
 
-        val page2Ascii = (UnifiedSymbolPages.page2Row2Keys + UnifiedSymbolPages.page2LeftKey + UnifiedSymbolPages.page2Row3Keys)
+        val page2Ascii = (UnifiedSymbolPages.page2Row2Keys + UnifiedSymbolPages.page2Row3Keys)
             .map { it.resolve(asciiMode = true) }
         assertTrue(page2Ascii.containsAll(listOf("@", "#", "$", "%", "&", "-", "+", "(", ")", "/", "*", "\"", "'", ":", ";", "!", "?")))
 
-        val page3Ascii = (UnifiedSymbolPages.page3Row1Keys + UnifiedSymbolPages.page3Row2Keys + UnifiedSymbolPages.page3LeftKey + UnifiedSymbolPages.page3Row3Keys)
+        val page3Ascii = (UnifiedSymbolPages.page3Row1Keys + UnifiedSymbolPages.page3Row2Keys + UnifiedSymbolPages.page3Row3Keys)
             .map { it.resolve(asciiMode = true) }
         assertTrue(page3Ascii.containsAll(listOf("\\", "|", "<", ">", "[", "]", "{", "}", "^", "_", "~", "=")))
     }

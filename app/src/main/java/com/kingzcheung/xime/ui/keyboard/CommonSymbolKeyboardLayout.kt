@@ -36,7 +36,7 @@ internal data class SymbolKey(val full: String, val ascii: String)
 internal object UnifiedSymbolPages {
     val digitsRow: List<String> = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
 
-    // 第二页：数字与高频常用符号，行结构与 QWERTY 9/7 字母区对齐。
+    // Symbol 1 第二行：10 个高频常用符号，与首行 10 键数字严格 1:1 竖向对齐。
     val page2Row2Keys = listOf(
         SymbolKey("@", "@"),
         SymbolKey("#", "#"),
@@ -47,10 +47,10 @@ internal object UnifiedSymbolPages {
         SymbolKey("+", "+"),
         SymbolKey("（", "("),
         SymbolKey("）", ")"),
+        SymbolKey("/", "/"),
     )
 
-    val page2LeftKey = SymbolKey("、", "/")
-
+    // Symbol 1 第三行：7 个高频标点（左侧为 =\< 切页键，右侧为退格键）。
     val page2Row3Keys = listOf(
         SymbolKey("*", "*"),
         SymbolKey("“", "\""),
@@ -61,42 +61,43 @@ internal object UnifiedSymbolPages {
         SymbolKey("？", "?"),
     )
 
-    // 第三页：扩展符号页，覆盖 \ | < > [ ] { } ^ _ ~ 及中文排版/数学常用符号。
+    // Symbol 2 第一行：10 个扩展程序/运算符号。
     val page3Row1Keys = listOf(
         SymbolKey("~", "~"),
         SymbolKey("·", "`"),
         SymbolKey("|", "|"),
+        SymbolKey("\\", "\\"),
         SymbolKey("^", "^"),
         SymbolKey("_", "_"),
         SymbolKey("=", "="),
-        SymbolKey("×", "×"),
-        SymbolKey("÷", "÷"),
-        SymbolKey("±", "±"),
-        SymbolKey("°", "°"),
+        SymbolKey("<", "<"),
+        SymbolKey(">", ">"),
+        SymbolKey("$", "€"),
     )
 
+    // Symbol 2 第二行：10 个扩展括号与数学符号。
     val page3Row2Keys = listOf(
-        SymbolKey("\\", "\\"),
         SymbolKey("[", "["),
         SymbolKey("]", "]"),
         SymbolKey("{", "{"),
         SymbolKey("}", "}"),
-        SymbolKey("<", "<"),
-        SymbolKey(">", ">"),
+        SymbolKey("×", "×"),
+        SymbolKey("÷", "÷"),
+        SymbolKey("±", "±"),
+        SymbolKey("°", "°"),
         SymbolKey("—", "—"),
         SymbolKey("…", "…"),
     )
 
-    val page3LeftKey = SymbolKey("￥", "$")
-
+    // Symbol 2 第三行：7 个中英文排版与货币符号（左侧为 123 切回 Symbol 1 键，右侧为退格键）。
     val page3Row3Keys = listOf(
-        SymbolKey("《", "£"),
-        SymbolKey("》", "€"),
-        SymbolKey("【", "¥"),
-        SymbolKey("】", "§"),
-        SymbolKey("「", "•"),
-        SymbolKey("」", "«"),
-        SymbolKey("/", "»"),
+        SymbolKey("、", "£"),
+        SymbolKey("《", "¥"),
+        SymbolKey("》", "¢"),
+        SymbolKey("【", "§"),
+        SymbolKey("】", "•"),
+        SymbolKey("「", "«"),
+        SymbolKey("」", "»"),
     )
 
     val bottomCommaKey = SymbolKey("，", ",")
@@ -138,11 +139,7 @@ fun CommonSymbolKeyboardLayout(
 
     val inputActions = LocalKeyboardInputActions.current
     val commitExactSymbol: (String) -> Unit = { sym ->
-        if (sym == "@") {
-            onKeyPress(sym)
-        } else {
-            (inputActions.onCommitExactText ?: inputActions.onCommitText ?: onKeyPress)(sym)
-        }
+        (inputActions.onCommitExactText ?: inputActions.onCommitText ?: onKeyPress)(sym)
     }
 
     val configuration = LocalConfiguration.current
@@ -267,13 +264,12 @@ fun CommonSymbolKeyboardLayout(
                     }
                 }
 
-                // 第二行（9 键居中，与 QWERTY ASDFGHJKL 几何对齐）
+                // 第二行（10 键与首行 10 键竖向对齐）
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
                 ) {
-                    Spacer(modifier = Modifier.weight(0.5f))
                     val row2 = if (!extendedPage) UnifiedSymbolPages.page2Row2Keys else UnifiedSymbolPages.page3Row2Keys
                     row2.forEach { sym ->
                         val ch = sym.resolve(localAsciiMode)
@@ -290,27 +286,26 @@ fun CommonSymbolKeyboardLayout(
                             fontSize = KeyboardKeyMetrics.LabelSize,
                         )
                     }
-                    Spacer(modifier = Modifier.weight(0.5f))
                 }
 
-                // 第三行（左符号键 1.5f + 7 键 + 退格 1.5f，与 QWERTY Shift/ZXCVBNM/Backspace 对齐）
+                // 第三行（左切页键 =\< / 123 1.5f + 7 键 + 退格 1.5f）
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
                 ) {
-                    val leftSym = (if (!extendedPage) UnifiedSymbolPages.page2LeftKey else UnifiedSymbolPages.page3LeftKey).resolve(localAsciiMode)
+                    val pageToggleLabel = if (!extendedPage) "=\\<" else "123"
                     KeyButton(
-                        text = leftSym,
-                        onClick = { commitExactSymbol(leftSym) },
+                        text = pageToggleLabel,
+                        onClick = { extendedPage = !extendedPage },
                         backgroundColor = specialKeyBackgroundColor,
                         textColor = specialKeyTextColor,
-                        modifier = Modifier.weight(1.5f),
-                        onPress = { onKeyPressDown?.invoke(leftSym) },
+                        modifier = Modifier.weight(1.5f).testTag("symbol-page-toggle-key"),
+                        onPress = { onKeyPressDown?.invoke("mode_change") },
                         shadowEnabled = shadowEnabled,
                         shadowElevation = shadowElevation,
                         shadowShapeRadius = shadowShapeRadius,
-                        fontSize = KeyboardKeyMetrics.LabelSize,
+                        fontSize = 14.sp,
                     )
                     val row3 = if (!extendedPage) UnifiedSymbolPages.page2Row3Keys else UnifiedSymbolPages.page3Row3Keys
                     row3.forEach { sym ->
@@ -355,22 +350,15 @@ fun CommonSymbolKeyboardLayout(
                     )
                 }
 
-                // 第四行（底排单一固定位置切换键：第二页 =\< -> 第三页，第三页 ABC -> 字母页；与 QWERTY 权重严格一致）
+                // 第四行（底排左下角在 Symbol 1 和 Symbol 2 始终为 ABC，一次点击直接返回主键盘）
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
                 ) {
-                    val switchLabel = if (!extendedPage) "=\\<" else "ABC"
                     KeyButton(
-                        text = switchLabel,
-                        onClick = {
-                            if (!extendedPage) {
-                                extendedPage = true
-                            } else {
-                                onKeyPress("abc")
-                            }
-                        },
+                        text = "ABC",
+                        onClick = { onKeyPress("abc") },
                         backgroundColor = specialKeyBackgroundColor,
                         textColor = specialKeyTextColor,
                         modifier = Modifier.weight(1.5f).testTag("mode-switch-key"),
@@ -483,7 +471,6 @@ internal fun CommonSymbolLandscapeContent(
     )
     val row1 = if (!extendedPage) UnifiedSymbolPages.digitsRow else UnifiedSymbolPages.page3Row1Keys.map { it.resolve(isAsciiMode) }
     val row2 = (if (!extendedPage) UnifiedSymbolPages.page2Row2Keys else UnifiedSymbolPages.page3Row2Keys).map { it.resolve(isAsciiMode) }
-    val leftSym = (if (!extendedPage) UnifiedSymbolPages.page2LeftKey else UnifiedSymbolPages.page3LeftKey).resolve(isAsciiMode)
     val row3 = (if (!extendedPage) UnifiedSymbolPages.page2Row3Keys else UnifiedSymbolPages.page3Row3Keys).map { it.resolve(isAsciiMode) }
     val comma = UnifiedSymbolPages.bottomCommaKey.resolve(isAsciiMode)
     val period = UnifiedSymbolPages.bottomPeriodKey.resolve(isAsciiMode)
@@ -533,16 +520,16 @@ internal fun CommonSymbolLandscapeContent(
                 }
                 Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
                     KeyButton(
-                        text = leftSym,
-                        onClick = { onCommitSymbol(leftSym) },
+                        text = if (!extendedPage) "=\\<" else "123",
+                        onClick = onToggleExtendedPage,
                         backgroundColor = specialKeyBackgroundColor,
                         textColor = specialKeyTextColor,
-                        modifier = Modifier.weight(1.3f),
-                        onPress = { onKeyPressDown?.invoke(leftSym) },
+                        modifier = Modifier.weight(1.3f).testTag("symbol-page-toggle-key"),
+                        onPress = { onKeyPressDown?.invoke("mode_change") },
                         shadowEnabled = shadowEnabled,
                         shadowElevation = shadowElevation,
                         shadowShapeRadius = shadowShapeRadius,
-                        fontSize = 14.sp,
+                        fontSize = 12.sp,
                     )
                     row3.take(4).forEach { ch ->
                         KeyButton(
@@ -561,10 +548,8 @@ internal fun CommonSymbolLandscapeContent(
                 }
                 Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
                     KeyButton(
-                        text = if (!extendedPage) "=\\<" else "ABC",
-                        onClick = {
-                            if (!extendedPage) onToggleExtendedPage() else onKeyPress("abc")
-                        },
+                        text = "ABC",
+                        onClick = { onKeyPress("abc") },
                         backgroundColor = specialKeyBackgroundColor,
                         textColor = specialKeyTextColor,
                         modifier = Modifier.weight(1.3f).testTag("mode-switch-key"),

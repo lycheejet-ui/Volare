@@ -6,17 +6,33 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.kingzcheung.xime.keyboard.KeyboardPage
+import com.kingzcheung.xime.keyboard.MainType
+import com.kingzcheung.xime.keyboard.PanelType
+import com.kingzcheung.xime.keyboard.SymbolAutoReturnPolicy
 import com.kingzcheung.xime.rime.RimeCandidate
 import com.kingzcheung.xime.rime.XiaoheCorrectionEngine
 import com.kingzcheung.xime.service.CandidateAction
+import com.kingzcheung.xime.ui.keyboard.CommonSymbolKeyboardLayout
 import com.kingzcheung.xime.ui.keyboard.KeyboardCallbacks
 import com.kingzcheung.xime.ui.keyboard.KeyboardLayout
+import com.kingzcheung.xime.ui.keyboard.KeyboardLayoutState
+import com.kingzcheung.xime.ui.keyboard.UnifiedSymbolPages
 import com.kingzcheung.xime.ui.keyboard.keyboardHeightBounds
+import com.kingzcheung.xime.ui.keyboard.resolve
 import com.kingzcheung.xime.viewmodel.KeyboardUiState
 import com.kingzcheung.xime.viewmodel.KeyboardViewModel
 import org.junit.Assert.assertEquals
@@ -266,5 +282,70 @@ class VolareV160FixesTest {
         } finally {
             XiaoheCorrectionEngine.mode = prevMode
         }
+    }
+
+    @Test
+    fun symbolKeyboardNavigationMatchesGboardOneTapAndSymmetricRows() {
+        // 1. Symmetric row counts (10 / 10 / 7) and complete symbol coverage across Symbol 1 & Symbol 2
+        assertEquals(10, UnifiedSymbolPages.digitsRow.size)
+        assertEquals(10, UnifiedSymbolPages.page2Row2Keys.size)
+        assertEquals(7, UnifiedSymbolPages.page2Row3Keys.size)
+        assertEquals(10, UnifiedSymbolPages.page3Row1Keys.size)
+        assertEquals(10, UnifiedSymbolPages.page3Row2Keys.size)
+        assertEquals(7, UnifiedSymbolPages.page3Row3Keys.size)
+
+        val symbol1Keys = (UnifiedSymbolPages.page2Row2Keys + UnifiedSymbolPages.page2Row3Keys)
+        assertTrue(symbol1Keys.map { it.resolve(asciiMode = false) }.containsAll(listOf("@", "#", "￥", "%", "&", "-", "+", "（", "）", "/", "*", "“", "’", "：", "；", "！", "？")))
+        assertTrue(symbol1Keys.map { it.resolve(asciiMode = true) }.containsAll(listOf("@", "#", "$", "%", "&", "-", "+", "(", ")", "/", "*", "\"", "'", ":", ";", "!", "?")))
+
+        val symbol2Keys = (UnifiedSymbolPages.page3Row1Keys + UnifiedSymbolPages.page3Row2Keys + UnifiedSymbolPages.page3Row3Keys)
+        assertTrue(symbol2Keys.map { it.resolve(asciiMode = false) }.containsAll(listOf("~", "·", "|", "\\", "^", "_", "=", "<", ">", "$", "[", "]", "{", "}", "×", "÷", "±", "°", "—", "…", "、", "《", "》", "【", "】", "「", "」")))
+        assertTrue(symbol2Keys.map { it.resolve(asciiMode = true) }.containsAll(listOf("~", "`", "|", "\\", "^", "_", "=", "<", ">", "€", "£", "¥", "¢", "§", "•", "«", "»")))
+
+        // 2. Symbol 1 has bottom-left ABC & Row 3 =\<; 1 tap on ABC returns directly; 1 tap on =\< switches to Symbol 2 with ABC & 123
+        val keyPresses = mutableListOf<String>()
+        rule.setContent {
+            CommonSymbolKeyboardLayout(
+                onKeyPress = { keyPresses.add(it) },
+                isAsciiMode = false,
+                keyBackgroundColor = Color.White,
+                keyTextColor = Color.Black,
+                specialKeyBackgroundColor = Color.LightGray,
+                specialKeyTextColor = Color.Black,
+                modifier = Modifier.requiredSize(width = 412.dp, height = 280.dp),
+            )
+        }
+        rule.onNode(hasAnyAncestor(hasTestTag("mode-switch-key")) and hasText("ABC"), useUnmergedTree = true).assertIsDisplayed()
+        rule.onNode(hasAnyAncestor(hasTestTag("symbol-page-toggle-key")) and hasText("=\\<"), useUnmergedTree = true).assertIsDisplayed()
+
+        // Tap ABC once from Symbol 1 -> Main
+        rule.onNodeWithTag("mode-switch-key").performTouchInput { click() }
+        rule.waitForIdle()
+        assertEquals(listOf("abc"), keyPresses)
+
+        // Tap =\< once from Symbol 1 -> Symbol 2 (bottom-left stays ABC, Row 3 toggle becomes 123)
+        rule.onNodeWithTag("symbol-page-toggle-key").performTouchInput { click() }
+        rule.waitForIdle()
+        rule.onNode(hasAnyAncestor(hasTestTag("mode-switch-key")) and hasText("ABC"), useUnmergedTree = true).assertIsDisplayed()
+        rule.onNode(hasAnyAncestor(hasTestTag("symbol-page-toggle-key")) and hasText("123"), useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithText("[").assertIsDisplayed()
+
+        // Tap ABC once from Symbol 2 -> Main directly (total "abc" presses = 2)
+        rule.onNodeWithTag("mode-switch-key").performTouchInput { click() }
+        rule.waitForIdle()
+        assertEquals(listOf("abc", "abc"), keyPresses)
+
+        // Tap 123 once from Symbol 2 -> back to Symbol 1
+        rule.onNodeWithTag("symbol-page-toggle-key").performTouchInput { click() }
+        rule.waitForIdle()
+        rule.onNode(hasAnyAncestor(hasTestTag("symbol-page-toggle-key")) and hasText("=\\<"), useUnmergedTree = true).assertIsDisplayed()
+        rule.onNode(hasAnyAncestor(hasTestTag("mode-switch-key")) and hasText("ABC"), useUnmergedTree = true).assertIsDisplayed()
+
+        // 3. One-shot symbol auto-return policy: digits stay on Symbol 1, symbols auto-return from COMMON_SYMBOL
+        val symbolPage = KeyboardPage.Panel(PanelType.COMMON_SYMBOL, MainType.FULL)
+        assertTrue(SymbolAutoReturnPolicy.shouldAutoReturn(symbolPage, KeyboardLayoutState.CommonSymbol, "@", true))
+        assertTrue(SymbolAutoReturnPolicy.shouldAutoReturn(symbolPage, KeyboardLayoutState.CommonSymbol, "[", true))
+        assertFalse(SymbolAutoReturnPolicy.shouldAutoReturn(symbolPage, KeyboardLayoutState.CommonSymbol, "1", true))
+        assertFalse(SymbolAutoReturnPolicy.shouldAutoReturn(symbolPage, KeyboardLayoutState.CommonSymbol, "0", true))
     }
 }

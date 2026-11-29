@@ -299,7 +299,8 @@ fun KeyboardView(
         if (inSettingsPreview || prevContext == null || prevContext == curContext) return@LaunchedEffect
         viewModel.asciiStateMachine.saveMemory(prevContext, state.isAsciiMode)
         val target = viewModel.asciiStateMachine.targetFor(curContext, state.isAsciiMode)
-        if (target != null) {
+        val hasActiveComposing = candidateState.value.isComposing || candidateState.value.inputText.isNotEmpty()
+        if (target != null && !hasActiveComposing) {
             FileLogger.i("XimeKeyboard", "ascii sync: ${prevContext.name}(${state.isAsciiMode}) -> ${curContext.name}($target)")
             callbacks.onKeyPress("ime_switch", false)
         }
@@ -1839,7 +1840,7 @@ fun KeyboardView(
                                 }
                                 // Keep legacy configuration commands compatible; default keys use the direct symbol route.
                                 "mode_change_common_symbol" -> {
-                                    callbacks.onCommitTypedBeforeModeChange?.invoke()
+                                    // Preserve active Rime composing/candidates across symbol page switches.
                                     viewModel.enterPanel(PanelType.COMMON_SYMBOL)
                                 }
                                 "emoji" -> viewModel.showOverlay(OverlayRoute.Emoji)
@@ -2021,9 +2022,13 @@ fun KeyboardView(
                         },
                         isAsciiMode = state.isAsciiMode,
                         enterKeyText = state.enterKeyText,
-                        initialAsciiMode = viewModel.asciiStateMachine.targetFor(
-                            AsciiKeyboardContext.SYMBOL_PANEL, state.isAsciiMode
-                        ) ?: state.isAsciiMode,
+                        initialAsciiMode = if (candidateState.value.isComposing || candidateState.value.inputText.isNotEmpty()) {
+                            state.isAsciiMode
+                        } else {
+                            viewModel.asciiStateMachine.targetFor(
+                                AsciiKeyboardContext.SYMBOL_PANEL, state.isAsciiMode
+                            ) ?: state.isAsciiMode
+                        },
                         keyBackgroundColor = keyBgColor,
                         keyTextColor = keyTextColor,
                         specialKeyBackgroundColor = specialKeyBgColor,

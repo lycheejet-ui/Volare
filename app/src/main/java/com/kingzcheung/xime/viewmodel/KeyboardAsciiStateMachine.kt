@@ -12,7 +12,7 @@ import com.kingzcheung.xime.ui.keyboard.AsciiKeyboardContext
  * 语义：
  * - 面板内的中英切换只影响该面板的记忆，退出面板后主键盘恢复自己的记忆
  * - 面板记忆持久，再次进入面板恢复上次的状态
- * - 符号面板首次进入默认英文
+ * - 符号面板首次进入跟随引擎当前中英文状态，不强行触发 ascii 切换，避免打断正在输入的拼音候选
  */
 class KeyboardAsciiStateMachine {
 
@@ -31,13 +31,13 @@ class KeyboardAsciiStateMachine {
 
     /**
      * attach：返回目标引擎模式；与引擎一致时返回 null（无需切换）。
-     * 尚未记录记忆的上下文以引擎当前状态为目标（符号面板首次进入默认英文）。
+     * 尚未记录记忆的上下文以引擎当前状态为目标（不强行切换模式）。
      */
     fun targetFor(context: AsciiKeyboardContext, engineAscii: Boolean): Boolean? {
         val target = when (context) {
             AsciiKeyboardContext.MAIN -> mainAsciiMode ?: engineAscii
             AsciiKeyboardContext.NUMBER_PANEL -> numberAsciiMode ?: engineAscii
-            AsciiKeyboardContext.SYMBOL_PANEL -> symbolAsciiMode ?: true
+            AsciiKeyboardContext.SYMBOL_PANEL -> symbolAsciiMode ?: engineAscii
         }
         return if (target != engineAscii) target else null
     }

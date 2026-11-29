@@ -10,20 +10,23 @@ class KeyboardAsciiStateMachineTest {
     private val machine = KeyboardAsciiStateMachine()
 
     @Test
-    fun `first attach to symbol panel defaults to english`() {
-        assertEquals(true, machine.targetFor(AsciiKeyboardContext.SYMBOL_PANEL, engineAscii = false))
+    fun `first attach to symbol panel follows engine mode`() {
+        assertNull(machine.targetFor(AsciiKeyboardContext.SYMBOL_PANEL, engineAscii = false))
         assertNull(machine.targetFor(AsciiKeyboardContext.SYMBOL_PANEL, engineAscii = true))
     }
 
     @Test
     fun `symbol panel memory persists across sessions`() {
-        // 首次进入符号面板：引擎中文，目标应为英文
+        // 首次进入符号面板：记忆为空，跟随引擎模式
+        assertNull(machine.targetFor(AsciiKeyboardContext.SYMBOL_PANEL, engineAscii = false))
+        // 面板内切到英文并记住
+        machine.saveMemory(AsciiKeyboardContext.SYMBOL_PANEL, engineAscii = true)
+        // 再次进入：引擎中文时应切回英文记忆；引擎已为英文时无需切换
         assertEquals(true, machine.targetFor(AsciiKeyboardContext.SYMBOL_PANEL, engineAscii = false))
+        assertNull(machine.targetFor(AsciiKeyboardContext.SYMBOL_PANEL, engineAscii = true))
         // 面板内切回中文
         machine.saveMemory(AsciiKeyboardContext.SYMBOL_PANEL, engineAscii = false)
-        // 再次进入：记忆为中文，无需切换
         assertNull(machine.targetFor(AsciiKeyboardContext.SYMBOL_PANEL, engineAscii = false))
-        // 引擎为英文时需切回中文记忆
         assertEquals(false, machine.targetFor(AsciiKeyboardContext.SYMBOL_PANEL, engineAscii = true))
     }
 
@@ -31,7 +34,7 @@ class KeyboardAsciiStateMachineTest {
     fun `exit panel restores main keyboard memory`() {
         // 主键盘中文，进入符号面板（保存主键盘记忆）
         machine.saveMemory(AsciiKeyboardContext.MAIN, engineAscii = false)
-        assertEquals(true, machine.targetFor(AsciiKeyboardContext.SYMBOL_PANEL, engineAscii = false))
+        assertNull(machine.targetFor(AsciiKeyboardContext.SYMBOL_PANEL, engineAscii = false))
         // 面板内切英文
         machine.saveMemory(AsciiKeyboardContext.SYMBOL_PANEL, engineAscii = true)
         // 退出面板：目标为主键盘记忆（中文）
@@ -68,7 +71,7 @@ class KeyboardAsciiStateMachineTest {
         machine.saveMemory(AsciiKeyboardContext.SYMBOL_PANEL, engineAscii = true)
         machine.reset()
         assertNull(machine.targetFor(AsciiKeyboardContext.MAIN, engineAscii = true))
-        assertEquals(true, machine.targetFor(AsciiKeyboardContext.SYMBOL_PANEL, engineAscii = false))
+        assertNull(machine.targetFor(AsciiKeyboardContext.SYMBOL_PANEL, engineAscii = false))
     }
 
     @Test
