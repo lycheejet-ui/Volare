@@ -62,7 +62,6 @@ app/src/main/jni/third_party/
 .analysis
 .codex-remote-attachments
 zipformer识别测试.txt
-.gitignore
 开发常用命令.md
 .codex-artifacts/
 # 私人释义补充包：打包器临时放入，只进“装到我的设备”，不得提交
@@ -103,3 +102,24 @@ hs_err_pid*.log
 # Agent 本地工作约定，不进公开仓库（11-22 他要求撤下）
 /AGENTS.md
 /CLAUDE.md
+
+# ---- Volare 本地 Git 管理补充规则（2026-11-29）----
+build/
+.kotlin/
+*.apk
+*.aab
+*.ap_
+*.log
+*.hprof
+*.tmp
+*.swp
+*~
+captures/
+.env
+.env.*
+!.env.example
+secrets.properties
+keystore.properties
+*.p12
+*.pfx
+/.vscode/
