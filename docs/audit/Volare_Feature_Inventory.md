@@ -1,6 +1,19 @@
 # Volare V1.5 全量功能盘点清单 (`Volare_Feature_Inventory.md`)
 
-> **阶段说明**：本报告为 Volare V1.5 第一阶段（纯代码盘点、依赖审计与性能诊断）产物，严格基于仓库真实源代码、Gradle 构建脚本、`AndroidManifest.xml`、`CMakeLists.txt`、资产目录及实机/模拟器观测结果生成。**当前未修改任何产品代码、依赖、Native 库或 Rime 配置。**
+> **阶段说明**：本报告为 Volare V1.5 第一阶段（纯代码盘点、依赖审计与性能诊断）产物，严格基于仓库真实源代码、Gradle 构建脚本、`AndroidManifest.xml`、`CMakeLists.txt`、资产目录及实机/模拟器观测结果生成。
+
+## V1.6.0 执行后状态总览（截至 `2026-11-29`）
+
+- **当前版本**：`1.6.0`（`versionCode = 10600`），分支 `volare-v1.6`（基线 `volare-v1.4` @ `c5e3de1`），所有变更细节与实测结果见 [Volare_V1.6_Approved_Deletion.md](file:///Users/JethroLai/Downloads/volāre/volare-dev/docs/audit/Volare_V1.6_Approved_Deletion.md) 与 [Volare_V1.6_Delivery_Report.md](file:///Users/JethroLai/Downloads/volāre/volare-dev/docs/audit/Volare_V1.6_Delivery_Report.md)。
+- **已删除项（23 项）**：
+  - Batch 1 (`41d2321`)：`F057`、`F058`、`F060`、`F061`、`F064`、`F065`、`F066`、`F068`、`F071`
+  - Batch 2 (`3ca378e`)：`F043`、`F044`、`F046`、`F047`
+  - Batch 3 (`1064b6a`)：`F037`、`F050`、`F055`、`F056`、`F059`（含 `:plugin-core`、`WordNgram`、`RecognitionState`）
+  - Batch 4 (`74206e5`)：`F062`（保留小鹤双拼、`rime_ice`、英文与 QWERTY）、`F063`（保留唯一 `IconOriginal`）、`F067`（移除 `libonnxruntime.so` 与死 JNI）、`F072`、`F073`（保留 `radical_pinyin.*` 与 `pinyin/hanzi_*.tsv`）
+- **明确保留并修复项（2 项）**：
+  - `F051`（`370039c`, `25b560d`）：改用 GMS SMS User Consent API（零 `READ_SMS`/`RECEIVE_SMS`，内存 `120 s` 暂存 `TransientOtpStore`）。
+  - `F053`（`696ffa8`, `d72d9f0`, `d8c8c76`）：严格 `READ_CONTACTS` 默认关 + `PickContact` 回退；仅读姓名与注音、彻底移除电话查询；支持全拼、首字母、T9 与小鹤双拼键位。
+- **下文保留 V1.5 盘点基线表格供对照回溯**。
 
 ---
 
