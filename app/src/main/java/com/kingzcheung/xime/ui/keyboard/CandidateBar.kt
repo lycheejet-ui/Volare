@@ -511,7 +511,22 @@ fun CandidateBar(
             }
             .shiftDragOverlay({ barDragOrigin }, protectedVisuals.accentColor)
             .clipSplitGapColumn(splitGapX, splitGap) { barOrigin }
-            .background(if (glassEnabled) Color.Transparent else protectedVisuals.backgroundColor)
+            .background(
+                if (glassEnabled) Color.Transparent else protectedVisuals.backgroundColor,
+                RoundedCornerShape(topStart = cardTopCorner, topEnd = cardTopCorner),
+            )
+            .drawBehind {
+                if (!glassEnabled) {
+                    val stroke = 0.5.dp.toPx()
+                    val y = size.height - stroke / 2f
+                    drawLine(
+                        color = protectedVisuals.dividerColor.copy(alpha = if (protectedVisuals.isDarkTheme) 0.45f else 0.55f),
+                        start = androidx.compose.ui.geometry.Offset(0f, y),
+                        end = androidx.compose.ui.geometry.Offset(size.width, y),
+                        strokeWidth = stroke,
+                    )
+                }
+            }
             .then(if (stripBoost > 0f) Modifier.glassStripBoost(stripBoost) else Modifier)
             // Glass rails inherit the keyboard background; only individual controls get a material.
             // 描边的上两角跟键盘卡片同一圆角，否则直角描边在卡片圆角处被切掉（用户 10-31）。

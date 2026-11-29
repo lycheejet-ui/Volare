@@ -53,16 +53,24 @@ style:
 #
 color_schemes:
   lavender_purple:
-    name: "薰衣草紫"
-    primary_color: 0x8F73E2
+    name: "藤鼠暮紫"
+    primary_color: 0x645678
     keyboard_background:
       type: solid
-      color: 0xEEE8F4
-      color_dark: 0x211E28
+      color: 0xE8E4EF
+      color_dark: 0x1C1A20
     key_background:
       type: solid
-      color: 0xFFFBFF
-      color_dark: 0x38333F
+      color: 0xF8F7FA
+      color_dark: 0x35313A
+    special_key_bg_color: 0xD8D1E2
+    special_key_bg_color_dark: 0x27232E
+    enter_key_bg_color: 0x645678
+    enter_key_bg_color_dark: 0x5D4F6F
+    candidate_text_color: 0x514C57
+    candidate_text_color_dark: 0xBEBAC4
+    candidate_selected_text_color: 0x4F4062
+    candidate_selected_text_color_dark: 0xD6C9E8
   
   # 1.9.15 移除的旧主题按单色相明度阶梯重新配色，每个色系留一套作为内置主题恢复（TonalThemes.kt，
   # 由 tools/theme_rebuild.py 生成并检查对比度）。在 xime.custom.yaml 写同名 id 仍可覆盖；
@@ -102,7 +110,7 @@ keyboard:
   # candidate_text_color     - 候选文字颜色（亮色）
   # candidate_text_color_dark- 候选文字颜色（暗色）
   colors:
-    key_bg_color: 0xFFFFFF
+    key_bg_color: 0xF7F8FA
     key_bg_color_dark: 0x60FFFFFF
     # special_key_bg_color: 0x9fef86 #不设置时默认取主题色
     # special_key_bg_color_dark: 0x4A4A4A #不设置时默认取主题色

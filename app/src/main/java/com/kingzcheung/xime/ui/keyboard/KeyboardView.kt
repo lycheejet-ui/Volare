@@ -334,7 +334,7 @@ fun KeyboardView(
     val specialKeyTextColor = palette.functionText
     val candidateTextColor = palette.candidateText
     val candidateSelectedTextColor = palette.selectedText
-    val dividerColor = if (state.isDarkTheme) androidx.compose.ui.graphics.Color(0xFF3C4043) else androidx.compose.ui.graphics.Color(0xFFDADCE0)
+    val dividerColor = palette.divider
 
     val clipboardTab = (page as? KeyboardPage.Overlay)?.let {
         (it.route as? OverlayRoute.Clipboard)?.tab
@@ -471,7 +471,7 @@ fun KeyboardView(
             chinese = !state.isAsciiMode && state.inputProfile.language == com.kingzcheung.xime.settings.InputLanguage.CHINESE),
         LocalKeyboardInputPreferences provides inputPreferences,
         LocalDeleteDrag provides callbacks.startDeleteDrag.takeUnless { !inputPreferences.swipeDistanceDelete },
-        LocalEnterKeyColors provides KeyboardKeyColors(KeyboardThemes.getEnterKeyColor(state.themeId, state.isDarkTheme), specialKeyTextColor),
+        LocalEnterKeyColors provides KeyboardKeyColors(palette.enter, palette.enterText),
         LocalFunctionKeyColors provides KeyboardKeyColors(specialKeyBgColor, specialKeyTextColor),
         LocalKeyboardInputActions provides KeyboardInputActions(
             englishLetters = state.isAsciiMode,
@@ -1369,7 +1369,12 @@ fun KeyboardView(
                 isFloatingMode = state.isFloatingMode,
                 toolbarActions = toolbarQuickActions,
                 visuals = CandidateBarVisuals(
-                    backgroundColor = Color.Transparent,
+                    backgroundColor = when {
+                        inputPreferences.frostedGlass.enabled -> Color.Transparent
+                        themeScheme.keyboardBackground?.type in setOf("gradient", "image") ->
+                            palette.candidateBackground.copy(alpha = if (state.isDarkTheme) 0.26f else 0.34f)
+                        else -> palette.candidateBackground
+                    },
                     textColor = candidateTextColor,
                     dividerColor = dividerColor,
                     accentColor = accentColor,

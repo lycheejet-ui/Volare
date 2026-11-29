@@ -47,7 +47,7 @@ class MonetThemeTest {
         KeyboardThemes.reload(context)
         val theme = KeyboardThemes.getThemeById(DynamicThemes.THEME_ID)
         assertEquals(DynamicThemes.THEME_ID, theme.id)
-        assertEquals("莫奈取色", theme.name)
+        assertEquals(DynamicThemes.NAME, theme.name)
         assertTrue(theme.isDynamic)
         // 设置页与键盘同一套颜色（完整主题规则），不再另用系统 Material 动态色。
         assertTrue(theme.useThemeColors)

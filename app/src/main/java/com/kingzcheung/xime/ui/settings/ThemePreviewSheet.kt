@@ -297,7 +297,16 @@ internal fun ThemeKeyboardPreview(
     val specialKeyColor = com.kingzcheung.xime.ui.theme.resolvedSpecialKeyColor(theme, isDark,
         (if (isDark) kbColors.specialKeyBgColorDark else kbColors.specialKeyBgColor)?.let(longToColor))
     val enterKeyColor = KeyboardThemes.getEnterKeyColor(colorThemeId, isDark)
-    val specialTextColor = if (isDark) Color.White else KeyboardThemes.getSpecialKeyTextColor(colorThemeId, false)
+    val specialTextColor = KeyboardThemes.getSpecialKeyTextColor(colorThemeId, isDark)
+    val enterTextColor = KeyboardThemes.getEnterKeyTextColor(colorThemeId, isDark)
+    val candidateBarBg = if (isDark) theme.candidateBarBgDark else theme.candidateBarBgLight
+    val dividerColor = if (isDark) theme.dividerColorDark else theme.dividerColorLight
+    val previewCandidateBg = when {
+        LocalKeyboardInputPreferences.current.frostedGlass.enabled -> Color.Transparent
+        theme.keyboardBackground?.type in setOf("gradient", "image") ->
+            candidateBarBg.copy(alpha = if (isDark) 0.26f else 0.34f)
+        else -> candidateBarBg
+    }
     val textColor = KeyboardThemes.getKeyTextColorOverride(colorThemeId, isDark)
         ?: if (isDark) longToColor(kbColors.keyTextColorDark) else longToColor(kbColors.keyTextColor)
     val keyColor = KeyboardThemes.getKeyBgColorOverride(colorThemeId, isDark)
@@ -323,15 +332,22 @@ internal fun ThemeKeyboardPreview(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
+                    .padding(bottom = 8.dp),
             ) {
                 // 主题预览只有 50dp 高，字号最多按 22sp 画（候选栏放大见 candidateBarTextSp）。
-                CandidateBarPreview(accent, candidateTextColor, selectedTextColor,
-                    com.kingzcheung.xime.ui.keyboard.candidateBarTextSp(candidateTextSize))
+                CandidateBarPreview(
+                    accent = accent,
+                    backgroundColor = previewCandidateBg,
+                    dividerColor = dividerColor,
+                    textColor = candidateTextColor,
+                    selectedTextColor = selectedTextColor,
+                    textSize = com.kingzcheung.xime.ui.keyboard.candidateBarTextSp(candidateTextSize),
+                )
 
                 Column(modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)) {
+                    .weight(1f)
+                    .padding(horizontal = 4.dp)) {
                     // Row 1: QWERTYUIOP
                     Box(modifier = Modifier.weight(1f)) {
                         Row(
@@ -408,8 +424,10 @@ internal fun ThemeKeyboardPreview(
                         )
                     }
 
-                    // Row 4: 和真键盘默认底排一样（符号、数字是两个键）：!@# 123 ， 空格 。 地球 确定
+                    // Row 4: 与真键盘 V1.4+ 默认底排一致（单个 ?123 切换键）：?123 ， 空格 。 地球 确定
                     val bottom = com.kingzcheung.xime.ui.keyboard.QwertyBottomRowWeights.Standard
+                    val singleModeWeight = bottom.mode + 0.3f
+                    val extraSpaceFromSingleMode = (bottom.mode * 2f) - singleModeWeight
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -417,14 +435,13 @@ internal fun ThemeKeyboardPreview(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         val keyPad = Modifier.padding(0.5.dp, 2.dp)
-                        PreviewKey("!@#", specialKeyColor, specialTextColor, bottom.mode, extraModifier = keyPad)
-                        PreviewKey("123", specialKeyColor, specialTextColor, bottom.mode, extraModifier = keyPad)
+                        PreviewKey("?123", specialKeyColor, specialTextColor, singleModeWeight, extraModifier = keyPad)
                         PreviewKey("，", keyColor, textColor, bottom.punctuation, extraModifier = keyPad)
-                        PreviewKey("空格", keyColor, textColor, bottom.space - bottom.punctuation, fontSize = 9.sp, extraModifier = keyPad)
+                        PreviewKey("空格", keyColor, textColor, bottom.space + extraSpaceFromSingleMode - bottom.punctuation, fontSize = 9.sp, extraModifier = keyPad)
                         PreviewKey("。", keyColor, textColor, bottom.punctuation, extraModifier = keyPad)
                         PreviewKey("", specialKeyColor, specialTextColor, bottom.language,
                             icon = rememberVectorPainter(Icons.Default.Language), extraModifier = keyPad)
-                        PreviewKey("确定", enterKeyColor, specialTextColor, bottom.enter, extraModifier = keyPad)
+                        PreviewKey("确定", enterKeyColor, enterTextColor, bottom.enter, extraModifier = keyPad)
                     }
                 }
             }
@@ -435,6 +452,8 @@ internal fun ThemeKeyboardPreview(
 @Composable
 private fun CandidateBarPreview(
     accent: Color,
+    backgroundColor: Color,
+    dividerColor: Color,
     textColor: Color,
     selectedTextColor: Color,
     textSize: Int,
@@ -443,31 +462,44 @@ private fun CandidateBarPreview(
         modifier = Modifier
             .fillMaxWidth()
             .height(50.dp)
-            .padding(horizontal = 8.dp),
-        verticalArrangement = Arrangement.Center,
+            .background(backgroundColor)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .padding(horizontal = 8.dp),
+            verticalArrangement = Arrangement.Center,
         ) {
-            PreviewCandidate(
-                text = "Volare",
-                isSelected = true,
-                accent = accent,
-                textColor = textColor,
-                selectedTextColor = selectedTextColor,
-                textSize = textSize
-            )
-            Spacer(modifier = Modifier.width(4.dp))
-            PreviewCandidate(
-                text = "输入法",
-                isSelected = false,
-                accent = accent,
-                textColor = textColor,
-                selectedTextColor = selectedTextColor,
-                textSize = textSize
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PreviewCandidate(
+                    text = "Volare",
+                    isSelected = true,
+                    accent = accent,
+                    textColor = textColor,
+                    selectedTextColor = selectedTextColor,
+                    textSize = textSize
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                PreviewCandidate(
+                    text = "输入法",
+                    isSelected = false,
+                    accent = accent,
+                    textColor = textColor,
+                    selectedTextColor = selectedTextColor,
+                    textSize = textSize
+                )
+            }
         }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(0.5.dp)
+                .background(dividerColor.copy(alpha = 0.5f))
+        )
     }
 }
 

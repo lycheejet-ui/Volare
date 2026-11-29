@@ -13,25 +13,25 @@ object VolareDesignSystem {
     const val CLEAN_THEME_ID = "volare_clean"
 
     object ColorTokens {
-        // Light mode (clean Gboard paper slate)
-        val lightBackground = Color(0xFFECEFF4)
-        val lightKeyBg = Color(0xFFFFFFFF)
-        val lightSpecialKeyBg = Color(0xFFD3DCE8)
-        val lightCandidateBarBg = Color(0xFFF4F6F9)
-        val lightAccent = Color(0xFF1A73E8)
-        val lightTextPrimary = Color(0xFF1F1F1F)
-        val lightTextSecondary = Color(0xFF5F6368)
-        val lightDivider = Color(0xFFDADCE0)
+        // Light mode (Inspired by PANTONE Cloud Dancer & Nippon Ainezumi slate)
+        val lightBackground = Color(0xFFE6E8EC)
+        val lightKeyBg = Color(0xFFF7F8FA)
+        val lightSpecialKeyBg = Color(0xFFD2D8E0)
+        val lightCandidateBarBg = Color(0xFFEDEFF2)
+        val lightAccent = Color(0xFF425C72)
+        val lightTextPrimary = Color(0xFF1D2228)
+        val lightTextSecondary = Color(0xFF4A5158)
+        val lightDivider = Color(0xFFCBCFD6)
 
-        // Dark mode (clean Gboard graphite slate)
-        val darkBackground = Color(0xFF1B1C1F)
-        val darkKeyBg = Color(0xFF34363A)
-        val darkSpecialKeyBg = Color(0xFF26282C)
-        val darkCandidateBarBg = Color(0xFF202226)
-        val darkAccent = Color(0xFF8AB4F8)
-        val darkTextPrimary = Color(0xFFE8EAED)
-        val darkTextSecondary = Color(0xFF9AA0A6)
-        val darkDivider = Color(0xFF3C4043)
+        // Dark mode (refined graphite slate, no pure black)
+        val darkBackground = Color(0xFF17191D)
+        val darkKeyBg = Color(0xFF2C3037)
+        val darkSpecialKeyBg = Color(0xFF20242A)
+        val darkCandidateBarBg = Color(0xFF1C1F24)
+        val darkAccent = Color(0xFFA5BCD0)
+        val darkTextPrimary = Color(0xFFE6E9ED)
+        val darkTextSecondary = Color(0xFFB5BCC4)
+        val darkDivider = Color(0xFF2D323A)
     }
 
     object TypographyTokens {
@@ -79,15 +79,19 @@ object VolareDesignSystem {
         candidateBarBgDark = ColorTokens.darkCandidateBarBg,
         keyTextColorLight = ColorTokens.lightTextPrimary,
         keyTextColorDark = ColorTokens.darkTextPrimary,
-        candidateTextColorLight = ColorTokens.lightAccent,
-        candidateTextColorDark = ColorTokens.darkAccent,
-        candidateSelectedTextColorLight = ColorTokens.lightAccent,
-        candidateSelectedTextColorDark = ColorTokens.darkAccent,
+        specialKeyTextColorLight = ColorTokens.lightTextPrimary,
+        specialKeyTextColorDark = ColorTokens.darkTextPrimary,
+        enterKeyLight = ColorTokens.lightAccent,
+        enterKeyDark = Color(0xFF3C5368),
+        enterKeyTextColorLight = Color(0xFFF6F8FA),
+        enterKeyTextColorDark = Color(0xFFEDF1F5),
+        candidateTextColorLight = ColorTokens.lightTextSecondary,
+        candidateTextColorDark = ColorTokens.darkTextSecondary,
+        candidateSelectedTextColorLight = Color(0xFF2B4459),
+        candidateSelectedTextColorDark = Color(0xFFBBD0E2),
         dividerColorLight = ColorTokens.lightDivider,
         dividerColorDark = ColorTokens.darkDivider,
         isDynamic = false,
         useThemeColors = true,
-        enterKeyLight = ColorTokens.lightAccent,
-        enterKeyDark = ColorTokens.darkAccent,
     )
 }

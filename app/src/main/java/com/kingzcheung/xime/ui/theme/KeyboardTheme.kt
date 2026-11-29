@@ -100,6 +100,8 @@ data class KeyboardColorScheme(
     val enterKeyDark: Color? = null,
     val specialKeyTextColorLight: Color? = null,
     val specialKeyTextColorDark: Color? = null,
+    val enterKeyTextColorLight: Color? = null,
+    val enterKeyTextColorDark: Color? = null,
 )
 
 object KeyboardThemes {
@@ -442,6 +444,8 @@ object KeyboardThemes {
             enterKeyDark = entry.enterKeyBgColorDark?.let(::longToColor) ?: scheme.enterKeyDark,
             specialKeyTextColorLight = entry.specialKeyTextColor?.let(::longToColor) ?: scheme.specialKeyTextColorLight,
             specialKeyTextColorDark = entry.specialKeyTextColorDark?.let(::longToColor) ?: scheme.specialKeyTextColorDark,
+            enterKeyTextColorLight = scheme.enterKeyTextColorLight,
+            enterKeyTextColorDark = scheme.enterKeyTextColorDark,
             primaryContainerLight = if (hasSeedOverride) lightenColor(cfgColor, 0.8f) else scheme.primaryContainerLight,
             primaryContainerDark = if (hasSeedOverride) softDarkKeyContainer(lightened) else scheme.primaryContainerDark,
             accentLight = if (hasSeedOverride) cfgColor else scheme.accentLight,
@@ -452,8 +456,10 @@ object KeyboardThemes {
             keyboardBgDark = resolveBgColor(entry, isDark = true) ?: scheme.keyboardBgDark,
             keyBgLight = resolveKeyBgColor(entry, isDark = false) ?: if (scheme.useThemeColors) scheme.keyBgLight else longToColor(global.keyBgColor),
             keyBgDark = resolveKeyBgColor(entry, isDark = true) ?: if (scheme.useThemeColors) scheme.keyBgDark else longToColor(global.keyBgColorDark),
-            candidateBarBgLight = resolveBgColor(entry, isDark = false) ?: scheme.candidateBarBgLight,
-            candidateBarBgDark = resolveBgColor(entry, isDark = true) ?: scheme.candidateBarBgDark,
+            candidateBarBgLight = if (entry.candidateBarBackground == null && scheme.useThemeColors) scheme.candidateBarBgLight
+                else resolveBgColor(entry, isDark = false) ?: scheme.candidateBarBgLight,
+            candidateBarBgDark = if (entry.candidateBarBackground == null && scheme.useThemeColors) scheme.candidateBarBgDark
+                else resolveBgColor(entry, isDark = true) ?: scheme.candidateBarBgDark,
             keyTextColorLight = entry.keyTextColor?.let { longToColor(it) } ?: if (scheme.useThemeColors) scheme.keyTextColorLight else longToColor(global.keyTextColor),
             keyTextColorDark = entry.keyTextColorDark?.let { longToColor(it) }
                 ?: if (scheme.useThemeColors) scheme.keyTextColorDark else longToColor(global.keyTextColorDark),
@@ -502,11 +508,18 @@ object KeyboardThemes {
         else theme.enterKeyLight ?: theme.specialKeyLight
     }
 
+    fun getEnterKeyTextColor(themeId: String, isDark: Boolean): Color {
+        val theme = getRenderingScheme(themeId)
+        (if (isDark) theme.enterKeyTextColorDark else theme.enterKeyTextColorLight)?.let { return it }
+        return getSpecialKeyTextColor(themeId, isDark)
+    }
+
     fun getSpecialKeyTextColor(themeId: String, isDark: Boolean): Color {
         val theme = getRenderingScheme(themeId)
         (if (isDark) theme.specialKeyTextColorDark else theme.specialKeyTextColorLight)?.let { return it }
-        val accent = getAccentColor(themeId, isDark)
-        return if (isDark) accent else Color(
+        if (isDark) return Color.White
+        val accent = getAccentColor(themeId, false)
+        return Color(
             red = accent.red * 0.6f, green = accent.green * 0.6f, blue = accent.blue * 0.6f
         )
     }

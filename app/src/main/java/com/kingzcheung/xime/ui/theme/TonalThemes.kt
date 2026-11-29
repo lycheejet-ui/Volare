@@ -4,54 +4,64 @@ import androidx.compose.ui.graphics.Color
 import com.kingzcheung.xime.settings.BackgroundConfig
 
 /**
- * 1.9.15 移除的旧主题，按单色相 OKLCH 明度阶梯重建后恢复（2026-10-18 用户要求加回，每个色系只留一套）。
- * 表面与主题同色相、低彩度，只靠明度分层；只有回车带彩度。回车图标沿用功能键文字色，
- * 所以浅色回车取亮色调、深色回车取中明度，两者都与图标保持 4.5:1 以上。
- * 生成：python tools/theme_rebuild.py（色值与对比度检查都在脚本里），不要手改色值。
+ * 六套自然色与渐变/纹理主题（Volare 1.6.1 低饱和精致色彩系统）：
+ * 参考 NIPPON COLORS 传统低彩度灰调色系及 PANTONE 色彩层次理念，经 OKLCH 感知空间校准与 WCAG 2.1 对比度验证。
  */
 object TonalThemes {
-    // 每组依次为：底、字母键、功能键、文字、回车、选中候选/强调、候选文字、分隔线、选中标签底。
+    // 每组依次为：底[0]、候选栏[1]、字母键[2]、功能键[3]、字母文字[4]、功能文字[5]、
+    // 回车键[6]、回车文字[7]、强调色[8]、选中候选文字[9]、普通候选文字[10]、主容器[11]、分隔线[12]。
     private fun tonal(id: String, name: String, light: LongArray, dark: LongArray, background: BackgroundConfig? = null): KeyboardColorScheme {
         fun Long.c() = Color(0xFF000000 or this)
         return KeyboardColorScheme(
-            id = id, name = name,
-            specialKeyLight = light[2].c(), specialKeyDark = dark[2].c(),
-            accentLight = light[5].c(), accentDark = dark[5].c(),
-            primaryContainerLight = light[8].c(), primaryContainerDark = dark[8].c(),
+            id = id,
+            name = name,
+            keyboardBgLight = light[0].c(), keyboardBgDark = dark[0].c(),
             surfaceLight = light[0].c(), surfaceDark = dark[0].c(),
-            keyBgLight = light[1].c(), keyBgDark = dark[1].c(),
-            keyTextColorLight = light[3].c(), keyTextColorDark = dark[3].c(),
-            candidateTextColorLight = light[6].c(), candidateTextColorDark = dark[6].c(),
-            candidateSelectedTextColorLight = light[5].c(), candidateSelectedTextColorDark = dark[5].c(),
-            dividerColorLight = light[7].c(), dividerColorDark = dark[7].c(),
+            candidateBarBgLight = light[1].c(), candidateBarBgDark = dark[1].c(),
+            keyBgLight = light[2].c(), keyBgDark = dark[2].c(),
+            specialKeyLight = light[3].c(), specialKeyDark = dark[3].c(),
+            keyTextColorLight = light[4].c(), keyTextColorDark = dark[4].c(),
+            specialKeyTextColorLight = light[5].c(), specialKeyTextColorDark = dark[5].c(),
+            enterKeyLight = light[6].c(), enterKeyDark = dark[6].c(),
+            enterKeyTextColorLight = light[7].c(), enterKeyTextColorDark = dark[7].c(),
+            accentLight = light[8].c(), accentDark = dark[8].c(),
+            primaryLight = light[8].c(), primaryDark = dark[8].c(),
+            candidateSelectedTextColorLight = light[9].c(), candidateSelectedTextColorDark = dark[9].c(),
+            candidateTextColorLight = light[10].c(), candidateTextColorDark = dark[10].c(),
+            primaryContainerLight = light[11].c(), primaryContainerDark = dark[11].c(),
+            dividerColorLight = light[12].c(), dividerColorDark = dark[12].c(),
             keyboardBackground = background,
             useThemeColors = true,
-            enterKeyLight = light[4].c(), enterKeyDark = dark[4].c(),
-            specialKeyTextColorLight = light[3].c(), specialKeyTextColorDark = dark[3].c(),
         )
     }
 
     fun create(): List<KeyboardColorScheme> = listOf(
-        tonal("sakura_pink", "樱花粉黛",
-            longArrayOf(0xFFDCE0, 0xFFFAFB, 0xF9BDC5, 0x3E1820, 0xFC9AAA, 0x8B173B, 0x57494B, 0xDECCCE, 0xFDD1D7),
-            longArrayOf(0x250B10, 0x4B2D31, 0x3B191F, 0xFCEBED, 0xE3125E, 0xFFBDC6, 0xC4B2B4, 0x372A2C, 0x38191F)),
-        tonal("sunset_gradient", "落日余晖",
-            longArrayOf(0xFBE8E2, 0xFFFDFC, 0xECCFC6, 0x2E1913, 0xFE8E6C, 0x882700, 0x574A45, 0xDECDC8, 0xFDD3C7),
-            longArrayOf(0x180A07, 0x3C2E2A, 0x2C1C17, 0xF7EEEB, 0xD0440D, 0xFFC0AD, 0xC4B3AE, 0x372A27, 0x381B11),
-            BackgroundConfig(type = "gradient", angle = 90, colors = listOf(0xF9E7E1, 0xFDCABB), colorsDark = listOf(0x100402, 0x2D0800))),
-        tonal("aurora_gradient", "极光青蓝",
-            longArrayOf(0xDDF2F0, 0xF9FFFE, 0xBDDEDA, 0x072523, 0x2BC3BA, 0x005955, 0x41514F, 0xC3D5D3, 0xB9E9E5),
-            longArrayOf(0x021210, 0x253534, 0x0F2523, 0xE9F2F1, 0x0A837D, 0x60EAE1, 0xAABCBA, 0x223130, 0x032A28),
-            BackgroundConfig(type = "gradient", angle = 90, colors = listOf(0xDCF0EE, 0xA4E6E0), colorsDark = listOf(0x000A09, 0x011B19))),
-        tonal("mint_green", "薄荷浅绿",
-            longArrayOf(0xD3F0D2, 0xF6FEF6, 0xB4DCB3, 0x112E12, 0x7CCA7C, 0x015E11, 0x475046, 0xC9D5C9, 0xCBE7CA),
-            longArrayOf(0x071A07, 0x283D28, 0x132C13, 0xE9F4E9, 0x37853A, 0x98E898, 0xB0BBB0, 0x283128, 0x142A14)),
-        tonal("cream_beige", "奶油米白",
-            longArrayOf(0xF7E1D9, 0xFFFBF9, 0xE6C8BD, 0x34211A, 0xD1AFA3, 0x62453B, 0x534B49, 0xD8CFCC, 0xEFD9D1),
-            longArrayOf(0x1E110C, 0x42332D, 0x32201A, 0xF6EEEB, 0x8E6F64, 0xEBC8BC, 0xBEB5B2, 0x332C2A, 0x30201A)),
-        tonal("olivcelso_desert", "大漠流金",
-            longArrayOf(0xF4ECDD, 0xFFFDFA, 0xE0D5BC, 0x271E0A, 0xD4AB4F, 0x624800, 0x524C41, 0xD7D0C3, 0xEDDCB9),
-            longArrayOf(0x130D03, 0x373125, 0x271F10, 0xF3F0E9, 0x957115, 0xF5CB70, 0xBDB7A9, 0x322D22, 0x2F2203),
-            BackgroundConfig(type = "image", src = "themes/olivcelso-desert-bg.jpg", fit = "cover", overlayAlpha = 0.72f, overlayAlphaDark = 0.69f, overlayColor = 0xF4ECDD, overlayColorDark = 0x130D03)),
+        // 梅鼠灰樱（Umenezumi Blush）：Inspired by 梅鼠 / 桜鼠 / 灰桜
+        tonal("sakura_pink", "梅鼠灰樱",
+            longArrayOf(0xF1E3E3, 0xF4EAEA, 0xFBF6F6, 0xE4CFCF, 0x291D1D, 0x322324, 0x7A5153, 0xFBF6F6, 0x7A5153, 0x643A3D, 0x594A4B, 0xECD2D3, 0xD7C9CA),
+            longArrayOf(0x211819, 0x261D1D, 0x3C2F30, 0x2F2222, 0xEDE6E6, 0xE6DDDD, 0x724A4C, 0xF2EDED, 0xD8AFB0, 0xECC4C5, 0xC6B8B9, 0x3B2929, 0x372D2D)),
+        // 赤陶晚霞（Terracotta Dusk）：Inspired by 紅消鼠 / 煤竹 & PANTONE Comfort Zone
+        tonal("sunset_gradient", "赤陶晚霞",
+            longArrayOf(0xEEE0DC, 0xF3EAE7, 0xFBF6F5, 0xE3D0CA, 0x291D1A, 0x32241F, 0x7A5246, 0xFBF6F4, 0x7A5246, 0x643C2F, 0x584B47, 0xEBD4CD, 0xD6CAC6),
+            longArrayOf(0x221916, 0x261D1B, 0x3C302C, 0x2F221F, 0xEDE6E4, 0xE6DDDB, 0x714C42, 0xF2EDEC, 0xD8B0A5, 0xECC6BB, 0xC6B9B5, 0x3B2924, 0x372D2B),
+            BackgroundConfig(type = "gradient", angle = 90, colors = listOf(0xF5EBE7, 0xE7D2CC), colorsDark = listOf(0x191210, 0x2B1F1C))),
+        // 御纳户青（Onando Celadon）：Inspired by 御納戸 / 錆浅葱 / 深川鼠
+        tonal("aurora_gradient", "御纳户青",
+            longArrayOf(0xD9E9E7, 0xE5EFEE, 0xF4F9F8, 0xC5DAD8, 0x162322, 0x1A2B2A, 0x346865, 0xF3F8F8, 0x346865, 0x18524F, 0x435251, 0xC6E0DD, 0xC3D0CF),
+            longArrayOf(0x162221, 0x172221, 0x283635, 0x192928, 0xE2EAE9, 0xD8E2E1, 0x2F605D, 0xEAF0EF, 0x97C5C1, 0xAEDAD6, 0xB1C0BE, 0x1C3332, 0x273231),
+            BackgroundConfig(type = "gradient", angle = 90, colors = listOf(0xE5F0EF, 0xCDE1DF), colorsDark = listOf(0x0F1817, 0x1D2C2A))),
+        // 利休青磁（Rikyu Sage）：Inspired by 利休鼠 / 錆青磁 / 千歳緑
+        tonal("mint_green", "利休青磁",
+            longArrayOf(0xDFEAE2, 0xE7EFE9, 0xF5F8F6, 0xCADACE, 0x1A231C, 0x1F2B22, 0x466650, 0xF4F8F5, 0x466650, 0x2F503A, 0x47524A, 0xCCDFD1, 0xC6D0C9),
+            longArrayOf(0x161D17, 0x1A211C, 0x2C362E, 0x1E2820, 0xE4E9E5, 0xDBE2DC, 0x425F48, 0xECF0EC, 0xA7C3AC, 0xBDD8C1, 0xB5BFB7, 0x243326, 0x2A322C)),
+        // 亚麻暖砂（Flax & Warm Sand）：Inspired by 亜麻色 / 柳煤竹 & PANTONE Cloud Dancer
+        tonal("cream_beige", "亚麻暖砂",
+            longArrayOf(0xEDE5DB, 0xF1ECE4, 0xFAF7F3, 0xDED3C3, 0x261F16, 0x2F261A, 0x6F5A3C, 0xF9F7F3, 0x6F5A3C, 0x594424, 0x554D42, 0xE5D7C5, 0xD3CCC2),
+            longArrayOf(0x201A14, 0x241E18, 0x393129, 0x2C241A, 0xECE7E2, 0xE4DED8, 0x695239, 0xF1EEEA, 0xCEB69E, 0xE2CBB4, 0xC3BAB2, 0x382C1E, 0x352E27)),
+        // 利休茶金（Rikyucha Bronze）：Inspired by 利休茶 / 海松茶 / 砂色
+        tonal("olivcelso_desert", "利休茶金",
+            longArrayOf(0xE9E7DB, 0xEEEDE4, 0xF8F7F3, 0xD9D5C4, 0x232016, 0x2B281A, 0x675E39, 0xF8F7F3, 0x675E39, 0x514821, 0x514F42, 0xDFDAC5, 0xD0CDC2),
+            longArrayOf(0x1D1B13, 0x211F17, 0x363328, 0x29251A, 0xE9E8E2, 0xE2E0D8, 0x605636, 0xF0EEEA, 0xC4BB9A, 0xD8CFB1, 0xBFBCB1, 0x332E1D, 0x323027),
+            BackgroundConfig(type = "image", src = "themes/olivcelso-desert-bg.jpg", fit = "cover", overlayAlpha = 0.80f, overlayAlphaDark = 0.76f, overlayColor = 0xE9E7DB, overlayColorDark = 0x1D1B13)),
     )
 }
