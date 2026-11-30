@@ -38,8 +38,11 @@ int main() {
     HostWordSource ws(lex);
     XiaoheLatticeDecoder helper;
 
-    // Commit B baseline keeps enabled_structural_mask == 0
+    // Commit B foundation mode: disable structural edits explicitly
     ShuangpinLatticeV2ShadowDecoder dec;
+    LatticeV2Config base_cfg = dec.Config();
+    base_cfg.enabled_structural_mask = kStructuralNone;
+    dec.SetConfig(base_cfg);
     assert(dec.Config().enabled_structural_mask == kStructuralNone);
 
     // 2. Neighbor substitution ('nihv' -> v adjacent to c -> 'nihc' = '你好') & deduplication (0 duplicate candidates in output)

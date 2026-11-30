@@ -42,7 +42,7 @@ enum StructuralEditFlags : uint32_t {
 
 struct LatticeV2Config {
     int beam_width = 96;
-    int max_path_candidates = 180;
+    int max_path_candidates = 240;
     int max_results = 8;
     int max_edits = 2;
     int max_edits_long = 3;          // Allowed for inputs >= 8 keys
@@ -51,11 +51,10 @@ struct LatticeV2Config {
     int max_word_span_syllables = 6; // Covers up to 6-syllable cell/UserDB phrases
 
     // Real-time Shadow latency budget (microseconds). 0 = unlimited (offline analysis).
-    int64_t budget_micros = 8000;
+    int64_t budget_micros = 12000;
 
-    // Commit B baseline: 0 (no structural edit transitions enabled yet).
-    // Commit C enables kAllStructuralEdits after per-transition validation & calibration.
-    uint32_t enabled_structural_mask = kStructuralNone;
+    // Commit C: enable all 8 verified structural & combination edit transitions by default.
+    uint32_t enabled_structural_mask = kAllStructuralEdits;
 
     // Spatial / edit / phrase weights (calibrated only on calibration split).
     double touch_weight = 1.0;

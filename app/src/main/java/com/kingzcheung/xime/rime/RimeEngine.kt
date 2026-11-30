@@ -2459,6 +2459,88 @@ class RimeEngine {
         )
     }
 
+    internal fun configureXiaoheShadowV2(
+        beamWidth: Int = -1,
+        maxEdits: Int = -1,
+        budgetMicros: Long = -1L,
+        enabledMask: Int = -1,
+    ) {
+        if (!isInitialized) return
+        locked { nativeXiaoheConfigureShadowV2(beamWidth, maxEdits, budgetMicros, enabledMask) }
+    }
+
+    @androidx.annotation.WorkerThread
+    internal fun decodeXiaoheShadowV2WithDiag(
+        requestRevision: Long,
+        touchSeqEncoded: String,
+        rawTypedWithCase: String,
+        rimeTop1Text: String,
+        fuzzyMask: Int,
+        leftContext: String,
+        maxResults: Int = 8,
+    ): XiaoheNativeCallDiag = locked {
+        val entryRev = candidateRevision.get()
+        val lexSizeAtEntry = if (xiaoheLexiconSize > 0) {
+            xiaoheLexiconSize
+        } else if (isInitialized && nativeHasSession() && nativeXiaoheIsReady()) {
+            1
+        } else {
+            0
+        }
+        if (!isInitialized || !nativeHasSession()) {
+            return@locked XiaoheNativeCallDiag(
+                requestRevision = requestRevision,
+                candidateRevisionAtEntry = entryRev,
+                lexiconSize = lexSizeAtEntry,
+                jniInvoked = false,
+                staleRejected = false,
+                normalReturn = false,
+                rawTsv = null,
+            )
+        }
+        if (entryRev != requestRevision) {
+            return@locked XiaoheNativeCallDiag(
+                requestRevision = requestRevision,
+                candidateRevisionAtEntry = entryRev,
+                lexiconSize = lexSizeAtEntry,
+                jniInvoked = false,
+                staleRejected = true,
+                normalReturn = false,
+                rawTsv = null,
+            )
+        }
+        val raw = nativeXiaoheDecodeShadowV2(
+            touchSeqEncoded = touchSeqEncoded,
+            rawTypedWithCase = rawTypedWithCase,
+            rimeTop1Text = rimeTop1Text,
+            fuzzyMask = fuzzyMask,
+            leftContext = leftContext,
+            maxResults = maxResults,
+        )
+        val afterRev = candidateRevision.get()
+        if (afterRev != requestRevision) {
+            return@locked XiaoheNativeCallDiag(
+                requestRevision = requestRevision,
+                candidateRevisionAtEntry = afterRev,
+                lexiconSize = lexSizeAtEntry,
+                jniInvoked = true,
+                staleRejected = true,
+                normalReturn = false,
+                rawTsv = null,
+            )
+        }
+        val ok = !raw.isNullOrEmpty() && raw.contains("METAV2\t")
+        XiaoheNativeCallDiag(
+            requestRevision = requestRevision,
+            candidateRevisionAtEntry = entryRev,
+            lexiconSize = lexSizeAtEntry,
+            jniInvoked = true,
+            staleRejected = false,
+            normalReturn = ok,
+            rawTsv = if (ok) raw else null,
+        )
+    }
+
     private external fun nativeXiaoheUpdateGeometry(encodedRects: String)
     private external fun nativeXiaoheConfigure(
         beamWidth: Int,
@@ -2488,6 +2570,20 @@ class RimeEngine {
         ngramOverridePath: String,
     )
     private external fun nativeXiaoheInvalidateWordSource()
+    private external fun nativeXiaoheConfigureShadowV2(
+        beamWidth: Int,
+        maxEdits: Int,
+        budgetMicros: Long,
+        enabledMask: Int,
+    )
+    private external fun nativeXiaoheDecodeShadowV2(
+        touchSeqEncoded: String,
+        rawTypedWithCase: String,
+        rimeTop1Text: String,
+        fuzzyMask: Int,
+        leftContext: String,
+        maxResults: Int,
+    ): String
 }
 
 /**

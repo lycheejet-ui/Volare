@@ -29,6 +29,7 @@
 #include "xiaohe_lattice_decoder.h"
 #include "android_rime_word_source.h"
 #include "xiaohe_ngram_shadow.h"
+#include "xiaohe_lattice_v2_shadow.h"
 #include <jni.h>
 namespace rime {
 // cyime_rime/t9_cylm_sentence.h (in rime-static; that header needs cylm.h, not on this target's include path).
@@ -4096,6 +4097,7 @@ Java_com_kingzcheung_xime_rime_RimeEngine_nativeInstallSignalHandler(
 namespace {
 // Accessed exclusively under Kotlin RimeEngine rimeLock / InputCommandQueue serialization.
 volare::XiaoheLatticeDecoder g_xiaohe_decoder;
+volare::ShuangpinLatticeV2ShadowDecoder g_xiaohe_v2_shadow_decoder;
 volare::XiaoheLexicon g_xiaohe_lexicon;
 std::string g_xiaohe_loaded_paths;
 volare::AndroidRimeWordSource g_android_rime_word_source;
@@ -4460,6 +4462,140 @@ Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheInvalidateWordSource(
     JNIEnv* /*env*/, jobject /*thiz*/
 ) {
     g_android_rime_word_source.InvalidateAll();
+}
+
+JNIEXPORT void JNICALL
+Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheConfigureShadowV2(
+    JNIEnv* /*env*/, jobject /*thiz*/,
+    jint beam_width, jint max_edits, jlong budget_micros, jint enabled_mask
+) {
+    volare::LatticeV2Config cfg = g_xiaohe_v2_shadow_decoder.Config();
+    if (beam_width > 0) cfg.beam_width = static_cast<int>(beam_width);
+    if (max_edits >= 0) cfg.max_edits = static_cast<int>(max_edits);
+    if (budget_micros >= 0) cfg.budget_micros = static_cast<int64_t>(budget_micros);
+    if (enabled_mask >= 0) cfg.enabled_structural_mask = static_cast<uint32_t>(enabled_mask);
+    g_xiaohe_v2_shadow_decoder.SetConfig(cfg);
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheDecodeShadowV2(
+    JNIEnv* env, jobject /*thiz*/,
+    jstring touch_seq_encoded,
+    jstring raw_typed_with_case,
+    jstring rime_top1_text,
+    jint fuzzy_mask,
+    jstring left_context,
+    jint max_results
+) {
+    if (!touch_seq_encoded) return env->NewStringUTF("");
+    auto read_jstr = [&](jstring js) -> std::string {
+        if (!js) return "";
+        const char* raw = env->GetStringUTFChars(js, nullptr);
+        if (!raw) return "";
+        std::string out(raw);
+        env->ReleaseStringUTFChars(js, raw);
+        return out;
+    };
+
+    const std::string seq = read_jstr(touch_seq_encoded);
+    const std::string raw_case = read_jstr(raw_typed_with_case);
+    const std::string rime_top1 = read_jstr(rime_top1_text);
+    const std::string left = read_jstr(left_context);
+
+    if (max_results > 0) {
+        volare::LatticeV2Config cfg = g_xiaohe_v2_shadow_decoder.Config();
+        if (cfg.max_results != static_cast<int>(max_results)) {
+            cfg.max_results = static_cast<int>(max_results);
+            g_xiaohe_v2_shadow_decoder.SetConfig(cfg);
+        }
+    }
+
+    const auto obs = volare::XiaoheLatticeDecoder::ParseTouchSequence(seq);
+    const std::string ngram_path = ResolveActiveT9NgramPath();
+    std::shared_ptr<const T9NgramModel> ng_model;
+    T9NgramModel::LoadState ng_state = T9NgramModel::LoadState::kUnavailable;
+    if (!ngram_path.empty()) {
+        ng_model = T9NgramModel::Open(ngram_path);
+        ng_state = T9NgramModel::GetState(ngram_path);
+    }
+
+    volare::ShadowDecodeOutputV2 out;
+    std::unique_ptr<volare::AndroidRimeWordSource::SessionBindGuard> bind_guard;
+    if (!g_xiaohe_force_host_lexicon) {
+        bind_guard = std::make_unique<volare::AndroidRimeWordSource::SessionBindGuard>(
+            g_android_rime_word_source,
+            static_cast<uintptr_t>(Rime::Instance().get_session_id()));
+    }
+    if (!g_xiaohe_force_host_lexicon && g_android_rime_word_source.IsReady()) {
+        out = g_xiaohe_v2_shadow_decoder.DecodeShadow(
+            g_xiaohe_decoder,
+            obs,
+            g_android_rime_word_source,
+            ng_model,
+            ng_state,
+            static_cast<uint32_t>(fuzzy_mask),
+            left,
+            raw_case,
+            rime_top1);
+    } else if (g_xiaohe_lexicon.Size() > 0) {
+        volare::HostWordSource host_src(g_xiaohe_lexicon);
+        out = g_xiaohe_v2_shadow_decoder.DecodeShadow(
+            g_xiaohe_decoder,
+            obs,
+            host_src,
+            ng_model,
+            ng_state,
+            static_cast<uint32_t>(fuzzy_mask),
+            left,
+            raw_case,
+            rime_top1);
+    }
+
+    std::ostringstream oss;
+    oss << "METAV2\t" << (out.exact_path_valid ? 1 : 0)
+        << "\t" << (out.top1_is_correction ? 1 : 0)
+        << "\t" << (out.english_guard_triggered ? 1 : 0)
+        << "\t" << (out.budget_exceeded ? 1 : 0)
+        << "\t" << out.beam_expansions
+        << "\t" << out.pruned_paths
+        << "\t" << out.dedup_dropped_paths
+        << "\t" << out.dedup_dropped_candidates
+        << "\t" << out.word_source_lookups << "\n";
+    oss << "PERFV2\t" << out.perf.total_us
+        << "\t" << out.perf.word_source_lookup_us
+        << "\t" << out.perf.lattice_expansion_us
+        << "\t" << out.perf.dictionary_scoring_us
+        << "\t" << out.perf.ngram_scoring_us
+        << "\t" << out.perf.beam_pruning_us
+        << "\t" << out.perf.candidate_dedup_us
+        << "\t" << out.perf.snapshot_construction_us << "\n";
+    for (const auto& c : out.candidates) {
+        oss << "CANDV2\t" << EscapeTsvField(c.text)
+            << "\t" << EscapeTsvField(c.pinyin)
+            << "\t" << EscapeTsvField(c.xiaohe_codes)
+            << "\t" << volare::ShuangpinEditTypeName(c.primary_edit_type)
+            << "\t" << EscapeTsvField(c.edit_trace)
+            << "\t" << c.edit_count
+            << "\t" << (c.is_corrected ? 1 : 0)
+            << "\t" << (c.is_incomplete_tail ? 1 : 0)
+            << "\t" << volare::XiaoheWordSourceKindName(c.score.source)
+            << "\t" << volare::CalibrationStatusName(c.score.calibration_status)
+            << "\t" << c.score.raw_rime_weight
+            << "\t" << c.score.calibrated_lexicon_score
+            << "\t" << c.score.userdb_commit_count
+            << "\t" << (c.score.ngram_model_ready ? 1 : 0)
+            << "\t" << (c.score.ngram_in_vocab ? 1 : 0)
+            << "\t" << (c.score.ngram_bigram_hit ? 1 : 0)
+            << "\t" << (c.score.ngram_trigram_hit ? 1 : 0)
+            << "\t" << c.score.ngram_unigram_score
+            << "\t" << c.score.ngram_bigram_score
+            << "\t" << c.score.ngram_trigram_score
+            << "\t" << c.score.acoustic_touch_score
+            << "\t" << c.score.edit_cost
+            << "\t" << c.score.word_cohesion_bonus
+            << "\t" << c.score.total_shadow_score << "\n";
+    }
+    return env->NewStringUTF(oss.str().c_str());
 }
 
 } // extern "C"

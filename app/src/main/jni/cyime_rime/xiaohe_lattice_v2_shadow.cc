@@ -29,6 +29,10 @@ namespace {
 
 constexpr double kNegInfV2 = -1e18;
 
+// Empirical corpus-frequency order from rime_ice (8105 + base.dict.yaml).
+constexpr const char* kEmpiricalInitialsOrder = "ydujxhlvbgwmztnqikfrspcaeo";
+constexpr const char* kEmpiricalFinalsOrder = "ieuoacdjvmzfkhwsgrlnbxqpty";
+
 inline int CharIdx(char c) {
     if (c >= 'a' && c <= 'z') return c - 'a';
     if (c >= 'A' && c <= 'Z') return c - 'A';
@@ -38,6 +42,20 @@ inline int CharIdx(char c) {
 inline int64_t MicrosSince(const std::chrono::steady_clock::time_point& t0) {
     return std::chrono::duration_cast<std::chrono::microseconds>(
         std::chrono::steady_clock::now() - t0).count();
+}
+
+bool ContainsAsciiAlpha(const std::string& s) {
+    for (unsigned char c : s) {
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) return true;
+    }
+    return false;
+}
+
+bool ContainsUpperAscii(const std::string& s) {
+    for (unsigned char c : s) {
+        if (c >= 'A' && c <= 'Z') return true;
+    }
+    return false;
 }
 
 struct V2PathState {
@@ -51,10 +69,11 @@ struct V2PathState {
     double acoustic_score = 0.0;
     double edit_cost = 0.0;
     double exact_bonus = 0.0;
+    double lex_prior = 0.0; // Used ONLY to guide beam pruning away from non-word junk pairs
     bool is_incomplete_tail = false;
 
     double PathPriority() const {
-        return acoustic_score - edit_cost + exact_bonus;
+        return acoustic_score - edit_cost + exact_bonus + lex_prior;
     }
 
     std::string CanonicalKey() const {
@@ -84,14 +103,14 @@ std::vector<std::pair<char, double>> ComputeEffectiveKeyProbs(
     for (char c = 'a'; c <= 'z'; ++c) {
         if (c == obs.typed) continue;
         double d = helper.KeyDistance(obs.typed, c);
-        if (d <= 1.45) {
+        if (d <= 1.35) {
             out.push_back({c, -d * d * kInvTwoSigmaSq});
         }
     }
     std::sort(out.begin() + 1, out.end(), [](const auto& a, const auto& b) {
         return a.second > b.second;
     });
-    if (out.size() > 7) out.resize(7);
+    if (out.size() > 5) out.resize(5);
     return out;
 }
 
@@ -195,7 +214,6 @@ DPPathOutcome ScorePathV2(
         if (readings[i].empty()) return outcome;
     }
 
-    // Keep top-2 DP states at each syllable position to retain diversity for multi-word trigram chains.
     std::vector<std::vector<DPSegmentState>> dp(n + 1);
     DPSegmentState start_st;
     start_st.lm_score = 0.0;
@@ -286,7 +304,6 @@ DPPathOutcome ScorePathV2(
                         next_st.last_h2 = next_h2;
                         next_st.last_h1 = next_h1;
 
-                        // Preserve dominant/attribution source metadata for diagnostics
                         next_st.agg_score = prev_st.agg_score;
                         if (prev_st.word_count == 0 ||
                             proj.source == XiaoheWordSourceKind::kRimeUserDb ||
@@ -339,6 +356,21 @@ DPPathOutcome ScorePathV2(
     return outcome;
 }
 
+bool ShouldTriggerEnglishGuard(
+    size_t key_len,
+    const std::string& raw_typed_with_case,
+    const std::string& rime_top1_text,
+    bool exact_valid
+) {
+    if (ContainsUpperAscii(raw_typed_with_case)) {
+        return true;
+    }
+    if (!rime_top1_text.empty() && ContainsAsciiAlpha(rime_top1_text)) {
+        return ContainsUpperAscii(rime_top1_text) || !exact_valid || key_len >= 5;
+    }
+    return false;
+}
+
 }  // namespace
 
 ShadowDecodeOutputV2 ShuangpinLatticeV2ShadowDecoder::DecodeShadowKeys(
@@ -385,10 +417,11 @@ ShadowDecodeOutputV2 ShuangpinLatticeV2ShadowDecoder::DecodeShadow(
         out.perf.total_us = MicrosSince(t_start);
         return out;
     }
-    (void)raw_typed_with_case;
-    (void)rime_top1_text;
 
     const int max_edits = (len >= 8) ? config_.max_edits_long : config_.max_edits;
+    const uint32_t smask = config_.enabled_structural_mask;
+    const bool allow_multi_omit = (smask & kEditMultiOmission) != 0;
+    const int omit_cap = allow_multi_omit ? config_.max_omissions : 1;
 
     std::vector<std::vector<std::pair<char, double>>> key_probs(len);
     for (size_t i = 0; i < len; ++i) {
@@ -405,10 +438,97 @@ ShadowDecodeOutputV2 ShuangpinLatticeV2ShadowDecoder::DecodeShadow(
     std::vector<std::vector<V2PathState>> buckets(len + 1);
     buckets[0].push_back(V2PathState{});
 
+    ProjectionSpanCache span_cache;
+    double pair_prior_cache[26][26];
+    bool pair_prior_computed[26][26];
+    for (int a = 0; a < 26; ++a) {
+        for (int b = 0; b < 26; ++b) {
+            pair_prior_cache[a][b] = -22.0;
+            pair_prior_computed[a][b] = false;
+        }
+    }
+    auto get_pair_prior = [&](char c1, char c2) -> double {
+        int i1 = CharIdx(c1);
+        int i2 = CharIdx(c2);
+        if (i1 < 0 || i2 < 0) return -22.0;
+        if (!pair_prior_computed[i1][i2]) {
+            double best_lp = -22.0;
+            bool found_any = false;
+            for (const auto& syl : helper.SyllablesForPair(c1, c2)) {
+                auto it = span_cache.find(syl);
+                if (it == span_cache.end()) {
+                    const auto lu_t0 = std::chrono::steady_clock::now();
+                    auto rows = word_source.LookupProjected(syl, 6);
+                    out.perf.word_source_lookup_us += MicrosSince(lu_t0);
+                    out.word_source_lookups++;
+                    it = span_cache.emplace(syl, std::move(rows)).first;
+                }
+                if (!it->second.empty()) {
+                    found_any = true;
+                    best_lp = std::max(best_lp, it->second[0].decoder_log_prob);
+                }
+            }
+            if (!found_any) best_lp = -18.0;
+            pair_prior_cache[i1][i2] = 0.35 * best_lp;
+            pair_prior_computed[i1][i2] = true;
+        }
+        return pair_prior_cache[i1][i2];
+    };
+
     auto push_state = [&](size_t next_pos, V2PathState&& st) {
         if (next_pos <= len) {
+            double lp_sum = 0.0;
+            for (const auto& p : st.pairs) {
+                lp_sum += get_pair_prior(p.first, p.second);
+            }
+            st.lex_prior = lp_sum;
             buckets[next_pos].push_back(std::move(st));
         }
+    };
+
+    auto prune_dedup_bucket = [&](std::vector<V2PathState>& bucket, int total_cap) -> std::vector<V2PathState> {
+        std::sort(bucket.begin(), bucket.end(), [](const V2PathState& a, const V2PathState& b) {
+            return a.PathPriority() > b.PathPriority();
+        });
+        std::vector<V2PathState> uniq;
+        uniq.reserve(bucket.size());
+        std::set<std::string> seen;
+        for (auto& st : bucket) {
+            if (seen.insert(st.CanonicalKey()).second) {
+                uniq.push_back(std::move(st));
+            } else {
+                out.dedup_dropped_paths++;
+            }
+        }
+        const int cap = std::max(1, total_cap);
+        const int q1 = std::max(1, (cap * 45) / 100);
+        const int q2 = std::max(1, (cap * 40) / 100);
+        const int q3 = std::max(1, cap - q1 - q2);
+        int c1 = 0, c2 = 0, c3 = 0;
+        std::vector<uint8_t> taken(uniq.size(), 0);
+        std::vector<V2PathState> kept;
+        kept.reserve(std::min<size_t>(uniq.size(), static_cast<size_t>(cap) + 4));
+        for (size_t i = 0; i < uniq.size(); ++i) {
+            int ec = uniq[i].edit_count;
+            bool take = false;
+            if (ec == 0) take = true;
+            else if (ec == 1 && c1 < q1) { c1++; take = true; }
+            else if (ec == 2 && c2 < q2) { c2++; take = true; }
+            else if (ec >= 3 && c3 < q3) { c3++; take = true; }
+            if (take) {
+                taken[i] = 1;
+                kept.push_back(std::move(uniq[i]));
+            }
+        }
+        for (size_t i = 0; i < uniq.size(); ++i) {
+            if (taken[i]) continue;
+            if (static_cast<int>(kept.size()) < cap) {
+                kept.push_back(std::move(uniq[i]));
+            } else {
+                out.pruned_paths++;
+            }
+        }
+        return kept;
     };
 
     const auto lat_t0 = std::chrono::steady_clock::now();
@@ -421,24 +541,7 @@ ShadowDecodeOutputV2 ShuangpinLatticeV2ShadowDecoder::DecodeShadow(
         if (beam.empty()) continue;
 
         const auto prune_t0 = std::chrono::steady_clock::now();
-        std::sort(beam.begin(), beam.end(), [](const V2PathState& a, const V2PathState& b) {
-            return a.PathPriority() > b.PathPriority();
-        });
-        std::vector<V2PathState> pruned;
-        pruned.reserve(std::min<size_t>(beam.size(), static_cast<size_t>(config_.beam_width)));
-        std::set<std::string> seen;
-        for (auto& st : beam) {
-            if (seen.insert(st.CanonicalKey()).second) {
-                if (static_cast<int>(pruned.size()) < config_.beam_width || st.edit_count == 0) {
-                    pruned.push_back(std::move(st));
-                } else {
-                    out.pruned_paths++;
-                }
-            } else {
-                out.dedup_dropped_paths++;
-            }
-        }
-        beam.swap(pruned);
+        beam = prune_dedup_bucket(beam, config_.beam_width);
         out.perf.beam_pruning_us += MicrosSince(prune_t0);
 
         const TouchKeyObs& obs0 = observations[pos];
@@ -449,31 +552,106 @@ ShadowDecodeOutputV2 ShuangpinLatticeV2ShadowDecoder::DecodeShadow(
             out.beam_expansions++;
             const bool can_edit = (st.edit_count < max_edits);
 
-            // Incomplete trailing single key at pos == len - 1
+            // ---- Trailing single key (pos == len - 1) ----
             if (pos + 1 == len) {
-                int added = 0;
-                for (char fc = 'a'; fc <= 'z'; ++fc) {
-                    if (!helper.IsValidPair(k0, fc)) continue;
-                    V2PathState next = st;
-                    next.pos = len;
-                    next.pairs.push_back({k0, fc});
-                    next.codes.push_back(std::string(1, k0) + fc);
-                    next.steps.push_back({
-                        ShuangpinEditType::EXACT_MATCH,
-                        static_cast<uint16_t>(pos),
-                        std::string(1, k0),
-                        std::string(1, k0) + fc,
-                        config_.incomplete_tail_cost + 0.02 * added,
-                    });
-                    next.edit_cost += config_.incomplete_tail_cost + 0.02 * added;
-                    next.is_incomplete_tail = true;
-                    next.consecutive_deletes = 0;
-                    push_state(len, std::move(next));
-                    added++;
+                // Standard incomplete tail prediction + OMIT_FINAL_KEY
+                const bool emit_omit_final = ((smask & kEditOmitFinal) != 0 && can_edit && st.omission_count < omit_cap && len >= 3);
+                const bool emit_tail_predict = ((smask & kEditOmitFinal) == 0 || len == 1) && (st.edit_count == 0);
+                if (emit_omit_final || emit_tail_predict) {
+                    int rank_f = 0;
+                    for (const char* p = kEmpiricalFinalsOrder; *p; ++p) {
+                        char fc = *p;
+                        if (!helper.IsValidPair(k0, fc)) continue;
+                        V2PathState next = st;
+                        next.pos = len;
+                        next.pairs.push_back({k0, fc});
+                        next.codes.push_back(std::string(1, k0) + fc);
+                        if (emit_omit_final) {
+                            double c = config_.omit_final_cost + 0.012 * rank_f;
+                            next.edit_count += 1;
+                            next.omission_count += 1;
+                            next.edit_cost += c;
+                            next.steps.push_back({
+                                ShuangpinEditType::OMIT_FINAL_KEY,
+                                static_cast<uint16_t>(pos),
+                                std::string(1, k0),
+                                std::string(1, k0) + fc,
+                                c,
+                            });
+                        } else {
+                            double c = config_.incomplete_tail_cost + 0.02 * rank_f;
+                            next.edit_cost += c;
+                            next.is_incomplete_tail = true;
+                            next.steps.push_back({
+                                ShuangpinEditType::EXACT_MATCH,
+                                static_cast<uint16_t>(pos),
+                                std::string(1, k0),
+                                std::string(1, k0) + fc,
+                                c,
+                            });
+                        }
+                        next.consecutive_deletes = 0;
+                        push_state(len, std::move(next));
+                        if (++rank_f >= 20) break;
+                    }
+                }
+
+                // Missing initial on final lone key (fixes zsnjilw -> zznjilbw, ufijzsi -> ugijzsvi!)
+                if ((smask & kEditOmitInitial) != 0 && can_edit && st.omission_count < omit_cap && len >= 3) {
+                    int rank_i = 0;
+                    for (const char* p = kEmpiricalInitialsOrder; *p; ++p) {
+                        char ic = *p;
+                        if (!helper.IsValidPair(ic, k0)) continue;
+                        V2PathState next = st;
+                        next.pos = len;
+                        next.pairs.push_back({ic, k0});
+                        next.codes.push_back(std::string(1, ic) + k0);
+                        double c = config_.omit_initial_cost + 0.012 * rank_i;
+                        next.edit_count += 1;
+                        next.omission_count += 1;
+                        next.edit_cost += c;
+                        next.steps.push_back({
+                            ShuangpinEditType::OMIT_INITIAL_KEY,
+                            static_cast<uint16_t>(pos),
+                            std::string(1, k0),
+                            std::string(1, ic) + k0,
+                            c,
+                        });
+                        next.consecutive_deletes = 0;
+                        push_state(len, std::move(next));
+                        if (++rank_i >= 22) break;
+                    }
+                }
+
+                // Trailing duplicate / stray extra key deletion
+                if ((smask & kEditDuplicateKey) != 0 && can_edit && len >= 3 &&
+                    st.consecutive_deletes < config_.max_consecutive_deletes) {
+                    double prev_d = (pos > 0) ? helper.KeyDistance(observations[pos - 1].typed, k0) : 99.0;
+                    bool is_dup = (prev_d == 0.0);
+                    if (is_dup || prev_d <= 1.35) {
+                        V2PathState next = st;
+                        next.pos = len;
+                        next.edit_count += 1;
+                        next.consecutive_deletes += 1;
+                        double extra_cost = is_dup ? config_.duplicate_key_cost : config_.stray_extra_key_cost;
+                        if (is_dup && obs0.iki_ms >= 0 && obs0.iki_ms <= config_.bounce_iki_threshold_ms) {
+                            extra_cost = std::max(1.05, extra_cost - config_.rapid_bounce_extra_discount);
+                        }
+                        next.edit_cost += extra_cost;
+                        next.steps.push_back({
+                            ShuangpinEditType::DUPLICATE_KEY,
+                            static_cast<uint16_t>(pos),
+                            std::string(1, k0),
+                            "",
+                            extra_cost,
+                        });
+                        push_state(len, std::move(next));
+                    }
                 }
                 continue;
             }
 
+            // ---- Standard >= 2-key window ----
             const TouchKeyObs& obs1 = observations[pos + 1];
             const char k1 = obs1.typed;
             const auto& probs1 = key_probs[pos + 1];
@@ -531,8 +709,10 @@ ShadowDecodeOutputV2 ShuangpinLatticeV2ShadowDecoder::DecodeShadow(
 
             if (!can_edit) continue;
 
-            // 3. Neighbor substitution (initial & final)
-            for (const auto& p0 : probs0) {
+            // 3. Neighbor substitutions (initial, final, and combined dual)
+            const size_t sub_lim0 = std::min<size_t>(5, probs0.size());
+            for (size_t pi = 0; pi < sub_lim0; ++pi) {
+                const auto& p0 = probs0[pi];
                 char c1 = p0.first;
                 if (c1 == k0 || !helper.IsValidPair(c1, k1)) continue;
                 V2PathState next = st;
@@ -554,7 +734,9 @@ ShadowDecodeOutputV2 ShuangpinLatticeV2ShadowDecoder::DecodeShadow(
                 next.consecutive_deletes = 0;
                 push_state(pos + 2, std::move(next));
             }
-            for (const auto& p1 : probs1) {
+            const size_t sub_lim1 = std::min<size_t>(5, probs1.size());
+            for (size_t pi = 0; pi < sub_lim1; ++pi) {
+                const auto& p1 = probs1[pi];
                 char c2 = p1.first;
                 if (c2 == k1 || !helper.IsValidPair(k0, c2)) continue;
                 V2PathState next = st;
@@ -576,7 +758,7 @@ ShadowDecodeOutputV2 ShuangpinLatticeV2ShadowDecoder::DecodeShadow(
                 next.consecutive_deletes = 0;
                 push_state(pos + 2, std::move(next));
             }
-            if (st.edit_count + 2 <= max_edits && !helper.IsValidPair(k0, k1)) {
+            if ((smask & kEditCombinedPath) != 0 && st.edit_count + 2 <= max_edits && !helper.IsValidPair(k0, k1)) {
                 size_t lim0 = std::min<size_t>(3, probs0.size());
                 size_t lim1 = std::min<size_t>(3, probs1.size());
                 for (size_t a = 1; a < lim0; ++a) {
@@ -604,35 +786,196 @@ ShadowDecodeOutputV2 ShuangpinLatticeV2ShadowDecoder::DecodeShadow(
                     }
                 }
             }
-            // Note: structural edits (kEditOmitInitial, kEditOmitFinal, kEditDuplicateKey,
-            // kEditIntraSwap, kEditCrossSwap, kEditMultiOmission, kEditCombinedPath) will be
-            // added under config_.enabled_structural_mask in Commit C.
-            (void)kEditOmitInitial;
+
+            // 4. INTRA_SYLLABLE_SWAP: (k0, k1) -> (k1, k0)
+            if ((smask & kEditIntraSwap) != 0 && k0 != k1 && helper.IsValidPair(k1, k0)) {
+                V2PathState next = st;
+                next.pos = pos + 2;
+                next.pairs.push_back({k1, k0});
+                next.codes.push_back(std::string(1, k1) + k0);
+                next.edit_count += 1;
+                double scost = config_.swap_intra_cost;
+                if (obs1.overlapped || obs0.overlapped) {
+                    scost = std::max(0.85, scost - config_.overlap_swap_discount);
+                } else if (obs1.iki_ms >= 0 && obs1.iki_ms <= config_.rapid_iki_threshold_ms) {
+                    scost = std::max(0.85, scost - config_.rapid_iki_swap_discount);
+                }
+                next.edit_cost += scost;
+                next.steps.push_back({
+                    ShuangpinEditType::INTRA_SYLLABLE_SWAP,
+                    static_cast<uint16_t>(pos),
+                    std::string(1, k0) + k1,
+                    std::string(1, k1) + k0,
+                    scost,
+                });
+                next.consecutive_deletes = 0;
+                push_state(pos + 2, std::move(next));
+            }
+
+            // 5. CROSS_SYLLABLE_SWAP: (k0, k1, k2, k3) -> (k0, k2) + (k1, k3)
+            if ((smask & kEditCrossSwap) != 0 && pos + 3 < len) {
+                const TouchKeyObs& obs2 = observations[pos + 2];
+                char k2 = obs2.typed;
+                char k3 = observations[pos + 3].typed;
+                if (k1 != k2 && helper.IsValidPair(k0, k2) && helper.IsValidPair(k1, k3)) {
+                    V2PathState next = st;
+                    next.pos = pos + 4;
+                    next.pairs.push_back({k0, k2});
+                    next.pairs.push_back({k1, k3});
+                    next.codes.push_back(std::string(1, k0) + k2);
+                    next.codes.push_back(std::string(1, k1) + k3);
+                    next.edit_count += 1;
+                    double ccost = config_.swap_cross_cost;
+                    if (obs2.overlapped || obs1.overlapped) {
+                        ccost = std::max(1.05, ccost - config_.overlap_swap_discount);
+                    } else if (obs2.iki_ms >= 0 && obs2.iki_ms <= config_.rapid_iki_threshold_ms) {
+                        ccost = std::max(1.05, ccost - config_.rapid_iki_swap_discount);
+                    }
+                    next.edit_cost += ccost;
+                    next.steps.push_back({
+                        ShuangpinEditType::CROSS_SYLLABLE_SWAP,
+                        static_cast<uint16_t>(pos),
+                        std::string() + k0 + k1 + k2 + k3,
+                        std::string() + k0 + k2 + " " + k1 + k3,
+                        ccost,
+                    });
+                    next.consecutive_deletes = 0;
+                    push_state(pos + 4, std::move(next));
+                }
+            }
+
+            // 6. DUPLICATE_KEY & stray extra key deletion
+            if ((smask & kEditDuplicateKey) != 0 && len >= 3 &&
+                st.consecutive_deletes < config_.max_consecutive_deletes) {
+                // 6a. Drop k0 and advance +1
+                double d_prev = (pos > 0) ? helper.KeyDistance(observations[pos - 1].typed, k0) : 99.0;
+                double d_next = helper.KeyDistance(k0, k1);
+                bool is_dup = (d_prev == 0.0 || d_next == 0.0);
+                bool is_adj = (d_prev <= 1.35 || d_next <= 1.35);
+                if (is_dup || is_adj) {
+                    V2PathState next = st;
+                    next.pos = pos + 1;
+                    next.edit_count += 1;
+                    next.consecutive_deletes += 1;
+                    double ecost = is_dup ? config_.duplicate_key_cost : config_.stray_extra_key_cost;
+                    if (is_dup && ((d_prev == 0.0 && obs0.iki_ms >= 0 && obs0.iki_ms <= config_.bounce_iki_threshold_ms) ||
+                                   (d_next == 0.0 && obs1.iki_ms >= 0 && obs1.iki_ms <= config_.bounce_iki_threshold_ms))) {
+                        ecost = std::max(1.05, ecost - config_.rapid_bounce_extra_discount);
+                    }
+                    next.edit_cost += ecost;
+                    next.steps.push_back({
+                        ShuangpinEditType::DUPLICATE_KEY,
+                        static_cast<uint16_t>(pos),
+                        std::string(1, k0),
+                        "",
+                        ecost,
+                    });
+                    push_state(pos + 1, std::move(next));
+                }
+
+                // 6b. Drop k1 inside syllable (k0, k1, k2 -> (k0, k2)), advance +3
+                if (pos + 2 < len) {
+                    const TouchKeyObs& obs2 = observations[pos + 2];
+                    char k2 = obs2.typed;
+                    if (helper.IsValidPair(k0, k2)) {
+                        double dl = helper.KeyDistance(k0, k1);
+                        double dr = helper.KeyDistance(k1, k2);
+                        bool mid_dup = (dl == 0.0 || dr == 0.0);
+                        bool mid_adj = (dl <= 1.35 || dr <= 1.35);
+                        if (mid_dup || mid_adj) {
+                            V2PathState next = st;
+                            next.pos = pos + 3;
+                            next.pairs.push_back({k0, k2});
+                            next.codes.push_back(std::string(1, k0) + k2);
+                            next.edit_count += 1;
+                            next.consecutive_deletes = 0;
+                            double mcost = mid_dup ? config_.duplicate_key_cost : config_.stray_extra_key_cost;
+                            if (mid_dup && ((dl == 0.0 && obs1.iki_ms >= 0 && obs1.iki_ms <= config_.bounce_iki_threshold_ms) ||
+                                            (dr == 0.0 && obs2.iki_ms >= 0 && obs2.iki_ms <= config_.bounce_iki_threshold_ms))) {
+                                mcost = std::max(1.05, mcost - config_.rapid_bounce_extra_discount);
+                            }
+                            next.edit_cost += mcost;
+                            next.steps.push_back({
+                                ShuangpinEditType::DUPLICATE_KEY,
+                                static_cast<uint16_t>(pos + 1),
+                                std::string() + k0 + k1 + k2,
+                                std::string(1, k0) + k2,
+                                mcost,
+                            });
+                            push_state(pos + 3, std::move(next));
+                        }
+                    }
+                }
+            }
+
+            // 7. OMIT_FINAL_KEY & OMIT_INITIAL_KEY (+ MULTI_SYLLABLE_OMISSION via omission_count <= omit_cap)
+            const bool odd_remaining = ((len - pos) % 2 == 1);
+            const bool broken_pair = !helper.IsValidPair(k0, k1);
+            const bool multi_omit_probe = allow_multi_omit && st.omission_count < omit_cap &&
+                st.edit_count == st.omission_count && (pos == 0 || st.omission_count == 1);
+            if ((odd_remaining || broken_pair || multi_omit_probe) && st.omission_count < omit_cap) {
+                const int lim_f = (odd_remaining || broken_pair) ? 20 : 12;
+                const int lim_i = (odd_remaining || broken_pair) ? 22 : 12;
+                if ((smask & kEditOmitFinal) != 0) {
+                    int rank_f = 0;
+                    for (const char* p = kEmpiricalFinalsOrder; *p; ++p) {
+                        char fc = *p;
+                        if (!helper.IsValidPair(k0, fc)) continue;
+                        V2PathState next = st;
+                        next.pos = pos + 1;
+                        next.pairs.push_back({k0, fc});
+                        next.codes.push_back(std::string(1, k0) + fc);
+                        double c = config_.omit_final_cost + 0.012 * rank_f;
+                        next.edit_count += 1;
+                        next.omission_count += 1;
+                        next.edit_cost += c;
+                        next.steps.push_back({
+                            ShuangpinEditType::OMIT_FINAL_KEY,
+                            static_cast<uint16_t>(pos),
+                            std::string(1, k0),
+                            std::string(1, k0) + fc,
+                            c,
+                        });
+                        next.consecutive_deletes = 0;
+                        push_state(pos + 1, std::move(next));
+                        if (++rank_f >= lim_f) break;
+                    }
+                }
+                if ((smask & kEditOmitInitial) != 0) {
+                    int rank_i = 0;
+                    for (const char* p = kEmpiricalInitialsOrder; *p; ++p) {
+                        char ic = *p;
+                        if (!helper.IsValidPair(ic, k0)) continue;
+                        V2PathState next = st;
+                        next.pos = pos + 1;
+                        next.pairs.push_back({ic, k0});
+                        next.codes.push_back(std::string(1, ic) + k0);
+                        double c = config_.omit_initial_cost + 0.012 * rank_i;
+                        next.edit_count += 1;
+                        next.omission_count += 1;
+                        next.edit_cost += c;
+                        next.steps.push_back({
+                            ShuangpinEditType::OMIT_INITIAL_KEY,
+                            static_cast<uint16_t>(pos),
+                            std::string(1, k0),
+                            std::string(1, ic) + k0,
+                            c,
+                        });
+                        next.consecutive_deletes = 0;
+                        push_state(pos + 1, std::move(next));
+                        if (++rank_i >= lim_i) break;
+                    }
+                }
+            }
         }
     }
     out.perf.lattice_expansion_us = std::max<int64_t>(0, MicrosSince(lat_t0) - out.perf.beam_pruning_us);
 
     auto& completed = buckets[len];
     const auto final_prune_t0 = std::chrono::steady_clock::now();
-    std::sort(completed.begin(), completed.end(), [](const V2PathState& a, const V2PathState& b) {
-        return a.PathPriority() > b.PathPriority();
-    });
-    std::vector<V2PathState> top_paths;
-    std::set<std::string> seen_final;
-    for (auto& st : completed) {
-        if (!seen_final.insert(st.CanonicalKey()).second) {
-            out.dedup_dropped_paths++;
-            continue;
-        }
-        if (static_cast<int>(top_paths.size()) < config_.max_path_candidates || st.edit_count == 0) {
-            top_paths.push_back(std::move(st));
-        } else {
-            out.pruned_paths++;
-        }
-    }
+    std::vector<V2PathState> top_paths = prune_dedup_bucket(completed, config_.max_path_candidates);
     out.perf.beam_pruning_us += MicrosSince(final_prune_t0);
 
-    ProjectionSpanCache span_cache;
     std::unordered_map<std::string, ShadowCandidateV2> best_by_text;
     double best_exact_score = kNegInfV2;
     bool exact_valid = false;
@@ -650,7 +993,7 @@ ShadowDecodeOutputV2 ShuangpinLatticeV2ShadowDecoder::DecodeShadow(
         );
         if (!dp.valid) continue;
 
-        const double acoustic = st.PathPriority();
+        const double acoustic = st.acoustic_score - st.edit_cost + st.exact_bonus;
         const double total = acoustic + dp.best.lm_score;
         const bool is_corr = (st.edit_count > 0);
 
@@ -658,7 +1001,11 @@ ShadowDecodeOutputV2 ShuangpinLatticeV2ShadowDecoder::DecodeShadow(
             exact_valid = true;
             if (total > best_exact_score) {
                 best_exact_score = total;
-                exact_fragmented = (st.pairs.size() >= 2 && dp.best.single_chars >= static_cast<int>(st.pairs.size()));
+                const size_t n_syl = st.pairs.size();
+                const double avg_lex = dp.best.agg_score.calibrated_lexicon_score / std::max<size_t>(1, n_syl);
+                exact_fragmented = (n_syl >= 2 &&
+                    (dp.best.single_chars >= static_cast<int>(n_syl) ||
+                     (dp.best.single_chars >= 2 && avg_lex < -5.8)));
             }
         }
 
@@ -722,7 +1069,8 @@ ShadowDecodeOutputV2 ShuangpinLatticeV2ShadowDecoder::DecodeShadow(
     }
 
     out.exact_path_valid = exact_valid;
-    out.top1_is_correction = !ranked.empty() && ranked.front().is_corrected;
+    out.english_guard_triggered = ShouldTriggerEnglishGuard(len, raw_typed_with_case, rime_top1_text, exact_valid);
+    out.top1_is_correction = !out.english_guard_triggered && !ranked.empty() && ranked.front().is_corrected;
     out.candidates = std::move(ranked);
     out.perf.snapshot_construction_us = MicrosSince(snap_t0);
     out.perf.total_us = MicrosSince(t_start);

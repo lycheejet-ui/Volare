@@ -60,6 +60,64 @@ object XiaoheCorrectionEngine {
         val ngramShadowScores: List<NgramShadowScore> = emptyList(),
     )
 
+    data class WordScoreComponentsV2(
+        val source: String,
+        val calibrationStatus: String,
+        val rawRimeWeight: Double,
+        val calibratedLexiconScore: Double,
+        val userDbCommitCount: Int,
+        val ngramModelReady: Boolean,
+        val ngramInVocab: Boolean,
+        val ngramBigramHit: Boolean,
+        val ngramTrigramHit: Boolean,
+        val ngramUnigramScore: Double,
+        val ngramBigramScore: Double,
+        val ngramTrigramScore: Double,
+        val acousticTouchScore: Double,
+        val editCost: Double,
+        val wordCohesionBonus: Double,
+        val totalShadowScore: Double,
+    )
+
+    data class ShadowCandidateV2Kt(
+        val text: String,
+        val pinyin: String,
+        val xiaoheCodes: String,
+        val primaryEditType: String,
+        val editTrace: String,
+        val editCount: Int,
+        val isCorrected: Boolean,
+        val isIncompleteTail: Boolean,
+        val score: WordScoreComponentsV2,
+    )
+
+    data class ShadowPerfBreakdownV2(
+        val totalUs: Long,
+        val wordSourceLookupUs: Long,
+        val latticeExpansionUs: Long,
+        val dictionaryScoringUs: Long,
+        val ngramScoringUs: Long,
+        val beamPruningUs: Long,
+        val candidateDedupUs: Long,
+        val snapshotConstructionUs: Long,
+    )
+
+    data class XiaoheShadowV2Result(
+        val candidateRevision: Long,
+        val rawKeys: String,
+        val exactPathValid: Boolean,
+        val top1IsCorrection: Boolean,
+        val englishGuardTriggered: Boolean,
+        val budgetExceeded: Boolean,
+        val beamExpansions: Int,
+        val prunedPaths: Int,
+        val dedupDroppedPaths: Int,
+        val dedupDroppedCandidates: Int,
+        val wordSourceLookups: Int,
+        val perf: ShadowPerfBreakdownV2,
+        val candidates: List<ShadowCandidateV2Kt>,
+    )
+
     data class ShadowMetricsSnapshot(
         val totalSamples: Long,
         val top1AgreementRate: Double,
@@ -415,6 +473,144 @@ object XiaoheCorrectionEngine {
         )
         val parsed = diag.rawTsv?.let { parseNativeOutput(requestRevision, rawKeys, it) }
         return EvaluationWithDiag(shadow = parsed, diag = diag)
+    }
+
+    /** 解析 C++ nativeXiaoheDecodeShadowV2 返回的只读 TSV，绝不参与生产排序。 */
+    internal fun parseShadowV2Output(
+        revision: Long,
+        rawKeys: String,
+        tsv: String,
+    ): XiaoheShadowV2Result? {
+        if (tsv.isBlank()) return null
+        var exactValid = false
+        var top1Corr = false
+        var enGuard = false
+        var budgetExceeded = false
+        var beamExp = 0
+        var prunedPaths = 0
+        var dedupPaths = 0
+        var dedupCands = 0
+        var wsLookups = 0
+        var perf = ShadowPerfBreakdownV2(0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L)
+        val cands = mutableListOf<ShadowCandidateV2Kt>()
+        var hasMeta = false
+
+        for (line in tsv.lineSequence()) {
+            if (line.isBlank()) continue
+            val cols = line.split('\t')
+            when (cols.firstOrNull()) {
+                "METAV2" -> if (cols.size >= 10) {
+                    hasMeta = true
+                    exactValid = cols[1] == "1"
+                    top1Corr = cols[2] == "1"
+                    enGuard = cols[3] == "1"
+                    budgetExceeded = cols[4] == "1"
+                    beamExp = cols[5].toIntOrNull() ?: 0
+                    prunedPaths = cols[6].toIntOrNull() ?: 0
+                    dedupPaths = cols[7].toIntOrNull() ?: 0
+                    dedupCands = cols[8].toIntOrNull() ?: 0
+                    wsLookups = cols[9].toIntOrNull() ?: 0
+                }
+                "PERFV2" -> if (cols.size >= 9) {
+                    perf = ShadowPerfBreakdownV2(
+                        totalUs = cols[1].toLongOrNull() ?: 0L,
+                        wordSourceLookupUs = cols[2].toLongOrNull() ?: 0L,
+                        latticeExpansionUs = cols[3].toLongOrNull() ?: 0L,
+                        dictionaryScoringUs = cols[4].toLongOrNull() ?: 0L,
+                        ngramScoringUs = cols[5].toLongOrNull() ?: 0L,
+                        beamPruningUs = cols[6].toLongOrNull() ?: 0L,
+                        candidateDedupUs = cols[7].toLongOrNull() ?: 0L,
+                        snapshotConstructionUs = cols[8].toLongOrNull() ?: 0L,
+                    )
+                }
+                "CANDV2" -> if (cols.size >= 25) {
+                    cands.add(
+                        ShadowCandidateV2Kt(
+                            text = cols[1],
+                            pinyin = cols[2],
+                            xiaoheCodes = cols[3],
+                            primaryEditType = cols[4],
+                            editTrace = cols[5],
+                            editCount = cols[6].toIntOrNull() ?: 0,
+                            isCorrected = cols[7] == "1",
+                            isIncompleteTail = cols[8] == "1",
+                            score = WordScoreComponentsV2(
+                                source = cols[9],
+                                calibrationStatus = cols[10],
+                                rawRimeWeight = cols[11].toDoubleOrNull() ?: 0.0,
+                                calibratedLexiconScore = cols[12].toDoubleOrNull() ?: 0.0,
+                                userDbCommitCount = cols[13].toIntOrNull() ?: 0,
+                                ngramModelReady = cols[14] == "1",
+                                ngramInVocab = cols[15] == "1",
+                                ngramBigramHit = cols[16] == "1",
+                                ngramTrigramHit = cols[17] == "1",
+                                ngramUnigramScore = cols[18].toDoubleOrNull() ?: 0.0,
+                                ngramBigramScore = cols[19].toDoubleOrNull() ?: 0.0,
+                                ngramTrigramScore = cols[20].toDoubleOrNull() ?: 0.0,
+                                acousticTouchScore = cols[21].toDoubleOrNull() ?: 0.0,
+                                editCost = cols[22].toDoubleOrNull() ?: 0.0,
+                                wordCohesionBonus = cols[23].toDoubleOrNull() ?: 0.0,
+                                totalShadowScore = cols[24].toDoubleOrNull() ?: 0.0,
+                            ),
+                        )
+                    )
+                }
+            }
+        }
+        if (!hasMeta) return null
+        return XiaoheShadowV2Result(
+            candidateRevision = revision,
+            rawKeys = rawKeys,
+            exactPathValid = exactValid,
+            top1IsCorrection = top1Corr,
+            englishGuardTriggered = enGuard,
+            budgetExceeded = budgetExceeded,
+            beamExpansions = beamExp,
+            prunedPaths = prunedPaths,
+            dedupDroppedPaths = dedupPaths,
+            dedupDroppedCandidates = dedupCands,
+            wordSourceLookups = wsLookups,
+            perf = perf,
+            candidates = cands,
+        )
+    }
+
+    /** 仅用于只读 Shadow v2 对照评估，绝不修改任何生产候选或输入状态。 */
+    internal fun evaluateShadowV2ReadOnly(
+        engine: RimeEngine,
+        context: Context,
+        observations: List<TouchProbabilityModel.TouchObservation>,
+        rawTypedWithCase: String,
+        rimeTop1Text: String,
+        leftContext: String,
+        requestRevision: Long,
+        maxResults: Int = 8,
+    ): Pair<XiaoheShadowV2Result?, RimeEngine.XiaoheNativeCallDiag> {
+        if (mode == CorrectionMode.OFF || observations.isEmpty() || !engine.isXiaoheReadyForDecode()) {
+            return null to RimeEngine.XiaoheNativeCallDiag(
+                requestRevision = requestRevision,
+                candidateRevisionAtEntry = engine.currentCandidateRevision(),
+                lexiconSize = engine.xiaoheLexiconLoadedSize(),
+                jniInvoked = false,
+                staleRejected = false,
+                normalReturn = false,
+                rawTsv = null,
+            )
+        }
+        val encodedSeq = TouchProbabilityModel.encodeSequence(observations)
+        val rawKeys = observations.joinToString("") { it.typedKey.toString() }
+        val fuzzyMask = fuzzyMaskFrom(context)
+        val diag = engine.decodeXiaoheShadowV2WithDiag(
+            requestRevision = requestRevision,
+            touchSeqEncoded = encodedSeq,
+            rawTypedWithCase = rawTypedWithCase,
+            rimeTop1Text = rimeTop1Text,
+            fuzzyMask = fuzzyMask,
+            leftContext = CorrectionLeftContext.sanitizeCodePointSuffix(leftContext, 16),
+            maxResults = maxResults,
+        )
+        val parsed = diag.rawTsv?.let { parseShadowV2Output(requestRevision, rawKeys, it) }
+        return parsed to diag
     }
 
     private fun recordShadowComparison(baselineTop1: String?, shadow: XiaoheShadowResult) {
