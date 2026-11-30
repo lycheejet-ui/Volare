@@ -9,4 +9,13 @@ internal data class PendingCandidateCommit(
     val caret: CommitCaret = CommitCaret.NONE,
     /** 通讯录的人名、号码：上屏不学习（见 [CandidateAction.isPrivate]）。 */
     val isPrivate: Boolean = false,
-)
+    val createdAtUptimeMs: Long = 0L,
+    val retryCount: Int = 0,
+) {
+    fun isExpiredFor(currentSessionId: Long, nowUptimeMs: Long, maxAgeMs: Long = MAX_AGE_MS): Boolean =
+        owner.editor != currentSessionId || (createdAtUptimeMs > 0L && nowUptimeMs - createdAtUptimeMs > maxAgeMs)
+
+    companion object {
+        const val MAX_AGE_MS = 1_500L
+    }
+}

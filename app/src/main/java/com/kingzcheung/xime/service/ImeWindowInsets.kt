@@ -12,7 +12,83 @@ import kotlin.math.roundToInt
 import com.kingzcheung.xime.platform.AndroidPlatform
 import com.kingzcheung.xime.platform.DeviceVendor
 
+import java.util.concurrent.ConcurrentHashMap
+
 private const val INSETS_TAG = "ImeWindowInsets"
+
+/**
+ * 冷启动首帧底部 inset 缓存：部分系统（Android 15/16 手势导航带系统 IME 按钮条）首帧
+ * `rootWindowInsets` 为空且 `NavigationBarFrame` 尚未完成 layout，导致首帧上报高度偏矮
+ * 28–52dp、二次绘制上跳后直接遮挡宿主输入框。按方向与导航模式缓存已实测的非零值作首帧预估。
+ */
+internal object ImeBottomInsetCache {
+    private val memory = ConcurrentHashMap<String, Int>()
+    private const val PREF_PREFIX = "ime_bottom_inset_cache_"
+
+    private fun key(landscape: Boolean, navMode: Int?, position: SettingsPreferences.KeyboardBottomPosition): String =
+        "${if (landscape) "land" else "port"}_${navMode ?: -1}_${position.name}"
+
+    fun get(
+        context: Context,
+        landscape: Boolean,
+        navMode: Int?,
+        position: SettingsPreferences.KeyboardBottomPosition,
+    ): Int? {
+        if (position == SettingsPreferences.KeyboardBottomPosition.FLUSH) return 0
+        val k = key(landscape, navMode, position)
+        memory[k]?.let { if (it > 0) return it }
+        val persisted = runCatching {
+            SettingsPreferences.getPrefsPublic(context).getInt("$PREF_PREFIX$k", 0)
+        }.getOrDefault(0)
+        return persisted.takeIf { it > 0 }?.also { memory[k] = it }
+    }
+
+    fun put(
+        context: Context,
+        landscape: Boolean,
+        navMode: Int?,
+        position: SettingsPreferences.KeyboardBottomPosition,
+        px: Int,
+    ) {
+        if (px <= 0 || position == SettingsPreferences.KeyboardBottomPosition.FLUSH) return
+        val k = key(landscape, navMode, position)
+        val prev = memory.put(k, px)
+        if (prev != px) {
+            runCatching {
+                SettingsPreferences.getPrefsPublic(context).edit().putInt("$PREF_PREFIX$k", px).apply()
+            }
+        }
+    }
+
+    fun clearForTests() {
+        memory.clear()
+    }
+}
+
+/**
+ * 固定键盘顶部 inset 计算（window 坐标 y）：
+ * 1) 优先用容器目标高度与窗口高度对齐，避免容器尚未 layout 或刚切高度时误用旧尺寸；
+ * 2) 当 `fixedCardBounds` 与当前 `decorView` 匹配有效时，绝不采用比容器顶部更低（数值更大）的过期
+ *    `cardTopPx`，彻底消除因陈旧 `fixedCardBounds` 少报高度导致宿主输入框被遮挡；
+ *    同时保持贴合，不增加多余空白。
+ */
+internal fun resolveFixedImeTopInsetPx(
+    windowHeightPx: Int,
+    containerTopPx: Int,
+    containerHeightPx: Int,
+    targetHeightPx: Int,
+    cardTopPx: Int?,
+    cardValidForDecor: Boolean,
+): Int = when {
+    containerHeightPx <= 0 && targetHeightPx > 0 ->
+        (windowHeightPx - targetHeightPx).coerceAtLeast(0)
+    targetHeightPx > 0 && targetHeightPx != containerHeightPx ->
+        (((containerTopPx + containerHeightPx).takeIf { it > 0 } ?: windowHeightPx) - targetHeightPx).coerceAtLeast(0)
+    cardValidForDecor && cardTopPx != null && cardTopPx > 0 ->
+        if (containerTopPx > 0) minOf(containerTopPx, cardTopPx) else cardTopPx.coerceAtLeast(0)
+    else ->
+        containerTopPx.coerceAtLeast(0)
+}
 
 /** 获取导航栏高度（dp）。 */
 internal fun tryGetNavBarHeightDp(context: Context, imeWindow: Window?): Int {
@@ -328,9 +404,10 @@ internal fun fixedKeyboardMinimumInsetPx(insets: WindowInsets, window: Window, n
  * 量一次输入法窗口底边离屏幕底边多远。窗口没铺到屏幕底边时，底下那条是系统画的，键盘这边的留白调到 0 也去不掉；
  * 这时去掉窗口底边的系统栏适配，让窗口铺到屏幕底边，之后照常按导航方式留位。返回量到的缺口（px）。
  */
-internal fun checkImeWindowReachesScreenBottom(window: Window): Int {
+/** 返回是否实际修改了窗口的 `fitInsetsSides`（修改后需失效旧卡片位置并重算布局/insets）。 */
+internal fun checkImeWindowReachesScreenBottom(window: Window): Boolean {
     val decor = window.decorView
-    if (!decor.isAttachedToWindow || decor.height <= 0) return 0
+    if (!decor.isAttachedToWindow || decor.height <= 0) return false
     val location = IntArray(2)
     decor.getLocationOnScreen(location)
     val gap = imeWindowBottomGapPx(screenBottomPx(window), location[1] + decor.height)
@@ -341,9 +418,10 @@ internal fun checkImeWindowReachesScreenBottom(window: Window): Int {
             attributes.fitInsetsSides = attributes.fitInsetsSides and bottom.inv()
             window.attributes = attributes
             Log.w(INSETS_TAG, "bottom-edge: window ends ${gap}px above the screen bottom, stop fitting the bottom bar")
+            return true
         }
     }
-    return gap
+    return false
 }
 
 /** 窗口底边离屏幕底边的缺口（px）；1 px 以内是取整误差，不算。 */

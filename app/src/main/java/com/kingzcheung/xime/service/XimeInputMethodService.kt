@@ -245,10 +245,22 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
 
     private fun wakeHiddenKeyboard() {
         mainHandler.removeCallbacks(quietHiddenKeyboard)
-        if (!hiddenQuiet) return
+        val wasQuiet = hiddenQuiet
         hiddenQuiet = false
-        if (::keyboardContainer.isInitialized) keyboardContainer.visibility = View.VISIBLE
-        lifecycleRegistry.currentState = if (inputLifecycleResumed) Lifecycle.State.RESUMED else Lifecycle.State.STARTED
+        if (wasQuiet) {
+            fixedCardBounds = null
+            fixedCardBoundsDecorHeight = 0
+            softEditorBoundsOnScreen = null
+            if (::keyboardContainer.isInitialized) {
+                keyboardContainer.visibility = View.VISIBLE
+                keyboardContainer.requestLayout()
+            }
+            lifecycleRegistry.currentState = if (inputLifecycleResumed) Lifecycle.State.RESUMED else Lifecycle.State.STARTED
+            window.window?.decorView?.let { decor ->
+                decor.rootWindowInsets?.let(::updateKeyboardBottomInsets)
+                decor.requestApplyInsets()
+            }
+        }
     }
 
     override val savedStateRegistry: SavedStateRegistry
@@ -339,25 +351,35 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     private fun suggestedBottomDp() = imeBottomSpaceDp(bottomInsetPxState.value, resources.displayMetrics.density)
 
     private fun updateKeyboardBottomInsets(insets: android.view.WindowInsets?) {
-        // 窗口切换时 null 是尚未上报，不代表系统栏已消失。首次出现按底部位置偏好保守估算，避免首帧过度撑高。
+        // 窗口切换时 null 是尚未上报，不代表系统栏已消失。冷启动首帧优先使用同方向+导航模式缓存，
+        // 避免 Android 15/16 手势导航 + 系统 IME 按钮条场景首帧低估 28–52dp 后二次上跳遮挡宿主输入框。
         if (insets == null && hasMeasuredBottomInsets) return
         val win = window.window
         val position = SettingsPreferences.keyboardBottomPosition(this)
+        val isLandscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val navMode = runCatching { android.provider.Settings.Secure.getInt(contentResolver, "navigation_mode") }.getOrNull()
+        val cachedFallbackPx = if (insets == null) {
+            ImeBottomInsetCache.get(this, isLandscape, navMode, position)
+        } else null
         val rawFallbackPx = (tryGetNavBarHeightDp(this, win) * resources.displayMetrics.density).roundToInt()
         val normal = if (insets != null) {
             extractBottomInset(insets, win)
         } else if (position == SettingsPreferences.KeyboardBottomPosition.FLUSH) {
             0
+        } else if (cachedFallbackPx != null) {
+            cachedFallbackPx
         } else if (position == SettingsPreferences.KeyboardBottomPosition.AUTO &&
             com.kingzcheung.xime.platform.AndroidPlatform.vendor != com.kingzcheung.xime.platform.DeviceVendor.OTHER &&
             gestureStripVerifiedVendor(com.kingzcheung.xime.platform.AndroidPlatform.vendor) &&
-            runCatching { android.provider.Settings.Secure.getInt(contentResolver, "navigation_mode") == 2 }.getOrDefault(false)) {
+            navMode == 2) {
             minOf(rawFallbackPx, (GESTURE_BAR_MAX_DP * resources.displayMetrics.density).roundToInt())
         } else {
             rawFallbackPx
         }
         if (insets != null) hasMeasuredBottomInsets = true
         val previousSuggestion = suggestedBottomDp()
+        val previousBottomPx = bottomInsetPxState.value
+        val previousFixedPx = fixedBottomInsetPxState.value
         bottomInsetPxState.value = normal
         // 底部是哪种导航只判断一次（决策表 classifyBottomNav），固定键盘、悬浮键盘和诊断行都用这一份。
         val reading = if (win != null && insets != null) readBottomNav(insets, this, win) else null
@@ -369,6 +391,14 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             floatingMinimumInsetPx(win, insets, normal, reading) else minimum
         fixedBottomInsetPxState.value = if (win != null && insets != null)
             fixedKeyboardBottomInsetPx(insets, win, normal, minimum) else normal
+        if (insets != null && reading != null && minimum > 0) {
+            ImeBottomInsetCache.put(this, reading.landscape, reading.navigationMode, position, minimum)
+        }
+        if (previousBottomPx != bottomInsetPxState.value || previousFixedPx != fixedBottomInsetPxState.value) {
+            fixedCardBounds = null
+            fixedCardBoundsDecorHeight = 0
+            if (::keyboardContainer.isInitialized) keyboardContainer.requestLayout()
+        }
         if (reading != null) SettingsPreferences.setKeyboardBottomDiagnostic(this, bottomNavDiagnostic(this, reading, position,
             SettingsPreferences.getKeyboardBottomAdjustmentDp(this), fixedBottomInsetPxState.value))
         // 设置页的「底部留白校准」看不到输入法窗口，记下这次量到的可调低范围，调低按到下限就停。
@@ -387,10 +417,16 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
      */
     private fun checkFixedKeyboardBottom(cardBottomInWindowPx: Int, expectedGapDp: Int) {
         val win = window.window ?: return
-        val windowGap = checkImeWindowReachesScreenBottom(win)
+        val fitChanged = checkImeWindowReachesScreenBottom(win)
+        if (fitChanged) {
+            fixedCardBounds = null
+            fixedCardBoundsDecorHeight = 0
+            if (::keyboardContainer.isInitialized) keyboardContainer.requestLayout()
+            win.decorView.requestApplyInsets()
+        }
         val cardGap = win.decorView.height - cardBottomInWindowPx
         val expected = (expectedGapDp * resources.displayMetrics.density).roundToInt()
-        FileLogger.d(TAG, "bottom-edge: windowGap=$windowGap cardGap=$cardGap expected=$expected " +
+        FileLogger.d(TAG, "bottom-edge: fitChanged=$fitChanged cardGap=$cardGap expected=$expected " +
             "minimum=${fixedMinimumInsetPxState.value} suggestion=${bottomInsetPxState.value}")
     }
 
@@ -626,6 +662,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     /** 悬浮卡片外四角角标把手（亮着时）：露在卡片外的部分也要能按到。 */
     private var floatingCornerHandleBounds: List<android.graphics.Rect> = emptyList()
     private var fixedCardBounds: android.graphics.Rect? = null
+    private var fixedCardBoundsDecorHeight: Int = 0
     /** 屏幕键盘时输入框在屏幕上的范围：弹键盘时向输入框要一次，不常驻监听。窄固定键盘据此判断有没有盖住输入框。 */
     private var softEditorBoundsOnScreen: EditorScreenBounds? = null
     private var keyboardGlassCard: android.graphics.Rect? = null
@@ -1917,8 +1954,10 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                     val cardHeightPx = bottom - top
                                     if (!state.isFloatingMode && !state.showKeyboardResize && cardHeightPx > 0) {
                                         val bounds = android.graphics.Rect(left, top, right, bottom)
-                                        if (fixedCardBounds != bounds) {
+                                        val decorHNow = window?.window?.decorView?.height ?: 0
+                                        if (fixedCardBounds != bounds || fixedCardBoundsDecorHeight != decorHNow) {
                                             fixedCardBounds = bounds
+                                            fixedCardBoundsDecorHeight = decorHNow
                                             keyboardContainer.requestLayout()
                                             checkFixedKeyboardBottom(bottom, activeBottomDp + contentBottomPaddingDp)
                                         }
@@ -2234,6 +2273,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     internal fun refreshKeyboardGeometry() {
         floatingCardBounds = null
         fixedCardBounds = null
+        fixedCardBoundsDecorHeight = 0
         hardwareToolbarBounds.value = null
         updateGlassSurface("hardware-toolbar", null)
         currentResolvedKeyboardSize = null
@@ -2486,8 +2526,28 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     /** 上一次开始输入时这个框要不要数字面板；只用来认出同一界面里数字框和文字框之间的切换（#333）。 */
     private var lastStartWantedNumberPanel: Boolean? = null
 
+    override fun onBindInput() {
+        super.onBindInput()
+        synchronized(trackedConnectionLock) { trackedConnection = null }
+        fixedCardBounds = null
+        fixedCardBoundsDecorHeight = 0
+        softEditorBoundsOnScreen = null
+    }
+
+    override fun onUnbindInput() {
+        super.onUnbindInput()
+        synchronized(trackedConnectionLock) { trackedConnection = null }
+        fixedCardBounds = null
+        fixedCardBoundsDecorHeight = 0
+        softEditorBoundsOnScreen = null
+        keyRouter.discardPendingCandidateCommit()
+    }
+
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
+        fixedCardBounds = null
+        fixedCardBoundsDecorHeight = 0
+        if (!restarting) softEditorBoundsOnScreen = null
         digitSeparatorGuess.reset()
         editorStartedAt = android.os.SystemClock.uptimeMillis()
         val preview = KeyboardPanelLaunch.isPreview(attribute, packageName)
@@ -2508,6 +2568,9 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         val resumingAfterLock = lockCompositionSuspended
         if (resumeCompositionAfterRestart(attribute, restarting, resumingAfterLock)) {
             lockCompositionSuspended = false
+            keyRouter.discardPendingCandidateCommitIfExpired(uiState.value.inputSessionId)
+            // 确保 InputConnection 包装与就绪态在宿主重启后仍有效。
+            currentInputConnection
             if (resumingAfterLock) {
                 setInputLifecycleResumed(true)
                 refreshLockResumedCandidates()
@@ -2667,6 +2730,9 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        fixedCardBounds = null
+        fixedCardBoundsDecorHeight = 0
+        keyRouter.discardPendingCandidateCommitIfExpired(uiState.value.inputSessionId)
         // 要弹出了：先恢复界面，这次输入框的状态变化马上重组，弹出的第一帧就是新的。
         // 窗口没跟着显示（少见）就过一会儿再静下来。
         wakeHiddenKeyboard()
@@ -2683,6 +2749,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         softEditorBoundsOnScreen = null
         requestSoftEditorBounds()
         applyWindowBackground()
+        window.window?.decorView?.rootWindowInsets?.let(::updateKeyboardBottomInsets)
+        if (::keyboardContainer.isInitialized) keyboardContainer.requestLayout()
         openPendingKeyboardPanel()
         // 通讯录插件：启用且授权时后台读入（只在内存），关了就丢掉。
         com.kingzcheung.xime.contacts.ContactSuggestions.sync(this)
@@ -2846,6 +2914,9 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         currentResolvedKeyboardSize = null
+        fixedCardBounds = null
+        fixedCardBoundsDecorHeight = 0
+        hasMeasuredBottomInsets = false
         hardwareToolbarBounds.value = null
         updateGlassSurface("hardware-toolbar", null)
         softEditorBoundsOnScreen = null
@@ -2890,6 +2961,14 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                     // 2) 窗口背景透明：键盘内容由 Compose 绘制，键盘上方露出应用内容而不是白色/主题色块；
                     // 3) 直角模式由 Compose 填充导航区；圆角模式保留透明并启用系统对比度保护。
                     androidx.core.view.WindowCompat.setDecorFitsSystemWindows(win, false)
+                    if (AndroidPlatform.windowInsetTypes) {
+                        val attrs = win.attributes
+                        val bottomSide = android.view.WindowInsets.Side.BOTTOM
+                        if (attrs.fitInsetsSides and bottomSide != 0) {
+                            attrs.fitInsetsSides = attrs.fitInsetsSides and bottomSide.inv()
+                            win.attributes = attrs
+                        }
+                    }
                     win.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
                     win.setDimAmount(0f)
                     if (AndroidPlatform.barContrast) {
@@ -3079,6 +3158,9 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     override fun onWindowHidden() {
         super.onWindowHidden()
         resizeInsetsFreeze.forget()
+        fixedCardBounds = null
+        fixedCardBoundsDecorHeight = 0
+        softEditorBoundsOnScreen = null
         backgroundMotionWindowShown.value = false
         imeWindowShown = false
         inputStallWatchdog?.stop()
@@ -3722,19 +3804,20 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                         .coerceAtLeast(0)
                 }
                 val card = fixedCardBounds
-                val topPx = when {
-                    keyboardContainer.height <= 0 && targetHeight > 0 ->
-                        (windowHeightPx - targetHeight).coerceAtLeast(0)
-                    targetHeight > 0 && targetHeight != keyboardContainer.height ->
-                        (((loc[1] + keyboardContainer.height).takeIf { it > 0 } ?: windowHeightPx) - targetHeight).coerceAtLeast(0)
-                    card != null && card.width() > 0 && card.top > 0 ->
-                        card.top.coerceAtLeast(0)
-                    else -> loc[1].coerceAtLeast(0)
-                }
+                val cardValidForDecor = card != null && card.width() > 0 && card.top > 0 &&
+                    (fixedCardBoundsDecorHeight == 0 || fixedCardBoundsDecorHeight == decorH)
+                val topPx = resolveFixedImeTopInsetPx(
+                    windowHeightPx = windowHeightPx,
+                    containerTopPx = loc[1],
+                    containerHeightPx = keyboardContainer.height,
+                    targetHeightPx = targetHeight,
+                    cardTopPx = card?.top,
+                    cardValidForDecor = cardValidForDecor,
+                )
                 // 键盘比窗口窄、输入框整个在卡片左边或右边（如旁边的小窗）：没盖住它，跟悬浮键盘一样报「不占地方」，
                 // 小窗和应用都留在原处。系统只收一条顶线、不收左右范围，报了顶线就会把整屏宽度都当成被盖住。
                 val editor = softEditorBoundsOnScreen
-                val editorBeside = card != null && editor != null && run {
+                val editorBeside = cardValidForDecor && card != null && editor != null && run {
                     val decorOnScreen = IntArray(2)
                     window.window?.decorView?.getLocationOnScreen(decorOnScreen)
                     narrowKeyboardLeavesEditorUncovered(card.left, card.right, keyboardContainer.width,
@@ -3743,6 +3826,12 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 }
                 val tabReserve = com.kingzcheung.xime.ui.keyboard.PreeditTabInsets.reservePx
                 val reportedTop = if (editorBeside) windowHeightPx else (topPx - tabReserve).coerceAtLeast(0)
+                if (Log.isLoggable("CyIMEInsets", Log.DEBUG)) {
+                    Log.d("CyIMEInsets", "fixed decorH=$decorH containerTop=${loc[1]} containerH=${keyboardContainer.height} " +
+                        "targetH=$targetHeight cardTop=${card?.top} cardDecorH=$fixedCardBoundsDecorHeight " +
+                        "bottomPx=${fixedBottomInsetPxState.value} minPx=${fixedMinimumInsetPxState.value} " +
+                        "tabReserve=$tabReserve editorBeside=$editorBeside reportedTop=$reportedTop")
+                }
                 outInsets.contentTopInsets = reportedTop
                 outInsets.visibleTopInsets = reportedTop
                 // Transparent side gutters must not swallow touches to the host app.
@@ -3826,6 +3915,20 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     internal fun submitText(text: String, caret: CommitCaret = CommitCaret.NONE): TextCommitResult {
         InputCommandOwner.requireOwner().requireCurrent(inputReadiness, uiState.value.inputSessionId)
         return commitTextAndPredict(text, false, caret = caret)
+    }
+
+    /**
+     * 当宿主因组合区脏状态或刚切换连接首次拒收提交时，清理组合态并刷新原生 InputConnection 后重试一次。
+     * 只在主线程执行；仍被拒收则返回 REJECTED/NO_CONNECTION，绝不吞错。
+     */
+    internal fun recoverAndRetryCommit(text: String, caret: CommitCaret = CommitCaret.NONE, isPrivate: Boolean = false): TextCommitResult {
+        check(Looper.myLooper() == Looper.getMainLooper()) { "Commit recovery belongs to Main" }
+        synchronized(trackedConnectionLock) { trackedConnection = null }
+        val fresh = currentInputConnection ?: return TextCommitResult.NO_CONNECTION
+        runCatching { fresh.finishComposingText() }
+        inlineComposition.ended()
+        FileLogger.w("InputLifecycle", "retrying rejected commit on refreshed connection: session=${uiState.value.inputSessionId}")
+        return if (isPrivate) submitPrivateText(text, caret) else submitText(text, caret)
     }
 
     /**
@@ -3953,7 +4056,12 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             com.kingzcheung.xime.settings.PhraseLineBreaks.STORED in text && !isPaste -> connection.commitPhraseLines(delivered)
             else -> connection.commitText(if (isPaste) delivered else withTextLocale(delivered), 1)
         }
-        if (!committed) return TextCommitResult.REJECTED
+        if (!committed) {
+            inlineComposition.ended()
+            synchronized(trackedConnectionLock) { trackedConnection = null }
+            FileLogger.w("InputLifecycle", "commitText rejected by host: hasIC=true session=${uiState.value.inputSessionId} len=${delivered.length}")
+            return TextCommitResult.REJECTED
+        }
         if (inlineComposition.text != null) inlineComposition.ended()
         if (isSensitive || isSecretEditor()) return TextCommitResult.ACCEPTED_HOST
         typingStatsSource().let { source ->

@@ -389,6 +389,29 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         service.uiState.value = service.uiState.value.copy(rejectedCommitText = null)
     }
 
+    internal fun discardPendingCandidateCommitIfExpired(currentSessionId: Long, nowUptimeMs: Long = android.os.SystemClock.uptimeMillis()): Boolean {
+        val pending = pendingCandidateCommit ?: return false
+        if (!service.inputReadiness.accepts(pending.owner.admission) || pending.isExpiredFor(currentSessionId, nowUptimeMs)) {
+            discardPendingCandidateCommit()
+            return true
+        }
+        return false
+    }
+
+    /**
+     * 新输入动作到来时（按键 / 退格 / 点候选）：清理已过期或被用户主动输入覆盖的待重投状态，
+     * 防止某一次宿主偶发拒收 commitText 后锁死整场打字会话。
+     */
+    private fun clearPendingCommitForContinuedInput(): Boolean {
+        val pending = pendingCandidateCommit ?: return false
+        val now = android.os.SystemClock.uptimeMillis()
+        if (!discardPendingCandidateCommitIfExpired(service.uiState.value.inputSessionId, now)) {
+            FileLogger.w("InputLifecycle", "clearing pendingCandidateCommit on continued user input")
+            discardPendingCandidateCommit()
+        }
+        return true
+    }
+
     internal fun retryRejectedCommit() {
         val pending = pendingCandidateCommit ?: return
         if (!service.inputReadiness.accepts(pending.owner.admission) ||
@@ -837,10 +860,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
     internal fun handleKeyPress(key: String, isShifted: Boolean,
         languageSwitchMode: com.kingzcheung.xime.settings.LanguageSwitchMode? = null,
         mergedKey: Boolean = false) {
-        if (hasPendingCandidateCommit) {
-            service.noteInputDropped("key_pending_commit")
-            return
-        }
+        clearPendingCommitForContinuedInput()
         val inherited = InputCommandOwner.current.get()
         if (inherited != null) {
             inherited.requireCurrent(service.inputReadiness, service.uiState.value.inputSessionId)
@@ -1008,7 +1028,9 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         service.inputCommands.submit(inputContext, kind = latencyKind) command@{
             KeyLatencyProbe.started()
             InputCommandOwner.requireOwner().requireCurrent(service.inputReadiness, service.uiState.value.inputSessionId)
-            if (!service.inputReadiness.accepts(admission) || hasPendingCandidateCommit) return@command
+            if (!service.inputReadiness.accepts(admission)) return@command
+            discardPendingCandidateCommitIfExpired(service.uiState.value.inputSessionId)
+            if (hasPendingCandidateCommit) return@command
             if (service.lastClearedComposition != null && (key.length == 1 || key in setOf("enter", "space", "clear_composition"))) {
                 service.lastClearedComposition = null
                 service.rimeEngine.discardClearUndo()
@@ -2075,6 +2097,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         // Keep this physical action at its original position, including D-D-A and D-A-D.
         val hold = com.kingzcheung.xime.keyboard.RepeatInput.current.get()
         if (hold != null && !hold.acquire()) return
+        clearPendingCommitForContinuedInput()
         val queuedAt = if (KeyLatencyProbe.enabled) android.os.SystemClock.uptimeMillis() else 0L
         postRimeJob("delete") {
             val startedAt = if (queuedAt != 0L) android.os.SystemClock.uptimeMillis() else 0L
@@ -2327,6 +2350,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         service.deepSeekCoordinator.cancelAll()
         InputCommandOwner.requireOwner().requireCurrent(service.inputReadiness, service.uiState.value.inputSessionId)
         if (usesDirectFieldInput) return
+        discardPendingCandidateCommitIfExpired(service.uiState.value.inputSessionId)
         if (hasPendingCandidateCommit) return
         val displayed = service.candidateState.value
         val sameCompItem = snapshot.isSameCompositionAs(displayed) &&
@@ -2599,17 +2623,23 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         deliverCandidateCommit(PendingCandidateCommit(InputCommandOwner.requireOwner(), text, t9, learnSelection = false,
             caret = caret, isPrivate = isPrivate))
 
-    private suspend fun deliverCandidateCommit(pending: PendingCandidateCommit): TextCommitResult =
-        pending.deliver(
+    private suspend fun deliverCandidateCommit(pending: PendingCandidateCommit): TextCommitResult {
+        val stamped = if (pending.createdAtUptimeMs == 0L) pending.copy(createdAtUptimeMs = android.os.SystemClock.uptimeMillis()) else pending
+        return stamped.deliver(
             submit = { text -> withEditor {
                 val previousText = service.predictionManager.lastCommittedText
-                val outcome = if (pending.isPrivate) {
-                    service.submitPrivateText(text, pending.caret)
+                val firstOutcome = if (stamped.isPrivate) {
+                    service.submitPrivateText(text, stamped.caret)
                 } else {
-                    service.submitText(text, pending.caret)
+                    service.submitText(text, stamped.caret)
+                }
+                val outcome = if (firstOutcome == TextCommitResult.REJECTED && stamped.retryCount == 0 && service.currentInputConnection != null) {
+                    service.recoverAndRetryCommit(text, stamped.caret, stamped.isPrivate)
+                } else {
+                    firstOutcome
                 }
                 if (outcome.accepted) {
-                    if (!pending.isPrivate && pending.learnSelection && previousText.isNotEmpty() && service.isChineseMode &&
+                    if (!stamped.isPrivate && stamped.learnSelection && previousText.isNotEmpty() && service.isChineseMode &&
                         SettingsPreferences.isSmartPredictionEnabled(service) && AssociationManager.isInitialized()) {
                         service.predictionManager.recordInputPair(previousText.last().toString(), text)
                     }
@@ -2631,7 +2661,10 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                 outcome
             } },
             rejected = { withEditor {
-                pendingCandidateCommit = it
+                pendingCandidateCommit = it.copy(
+                    createdAtUptimeMs = android.os.SystemClock.uptimeMillis(),
+                    retryCount = it.retryCount + 1,
+                )
                 service.uiState.value = service.uiState.value.copy(rejectedCommitText = it.text)
                 FileLogger.w("InputLatency", "candidate commit not accepted: retained for retry")
             } },
@@ -2643,6 +2676,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                 if (it.t9) service.rimeEngine.clearQueuedT9Composition() else service.rimeEngine.clearQueuedComposition()
             },
         )
+    }
     
     /**
      * 输入态判定（clear_all 与 undo_clear 共用）。
