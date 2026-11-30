@@ -9,6 +9,10 @@ import com.kingzcheung.xime.keyboard.TouchProbabilityModel
 import com.kingzcheung.xime.keyboard.VolareTouchSession
 import com.kingzcheung.xime.keyboard.encodeLetterNeighbors
 import com.kingzcheung.xime.keyboard.letterNeighborsForEngine
+import com.kingzcheung.xime.service.CandidateOrigin
+import com.kingzcheung.xime.service.CandidateSnapshot
+import com.kingzcheung.xime.service.CandidateType
+import com.kingzcheung.xime.service.UnifiedCandidate
 import com.kingzcheung.xime.settings.SpellingPatches
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
@@ -246,33 +250,39 @@ class Phase2cStepProfilerAndroidTest {
             engine.configureXiaoheShadowV2(beamWidth = 96, maxEdits = 2, budgetMicros = 0L, enabledMask = 0x7F)
             XiaoheCorrectionEngine.mode = XiaoheCorrectionEngine.CorrectionMode.SHADOW_ONLY
 
+            val onlySplit = args.getString("phase2c_only_split") ?: ""
+            val runSamples = if (onlySplit.isEmpty()) samples else samples.filter { it.split == onlySplit }
+
             data class EvalRow(
                 val s: BenchSample,
                 val baseTop1: String,
                 val prodT1: Boolean,
-                val mergedT1: Boolean,
-                val mergedT3: Boolean,
+                val rerankT1: Boolean,
+                val rerankT3: Boolean,
                 val standT1: Boolean,
                 val standT3: Boolean,
                 val recall: Boolean,
                 val promotedCorr: Boolean,
+                val decisionReason: String,
+                val dupCount: Int,
                 val v2: XiaoheCorrectionEngine.XiaoheShadowV2Result?,
             )
 
-            val rows = ArrayList<EvalRow>(samples.size)
+            val rows = ArrayList<EvalRow>(runSamples.size)
             val calDisplacedAudit = JSONArray()
-            val v2TotalUs = ArrayList<Long>(samples.size)
-            val v2WsUs = ArrayList<Long>(samples.size)
-            val v2LatUs = ArrayList<Long>(samples.size)
-            val v2DictUs = ArrayList<Long>(samples.size)
-            val v2NgUs = ArrayList<Long>(samples.size)
-            val v2PruneUs = ArrayList<Long>(samples.size)
-            val v2DedupUs = ArrayList<Long>(samples.size)
-            val v2SnapUs = ArrayList<Long>(samples.size)
-            val beamExpList = ArrayList<Int>(samples.size)
-            val wsLookupList = ArrayList<Int>(samples.size)
+            val v2TotalUs = ArrayList<Long>(runSamples.size)
+            val v2WsUs = ArrayList<Long>(runSamples.size)
+            val v2LatUs = ArrayList<Long>(runSamples.size)
+            val v2DictUs = ArrayList<Long>(runSamples.size)
+            val v2NgUs = ArrayList<Long>(runSamples.size)
+            val v2PruneUs = ArrayList<Long>(runSamples.size)
+            val v2DedupUs = ArrayList<Long>(runSamples.size)
+            val v2SnapUs = ArrayList<Long>(runSamples.size)
+            val beamExpList = ArrayList<Int>(runSamples.size)
+            val wsLookupList = ArrayList<Int>(runSamples.size)
 
-            for (s in samples) {
+            var compSeq = 0L
+            for (s in runSamples) {
                 engine.clearQueuedComposition()
                 VolareTouchSession.clear()
                 VolareTouchSession.updateRects(rects)
@@ -299,37 +309,59 @@ class Phase2cStepProfilerAndroidTest {
                 val comp = engine.setInputAndGetComposition(s.inputKeys)!!
                 val baseRime = comp.candidates.take(12).toList()
                 val baseTop1 = baseRime.firstOrNull()?.text.orEmpty()
+                val safeLeft = CorrectionLeftContext.sanitizeCodePointSuffix(s.leftContext, 16)
                 val (sv2, diag) = XiaoheCorrectionEngine.evaluateShadowV2ReadOnly(
                     engine, context, obs, s.inputKeys, baseTop1,
-                    CorrectionLeftContext.sanitizeCodePointSuffix(s.leftContext, 16), comp.engineRevision, 8
+                    safeLeft, comp.engineRevision, 8
                 )
                 assertFalse(diag.staleRejected)
                 val allowCase = s.stratum == "S6_EN_MIXED"
                 val prodT1 = matchesAcceptable(baseTop1, s.acceptableTop1, allowCase)
 
-                val validShadow = sv2?.candidates?.filter { XiaoheCorrectionEngine.isPureHanziCandidate(it.text) }.orEmpty()
-                val keepRimeTop = sv2 == null || validShadow.isEmpty() || sv2.englishGuardTriggered ||
-                    XiaoheCorrectionEngine.shouldPreserveEnglishTopCandidate(baseRime.firstOrNull(), s.inputKeys, sv2.exactPathValid) ||
-                    (!sv2.top1IsCorrection && sv2.exactPathValid && XiaoheCorrectionEngine.isPureHanziCandidate(baseTop1))
-
-                val merged = LinkedHashSet<String>()
-                var promotedCorr = false
-                if (keepRimeTop) {
-                    baseRime.forEach { merged.add(it.text) }
-                    validShadow.forEach { merged.add(it.text) }
-                } else {
-                    validShadow.forEach { merged.add(it.text) }
-                    baseRime.forEach { merged.add(it.text) }
-                    promotedCorr = validShadow.first().isCorrected && merged.firstOrNull() == validShadow.first().text
+                compSeq++
+                val snapItems = baseRime.mapIndexed { idx, rc ->
+                    UnifiedCandidate(
+                        id = CandidateSnapshot.stableId(compSeq, CandidateOrigin.RIME, CandidateType.CHINESE, idx, rc.text),
+                        displayText = rc.text,
+                        commitText = rc.text,
+                        comment = rc.comment,
+                        engineIndex = idx,
+                    )
                 }
-                val mergedList = merged.toList()
-                val mergedT1 = mergedList.firstOrNull()?.let { matchesAcceptable(it, s.acceptableTop1, allowCase) } == true
-                val mergedT3 = mergedList.take(3).any { matchesAcceptable(it, s.acceptableTop1, allowCase) }
+                val baseSnapshot = CandidateSnapshot(
+                    compositionRevision = compSeq,
+                    candidateRevision = comp.engineRevision,
+                    engineRevision = comp.engineRevision,
+                    inputText = s.inputKeys,
+                    items = snapItems,
+                )
+                val learnedTexts = baseRime.filter { it.learned }.mapTo(HashSet()) { it.text }
+                val corrMarks = baseRime.filter { CorrectionMarks.isValidMarks(it.correction) }
+                    .associate { it.text to it.correction }
+
+                val decision = ShadowCandidateReranker.rerank(
+                    ShadowCandidateReranker.ShadowRerankInput(
+                        inputKeys = s.inputKeys,
+                        baseSnapshot = baseSnapshot,
+                        learnedTexts = learnedTexts,
+                        rimeCorrectionMarks = corrMarks,
+                        shadowV2 = sv2,
+                        touchObservations = obs,
+                        leftContext = safeLeft,
+                        compositionRevision = compSeq,
+                        candidateRevision = comp.engineRevision,
+                    )
+                )
+                val rerankTexts = decision.candidates.map { it.candidateText }
+                val dupCnt = rerankTexts.size - rerankTexts.toSet().size
+                val promotedCorr = !decision.preservedBaseTop1
+                val rerankT1 = rerankTexts.firstOrNull()?.let { matchesAcceptable(it, s.acceptableTop1, allowCase) } == true
+                val rerankT3 = rerankTexts.take(3).any { matchesAcceptable(it, s.acceptableTop1, allowCase) }
                 val standT1 = sv2?.candidates?.firstOrNull()?.text?.let { matchesAcceptable(it, s.acceptableTop1, allowCase) } == true
                 val standT3 = sv2?.candidates?.take(3)?.any { matchesAcceptable(it.text, s.acceptableTop1, allowCase) } == true
                 val recall = sv2?.candidates?.any { matchesAcceptable(it.text, s.acceptableTop1, allowCase) } == true
 
-                if (s.split == "calibration" && prodT1 && !mergedT1) {
+                if (s.split == "calibration" && prodT1 && !rerankT1) {
                     calDisplacedAudit.put(
                         JSONObject()
                             .put("id", s.id)
@@ -337,14 +369,15 @@ class Phase2cStepProfilerAndroidTest {
                             .put("error_type", s.errorType)
                             .put("input_keys", s.inputKeys)
                             .put("base_top1", baseTop1)
-                            .put("shadow_top1", sv2?.candidates?.firstOrNull()?.text.orEmpty())
+                            .put("reranked_top1", rerankTexts.firstOrNull().orEmpty())
+                            .put("decision_reason", decision.decisionReason)
                             .put("exact_path_valid", sv2?.exactPathValid == true)
                             .put("top1_is_corr", sv2?.top1IsCorrection == true)
                             .put("primary_edit", sv2?.candidates?.firstOrNull()?.primaryEditType.orEmpty())
                     )
                 }
 
-                rows.add(EvalRow(s, baseTop1, prodT1, mergedT1, mergedT3, standT1, standT3, recall, promotedCorr, sv2))
+                rows.add(EvalRow(s, baseTop1, prodT1, rerankT1, rerankT3, standT1, standT3, recall, promotedCorr, decision.decisionReason, dupCnt, sv2))
                 sv2?.let {
                     v2TotalUs.add(it.perf.totalUs)
                     v2WsUs.add(it.perf.wordSourceLookupUs)
@@ -362,23 +395,47 @@ class Phase2cStepProfilerAndroidTest {
             fun aggSplit(sub: List<EvalRow>): JSONObject {
                 val n = sub.size.coerceAtLeast(1)
                 val clean = sub.filter { it.s.errorType == "clean_word" || it.s.errorType == "hard_negative_clean" }
-                val cleanFcr = clean.count { it.promotedCorr && !it.mergedT1 }
+                val cleanFcr = clean.count { it.promotedCorr && !it.rerankT1 }
                 val baseCorrect = sub.filter { it.prodT1 }
-                val displaced = baseCorrect.count { !it.mergedT1 }
+                val displaced = baseCorrect.count { !it.rerankT1 }
                 val s1Exact = sub.filter { it.s.stratum == "S1_CLEAN_XIAOHE" }
                 val s6 = sub.filter { it.s.stratum == "S6_EN_MIXED" }
+                val candTot = sub.sumOf { it.v2?.candidates?.size ?: 0 }.coerceAtLeast(1)
+                val inVocab = sub.sumOf { it.v2?.candidates?.count { c -> c.score.ngramInVocab } ?: 0 }
+                val biHit = sub.sumOf { it.v2?.candidates?.count { c -> c.score.ngramBigramHit } ?: 0 }
+                val triHit = sub.sumOf { it.v2?.candidates?.count { c -> c.score.ngramTrigramHit } ?: 0 }
+                val bySt = JSONObject()
+                sub.groupBy { it.s.stratum }.toSortedMap().forEach { (st, grp) ->
+                    val gn = grp.size.coerceAtLeast(1)
+                    bySt.put(st, JSONObject()
+                        .put("count", grp.size)
+                        .put("prod_top1_pct", 100.0 * grp.count { it.prodT1 } / gn)
+                        .put("standalone_top1_pct", 100.0 * grp.count { it.standT1 } / gn)
+                        .put("real_reranker_top1_pct", 100.0 * grp.count { it.rerankT1 } / gn)
+                        .put("real_reranker_top3_pct", 100.0 * grp.count { it.rerankT3 } / gn)
+                        .put("displaced_correct_base", grp.count { it.prodT1 && !it.rerankT1 })
+                    )
+                }
+                val reasonCounts = JSONObject()
+                sub.groupingBy { it.decisionReason }.eachCount().toSortedMap().forEach { (k, v) -> reasonCounts.put(k, v) }
                 return JSONObject()
                     .put("count", sub.size)
                     .put("standalone_top1_pct", 100.0 * sub.count { it.standT1 } / n)
                     .put("standalone_top3_pct", 100.0 * sub.count { it.standT3 } / n)
                     .put("candidate_recall_pct", 100.0 * sub.count { it.recall } / n)
-                    .put("merged_top1_pct", 100.0 * sub.count { it.mergedT1 } / n)
-                    .put("merged_top3_pct", 100.0 * sub.count { it.mergedT3 } / n)
+                    .put("real_reranker_top1_pct", 100.0 * sub.count { it.rerankT1 } / n)
+                    .put("real_reranker_top3_pct", 100.0 * sub.count { it.rerankT3 } / n)
                     .put("clean_fcr_pct", if (clean.isEmpty()) 0.0 else 100.0 * cleanFcr / clean.size)
                     .put("correct_base_displacement_count", displaced)
                     .put("correct_base_displacement_pct", if (baseCorrect.isEmpty()) 0.0 else 100.0 * displaced / baseCorrect.size)
-                    .put("s1_preservation_pct", if (s1Exact.isEmpty()) 100.0 else 100.0 * s1Exact.count { it.mergedT1 || it.v2?.top1IsCorrection != true } / s1Exact.size)
+                    .put("s1_preservation_pct", if (s1Exact.isEmpty()) 100.0 else 100.0 * s1Exact.count { !it.promotedCorr } / s1Exact.size)
                     .put("s6_preservation_pct", if (s6.isEmpty()) 100.0 else 100.0 * s6.count { !it.promotedCorr } / s6.size)
+                    .put("duplicate_candidates_total", sub.sumOf { it.dupCount })
+                    .put("ngram_in_vocab_pct", 100.0 * inVocab / candTot)
+                    .put("ngram_bigram_coverage_pct", 100.0 * biHit / candTot)
+                    .put("ngram_trigram_coverage_pct", 100.0 * triHit / candTot)
+                    .put("by_stratum", bySt)
+                    .put("decision_reasons", reasonCounts)
             }
 
             val wsStats = JSONObject(engine.getXiaoheWordSourceStatsJson())

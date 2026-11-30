@@ -56,6 +56,13 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
     @Volatile internal var candidateOptionsDirty: Boolean = true
     @Volatile private var lastCandidateOptionsScheme: InputScheme? = null
 
+    internal val shadowCoordinator = com.kingzcheung.xime.rime.XiaoheShadowCoordinator(
+        hasPendingUserInput = { service.inputCommands.hasPendingCommands },
+        currentRevisionProvider = {
+            currentCompositionRevision to service.candidateState.value.candidateRevision
+        },
+    )
+
     private data class CompositionKey(
         val sessionId: Long,
         val schemaId: String,
@@ -1010,6 +1017,43 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
                 candRev = finalSnapshot.candidateRevision,
                 candidateCount = finalTexts.size,
                 scheme = service.uiState.value.currentSchemaId,
+            )
+        }
+        shadowCoordinator.onActiveRevisionChanged(compRev, finalSnapshot.candidateRevision)
+        if (com.kingzcheung.xime.rime.XiaoheShadowCoordinator.shadowObserverEnabledForDiagnostics &&
+            !isT9Schema &&
+            !isAsciiMode &&
+            isComposing &&
+            effectiveInput.length >= 2 &&
+            finalTexts.isNotEmpty() &&
+            service.uiState.value.currentSchemaId == "double_pinyin_flypy" &&
+            !service.isSecretEditor() &&
+            !com.kingzcheung.xime.settings.IncognitoState.active
+        ) {
+            val safeLeft = com.kingzcheung.xime.rime.CorrectionLeftContext.sanitizeCodePointSuffix(
+                service.predictionManager.lastCommittedText,
+                16,
+            )
+            val obs = com.kingzcheung.xime.keyboard.VolareTouchSession.snapshotObservations(
+                effectiveInput,
+                com.kingzcheung.xime.keyboard.InputPosture.PORTRAIT_TWO_HAND,
+                com.kingzcheung.xime.rime.PersonalizationMode.SHADOW_ONLY,
+            )
+            val learnedSnapshot = service.candidateState.value.learnedCandidates
+            shadowCoordinator.submit(
+                com.kingzcheung.xime.rime.XiaoheShadowCoordinator.ShadowTask(
+                    appContext = service.applicationContext,
+                    engine = service.rimeEngine,
+                    inputKeys = effectiveInput,
+                    baseSnapshot = finalSnapshot,
+                    learnedTexts = learnedSnapshot,
+                    rimeCorrectionMarks = correctedMap,
+                    observations = obs,
+                    leftContext = safeLeft,
+                    compositionRevision = compRev,
+                    candidateRevision = finalSnapshot.candidateRevision,
+                    engineRevision = result.engineRevision,
+                )
             )
         }
         if (service.uiState.value.isAsciiMode != isAsciiMode) {
