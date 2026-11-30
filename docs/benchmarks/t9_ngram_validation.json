@@ -1,0 +1,40 @@
+{
+  "model_metadata": {
+    "v2_version": 2, "v2_words": 60002,
+    "v3_version": 3, "v3_words": 60002,
+    "repeated_open_same_ptr": true,
+    "negative_cache_persists_after_file_created": true,
+    "concurrent_threads_consistent": true,
+    "survives_release_resident_pages": true,
+    "production_t9_ngram_bundled_in_apk": false
+  },
+  "context_and_oov_behavior": {
+    "word_wanshang_id": 79,
+    "start_no_bos": -8.78125,
+    "start_with_bos": -8.49414,
+    "bigram_jintian_wanshang": -8.97852,
+    "trigram_women_jintian_wanshang": -8.97852,
+    "oov_phrase_id": -1,
+    "oov_decomposed_parts": 4,
+    "oov_chain_score": -18.2783,
+    "sentence_chain_v2": -10.739,
+    "sentence_chain_v3": -10.7393
+  },
+  "dictionary_totals": {
+    "base_entries": 531524, "base_total_raw_weight": 3.54827e+09, "base_lnZ_minus_ln1e8": 3.56905,
+    "single_8105_entries": 8757, "single_8105_total_raw_weight": 1.59732e+09,
+    "cyime_terms_entries": 1368, "cyime_terms_total_raw_weight": 1.68406e+06
+  },
+  "scale_comparison_samples": [
+    {"category": "1_char_high", "text": "的", "raw_weight": 7.10628e+07, "rime_dict_weight_ln_minus_kS": -0.341606, "normalized_base_unigram_ln": -3.91065, "ngram_id": 0, "t9_ngram_start_or_chain_ln": -11.8838, "userdb_sim_weight_ln": -99},
+    {"category": "1_char_mid", "text": "把", "raw_weight": 3.70264e+06, "rime_dict_weight_ln_minus_kS": -3.29612, "normalized_base_unigram_ln": -6.86517, "ngram_id": 14, "t9_ngram_start_or_chain_ln": -11.8838, "userdb_sim_weight_ln": -99},
+    {"category": "2_char_high", "text": "我们", "raw_weight": 3.50017e+06, "rime_dict_weight_ln_minus_kS": -3.35236, "normalized_base_unigram_ln": -6.9214, "ngram_id": 15, "t9_ngram_start_or_chain_ln": -8.19531, "userdb_sim_weight_ln": -99},
+    {"category": "2_char_mid", "text": "问题", "raw_weight": 1.22402e+06, "rime_dict_weight_ln_minus_kS": -4.40303, "normalized_base_unigram_ln": -7.97207, "ngram_id": 183, "t9_ngram_start_or_chain_ln": -9.11621, "userdb_sim_weight_ln": -99},
+    {"category": "2_char_low", "text": "跟手", "raw_weight": 2509, "rime_dict_weight_ln_minus_kS": -10.593, "normalized_base_unigram_ln": -14.1621, "ngram_id": 59756, "t9_ngram_start_or_chain_ln": -11.2822, "userdb_sim_weight_ln": -99},
+    {"category": "3_4_char_phrase", "text": "越来越好", "raw_weight": 83989, "rime_dict_weight_ln_minus_kS": -7.08224, "normalized_base_unigram_ln": -10.6513, "ngram_id": 7877, "t9_ngram_start_or_chain_ln": -10.9062, "userdb_sim_weight_ln": -99},
+    {"category": "3_4_char_phrase", "text": "输入法", "raw_weight": 112517, "rime_dict_weight_ln_minus_kS": -6.78982, "normalized_base_unigram_ln": -10.3589, "ngram_id": 6002, "t9_ngram_start_or_chain_ln": -10.5625, "userdb_sim_weight_ln": -99},
+    {"category": "oov_user_entry", "text": "伏拉雷输入法", "raw_weight": 0, "rime_dict_weight_ln_minus_kS": -99, "normalized_base_unigram_ln": -99, "ngram_id": -1, "t9_ngram_start_or_chain_ln": -18.2783, "userdb_sim_weight_ln": -6.90776},
+    {"category": "google_pinyin_cell", "text": "云计算集群", "raw_weight": 50000, "rime_dict_weight_ln_minus_kS": -7.6009, "normalized_base_unigram_ln": -11.1699, "ngram_id": -1, "t9_ngram_start_or_chain_ln": -24.9111, "userdb_sim_weight_ln": -99},
+    {"category": "google_pinyin_cell", "text": "自定义热词", "raw_weight": 120, "rime_dict_weight_ln_minus_kS": -13.6332, "normalized_base_unigram_ln": -17.2022, "ngram_id": -1, "t9_ngram_start_or_chain_ln": -36.7568, "userdb_sim_weight_ln": -99}
+  ]
+}
