@@ -14,6 +14,10 @@ data class CandidateAction(
     val engineIndex: Int,
     val commitText: String,
     val isPrivate: Boolean = false,
+    val type: CandidateType = CandidateType.CHINESE,
+    val anchorText: String = "",
+    val replaceComposition: Boolean = true,
+    val emojiRecord: String? = null,
 ) {
     val isPluginCandidate: Boolean get() = engineIndex < 0
 

@@ -130,6 +130,13 @@ class CellDictionaryStore(val directory: File) {
     fun englishWords(id: String): List<String> = englishFile(id).takeIf { it.isFile }?.readLines()
         ?.filter { it.isNotBlank() }.orEmpty()
 
+    /** 若英文词索引已在内存中就绪则零阻塞直接查询，未就绪返回 null 由调用方走 IO。 */
+    fun englishCompletionsFast(prefix: String, limit: Int): List<String>? {
+        if (prefix.isEmpty() || limit <= 0) return emptyList()
+        val words = englishIndex?.takeIf { it.first == directory }?.second ?: return null
+        return searchEnglishWords(words, prefix, limit)
+    }
+
     /** Only applied dictionaries feed the independent English keyboard. Sort once, then binary-search per key. */
     fun englishCompletions(prefix: String, limit: Int): List<String> {
         if (prefix.isEmpty() || limit <= 0) return emptyList()
@@ -141,6 +148,11 @@ class CellDictionaryStore(val directory: File) {
                 active
             }
         }
+        return searchEnglishWords(words, prefix, limit)
+    }
+
+    private fun searchEnglishWords(words: List<String>, prefix: String, limit: Int): List<String> {
+        if (words.isEmpty()) return emptyList()
         val index = words.binarySearch(prefix, String.CASE_INSENSITIVE_ORDER)
         val first = if (index < 0) -index - 1 else index
         val result = ArrayList<String>()

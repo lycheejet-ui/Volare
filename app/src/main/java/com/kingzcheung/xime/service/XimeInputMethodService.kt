@@ -1179,6 +1179,10 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                     withContext(Dispatchers.IO) {
                         sessionController.restorePersistedSchemaOptions()
                         rimeEngine.ensureXiaoheLexiconLoaded()
+                        if (SettingsPreferences.isSmartPredictionEnabled(this@XimeInputMethodService)) {
+                            com.kingzcheung.xime.association.AssociationManager.initialize(this@XimeInputMethodService)
+                        }
+                        com.kingzcheung.xime.association.AssociationService.initialize(this@XimeInputMethodService)
                     }
                     val ascii = editorInputPolicy.engineAsciiOverride() ?: rimeEngine.isAsciiMode()
                     uiState.value = uiState.value.copy(isAsciiMode = ascii)
@@ -2672,6 +2676,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         backgroundMotionGame.value = com.kingzcheung.xime.settings.BackgroundMotionPreferences.read(this).enabled &&
             isGamePackage(info?.packageName)
         KeyLatencyProbe.refresh(window.window)
+        CandidateLatencyTracker.refreshLoggable()
         sessionController.ensurePersonalizationStoresLoaded()
         DictionaryPrefetch.onShow(this, serviceScope, rimeEngine)
         info?.let { updateEnterKeyText(it) }
@@ -3856,13 +3861,21 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             val predictionAdmission = inputReadiness.ticket()
             val predictionEditor = uiState.value.inputSessionId
             val predictionRevision = predictionManager.reservePrediction()
-            mainHandler.post {
-                if (predictionAdmission != null && inputReadiness.accepts(predictionAdmission) &&
-                    uiState.value.inputSessionId == predictionEditor && !uiState.value.isAsciiMode &&
-                    predictionManager.requestRevision == predictionRevision) {
-                    getPredictionFromPlugin(predictionManager.lastCommittedText, endsWithWholeWord(text), chained)
+            val runPrediction = {
+                try {
+                    if (predictionAdmission != null && inputReadiness.accepts(predictionAdmission) &&
+                        uiState.value.inputSessionId == predictionEditor && !uiState.value.isAsciiMode &&
+                        predictionManager.requestRevision == predictionRevision) {
+                        getPredictionFromPlugin(predictionManager.lastCommittedText, endsWithWholeWord(text), chained)
+                    }
+                } finally {
+                    predictionManager.releasePrediction(predictionRevision)
                 }
-                predictionManager.releasePrediction(predictionRevision)
+            }
+            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+                runPrediction()
+            } else {
+                mainHandler.post { runPrediction() }
             }
         }
         return result

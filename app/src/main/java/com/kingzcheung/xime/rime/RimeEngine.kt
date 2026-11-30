@@ -1740,6 +1740,61 @@ class RimeEngine {
         withDisplayPreedit(nativeGetProcessResult(true))
     }
 
+    /**
+     * 当同一轮输入因后台补算（omission refine）递增了 revision，或全量列表仍在流式加载时，
+     * 按期望文本在实时候选列表里定位并提交，确保所见即所选。
+     */
+    @androidx.annotation.WorkerThread
+    internal fun selectCandidateMatchingText(
+        preferredIndex: Int,
+        expectedText: String,
+        expectedRevision: Long,
+        global: Boolean = false,
+    ): RimeProcessResult? = locked {
+        if (!isInitialized || !nativeHasSession() || nativeIsMaintaining()) return@locked null
+        if (candidateRevision.get() == expectedRevision && preferredIndex >= 0) {
+            val fastPage = if (!global) nativeGetCandidates() else null
+            if (fastPage == null || expectedText.isEmpty() || fastPage.getOrNull(preferredIndex) == expectedText) {
+                candidateRevision.incrementAndGet()
+                val caret = reselectCaret.also { reselectCaret = -1 }
+                val selected = if (global) nativeSelectCandidateByGlobalIndex(preferredIndex)
+                else nativeSelectCandidate(preferredIndex)
+                if (selected) {
+                    if (caret > 0) resumeCaretAfterPartialReselect(caret, reselectInput)
+                    return@locked withDisplayPreedit(nativeGetProcessResult(true))
+                }
+            }
+        }
+        if (expectedText.isEmpty()) return@locked null
+        val pageCands = nativeGetCandidates().orEmpty()
+        val pageMatch = pageCands.indexOfFirst { it == expectedText }
+        val resolvedGlobalIdx = if (pageMatch >= 0 && !global) {
+            -1
+        } else {
+            val batch = runCatching { nativeGetCandidateBatch(0, 128) }.getOrNull().orEmpty()
+            batch.indexOfFirst { it.getOrNull(0) == expectedText }
+        }
+        val selected = when {
+            pageMatch >= 0 && !global -> {
+                candidateRevision.incrementAndGet()
+                nativeSelectCandidate(pageMatch)
+            }
+            resolvedGlobalIdx >= 0 -> {
+                candidateRevision.incrementAndGet()
+                nativeSelectCandidateByGlobalIndex(resolvedGlobalIdx)
+            }
+            pageMatch >= 0 -> {
+                candidateRevision.incrementAndGet()
+                nativeSelectCandidate(pageMatch)
+            }
+            else -> false
+        }
+        if (!selected) return@locked null
+        val caret = reselectCaret.also { reselectCaret = -1 }
+        if (caret > 0) resumeCaretAfterPartialReselect(caret, reselectInput)
+        withDisplayPreedit(nativeGetProcessResult(true))
+    }
+
     @androidx.annotation.WorkerThread
     internal fun deleteCandidateAtRevision(index: Int, revision: Long, global: Boolean = false): Boolean = locked {
         if (!isCandidateRevisionCurrent(revision) || !isInitialized || !nativeHasSession() || nativeIsMaintaining()) return@locked false

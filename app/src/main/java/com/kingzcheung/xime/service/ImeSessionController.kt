@@ -56,6 +56,125 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
     @Volatile internal var candidateOptionsDirty: Boolean = true
     @Volatile private var lastCandidateOptionsScheme: InputScheme? = null
 
+    private data class CompositionKey(
+        val sessionId: Long,
+        val schemaId: String,
+        val ascii: Boolean,
+        val input: String,
+        val hasPrevPage: Boolean,
+        val t9SelectedCount: Long,
+    )
+
+    private var lastCompositionKey: CompositionKey? = null
+    private var currentCompositionRevision: Long = 0L
+    private var currentCandidateRevision: Long = 0L
+
+    private fun advanceCompositionRevision(
+        effectiveInput: String,
+        isAsciiMode: Boolean,
+        hasPrevPage: Boolean,
+    ): Long {
+        val ui = service.uiState.value
+        val key = CompositionKey(
+            sessionId = ui.inputSessionId,
+            schemaId = ui.currentSchemaId,
+            ascii = isAsciiMode,
+            input = effectiveInput,
+            hasPrevPage = hasPrevPage,
+            t9SelectedCount = ui.t9RightCandidateSelectedCount,
+        )
+        if (lastCompositionKey != key || currentCompositionRevision == 0L) {
+            lastCompositionKey = key
+            currentCompositionRevision++
+        }
+        return currentCompositionRevision
+    }
+
+    private fun buildUnifiedSnapshot(
+        compositionRevision: Long,
+        engineRevision: Long,
+        inputText: String,
+        texts: List<String>,
+        comments: List<String>,
+        actions: List<CandidateAction>,
+        isAsciiMode: Boolean,
+    ): CandidateSnapshot {
+        currentCandidateRevision++
+        val items = texts.mapIndexed { idx, txt ->
+            val act = actions.getOrNull(idx)
+            val type = when {
+                act != null -> act.type
+                isAsciiMode -> CandidateType.ENGLISH
+                else -> CandidateType.CHINESE
+            }
+            val origin = when {
+                act != null && act.isPluginCandidate -> CandidateOrigin.PLUGIN
+                else -> CandidateOrigin.RIME
+            }
+            val engineIdx = act?.engineIndex ?: idx
+            CandidateSnapshot(items = emptyList()).let {
+                UnifiedCandidate(
+                    id = CandidateSnapshot.stableId(compositionRevision, origin, type, engineIdx, txt),
+                    displayText = txt,
+                    commitText = act?.commitText?.takeIf { it.isNotEmpty() } ?: txt,
+                    comment = comments.getOrElse(idx) { "" },
+                    type = type,
+                    origin = origin,
+                    engineIndex = engineIdx,
+                    anchorText = act?.anchorText.orEmpty(),
+                    replaceComposition = act?.replaceComposition ?: true,
+                    isPrivate = act?.isPrivate ?: false,
+                )
+            }
+        }
+        return CandidateSnapshot(
+            compositionRevision = compositionRevision,
+            candidateRevision = currentCandidateRevision,
+            engineRevision = engineRevision,
+            inputText = inputText,
+            items = items,
+            primaryCandidateId = items.firstOrNull()?.id,
+            allowReorder = true,
+        )
+    }
+
+    private fun applyAppendOnlyUpdate(
+        baseline: CandidateState,
+        incoming: List<UnifiedCandidate>,
+        newEngineRevision: Long,
+    ) {
+        val baseSnapshot = baseline.snapshot ?: buildUnifiedSnapshot(
+            compositionRevision = baseline.compositionRevision.takeIf { it > 0L } ?: currentCompositionRevision,
+            engineRevision = baseline.engineRevision,
+            inputText = baseline.inputText,
+            texts = baseline.candidates,
+            comments = baseline.candidateComments,
+            actions = baseline.candidateActions,
+            isAsciiMode = service.uiState.value.isAsciiMode,
+        )
+        val mergedSnapshot = baseSnapshot.mergeAppendOnly(incoming, newEngineRevision = newEngineRevision)
+        currentCandidateRevision = maxOf(currentCandidateRevision, mergedSnapshot.candidateRevision)
+        service.candidateState.value = baseline.copy(
+            engineRevision = newEngineRevision,
+            candidateRevision = mergedSnapshot.candidateRevision,
+            candidates = mergedSnapshot.items.map { it.displayText },
+            candidateComments = mergedSnapshot.items.map { it.comment },
+            candidateActions = mergedSnapshot.items.map { u ->
+                CandidateAction(
+                    engineIndex = u.engineIndex,
+                    commitText = if (u.engineIndex < 0) u.commitText else "",
+                    isPrivate = u.isPrivate,
+                    type = u.type,
+                    anchorText = u.anchorText,
+                    replaceComposition = u.replaceComposition,
+                )
+            },
+            snapshot = mergedSnapshot,
+            expandedCandidates = emptyList(),
+            expandedCandidatesLoaded = false,
+        )
+    }
+
     internal fun ensurePersonalizationStoresLoaded() {
         if (personalizationLoaded.compareAndSet(false, true)) {
             service.serviceScope.launch(Dispatchers.IO) {
@@ -101,7 +220,9 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             service.uiState.value.inputTarget.isInternal) {
             ""
         } else {
-            runCatching { service.currentInputConnection?.getTextBeforeCursor(4, 0)?.toString().orEmpty() }.getOrDefault("")
+            val cachedLeft = service.predictionManager.lastCommittedText
+            if (cachedLeft.isNotEmpty()) cachedLeft.takeLast(4)
+            else runCatching { service.currentInputConnection?.getTextBeforeCursor(4, 0)?.toString().orEmpty() }.getOrDefault("")
         }
         val scene = com.kingzcheung.xime.rime.EditorSceneClassifier.classify(service.currentInputEditorInfo)
         val inputs = texts.mapIndexed { idx, text ->
@@ -201,20 +322,46 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
                 !omissionPause.withinBudget(length, android.os.SystemClock.uptimeMillis()))
                 return@launch
             var elapsedMs = -1L
+            var refinedComp: com.kingzcheung.xime.rime.RimeComposition? = null
             val changed = withContext(service.keyProcessingDispatcher) {
                 val started = android.os.SystemClock.uptimeMillis()
-                service.rimeEngine.refineOmission(state.engineRevision).also {
+                service.rimeEngine.refineOmission(state.engineRevision).also { didRefine ->
                     elapsedMs = android.os.SystemClock.uptimeMillis() - started
+                    if (didRefine) {
+                        refinedComp = service.rimeEngine.readQueuedComposition()
+                    }
                 }
             }
             if (elapsedMs >= 0) {
                 omissionPause.onRefined(length, elapsedMs, android.os.SystemClock.uptimeMillis())
                 if (KeyLatencyProbe.enabled) android.util.Log.d(KeyLatencyProbe.TAG, "refine len=$length ms=$elapsedMs changed=$changed")
             }
-            if (changed && service.uiState.value.inputSessionId == ui.inputSessionId &&
-                service.candidateState.value.engineRevision == state.engineRevision) {
-                omissionRevision = state.engineRevision + 1
-                service.updateUI()
+            val current = service.candidateState.value
+            val latestComp = refinedComp
+            if (changed && latestComp != null && service.uiState.value.inputSessionId == ui.inputSessionId &&
+                current.isSameCompositionAs(state) && !service.inputCommands.hasPendingCommands) {
+                omissionRevision = latestComp.engineRevision
+                if (current.candidates.isEmpty()) {
+                    service.updateUI()
+                } else {
+                    val newTop = latestComp.candidates.firstOrNull()?.text
+                    if (newTop != null && newTop != current.candidates.firstOrNull()) {
+                        CandidateLatencyTracker.recordReorderBlocked(current.compositionRevision, current.candidateRevision)
+                    }
+                    val incoming = latestComp.candidates.mapIndexed { idx, cand ->
+                        UnifiedCandidate(
+                            id = CandidateSnapshot.stableId(current.compositionRevision, CandidateOrigin.OMISSION_APPEND, CandidateType.CHINESE, idx, cand.text),
+                            displayText = cand.text,
+                            commitText = cand.text,
+                            comment = cand.comment,
+                            type = CandidateType.CHINESE,
+                            origin = CandidateOrigin.OMISSION_APPEND,
+                            engineIndex = idx,
+                        )
+                    }
+                    applyAppendOnlyUpdate(current, incoming, latestComp.engineRevision)
+                    service.loadExpandedCandidatesIfRequested()
+                }
             }
         }
     }
@@ -331,11 +478,25 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         )
 
         engineInput = inputText
+        val effectiveInput = if (isT9Schema) displayText else inputText
+        val compRev = advanceCompositionRevision(effectiveInput, isAsciiMode, hasPrevPage)
+        val unifiedSnapshot = buildUnifiedSnapshot(
+            compositionRevision = compRev,
+            engineRevision = composition.engineRevision,
+            inputText = effectiveInput,
+            texts = rerankedRows.texts,
+            comments = rerankedRows.comments,
+            actions = rerankedRows.actions,
+            isAsciiMode = isAsciiMode,
+        )
         service.candidateState.value = service.candidateState.value.copy(
             traceEventId = composition.traceEventId,
             engineRevision = composition.engineRevision,
+            compositionRevision = compRev,
+            candidateRevision = unifiedSnapshot.candidateRevision,
+            snapshot = unifiedSnapshot,
             // T9 保持合成显示态同源；非 T9 仅显示层用 preedit 回显，inputText 保留原始键入串
-            inputText = if (isT9Schema) displayText else inputText,
+            inputText = effectiveInput,
             preeditText = displayText,
             candidates = rerankedRows.texts,
             candidateComments = rerankedRows.comments,
@@ -354,6 +515,16 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             expandedCandidates = emptyList(),
             expandedCandidatesLoaded = false,
         )
+        if (isComposing && rerankedRows.texts.isNotEmpty()) {
+            CandidateLatencyTracker.recordKeyCandidate(
+                t0Nanos = CandidateLatencyTracker.nowNanos(),
+                tDoneNanos = CandidateLatencyTracker.nowNanos(),
+                compRev = compRev,
+                candRev = unifiedSnapshot.candidateRevision,
+                candidateCount = rerankedRows.texts.size,
+                scheme = service.uiState.value.currentSchemaId,
+            )
+        }
         if (isAsciiMode != service.uiState.value.isAsciiMode) {
             FileLogger.i(XimeInputMethodService.TAG, "applyComposition: ascii ${service.uiState.value.isAsciiMode}->$isAsciiMode")
         }
@@ -414,7 +585,29 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
                     val cur = service.candidateState.value
                     cur.isComposing && cur.engineRevision == rev && cur.inputText == input
                 },
-                onReordered = { updated -> service.candidateState.value = updated },
+                onReordered = { updated ->
+                    val cur = service.candidateState.value
+                    if (cur.isComposing && cur.isSameCompositionAs(updated) && cur.candidates.isNotEmpty()) {
+                        val nextFirst = updated.candidates.firstOrNull()
+                        if (nextFirst != null && nextFirst != cur.candidates.firstOrNull()) {
+                            CandidateLatencyTracker.recordReorderBlocked(cur.compositionRevision, cur.candidateRevision)
+                        }
+                        val incoming = updated.candidates.mapIndexed { idx, txt ->
+                            UnifiedCandidate(
+                                id = CandidateSnapshot.stableId(cur.compositionRevision, CandidateOrigin.DEEPSEEK_APPEND, CandidateType.CHINESE, idx, txt),
+                                displayText = txt,
+                                commitText = txt,
+                                comment = updated.candidateComments.getOrElse(idx) { "" },
+                                type = CandidateType.CHINESE,
+                                origin = CandidateOrigin.DEEPSEEK_APPEND,
+                                engineIndex = updated.candidateActions.getOrNull(idx)?.engineIndex ?: -1,
+                            )
+                        }
+                        applyAppendOnlyUpdate(cur, incoming, updated.engineRevision)
+                    } else {
+                        service.candidateState.value = updated
+                    }
+                },
             )
         } else {
             service.deepSeekCoordinator.cancelAll()
@@ -552,9 +745,23 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
 
         engineInput = result.inputText
         val prevSnapshot = service.candidateState.value
+        val effectiveInput = if (isT9Schema) displayText else result.inputText
+        val compRev = advanceCompositionRevision(effectiveInput, isAsciiMode, result.hasPrevPage)
+        val unifiedSnapshot = buildUnifiedSnapshot(
+            compositionRevision = compRev,
+            engineRevision = result.engineRevision,
+            inputText = effectiveInput,
+            texts = rerankedRows.texts,
+            comments = rerankedRows.comments,
+            actions = rerankedRows.actions,
+            isAsciiMode = isAsciiMode,
+        )
         service.candidateState.value = prevSnapshot.copy(
             engineRevision = result.engineRevision,
-            inputText = if (isT9Schema) displayText else result.inputText,
+            compositionRevision = compRev,
+            candidateRevision = unifiedSnapshot.candidateRevision,
+            snapshot = unifiedSnapshot,
+            inputText = effectiveInput,
             preeditText = displayText,
             candidates = rerankedRows.texts,
             candidateComments = rerankedRows.comments,

@@ -77,7 +77,8 @@ internal class LatestPrediction(
         val submittedAt = now()
         // 单独一次上屏（最常见：打完一个词停下来）不再固定等 160 ms，立刻推理（用户反馈 10-31「联想有延迟」）；
         // 连着上屏（连续点联想词、实体键盘连打）才等这一串停下，再跑昂贵的原生推理。
-        val settle = if (submittedAt - lastSubmitAt < BURST_WINDOW_MS) SETTLE_MS else 0L
+        val settle = if (submittedAt - lastSubmitAt < BURST_WINDOW_MS &&
+            !com.kingzcheung.xime.association.AssociationManager.isInitialized()) SETTLE_MS else 0L
         lastSubmitAt = submittedAt
         job = scope.launch {
             try {

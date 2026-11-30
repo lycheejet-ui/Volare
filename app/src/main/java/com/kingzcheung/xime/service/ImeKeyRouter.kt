@@ -574,30 +574,39 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             !com.kingzcheung.xime.settings.IncognitoState.active &&
             com.kingzcheung.xime.settings.SpellingPatches.doublePinyinCorrection(service)
         ) {
-            com.kingzcheung.xime.rime.XiaoheCorrectionEngine.mode =
-                com.kingzcheung.xime.rime.XiaoheCorrectionEngine.CorrectionMode.RERANK_ENABLED
-            val personalMode = com.kingzcheung.xime.rime.PersonalizationMode.fromPref(
-                SettingsPreferences.getPersonalizationMode(service)
-            )
-            val posture = com.kingzcheung.xime.keyboard.VolareTouchSession.currentPosture
-            val observations = com.kingzcheung.xime.keyboard.VolareTouchSession.snapshotObservations(
-                result.inputText,
-                posture,
-                personalMode,
-            )
-            val shadow = com.kingzcheung.xime.rime.XiaoheCorrectionEngine.evaluateWithEngine(
-                engine = service.rimeEngine,
-                context = service,
-                observations = observations,
-                leftContext = "",
-                requestRevision = result.engineRevision,
-            )
-            com.kingzcheung.xime.rime.XiaoheCorrectionEngine.applyWithActions(
-                baseCandidates = baseCands,
-                baseActions = baseActions,
-                shadow = shadow,
-                currentRevision = result.engineRevision,
-            )
+            val rawSamples = com.kingzcheung.xime.keyboard.VolareTouchSession.snapshotSamples()
+            val canSkipXiaoheDecode = rawSamples.isNotEmpty() &&
+                rawSamples.all { kotlin.math.abs(it.relDx) < 0.22 && kotlin.math.abs(it.relDy) < 0.25 } &&
+                com.kingzcheung.xime.rime.XiaoheCorrectionEngine.fuzzyMaskFrom(service) == 0 &&
+                result.preeditText.count { it.isLetter() } >= result.inputText.count { it.isLetter() }
+            if (canSkipXiaoheDecode) {
+                null
+            } else {
+                com.kingzcheung.xime.rime.XiaoheCorrectionEngine.mode =
+                    com.kingzcheung.xime.rime.XiaoheCorrectionEngine.CorrectionMode.RERANK_ENABLED
+                val personalMode = com.kingzcheung.xime.rime.PersonalizationMode.fromPref(
+                    SettingsPreferences.getPersonalizationMode(service)
+                )
+                val posture = com.kingzcheung.xime.keyboard.VolareTouchSession.currentPosture
+                val observations = com.kingzcheung.xime.keyboard.VolareTouchSession.snapshotObservations(
+                    result.inputText,
+                    posture,
+                    personalMode,
+                )
+                val shadow = com.kingzcheung.xime.rime.XiaoheCorrectionEngine.evaluateWithEngine(
+                    engine = service.rimeEngine,
+                    context = service,
+                    observations = observations,
+                    leftContext = "",
+                    requestRevision = result.engineRevision,
+                )
+                com.kingzcheung.xime.rime.XiaoheCorrectionEngine.applyWithActions(
+                    baseCandidates = baseCands,
+                    baseActions = baseActions,
+                    shadow = shadow,
+                    currentRevision = result.engineRevision,
+                )
+            }
         } else {
             null
         }
@@ -833,11 +842,13 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         // 空串会越界崩溃（2026-09-14 真机实证：滑动手势 commit 值为空时触发）。
         if (key.isEmpty()) return
         val admission = service.inputReadiness.ticket() ?: return
-        // Capture what Space meant at touch time; a later Next tap must not change this queued commit.
+        // Capture what Space meant at touch time when FIFO has no earlier queued keys;
+        // ensures QWERTY & T9 Spacebar always commits the exact visible primary candidate.
         val spaceSnapshot = service.candidateState.value.takeIf {
             key == "space" &&
-                (it.candidates.isNotEmpty() || it.focusedT9AssociationIndex != null) &&
-                it.usesT9CandidateNavigation(service.uiState.value.inputProfile)
+                !service.inputCommands.hasPendingCommands &&
+                ((it.isComposing && it.candidates.isNotEmpty()) ||
+                    (it.focusedT9AssociationIndex != null && it.usesT9CandidateNavigation(service.uiState.value.inputProfile)))
         }
         if (service.uiState.value.toolPanelInputFocused) {
             val candState = service.candidateState.value
@@ -1363,7 +1374,12 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                                 selectAssociation(spaceSnapshot.focusedT9AssociationIndex ?: return@withEditor)
                             }
                         } else {
-                            selectCandidateAsync(spaceSnapshot.highlightedCandidateIndex, snapshot = spaceSnapshot)
+                            lastLiteralSpaceAtMs = 0L
+                            selectCandidateAsync(
+                                spaceSnapshot.spaceCandidateIndex(state.inputProfile),
+                                snapshot = spaceSnapshot,
+                                fromSpace = true,
+                            )
                         }
                         return@command
                     }
@@ -2246,21 +2262,37 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         }
     }
 
-    suspend fun selectCandidateAsync(index: Int, expandedCandidate: RimeCandidate? = null, snapshot: CandidateState = service.candidateState.value) {
+    suspend fun selectCandidateAsync(
+        index: Int,
+        expandedCandidate: RimeCandidate? = null,
+        snapshot: CandidateState = service.candidateState.value,
+        fromSpace: Boolean = false,
+    ) {
         service.deepSeekCoordinator.cancelAll()
         InputCommandOwner.requireOwner().requireCurrent(service.inputReadiness, service.uiState.value.inputSessionId)
         if (usesDirectFieldInput) return
         if (hasPendingCandidateCommit) return
         val displayed = service.candidateState.value
-        if (!snapshot.hasSameSelectionSource(displayed) && !snapshot.stillOffers(displayed, index, expandedCandidate)) {
+        val sameCompItem = snapshot.isSameCompositionAs(displayed) &&
+            (expandedCandidate != null || snapshot.candidates.getOrNull(index) == displayed.candidates.getOrNull(index))
+        if (!snapshot.hasSameSelectionSource(displayed) &&
+            !snapshot.stillOffers(displayed, index, expandedCandidate) &&
+            !sameCompItem) {
             // 只记发生次数，用来统计点击因候选已变化而作废的频率；不记候选内容。
             FileLogger.w("InputLatency", "candidate tap dropped: source changed")
             return
         }
         if (service.japaneseInputController.commit(index)) return
-        if (!service.rimeEngine.isCandidateRevisionCurrent(snapshot.engineRevision)) {
+        if (!sameCompItem && !service.rimeEngine.isCandidateRevisionCurrent(snapshot.engineRevision)) {
             FileLogger.w("InputLatency", "candidate tap dropped: revision changed")
             return
+        }
+        if (fromSpace) {
+            CandidateLatencyTracker.recordSpaceCommit(
+                compRev = snapshot.compositionRevision,
+                candRev = snapshot.candidateRevision,
+                matched = snapshot.candidates.getOrNull(index) == displayed.candidates.getOrNull(index),
+            )
         }
         // 展开页点选（expandedCandidate 非空）：取词/注释以展开页显示的同一份
         // 全量列表为准（所见即所得）。index 是全量索引，不得用于索引引擎当前页的
@@ -2339,7 +2371,11 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             } else {
                 index
             }
-            service.rimeEngine.selectCandidateAtRevision(rimeIndex, snapshot.engineRevision) ?: return
+            service.rimeEngine.selectCandidateMatchingText(
+                preferredIndex = rimeIndex,
+                expectedText = selectedCandidate.orEmpty(),
+                expectedRevision = snapshot.engineRevision,
+            ) ?: return
         }
         com.kingzcheung.xime.stats.TypingStats.onCandidatePicked(index,
             selectedCandidate?.let { snapshot.correctedCandidates[it] }.orEmpty())

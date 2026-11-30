@@ -41,6 +41,12 @@ data class CandidateState(
     /** 「打数字出短语」放上去的那一组；[digitPhraseText] 是光标前那串数字（原样），选了就换掉它。见 DigitPhrases。 */
     val digitPhrases: List<String> = emptyList(),
     val digitPhraseText: String = "",
+    /** 同一输入轮次版本号：仅在会话、方案、中英态或有效编码变化时递增。 */
+    val compositionRevision: Long = 0L,
+    /** 当前候选快照版本号：含尾部仅追加在内的每次快照变化单调递增。 */
+    val candidateRevision: Long = 0L,
+    /** 统一候选快照（保留 primaryCandidateId 与尾追加顺序契约）。 */
+    val snapshot: CandidateSnapshot? = null,
 )
 
 /**
@@ -58,6 +64,18 @@ internal val CandidateState.isDeletionRecovery: Boolean
 /** 候选栏上现在是打数字给的短语：不挡退格、不被空格上屏、不进九键选词，选了换掉光标前那串数字。 */
 internal val CandidateState.isDigitPhraseList: Boolean
     get() = digitPhrases.isNotEmpty() && digitPhraseText.isNotEmpty() && associationCandidates == digitPhrases
+
+/** 同一轮输入周期内，只要输入与会话/轮次版本一致即视为可安全复用或增量追加，不再因异步引擎刷新而丢弃。 */
+internal fun CandidateState.isSameCompositionAs(current: CandidateState): Boolean {
+    if (inputText != current.inputText || isShowingRecentClipboard != current.isShowingRecentClipboard) {
+        return false
+    }
+    return if (compositionRevision != 0L && current.compositionRevision != 0L) {
+        compositionRevision == current.compositionRevision
+    } else {
+        engineRevision == current.engineRevision
+    }
+}
 
 /** Appending expanded pages or updating suggestions does not change existing candidate identities. */
 internal fun CandidateState.hasSameSelectionSource(current: CandidateState): Boolean =

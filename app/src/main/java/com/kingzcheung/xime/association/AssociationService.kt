@@ -31,6 +31,9 @@ object AssociationService {
                 val trieInit = engine.initialize(context)
                 if (trieInit) trieEngine = engine
                 if (trieInit) contractions = runCatching { EnglishLexicon.contractions(context) }.getOrNull()
+                if (trieInit) runCatching {
+                    com.kingzcheung.xime.settings.CellDictionaryManager.store(context).englishCompletions("a", 1)
+                }
                 isInitialized = trieInit
                 Log.i(TAG, "Association service initialized: trie=$trieInit")
                 trieInit
@@ -82,9 +85,10 @@ object AssociationService {
         }
         val bundled = if (initialize(context)) trieEngine?.predict(prefix, topK).orEmpty().map { it.text }
             else emptyList()
-        val imported = withContext(Dispatchers.IO) {
+        val store = runCatching { com.kingzcheung.xime.settings.CellDictionaryManager.store(context) }.getOrNull()
+        val imported = store?.englishCompletionsFast(prefix, topK) ?: withContext(Dispatchers.IO) {
             try {
-                com.kingzcheung.xime.settings.CellDictionaryManager.store(context).englishCompletions(prefix, topK)
+                store?.englishCompletions(prefix, topK).orEmpty()
             } catch (e: java.io.IOException) {
                 Log.w(TAG, "Cannot read imported English words", e)
                 emptyList()

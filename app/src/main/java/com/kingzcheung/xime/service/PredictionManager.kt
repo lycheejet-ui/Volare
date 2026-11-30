@@ -60,6 +60,8 @@ class PredictionManager(
     /** 最近一次请求的上文，当它是选了联想词之后接着联想的（见 [getPrediction] 的 chained）。 */
     @Volatile
     private var chainedContext: String? = null
+    @Volatile
+    private var lastAssocSubmitMs: Long = 0L
 
     private val latest = LatestPrediction(serviceScope, predict = { text ->
         try {
@@ -69,12 +71,21 @@ class PredictionManager(
                 val afterWholeWord = text == wholeWordContext
                 val chained = text == chainedContext
                 val bridge = traditionalBridge()
-                if (bridge == null) AssociationManager.predict(text, MAX_ASSOCIATION_COUNT, afterWholeWord)
+                val raw = if (bridge == null) AssociationManager.predict(text, MAX_ASSOCIATION_COUNT, afterWholeWord)
                     .takeIf { !chained || continuesAssociationChain(it) }.orEmpty().map { it.text }
                 else withContext(Dispatchers.Default) {
                     bridge.traditionalWords(AssociationManager.predict(bridge.toSimplified(text), MAX_ASSOCIATION_COUNT,
                         afterWholeWord).takeIf { !chained || continuesAssociationChain(it) }.orEmpty().map { it.text })
                 }
+                if (lastAssocSubmitMs > 0L) {
+                    CandidateLatencyTracker.recordAssociation(
+                        startUptimeMs = lastAssocSubmitMs,
+                        count = raw.size,
+                        settledDelayMs = 0L,
+                        chained = chained,
+                    )
+                }
+                raw
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
         catch (error: Exception) { Log.e(TAG, "Prediction failed", error); emptyList() }
@@ -186,6 +197,7 @@ class PredictionManager(
         
         wholeWordContext = if (afterWholeWord) contextText else null
         chainedContext = if (chained) contextText else null
+        lastAssocSubmitMs = android.os.SystemClock.uptimeMillis()
         latest.submit(contextText)
     }
     
