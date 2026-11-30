@@ -27,6 +27,8 @@
 #include "t9_sentence_scorer.h"
 #include "t9_ngram_model.h"
 #include "xiaohe_lattice_decoder.h"
+#include "android_rime_word_source.h"
+#include "xiaohe_ngram_shadow.h"
 #include <jni.h>
 namespace rime {
 // cyime_rime/t9_cylm_sentence.h (in rime-static; that header needs cylm.h, not on this target's include path).
@@ -1983,6 +1985,7 @@ public:
     // 数据目录访问器（供 T9 schema 补丁注入等 JNI 逻辑读取 schema/custom.yaml）
     const std::string& get_user_data_dir() const { return user_data_dir_; }
     const std::string& get_shared_data_dir() const { return shared_data_dir_; }
+    RimeSessionId get_session_id() const { return session_id_; }
 
 private:
     struct ClearUndo {
@@ -4095,6 +4098,9 @@ namespace {
 volare::XiaoheLatticeDecoder g_xiaohe_decoder;
 volare::XiaoheLexicon g_xiaohe_lexicon;
 std::string g_xiaohe_loaded_paths;
+volare::AndroidRimeWordSource g_android_rime_word_source;
+bool g_xiaohe_force_host_lexicon = false;
+std::string g_xiaohe_ngram_override_path;
 
 std::string EscapeTsvField(const std::string& s) {
     std::string out;
@@ -4104,6 +4110,55 @@ std::string EscapeTsvField(const std::string& s) {
         else out.push_back(c);
     }
     return out;
+}
+
+std::string EscapeJsonString(const std::string& s) {
+    std::string out;
+    out.reserve(s.size() + 4);
+    for (char c : s) {
+        if (c == '\\') out += "\\\\";
+        else if (c == '"') out += "\\\"";
+        else if (c == '\n') out += "\\n";
+        else if (c == '\r') out += "\\r";
+        else if (c == '\t') out += "\\t";
+        else out.push_back(c);
+    }
+    return out;
+}
+
+std::string ResolveActiveT9NgramPath() {
+    if (!g_xiaohe_ngram_override_path.empty()) {
+        return g_xiaohe_ngram_override_path;
+    }
+    const std::string& user_dir = Rime::Instance().get_user_data_dir();
+    if (user_dir.empty()) return {};
+    return user_dir + "/t9_ngram.lm";
+}
+
+void AppendNgramShadowRows(
+    std::ostringstream& oss,
+    const std::vector<volare::ShadowNgramScore>& rows
+) {
+    for (const auto& r : rows) {
+        oss << "NGSHADOW\t" << EscapeTsvField(r.text)
+            << "\t" << static_cast<int>(r.model_state)
+            << "\t" << (r.model_ready ? 1 : 0)
+            << "\t" << r.word_id
+            << "\t" << r.parts_count
+            << "\t" << r.unigram_ln
+            << "\t" << r.no_context_ln
+            << "\t" << r.context_ln
+            << "\t" << r.context_delta_ln
+            << "\t" << r.latency_us << "\n";
+    }
+}
+
+double ComputePercentileUs(std::vector<int64_t> values, double pct) {
+    if (values.empty()) return 0.0;
+    std::sort(values.begin(), values.end());
+    const size_t idx = static_cast<size_t>(
+        std::min<double>(values.size() - 1, std::max(0.0, (values.size() - 1) * pct)));
+    return static_cast<double>(values[idx]);
 }
 }  // namespace
 
@@ -4160,6 +4215,21 @@ Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheLoadLexicon(
     return static_cast<jint>(g_xiaohe_lexicon.Size());
 }
 
+JNIEXPORT jboolean JNICALL
+Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheIsReady(
+    JNIEnv* /*env*/, jobject /*thiz*/
+) {
+    if (!g_xiaohe_force_host_lexicon) {
+        volare::AndroidRimeWordSource::SessionBindGuard bind_guard(
+            g_android_rime_word_source,
+            static_cast<uintptr_t>(Rime::Instance().get_session_id()));
+        if (g_android_rime_word_source.IsReady()) {
+            return JNI_TRUE;
+        }
+    }
+    return g_xiaohe_lexicon.Size() > 0 ? JNI_TRUE : JNI_FALSE;
+}
+
 JNIEXPORT jstring JNICALL
 Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheDecodeShadow(
     JNIEnv* env, jobject /*thiz*/,
@@ -4187,7 +4257,30 @@ Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheDecodeShadow(
     }
 
     auto obs = volare::XiaoheLatticeDecoder::ParseTouchSequence(seq);
-    auto out = g_xiaohe_decoder.Decode(obs, g_xiaohe_lexicon, static_cast<uint32_t>(fuzzy_mask), left);
+    volare::DecodeOutput out;
+    std::unique_ptr<volare::AndroidRimeWordSource::SessionBindGuard> bind_guard;
+    if (!g_xiaohe_force_host_lexicon) {
+        bind_guard = std::make_unique<volare::AndroidRimeWordSource::SessionBindGuard>(
+            g_android_rime_word_source,
+            static_cast<uintptr_t>(Rime::Instance().get_session_id()));
+    }
+    if (!g_xiaohe_force_host_lexicon && g_android_rime_word_source.IsReady()) {
+        out = g_xiaohe_decoder.Decode(
+            obs, g_android_rime_word_source, static_cast<uint32_t>(fuzzy_mask), left);
+    } else if (g_xiaohe_lexicon.Size() > 0) {
+        volare::HostWordSource host_src(g_xiaohe_lexicon);
+        out = g_xiaohe_decoder.Decode(
+            obs, host_src, static_cast<uint32_t>(fuzzy_mask), left);
+    }
+
+    const std::string ngram_path = ResolveActiveT9NgramPath();
+    std::vector<volare::ShadowNgramScore> ng_scores;
+    if (!ngram_path.empty() && !out.candidates.empty()) {
+        std::vector<std::string> cand_texts;
+        cand_texts.reserve(out.candidates.size());
+        for (const auto& c : out.candidates) cand_texts.push_back(c.text);
+        ng_scores = volare::XiaoheNgramShadowEvaluator::Evaluate(ngram_path, left, cand_texts);
+    }
 
     std::ostringstream oss;
     oss << "META\t" << out.latency_micros << "\t"
@@ -4206,7 +4299,167 @@ Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheDecodeShadow(
             << "\t" << (c.is_corrected ? 1 : 0)
             << "\t" << (c.is_incomplete_tail ? 1 : 0) << "\n";
     }
+    AppendNgramShadowRows(oss, ng_scores);
     return env->NewStringUTF(oss.str().c_str());
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheLookupWordSource(
+    JNIEnv* env, jobject /*thiz*/, jstring pinyin_key, jint max_entries
+) {
+    if (!pinyin_key) return env->NewStringUTF("");
+    const char* raw_key = env->GetStringUTFChars(pinyin_key, nullptr);
+    if (!raw_key) return env->NewStringUTF("");
+    std::string key(raw_key);
+    env->ReleaseStringUTFChars(pinyin_key, raw_key);
+    const size_t limit = max_entries > 0 ? static_cast<size_t>(max_entries) : 16;
+
+    std::vector<volare::WordEntryProjection> rows;
+    if (!g_xiaohe_force_host_lexicon) {
+        volare::AndroidRimeWordSource::SessionBindGuard bind_guard(
+            g_android_rime_word_source,
+            static_cast<uintptr_t>(Rime::Instance().get_session_id()));
+        if (g_android_rime_word_source.IsReady()) {
+            rows = g_android_rime_word_source.LookupProjected(key, limit);
+        }
+    }
+    if (rows.empty() && g_xiaohe_force_host_lexicon && g_xiaohe_lexicon.Size() > 0) {
+        volare::HostWordSource host_src(g_xiaohe_lexicon);
+        rows = host_src.LookupProjected(key, limit);
+    }
+
+    std::ostringstream oss;
+    for (const auto& p : rows) {
+        oss << EscapeTsvField(volare::XiaoheWordSourceKindName(p.source))
+            << "\t" << EscapeTsvField(p.source_tag)
+            << "\t" << EscapeTsvField(p.text)
+            << "\t" << EscapeTsvField(p.pinyin)
+            << "\t" << EscapeTsvField(p.xiaohe_code)
+            << "\t" << p.raw_weight
+            << "\t" << p.decoder_log_prob
+            << "\t" << p.commit_count
+            << "\t" << (p.is_user_entry ? 1 : 0)
+            << "\t" << p.dict_version_id << "\n";
+    }
+    return env->NewStringUTF(oss.str().c_str());
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheScoreNgramShadow(
+    JNIEnv* env, jobject /*thiz*/, jstring model_path, jstring left_context, jobjectArray candidates
+) {
+    std::string mpath;
+    if (model_path) {
+        const char* raw = env->GetStringUTFChars(model_path, nullptr);
+        if (raw) {
+            mpath = raw;
+            env->ReleaseStringUTFChars(model_path, raw);
+        }
+    }
+    if (mpath.empty()) mpath = ResolveActiveT9NgramPath();
+
+    std::string left;
+    if (left_context) {
+        const char* raw = env->GetStringUTFChars(left_context, nullptr);
+        if (raw) {
+            left = raw;
+            env->ReleaseStringUTFChars(left_context, raw);
+        }
+    }
+
+    std::vector<std::string> texts;
+    if (candidates) {
+        const jsize len = env->GetArrayLength(candidates);
+        texts.reserve(len);
+        for (jsize i = 0; i < len; ++i) {
+            auto jstr = static_cast<jstring>(env->GetObjectArrayElement(candidates, i));
+            if (!jstr) continue;
+            const char* raw = env->GetStringUTFChars(jstr, nullptr);
+            if (raw) {
+                texts.emplace_back(raw);
+                env->ReleaseStringUTFChars(jstr, raw);
+            }
+            env->DeleteLocalRef(jstr);
+        }
+    }
+
+    const auto rows = mpath.empty()
+        ? std::vector<volare::ShadowNgramScore>{}
+        : volare::XiaoheNgramShadowEvaluator::Evaluate(mpath, left, texts);
+    std::ostringstream oss;
+    AppendNgramShadowRows(oss, rows);
+    return env->NewStringUTF(oss.str().c_str());
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheGetWordSourceStats(
+    JNIEnv* env, jobject /*thiz*/
+) {
+    volare::AndroidRimeWordSource::SessionBindGuard bind_guard(
+        g_android_rime_word_source,
+        static_cast<uintptr_t>(Rime::Instance().get_session_id()));
+    const auto s = g_android_rime_word_source.SnapshotStats();
+    const double all_p50 = ComputePercentileUs(s.all_lookup_us, 0.50);
+    const double all_p95 = ComputePercentileUs(s.all_lookup_us, 0.95);
+    const double udb_p95 = ComputePercentileUs(s.userdb_lookup_us, 0.95);
+
+    std::ostringstream oss;
+    oss << "{"
+        << "\"active_schema\":\"" << EscapeJsonString(g_android_rime_word_source.active_schema_id()) << "\","
+        << "\"ready\":" << (g_android_rime_word_source.IsReady() ? "true" : "false") << ","
+        << "\"force_host_lexicon\":" << (g_xiaohe_force_host_lexicon ? "true" : "false") << ","
+        << "\"version_token\":" << s.version_token << ","
+        << "\"estimated_memory_bytes\":" << s.estimated_memory_bytes << ","
+        << "\"host_lexicon_bytes\":" << g_xiaohe_lexicon.EstimatedMemoryBytes() << ","
+        << "\"total_lookups\":" << s.total_lookups << ","
+        << "\"merged_lru_hits\":" << s.merged_lru_hits << ","
+        << "\"static_lru_hits\":" << s.static_lru_hits << ","
+        << "\"user_lru_hits\":" << s.user_lru_hits << ","
+        << "\"merged_lru_entries\":" << s.merged_lru_entries << ","
+        << "\"static_lru_entries\":" << s.static_lru_entries << ","
+        << "\"user_lru_entries\":" << s.user_lru_entries << ","
+        << "\"static_entry_hits\":" << s.static_entry_hits << ","
+        << "\"cell_pack_entry_hits\":" << s.cell_pack_entry_hits << ","
+        << "\"user_db_entry_hits\":" << s.user_db_entry_hits << ","
+        << "\"static_invalidations\":" << s.static_invalidations << ","
+        << "\"user_invalidations\":" << s.user_invalidations << ","
+        << "\"all_lookup_p50_us\":" << all_p50 << ","
+        << "\"all_lookup_p95_us\":" << all_p95 << ","
+        << "\"userdb_lookup_p95_us\":" << udb_p95
+        << "}";
+    return env->NewStringUTF(oss.str().c_str());
+}
+
+JNIEXPORT void JNICALL
+Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheResetWordSourceStats(
+    JNIEnv* /*env*/, jobject /*thiz*/
+) {
+    g_android_rime_word_source.ResetStats();
+}
+
+JNIEXPORT void JNICALL
+Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheSetBenchOptions(
+    JNIEnv* env, jobject /*thiz*/, jboolean force_host_lexicon, jstring ngram_override_path
+) {
+    g_xiaohe_force_host_lexicon = (force_host_lexicon == JNI_TRUE);
+    if (ngram_override_path) {
+        const char* raw = env->GetStringUTFChars(ngram_override_path, nullptr);
+        if (raw) {
+            g_xiaohe_ngram_override_path = raw;
+            env->ReleaseStringUTFChars(ngram_override_path, raw);
+        } else {
+            g_xiaohe_ngram_override_path.clear();
+        }
+    } else {
+        g_xiaohe_ngram_override_path.clear();
+    }
+}
+
+JNIEXPORT void JNICALL
+Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheInvalidateWordSource(
+    JNIEnv* /*env*/, jobject /*thiz*/
+) {
+    g_android_rime_word_source.InvalidateAll();
 }
 
 } // extern "C"

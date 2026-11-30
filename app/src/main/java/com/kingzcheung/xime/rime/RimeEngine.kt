@@ -2262,6 +2262,32 @@ class RimeEngine {
         locked { nativeXiaoheConfigure(beamWidth, maxEdits, touchWeight, exactOverrideBase, fuzzyCost) }
     }
 
+    internal data class WordSourceEntryProjection(
+        val sourceKind: String,
+        val sourceTag: String,
+        val text: String,
+        val pinyin: String,
+        val flypy: String,
+        val rawWeight: Double,
+        val decoderLogProb: Double,
+        val commitCount: Int,
+        val isUserEntry: Boolean,
+        val dictVersionId: Long,
+    )
+
+    internal data class NgramShadowEntry(
+        val text: String,
+        val modelState: Int,
+        val modelReady: Boolean,
+        val wordId: Int,
+        val partsCount: Int,
+        val unigramLn: Double,
+        val noContextLn: Double,
+        val contextLn: Double,
+        val contextDeltaLn: Double,
+        val latencyMicros: Long,
+    )
+
     internal data class XiaoheNativeCallDiag(
         val requestRevision: Long,
         val candidateRevisionAtEntry: Long,
@@ -2271,6 +2297,89 @@ class RimeEngine {
         val normalReturn: Boolean,
         val rawTsv: String?,
     )
+
+    internal fun isXiaoheReadyForDecode(): Boolean {
+        if (xiaoheLexiconSize > 0) return true
+        if (!isInitialized || !nativeHasSession()) return false
+        return locked { nativeXiaoheIsReady() }
+    }
+
+    internal fun lookupXiaoheWordSource(
+        pinyinKey: String,
+        maxEntries: Int = 16,
+    ): List<WordSourceEntryProjection> {
+        if (!isInitialized || !nativeHasSession() || pinyinKey.isEmpty()) return emptyList()
+        val raw = locked { nativeXiaoheLookupWordSource(pinyinKey, maxEntries) }
+        if (raw.isBlank()) return emptyList()
+        return raw.lineSequence()
+            .filter { it.isNotBlank() }
+            .mapNotNull { line ->
+                val cols = line.split('\t')
+                if (cols.size < 10) return@mapNotNull null
+                WordSourceEntryProjection(
+                    sourceKind = cols[0],
+                    sourceTag = cols[1],
+                    text = cols[2],
+                    pinyin = cols[3],
+                    flypy = cols[4],
+                    rawWeight = cols[5].toDoubleOrNull() ?: 0.0,
+                    decoderLogProb = cols[6].toDoubleOrNull() ?: -10.0,
+                    commitCount = cols[7].toIntOrNull() ?: 0,
+                    isUserEntry = cols[8] == "1",
+                    dictVersionId = cols[9].toLongOrNull() ?: 0L,
+                )
+            }
+            .toList()
+    }
+
+    internal fun scoreXiaoheNgramShadow(
+        modelPath: String,
+        leftContext: String,
+        candidates: List<String>,
+    ): List<NgramShadowEntry> {
+        if (!isInitialized || candidates.isEmpty()) return emptyList()
+        val raw = locked { nativeXiaoheScoreNgramShadow(modelPath, leftContext, candidates.toTypedArray()) }
+        if (raw.isBlank()) return emptyList()
+        return raw.lineSequence()
+            .filter { it.isNotBlank() }
+            .mapNotNull { line ->
+                val cols = line.split('\t')
+                if (cols.firstOrNull() != "NGSHADOW" || cols.size < 11) return@mapNotNull null
+                NgramShadowEntry(
+                    text = cols[1],
+                    modelState = cols[2].toIntOrNull() ?: 0,
+                    modelReady = cols[3] == "1",
+                    wordId = cols[4].toIntOrNull() ?: -1,
+                    partsCount = cols[5].toIntOrNull() ?: 0,
+                    unigramLn = cols[6].toDoubleOrNull() ?: 0.0,
+                    noContextLn = cols[7].toDoubleOrNull() ?: 0.0,
+                    contextLn = cols[8].toDoubleOrNull() ?: 0.0,
+                    contextDeltaLn = cols[9].toDoubleOrNull() ?: 0.0,
+                    latencyMicros = cols[10].toLongOrNull() ?: 0L,
+                )
+            }
+            .toList()
+    }
+
+    internal fun getXiaoheWordSourceStatsJson(): String {
+        if (!isInitialized || !nativeHasSession()) return "{}"
+        return locked { nativeXiaoheGetWordSourceStats() }
+    }
+
+    internal fun resetXiaoheWordSourceStats() {
+        if (!isInitialized) return
+        locked { nativeXiaoheResetWordSourceStats() }
+    }
+
+    internal fun setXiaoheBenchOptions(forceHostLexicon: Boolean, ngramOverridePath: String = "") {
+        if (!isInitialized) return
+        locked { nativeXiaoheSetBenchOptions(forceHostLexicon, ngramOverridePath) }
+    }
+
+    internal fun invalidateXiaoheWordSource() {
+        if (!isInitialized) return
+        locked { nativeXiaoheInvalidateWordSource() }
+    }
 
     @androidx.annotation.WorkerThread
     internal fun decodeXiaoheShadow(
@@ -2296,11 +2405,18 @@ class RimeEngine {
         maxResults: Int = 8,
     ): XiaoheNativeCallDiag = locked {
         val entryRev = candidateRevision.get()
+        val lexSizeAtEntry = if (xiaoheLexiconSize > 0) {
+            xiaoheLexiconSize
+        } else if (isInitialized && nativeHasSession() && nativeXiaoheIsReady()) {
+            1
+        } else {
+            0
+        }
         if (!isInitialized || !nativeHasSession()) {
             return@locked XiaoheNativeCallDiag(
                 requestRevision = requestRevision,
                 candidateRevisionAtEntry = entryRev,
-                lexiconSize = xiaoheLexiconSize,
+                lexiconSize = lexSizeAtEntry,
                 jniInvoked = false,
                 staleRejected = false,
                 normalReturn = false,
@@ -2311,7 +2427,7 @@ class RimeEngine {
             return@locked XiaoheNativeCallDiag(
                 requestRevision = requestRevision,
                 candidateRevisionAtEntry = entryRev,
-                lexiconSize = xiaoheLexiconSize,
+                lexiconSize = lexSizeAtEntry,
                 jniInvoked = false,
                 staleRejected = true,
                 normalReturn = false,
@@ -2324,7 +2440,7 @@ class RimeEngine {
             return@locked XiaoheNativeCallDiag(
                 requestRevision = requestRevision,
                 candidateRevisionAtEntry = afterRev,
-                lexiconSize = xiaoheLexiconSize,
+                lexiconSize = lexSizeAtEntry,
                 jniInvoked = true,
                 staleRejected = true,
                 normalReturn = false,
@@ -2335,7 +2451,7 @@ class RimeEngine {
         XiaoheNativeCallDiag(
             requestRevision = requestRevision,
             candidateRevisionAtEntry = entryRev,
-            lexiconSize = xiaoheLexiconSize,
+            lexiconSize = lexSizeAtEntry,
             jniInvoked = true,
             staleRejected = false,
             normalReturn = ok,
@@ -2352,12 +2468,26 @@ class RimeEngine {
         fuzzyCost: Double,
     )
     private external fun nativeXiaoheLoadLexicon(dictPathsCsv: String): Int
+    private external fun nativeXiaoheIsReady(): Boolean
     private external fun nativeXiaoheDecodeShadow(
         touchSeqEncoded: String,
         fuzzyMask: Int,
         leftContext: String,
         maxResults: Int,
     ): String
+    private external fun nativeXiaoheLookupWordSource(pinyinKey: String, maxEntries: Int): String
+    private external fun nativeXiaoheScoreNgramShadow(
+        modelPath: String,
+        leftContext: String,
+        candidates: Array<String>,
+    ): String
+    private external fun nativeXiaoheGetWordSourceStats(): String
+    private external fun nativeXiaoheResetWordSourceStats()
+    private external fun nativeXiaoheSetBenchOptions(
+        forceHostLexicon: Boolean,
+        ngramOverridePath: String,
+    )
+    private external fun nativeXiaoheInvalidateWordSource()
 }
 
 /**

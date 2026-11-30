@@ -36,6 +36,19 @@ object XiaoheCorrectionEngine {
         val isIncompleteTail: Boolean,
     )
 
+    data class NgramShadowScore(
+        val text: String,
+        val modelState: Int,
+        val modelReady: Boolean,
+        val wordId: Int,
+        val partsCount: Int,
+        val unigramLn: Double,
+        val noContextLn: Double,
+        val contextLn: Double,
+        val contextDeltaLn: Double,
+        val latencyMicros: Long,
+    )
+
     data class XiaoheShadowResult(
         val candidateRevision: Long,
         val rawKeys: String,
@@ -44,6 +57,7 @@ object XiaoheCorrectionEngine {
         val top1IsCorrection: Boolean,
         val latticeStatesExpanded: Int,
         val candidates: List<XiaoheDecodedCandidate>,
+        val ngramShadowScores: List<NgramShadowScore> = emptyList(),
     )
 
     data class ShadowMetricsSnapshot(
@@ -113,6 +127,7 @@ object XiaoheCorrectionEngine {
         var top1Corr = false
         var statesExpanded = 0
         val candidates = mutableListOf<XiaoheDecodedCandidate>()
+        val ngramShadowScores = mutableListOf<NgramShadowScore>()
         for (line in tsv.lineSequence()) {
             if (line.isBlank()) continue
             val cols = line.split('\t')
@@ -139,6 +154,22 @@ object XiaoheCorrectionEngine {
                         )
                     )
                 }
+                "NGSHADOW" -> if (cols.size >= 11) {
+                    ngramShadowScores.add(
+                        NgramShadowScore(
+                            text = cols[1],
+                            modelState = cols[2].toIntOrNull() ?: 0,
+                            modelReady = cols[3] == "1",
+                            wordId = cols[4].toIntOrNull() ?: -1,
+                            partsCount = cols[5].toIntOrNull() ?: 0,
+                            unigramLn = cols[6].toDoubleOrNull() ?: 0.0,
+                            noContextLn = cols[7].toDoubleOrNull() ?: 0.0,
+                            contextLn = cols[8].toDoubleOrNull() ?: 0.0,
+                            contextDeltaLn = cols[9].toDoubleOrNull() ?: 0.0,
+                            latencyMicros = cols[10].toLongOrNull() ?: 0L,
+                        )
+                    )
+                }
             }
         }
         return XiaoheShadowResult(
@@ -149,6 +180,7 @@ object XiaoheCorrectionEngine {
             top1IsCorrection = top1Corr,
             latticeStatesExpanded = statesExpanded,
             candidates = candidates,
+            ngramShadowScores = ngramShadowScores,
         )
     }
 
@@ -358,16 +390,13 @@ object XiaoheCorrectionEngine {
                 ),
             )
         }
-        if (engine.xiaoheLexiconLoadedSize() <= 0) {
-            engine.ensureXiaoheLexiconLoaded()
-        }
-        if (engine.xiaoheLexiconLoadedSize() <= 0) {
+        if (!engine.isXiaoheReadyForDecode()) {
             return EvaluationWithDiag(
                 shadow = null,
                 diag = RimeEngine.XiaoheNativeCallDiag(
                     requestRevision = requestRevision,
                     candidateRevisionAtEntry = engine.currentCandidateRevision(),
-                    lexiconSize = 0,
+                    lexiconSize = engine.xiaoheLexiconLoadedSize(),
                     jniInvoked = false,
                     staleRejected = false,
                     normalReturn = false,
