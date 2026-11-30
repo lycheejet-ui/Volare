@@ -1041,6 +1041,16 @@ object SettingsPreferences {
     fun setSmartPredictionEnabled(context: Context, enabled: Boolean) {
         getPrefs(context).edit().putBoolean(KEY_SMART_PREDICTION_ENABLED, enabled).apply()
     }
+
+    private const val KEY_CONTEXTUAL_PUNCTUATION_ENABLED = "contextual_punctuation_enabled"
+
+    /** 上下文智能标点预测：按句末语气词与语法结构推荐问号、感叹号、逗号或句号（默认开启）。 */
+    fun isContextualPunctuationEnabled(context: Context): Boolean =
+        getPrefs(context).getBoolean(KEY_CONTEXTUAL_PUNCTUATION_ENABLED, true)
+
+    fun setContextualPunctuationEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_CONTEXTUAL_PUNCTUATION_ENABLED, enabled).apply()
+    }
     
     
     

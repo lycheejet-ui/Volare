@@ -738,7 +738,7 @@ fun CandidateBar(
                 )
                 }
             } else if (state !is CandidateBarState.Idle) PullToExpandCandidates(pullExpands, { pullExpand?.invoke() },
-                protectedVisuals.textColor, Modifier.weight(1f), leadingGap = pullLeadingGap) { BoxWithConstraints(Modifier.fillMaxWidth()) {
+                protectedVisuals.textColor, Modifier.weight(1f), leadingGap = pullLeadingGap) { BoxWithConstraints(Modifier.fillMaxWidth().fillMaxHeight().candidateGapTaps()) {
                 val showComments = candidateCommentsVisible(maxWidth.value, density.fontScale,
                     candidateTextSize.toFloat(), commentsAllowed)
                 val showDividers = candidateDividersShown(4.dp, candidateItemPadding)
@@ -828,7 +828,9 @@ fun CandidateBar(
                             fontSize = candidateTextSize.sp,
                             candidateFontFamily = candidateFontFamily,
                             commentFontFamily = commentFontFamily,
-                            modifier = Modifier.testTag("bar-association:$index").then(
+                            modifier = Modifier.testTag("bar-association:$index")
+                                .widthIn(min = 36.dp)
+                                .then(
                                 if (showDividers && index > 0) Modifier.candidateLeadingDivider(itemDividerColor,
                                     4.dp, candidateTextSize.sp) else Modifier),
                             horizontalPadding = candidateItemPadding,
@@ -1375,6 +1377,7 @@ fun CandidateItem(
                 onLongClick = if (onSentenceSelection == null) onLongClick else null
             ) else Modifier)
             .padding(horizontal = horizontalPadding, vertical = CANDIDATE_ITEM_VERTICAL_PADDING),
+        horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
         val textSize = fit?.fontSize ?: fontSize

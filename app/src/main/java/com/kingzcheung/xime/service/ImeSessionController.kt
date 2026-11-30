@@ -294,21 +294,44 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         if (scene == com.kingzcheung.xime.rime.EditorScene.CODE_TERMINAL) {
             return rows
         }
-        val primary = rows.texts.firstOrNull()
-        val matchedEmojis = if (!isT9Schema) {
-            com.kingzcheung.xime.data.EmojiCandidateLexicon.matchComposing(
-                inputText = inputText,
-                primaryCandidate = primary,
-                isAsciiMode = isAsciiMode,
-            ).filterNot { it in rows.texts }
+        val primary = rows.texts.firstOrNull().orEmpty()
+        val topCandidates = rows.texts.take(2)
+        val matchedEmojis = if (!isT9Schema && topCandidates.isNotEmpty()) {
+            topCandidates.asSequence()
+                .flatMap { cand ->
+                    com.kingzcheung.xime.data.EmojiCandidateLexicon.matchComposing(
+                        inputText = inputText,
+                        primaryCandidate = cand,
+                        isAsciiMode = isAsciiMode,
+                    ).asSequence()
+                }
+                .distinct()
+                .filterNot { it in rows.texts }
+                .take(2)
+                .toList()
         } else {
             emptyList()
         }
-        if (matchedEmojis.isEmpty()) return rows
+        val leftTail = service.predictionManager.lastCommittedText.takeLast(16)
+        val punctAnchor = if (!isT9Schema && SettingsPreferences.isContextualPunctuationEnabled(service)) {
+            topCandidates.firstOrNull { cand ->
+                ContextualPunctuationPredictor.predict(leftTail + cand, isAsciiMode = isAsciiMode).isNotEmpty()
+            }.orEmpty()
+        } else {
+            ""
+        }
+        val matchedPuncts = if (punctAnchor.isNotEmpty()) {
+            ContextualPunctuationPredictor.predict(leftTail + punctAnchor, isAsciiMode = isAsciiMode)
+                .filterNot { it.punct in rows.texts }
+        } else {
+            emptyList()
+        }
+        if (matchedEmojis.isEmpty() && matchedPuncts.isEmpty()) return rows
 
-        val outTexts = ArrayList<String>(rows.texts.size + matchedEmojis.size)
-        val outComments = ArrayList<String>(rows.texts.size + matchedEmojis.size)
-        val outActions = ArrayList<CandidateAction>(rows.texts.size + matchedEmojis.size)
+        val extraCount = matchedEmojis.size + matchedPuncts.size
+        val outTexts = ArrayList<String>(rows.texts.size + extraCount)
+        val outComments = ArrayList<String>(rows.texts.size + extraCount)
+        val outActions = ArrayList<CandidateAction>(rows.texts.size + extraCount)
         val baseActions = if (rows.actions.size == rows.texts.size) rows.actions
         else List(rows.texts.size) { idx -> CandidateAction.engine(idx) }
 
@@ -328,6 +351,19 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
                     type = CandidateType.EMOJI,
                     replaceComposition = true,
                     emojiRecord = emoji,
+                )
+            )
+        }
+        for (suggestion in matchedPuncts) {
+            outTexts.add(suggestion.punct)
+            outComments.add("")
+            outActions.add(
+                CandidateAction(
+                    engineIndex = -1,
+                    commitText = suggestion.punct,
+                    type = CandidateType.PUNCTUATION,
+                    anchorText = punctAnchor,
+                    replaceComposition = true,
                 )
             )
         }

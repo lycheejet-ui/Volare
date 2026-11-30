@@ -470,7 +470,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         if (!english || ui.inputTarget.isInternal || service.editorInputPolicy.field.scoped) return
         val canPredictNextWords = EnglishNextWords.isEnabled(service) && EnglishNextWords.key(word) != null
         val preEmojis = com.kingzcheung.xime.data.EmojiCandidateLexicon.matchPostCommit(word)
-        if (!canPredictNextWords && preEmojis.isEmpty()) return
+        val punctEnabled = SettingsPreferences.isContextualPunctuationEnabled(service)
+        if (!canPredictNextWords && preEmojis.isEmpty() && !punctEnabled) return
         val session = ui.inputSessionId
         val context = runCatching { captureInputContext() }.getOrNull() ?: return
         service.serviceScope.launch(context) {
@@ -481,14 +482,24 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             } else {
                 emptyList()
             }
-            val merged = if (preEmojis.isEmpty()) words else (preEmojis + words).distinct().take(6)
-            if (merged.isEmpty()) return@launch
             withEditor {
                 val current = service.candidateState.value
                 if (service.uiState.value.inputSessionId != session || current.pendingEnglishText.isNotEmpty() ||
                     current.isComposing || current.associationCandidates.isNotEmpty() || current.isShowingRecentClipboard) return@withEditor
-                val before = runCatching { service.currentInputConnection?.getTextBeforeCursor(word.length + 1, 0)?.toString() }.getOrNull()
-                if (before != "$word ") return@withEditor
+                val beforeWindow = runCatching {
+                    service.currentInputConnection?.getTextBeforeCursor(maxOf(24, word.length + 1), 0)?.toString()
+                }.getOrNull() ?: return@withEditor
+                if (!beforeWindow.endsWith("$word ")) return@withEditor
+                val clauseTail = beforeWindow.trimEnd()
+                val puncts = if (punctEnabled) {
+                    ContextualPunctuationPredictor.predict(clauseTail, isAsciiMode = true).map { it.punct }
+                } else {
+                    emptyList()
+                }
+                val emojis = if (preEmojis.isNotEmpty()) preEmojis
+                else com.kingzcheung.xime.data.EmojiCandidateLexicon.matchPostCommit(clauseTail)
+                val merged = (puncts + emojis + words).distinct().take(6)
+                if (merged.isEmpty()) return@withEditor
                 englishNextWordList = words.takeIf { it.isNotEmpty() }
                 service.candidateState.value = current.copy(associationCandidates = merged)
             }
@@ -1449,7 +1460,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                         !candState.isDigitPhraseList &&
                         // 邮箱后缀只能点选：@ 后面按空格还是空格。
                         !EmailSuffixes.isSuggestionList(candState.associationCandidates) &&
-                        !com.kingzcheung.xime.data.EmojiCandidateLexicon.isPureEmoji(candState.associationCandidates.first())
+                        !com.kingzcheung.xime.data.EmojiCandidateLexicon.isPureEmoji(candState.associationCandidates.first()) &&
+                        !ContextualPunctuationPredictor.isPunctuationCandidate(candState.associationCandidates.first())
                     ) {
                         // 空格上屏联想候选，不计入双击空格。
                         lastLiteralSpaceAtMs = 0L
@@ -1938,6 +1950,37 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         englishNextWordList = null
         val candidateWord = associationWordAt(state, index)
         val pickedEmoji = candidateWord?.let { com.kingzcheung.xime.data.EmojiCandidateLexicon.isPureEmoji(it) } == true
+        val pickedPunct = candidateWord?.let { ContextualPunctuationPredictor.isPunctuationCandidate(it) } == true
+        if (pickedPunct) {
+            val beforeTail = runCatching {
+                service.currentInputConnection?.getTextBeforeCursor(24, 0)?.toString()
+            }.getOrNull().orEmpty()
+            if (ContextualPunctuationPredictor.endsWithPunctuation(beforeTail)) {
+                service.candidateState.value = service.candidateState.value.copy(associationCandidates = emptyList())
+                return true
+            }
+            val commitOk = if (service.uiState.value.isAsciiMode && beforeTail.endsWith(" ")) {
+                service.replaceBeforeCursor(" ", candidateWord!!)
+            } else {
+                service.commitTextAndPredict(
+                    candidateWord!!,
+                    isPaste = false,
+                    allowPrediction = false,
+                    chained = false,
+                ).accepted
+            }
+            if (!commitOk) return false
+            PunctuationPreferenceStore.recordUsed(
+                service,
+                ContextualPunctuationPredictor.inferMood(beforeTail),
+                candidateWord,
+            )
+            service.candidateState.value = service.candidateState.value.copy(
+                pendingEnglishText = "",
+                associationCandidates = emptyList(),
+            )
+            return true
+        }
         // 英文选词后自动加空格（默认关）：只跟在英文补全词后面，中文联想、邮箱后缀、Emoji 不加。
         val autoSpace = !pickedEmoji && (state.pendingEnglishText.isNotEmpty() || nextWordPick) && !emailSuffix &&
             service.uiState.value.let { (it.isAsciiMode || it.inputProfile.typesLettersDirectly) && !it.inputTarget.isInternal } &&
@@ -2559,29 +2602,17 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
     private suspend fun deliverCandidateCommit(pending: PendingCandidateCommit): TextCommitResult =
         pending.deliver(
             submit = { text -> withEditor {
-                if (pending.isPrivate) return@withEditor service.submitPrivateText(text, pending.caret)
                 val previousText = service.predictionManager.lastCommittedText
-                val outcome = service.submitText(text, pending.caret)
+                val outcome = if (pending.isPrivate) {
+                    service.submitPrivateText(text, pending.caret)
+                } else {
+                    service.submitText(text, pending.caret)
+                }
                 if (outcome.accepted) {
-                    if (pending.learnSelection && previousText.isNotEmpty() && service.isChineseMode &&
+                    if (!pending.isPrivate && pending.learnSelection && previousText.isNotEmpty() && service.isChineseMode &&
                         SettingsPreferences.isSmartPredictionEnabled(service) && AssociationManager.isInitialized()) {
                         service.predictionManager.recordInputPair(previousText.last().toString(), text)
                     }
-                }
-                outcome
-            } },
-            rejected = { withEditor {
-                pendingCandidateCommit = it
-                service.uiState.value = service.uiState.value.copy(rejectedCommitText = it.text)
-                FileLogger.w("InputLatency", "candidate commit not accepted: retained for retry")
-            } },
-            accepted = {
-                // Learning failure is diagnostic; it must never undo accepted text.
-                if (it.t9 && it.learnSelection && !service.rimeEngine.t9MemorizeSelection(it.text)) {
-                    FileLogger.w("ImeKeyRouter", "Selected T9 phrase was committed but learning failed (missing captured code or dictionary write failure)")
-                }
-                if (it.t9) service.rimeEngine.clearQueuedT9Composition() else service.rimeEngine.clearQueuedComposition()
-                withEditor {
                     discardPendingCandidateCommit()
                     service.keyboardViewModel.setCandidatePageExpanded(false)
                     service.keyboardCallbacks?.onT9CompositionCleared?.invoke()
@@ -2597,6 +2628,19 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                         t9RightCandidateSelectedCount = 0, t9SelectedCandidatePinyin = ""
                     )
                 }
+                outcome
+            } },
+            rejected = { withEditor {
+                pendingCandidateCommit = it
+                service.uiState.value = service.uiState.value.copy(rejectedCommitText = it.text)
+                FileLogger.w("InputLatency", "candidate commit not accepted: retained for retry")
+            } },
+            accepted = {
+                // Learning failure is diagnostic; it must never undo accepted text.
+                if (it.t9 && it.learnSelection && !service.rimeEngine.t9MemorizeSelection(it.text)) {
+                    FileLogger.w("ImeKeyRouter", "Selected T9 phrase was committed but learning failed (missing captured code or dictionary write failure)")
+                }
+                if (it.t9) service.rimeEngine.clearQueuedT9Composition() else service.rimeEngine.clearQueuedComposition()
             },
         )
     
@@ -2821,7 +2865,14 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             res
         }
         if (delivered.accepted) {
-            if (action.type == CandidateType.EMOJI || !action.emojiRecord.isNullOrEmpty()) {
+            if (action.type == CandidateType.PUNCTUATION) {
+                val moodSource = action.anchorText.ifEmpty { service.predictionManager.lastCommittedText }
+                PunctuationPreferenceStore.recordUsed(
+                    service,
+                    ContextualPunctuationPredictor.inferMood(moodSource),
+                    action.commitText,
+                )
+            } else if (action.type == CandidateType.EMOJI || !action.emojiRecord.isNullOrEmpty()) {
                 val emoji = action.emojiRecord ?: action.commitText
                 runCatching {
                     val clazz = Class.forName("com.kingzcheung.xime.data.EmojiCandidateLexicon")

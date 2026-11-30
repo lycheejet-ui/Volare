@@ -150,6 +150,37 @@ fun SmartPredictionSettingsContent(
                             )
                         }
                     }
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    var contextualPunctEnabled by remember {
+                        mutableStateOf(SettingsPreferences.isContextualPunctuationEnabled(context))
+                    }
+                    Row(
+                        modifier = Modifier.settingsSearchAnchor("智能标点预测")
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "智能标点预测",
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = "根据句末语气词与上下文推荐问号、感叹号、逗号和句号",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = contextualPunctEnabled,
+                            onCheckedChange = {
+                                contextualPunctEnabled = it
+                                SettingsPreferences.setContextualPunctuationEnabled(context, it)
+                            },
+                            colors = SwitchDefaults.colors()
+                        )
+                    }
                 })
             }
 

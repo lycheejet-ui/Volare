@@ -78,8 +78,16 @@ class PredictionManager(
                         afterWholeWord).takeIf { !chained || continuesAssociationChain(it) }.orEmpty().map { it.text })
                 }
                 val emojis = com.kingzcheung.xime.data.EmojiCandidateLexicon.matchPostCommit(text)
-                val merged = if (emojis.isEmpty() || chained) raw else {
-                    (emojis + raw).distinct().take(MAX_ASSOCIATION_COUNT)
+                val punctSuggestions = if (!chained && SettingsPreferences.isContextualPunctuationEnabled(context)) {
+                    ContextualPunctuationPredictor.predict(text, isAsciiMode = false)
+                } else {
+                    emptyList()
+                }
+                val puncts = punctSuggestions.map { it.punct }
+                val strongPunct = punctSuggestions.any { it.score >= 0.84f }
+                val merged = if ((puncts.isEmpty() && emojis.isEmpty()) || chained) raw else {
+                    val head = if (strongPunct) puncts + emojis else emojis + puncts
+                    (head + raw).distinct().take(MAX_ASSOCIATION_COUNT)
                 }
                 if (lastAssocSubmitMs > 0L) {
                     CandidateLatencyTracker.recordAssociation(
@@ -161,6 +169,7 @@ class PredictionManager(
                 if (SettingsPreferences.isSmartPredictionEnabled(context)) {
                     try {
                         com.kingzcheung.xime.data.EmojiCandidateLexicon.warmRecent(context, serviceScope)
+                        PunctuationPreferenceStore.warm(context)
                         val initialized = AssociationManager.initialize(context)
                         if (initialized) {
                             FileLogger.i(TAG, "Smart prediction initialized")
