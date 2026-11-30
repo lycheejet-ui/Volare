@@ -16,6 +16,7 @@ enum class XiaoheWordSourceKind : uint8_t {
     kRimeCellPack = 2,     // RIME_CELL_PACK (includes cell_google_pinyin / user packs)
     kRimeUserDb = 3,       // RIME_USER_DB
     kHostTestLexicon = 4,  // HOST_TEST_LEXICON (YAML-backed standalone host benchmark)
+    kOovFallback = 5,      // OOV_FALLBACK (uncalibrated unknown / fallback token)
 };
 
 const char* XiaoheWordSourceKindName(XiaoheWordSourceKind kind);

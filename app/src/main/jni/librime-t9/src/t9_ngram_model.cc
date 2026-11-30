@@ -356,6 +356,25 @@ double T9NgramModel::LogProb3(int32_t history2, int32_t history, int32_t word) c
   return BigramBackoff(b) + bigram;
 }
 
+bool T9NgramModel::HasBigram(int32_t history, int32_t word) const {
+  if (history == kUnseen || word == kUnseen || history < 0 ||
+      static_cast<uint32_t>(history) >= words_count_) {
+    return false;
+  }
+  return FindBigram(begin_[history], begin_[history + 1], static_cast<uint32_t>(word)) >= 0;
+}
+
+bool T9NgramModel::HasTrigram(int32_t history2, int32_t history, int32_t word) const {
+  if (history2 == kUnseen || history == kUnseen || word == kUnseen ||
+      history2 < 0 || static_cast<uint32_t>(history2) >= words_count_) {
+    return false;
+  }
+  const int64_t pair = FindBigram(begin_[history2], begin_[history2 + 1], static_cast<uint32_t>(history));
+  if (pair < 0) return false;
+  const uint64_t b = static_cast<uint64_t>(pair);
+  return FindTrigram(TriBegin(b), TriBegin(b + 1), static_cast<uint32_t>(word)) >= 0;
+}
+
 void T9NgramModel::Decompose(const std::string& text, std::vector<int32_t>* parts) const {
   constexpr size_t kMaxChars = 8;
   std::vector<size_t> starts;  // byte offset of each UTF-8 character, plus the end

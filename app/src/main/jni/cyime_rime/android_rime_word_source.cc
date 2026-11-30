@@ -1,4 +1,5 @@
 #include "android_rime_word_source.h"
+#include "xiaohe_score_calibrator.h"
 
 #include <algorithm>
 #include <chrono>
@@ -19,9 +20,9 @@
 namespace volare {
 namespace {
 
-constexpr double kStaticRimeToDecoderOffset = -3.941016;  // ln(1e8 / 5.147e9)
 constexpr size_t kMaxTailScanEntries = 2048;
 constexpr size_t kMaxEntriesPerTable = 16;
+constexpr size_t kMaxDecoderEntriesPerBucket = 12;
 
 bool IsUserOwnedCellPackName(const std::string& pack_name) {
     return pack_name.rfind("user_", 0) == 0 ||
@@ -52,24 +53,6 @@ size_t EstimateProjectionBytes(const WordEntryProjection& p) {
            p.pinyin.capacity() +
            p.xiaohe_code.capacity() +
            p.source_tag.capacity();
-}
-
-double MapStaticRimeWeightToDecoderLogProb(double rime_weight) {
-    double lp = rime_weight + kStaticRimeToDecoderOffset;
-    if (!std::isfinite(lp)) return -14.0;
-    return std::max(-18.0, std::min(-2.5, lp));
-}
-
-double MapUserDbWeightToDecoderLogProb(double user_weight, int32_t commit_count) {
-    // Rime UserDictionary weight is ln(formula_p) + credibility (~ -12..-2).
-    // Give actively committed user words a bounded floor so they stay competitive
-    // against ordinary mid-frequency homophones without breaking edit penalties.
-    double lp = user_weight - 2.0;
-    if (commit_count > 0) {
-        lp = std::max(lp, -8.5 + 0.15 * std::min<int32_t>(commit_count, 10));
-    }
-    if (!std::isfinite(lp)) return -8.5;
-    return std::max(-13.5, std::min(-5.0, lp));
 }
 
 }  // namespace
@@ -324,12 +307,12 @@ const AndroidRimeWordSource::ProjectionBucket& AndroidRimeWordSource::LookupStat
                     p.pinyin = pinyin_key;
                     p.xiaohe_code = flypy;
                     p.raw_weight = static_cast<double>(e->weight);
-                    p.decoder_log_prob = MapStaticRimeWeightToDecoderLogProb(p.raw_weight);
                     p.commit_count = 0;
                     p.source = kind;
                     p.is_user_entry = user_pack;
                     p.source_tag = tag;
                     p.dict_version_id = version_token_;
+                    XiaoheScoreCalibrator::CalibrateProjection(p);
                     bucket.approx_bytes += EstimateProjectionBytes(p);
                     bucket.entries.push_back(std::move(p));
                     collected++;
@@ -375,12 +358,12 @@ const AndroidRimeWordSource::ProjectionBucket& AndroidRimeWordSource::LookupUser
             p.pinyin = pinyin_key;
             p.xiaohe_code = flypy;
             p.raw_weight = e->weight;
-            p.decoder_log_prob = MapUserDbWeightToDecoderLogProb(e->weight, e->commit_count);
             p.commit_count = e->commit_count;
             p.source = XiaoheWordSourceKind::kRimeUserDb;
             p.is_user_entry = true;
             p.source_tag = bound_user_dict_->name();
             p.dict_version_id = version_token_;
+            XiaoheScoreCalibrator::CalibrateProjection(p);
             bucket.approx_bytes += EstimateProjectionBytes(p);
             bucket.entries.push_back(std::move(p));
             collected++;
@@ -490,8 +473,8 @@ const AndroidRimeWordSource::MergedBucket* AndroidRimeWordSource::LookupOrBuildM
         }
     }
 
-    mb.decoder_entries.reserve(std::min<size_t>(mb.projections.size(), 8));
-    for (size_t i = 0; i < mb.projections.size() && i < 8; ++i) {
+    mb.decoder_entries.reserve(std::min<size_t>(mb.projections.size(), kMaxDecoderEntriesPerBucket));
+    for (size_t i = 0; i < mb.projections.size() && i < kMaxDecoderEntriesPerBucket; ++i) {
         mb.decoder_entries.push_back({mb.projections[i].text, mb.projections[i].decoder_log_prob});
         mb.approx_bytes += EstimateProjectionBytes(mb.projections[i]) +
                            sizeof(LexiconEntry) + mb.projections[i].text.capacity();

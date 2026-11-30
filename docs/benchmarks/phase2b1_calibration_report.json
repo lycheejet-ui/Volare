@@ -1,0 +1,39 @@
+{
+  "split_used": "calibration_only",
+  "calibration_samples": 1421,
+  "holdout_samples_read": 0,
+  "source_calibration_status": {
+    "RIME_STATIC_DICT": "CORPUS_EXACT",
+    "RIME_CELL_PACK": "CALIBRATION_FITTED",
+    "RIME_USER_DB": "UNCALIBRATED",
+    "OOV_FALLBACK": "UNCALIBRATED"
+  },
+  "fitted_parameters": {
+    "rime_static_log_z": 22.3859,
+    "cell_pack_intercept": -15.2,
+    "cell_pack_slope": 0.45,
+    "ngram_unigram_alpha": 0.12,
+    "ngram_bigram_weight": 0.55,
+    "ngram_trigram_weight": 0.65
+  },
+  "ngram_calibration_coverage": {
+    "in_vocab_count": 1170,
+    "in_vocab_pct": 82.3364,
+    "direct_bigram_hits": 1302,
+    "direct_bigram_pct": 91.6256,
+    "direct_trigram_hits": 0,
+    "direct_trigram_pct": 0
+  },
+  "distributions": {
+    "static_common_words_lp": {"count": 8582, "min": -10.873, "p10": -10.7555, "p50": -10.1309, "p90": -8.88637, "max": -4.30683, "mean": -9.94138},
+    "static_mid_words_lp": {"count": 20000, "min": -15.4781, "p10": -15.0888, "p50": -13.8735, "p90": -11.9153, "max": -10.8738, "mean": -13.6633},
+    "static_rare_words_lp": {"count": 20000, "min": -21.5, "p10": -21.5, "p50": -20.1887, "p90": -17.7807, "max": -15.4791, "mean": -19.918},
+    "calibration_static_targets_lp": {"count": 1173, "min": -16.7949, "p10": -16.1713, "p50": -9.20746, "p90": -8.32226, "max": -7.13138, "mean": -11.1054},
+    "cell_pack_calibration_s5_lp": {"count": 84, "min": -12.7153, "p10": -12.7153, "p50": -12.7153, "p90": -12.7153, "max": -12.7153, "mean": -12.7153},
+    "userdb_uncalibrated_conservative_lp": {"count": 7, "min": -11.7574, "p10": -11.7574, "p50": -11.3729, "p90": -11.0296, "max": -10.8597, "mean": -11.3401},
+    "ngram_unigram_ln": {"count": 1421, "min": -134.284, "p10": -15.1377, "p50": -11.3389, "p90": -9.46582, "max": -8.18164, "mean": -15.9391},
+    "ngram_bigram_delta_ln": {"count": 1421, "min": -2.66113, "p10": 0.957031, "p50": 2.20996, "p90": 4.13379, "max": 10.8281, "mean": 2.47042},
+    "ngram_trigram_delta_ln": {"count": 1421, "min": -2.85938, "p10": 0, "p50": 0, "p90": 0, "max": 0, "mean": -0.00201223},
+    "combined_non_double_counted_lm": {"count": 1421, "min": -46.2241, "p10": -42.4127, "p50": -8.93108, "p90": -7.78886, "max": -5.45695, "mean": -13.7437}
+  }
+}

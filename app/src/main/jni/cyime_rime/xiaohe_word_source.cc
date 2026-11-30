@@ -17,6 +17,8 @@ const char* XiaoheWordSourceKindName(XiaoheWordSourceKind kind) {
             return "RIME_USER_DB";
         case XiaoheWordSourceKind::kHostTestLexicon:
             return "HOST_TEST_LEXICON";
+        case XiaoheWordSourceKind::kOovFallback:
+            return "OOV_FALLBACK";
         case XiaoheWordSourceKind::kUnknown:
         default:
             return "UNKNOWN";

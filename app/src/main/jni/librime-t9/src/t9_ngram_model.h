@@ -52,6 +52,8 @@ class T9NgramModel {
   double LogProb(int32_t history, int32_t word) const;
   // ln P(word | history2, history); without a trigram it backs off to the bigram.
   double LogProb3(int32_t history2, int32_t history, int32_t word) const;
+  bool HasBigram(int32_t history, int32_t word) const;
+  bool HasTrigram(int32_t history2, int32_t history, int32_t word) const;
   // A text that is not one model word (an entry never seen in the corpus, or a learned
   // phrase) is estimated from its parts: split into model words by frequency (characters
   // outside the model stay kUnseen), then scored as a chain after the two histories.
