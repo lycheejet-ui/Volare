@@ -89,8 +89,10 @@ object CellDictionaryManager {
         // Main dictionary words apply with or without cell dictionaries (CellWordUpdates.main).
         val updates = if (wordRevision != null) store.wordUpdates(wordRevision, bundled)
         else runCatching { store.wordUpdates(store.read().appliedWordRevision, bundled) }.getOrDefault(bundled)
-        return CellDictionaryRime.prepare(SchemaManager.getRimeDir(context), store,
-            SchemaManager.discoverSchemas(context), ids, english, updates)
+        val rimeDir = SchemaManager.getRimeDir(context)
+        val googlePinyinTag = GooglePinyinUserDictStore.syncRimeDictFile(context, File(rimeDir, "cyime_cells"))
+        return CellDictionaryRime.prepare(rimeDir, store,
+            SchemaManager.discoverSchemas(context), ids, english, updates, googlePinyinVersionTag = googlePinyinTag)
     }
 
     /** Native deployment can report success even when an optional pack failed to compile. */

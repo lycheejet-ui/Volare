@@ -31,6 +31,7 @@ object DictionaryExport {
         BAIDU("百度电脑版", "百度输入法电脑版 › 词库 › 导入", "txt"),
         BAIDU_MOBILE("百度手机版", "百度输入法手机版 › 词库 › 导入", "txt"),
         GBOARD("Gboard", "Gboard › 词典 › 个人词典 › 导入", "zip"),
+        GOOGLE_PINYIN("Google 拼音", "Google 拼音用户词库 user-dictionary.txt（UTF-8）", "txt"),
     }
 
     class Result(val bytes: ByteArray, val written: Int, val skipped: Int)
@@ -84,6 +85,8 @@ object DictionaryExport {
             Format.BAIDU_MOBILE -> utf16(lines(rows, "\r\n") { (w, p, c) -> "$w(${p.joinToString("|")}) $c" })
             Format.GBOARD -> zip("dictionary.txt", ("# Gboard Dictionary version:1\n" +
                 lines(rows, "\n") { (w, p, _) -> "${p.joinToString("")}\t$w\tzh-CN" }).toByteArray(Charsets.UTF_8))
+            Format.GOOGLE_PINYIN -> ("${GooglePinyinDictionaryCodec.FILE_HEADER}\n" +
+                lines(rows, "\n") { (w, p, c) -> "$w\t$c\t${p.joinToString(" ")}" }).toByteArray(Charsets.UTF_8)
         }
         return Result(bytes, rows.size + englishWords.size, skipped)
     }

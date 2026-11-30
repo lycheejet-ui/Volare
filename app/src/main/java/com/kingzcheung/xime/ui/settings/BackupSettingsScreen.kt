@@ -22,29 +22,37 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import com.kingzcheung.xime.settings.GooglePinyinDictionaryCodec
+import com.kingzcheung.xime.settings.GooglePinyinUserDictStore
 import com.kingzcheung.xime.ui.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.kingzcheung.xime.settings.BackupManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * 备份与恢复：把设置导出为本地 zip，或从 zip 恢复。
@@ -229,8 +237,221 @@ fun BackupSettingsContent(onBack: () -> Unit) {
                     }
                 }
             )
+
+            GooglePinyinUserDictSection(parentBusy = busy)
         }
     }
+}
+
+@Composable
+internal fun GooglePinyinUserDictSection(parentBusy: Boolean = false) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var meta by remember { mutableStateOf(GooglePinyinUserDictStore.readMeta(context)) }
+    var op by remember { mutableStateOf<String?>(null) } // "preview" | "import" | "export"
+    var parsedLines by remember { mutableIntStateOf(0) }
+    var statusMessage by remember { mutableStateOf<String?>(null) }
+    var statusError by remember { mutableStateOf(false) }
+    var previewState by remember { mutableStateOf<Pair<Uri, GooglePinyinDictionaryCodec.ParseSummary>?>(null) }
+    val cancelFlag = remember { AtomicBoolean(false) }
+    var activeJob by remember { mutableStateOf<Job?>(null) }
+    val busy = op != null || parentBusy
+
+    val importPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        cancelFlag.set(false)
+        op = "preview"
+        statusMessage = "正在预扫描 Google 拼音词库…"
+        statusError = false
+        activeJob = scope.launch {
+            try {
+                val summary = GooglePinyinUserDictStore.previewUri(context, uri) { cancelFlag.get() }
+                op = null
+                statusMessage = null
+                previewState = uri to summary
+            } catch (e: CancellationException) {
+                op = null
+                statusMessage = "已取消扫描"
+                statusError = false
+            } catch (e: Throwable) {
+                op = null
+                statusError = true
+                statusMessage = "无法解析文件：${e.message ?: "格式不受支持"}"
+            }
+        }
+    }
+
+    val exportPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        op = "export"
+        statusMessage = "正在导出为 Google 拼音词库格式…"
+        statusError = false
+        scope.launch {
+            try {
+                val summary = GooglePinyinUserDictStore.exportToUri(context, uri)
+                op = null
+                statusError = false
+                val skipTotal = summary.skippedUnconvertible + summary.skippedInvalid
+                statusMessage = if (summary.written == 0) {
+                    "没有可导出的拼音词条（跳过 $skipTotal 条无有效全拼或含非汉字条目）"
+                } else {
+                    val skipNote = if (skipTotal > 0) "，跳过 $skipTotal 条不可逆或非纯汉字词条" else ""
+                    "导出完成：共写入 ${summary.written} 条（UTF-8）$skipNote"
+                }
+            } catch (e: Throwable) {
+                op = null
+                statusError = true
+                statusMessage = "导出失败：${e.message ?: "未知错误"}"
+            }
+        }
+    }
+
+    previewState?.let { (uri, summary) ->
+        AlertDialog(
+            onDismissRequest = { previewState = null },
+            title = { Text("确认导入 Google 拼音词库") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("识别编码：${summary.detectedEncoding} · 总行数：${summary.totalLines}")
+                    Text("可合并词条：${summary.uniqueEntries} 条（原文件有效 ${summary.validEntries} 条，去重 ${summary.duplicateEntries} 条）")
+                    val skippedTotal = summary.skippedEmptyPinyin + summary.skippedMixedOrUnsupported + summary.skippedMalformed
+                    if (skippedTotal > 0) {
+                        Text(
+                            text = "已跳过 $skippedTotal 行（空拼音 ${summary.skippedEmptyPinyin}、混排/标记 ${summary.skippedMixedOrUnsupported}、格式异常 ${summary.skippedMalformed}）",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (summary.samples.isNotEmpty()) {
+                        Text(
+                            text = "样例：" + summary.samples.joinToString("；") { "${it.word}(${it.pinyin}, ${it.frequency})" },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    Text(
+                        text = "采用合并导入并保留较高词频；导入前自动备份现有词库，失败时自动回滚，词库始终保存在本地。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.outline,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    previewState = null
+                    cancelFlag.set(false)
+                    parsedLines = 0
+                    op = "import"
+                    statusError = false
+                    statusMessage = "正在合并导入并重建本地词库索引…"
+                    activeJob = scope.launch {
+                        try {
+                            val result = GooglePinyinUserDictStore.importMergeUri(
+                                context = context,
+                                uri = uri,
+                                onProgress = { lines -> parsedLines = lines },
+                                isCancelled = { cancelFlag.get() },
+                            )
+                            op = null
+                            meta = GooglePinyinUserDictStore.readMeta(context)
+                            statusError = false
+                            statusMessage = "导入完成：新增 ${result.newCount} 条，更新词频 ${result.updatedCount} 条，" +
+                                "当前共 ${result.totalCount} 条（全拼与双拼均可直接使用）"
+                        } catch (e: CancellationException) {
+                            op = null
+                            statusError = false
+                            statusMessage = "导入已取消，原词库已完整保留"
+                        } catch (e: Throwable) {
+                            op = null
+                            meta = GooglePinyinUserDictStore.readMeta(context)
+                            statusError = true
+                            statusMessage = "导入失败并已自动回滚：${e.message ?: "未知错误"}"
+                        }
+                    }
+                }) { Text("合并并导入") }
+            },
+            dismissButton = {
+                TextButton(onClick = { previewState = null }) { Text("取消") }
+            },
+        )
+    }
+
+    val lastTimeText = remember(meta.lastImportTimeMs) {
+        if (meta.lastImportTimeMs > 0L) {
+            SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(meta.lastImportTimeMs))
+        } else {
+            "尚未导入"
+        }
+    }
+
+    SettingsSection(
+        title = "Google 拼音用户词库",
+        content = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "兼容 Android `GooglePinyinInput/user-dictionary.txt`（UTF-16LE / UTF-8）：" +
+                        "当前已合并 ${meta.totalEntryCount} 条，上次导入：$lastTimeText",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Button(
+                        onClick = { importPicker.launch(arrayOf("*/*")) },
+                        modifier = Modifier.weight(1f).testTag("google-pinyin-import"),
+                        enabled = !busy,
+                    ) {
+                        BusyIcon(op == "preview" || op == "import") {
+                            Icon(Icons.TwoTone.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                        }
+                        Text("导入用户词库", modifier = Modifier.padding(start = 6.dp))
+                    }
+                    OutlinedButton(
+                        onClick = { exportPicker.launch("user-dictionary.txt") },
+                        modifier = Modifier.weight(1f).testTag("google-pinyin-export"),
+                        enabled = !busy,
+                    ) {
+                        BusyIcon(op == "export") {
+                            Icon(Icons.TwoTone.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
+                        }
+                        Text("导出用户词库", modifier = Modifier.padding(start = 6.dp))
+                    }
+                }
+                if (op == "preview" || op == "import") {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = {
+                            cancelFlag.set(true)
+                            activeJob?.cancel()
+                        }) { Text("取消操作") }
+                    }
+                }
+                statusMessage?.let { msg ->
+                    Text(
+                        text = if (op == "import" && parsedLines > 0) "$msg（已处理 $parsedLines 行）" else msg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (statusError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Text(
+                    text = "仅通过系统文件选择器授权读写单个文件，无需全盘存储权限；数据始终本地存储，不上传也不发往 AI 服务。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.outline,
+                )
+            }
+        },
+    )
 }
 
 @Composable

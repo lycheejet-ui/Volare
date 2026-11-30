@@ -110,7 +110,8 @@ object CellDictionaryRime {
 
     /** Plan all patches before writing anything, so an unsupported custom config cannot half-apply. */
     internal fun prepare(rimeDir: File, store: CellDictionaryStore, schemas: List<SchemaMeta>, ids: Set<String>,
-        includeEnglish: Boolean = false, updates: CellWordUpdates = CellWordUpdates.empty): List<Binding> {
+        includeEnglish: Boolean = false, updates: CellWordUpdates = CellWordUpdates.empty,
+        googlePinyinVersionTag: String? = null): List<Binding> {
         val state = store.read()
         require(ids.all { id -> state.installed.any { it.id == id } && store.dictionaryFile(id).isFile }) {
             "已启用的词库文件缺失，请重新导入"
@@ -119,8 +120,11 @@ object CellDictionaryRime {
         val bindings = mutableListOf<Binding>()
         val englishWords = if (includeEnglish) ids.sorted().flatMap { store.englishWords(it) }.distinct() else emptyList()
         val mainTable = updates.mainTable()
+        val hasGooglePinyin = !googlePinyinVersionTag.isNullOrBlank() &&
+            File(rimeDir, "cyime_cells/${GooglePinyinUserDictRepository.RIME_DICT_FILENAME}").isFile
         // A changed version line changes the pack file, which is what makes the deployment hash ask for a rebuild.
-        val version = if (mainTable != null || ids.any { !updates.dictionaries[it].isNullOrEmpty() }) "1.${updates.revision}" else "1"
+        val baseVersion = if (mainTable != null || ids.any { !updates.dictionaries[it].isNullOrEmpty() }) "1.${updates.revision}" else "1"
+        val version = if (hasGooglePinyin) "$baseVersion.gp$googlePinyinVersionTag" else baseVersion
         var strokeCells = false
         val strokeTable = File(rimeDir, "stroke.dict.yaml")
         for (schema in schemas) {
@@ -137,8 +141,8 @@ object CellDictionaryRime {
                 continue
             }
             val supported = supports(profile)
-            // The maintainer's online words need the pack even when no cell dictionary is on.
-            if ((ids.isEmpty() && mainTable == null) || !supported) {
+            // The maintainer's online words and Google Pinyin user dict need the pack even when no cell dictionary is on.
+            if ((ids.isEmpty() && mainTable == null && !hasGooglePinyin) || !supported) {
                 if (original.contains(START)) writes[customFile] = patch(original, null)
                 continue
             }
@@ -152,7 +156,7 @@ object CellDictionaryRime {
                 val name = packName(dictionary(source, patch(original, null)))
                 name to patch(original, name, english)
             } catch (error: Exception) {
-                if (ids.isNotEmpty()) throw error
+                if (ids.isNotEmpty() || hasGooglePinyin) throw error
                 continue
             }
             bindings += Binding(schema.schemaId, pack)
@@ -164,6 +168,7 @@ object CellDictionaryRime {
             writes[File(rimeDir, "$pack.dict.yaml")] = buildString {
                 append("---\nname: $pack\nversion: \"$version\"\nsort: by_weight\nuse_preset_vocabulary: false\nimport_tables:\n")
                 ids.sorted().forEach { append("  - cyime_cells/cell_$it\n") }
+                if (hasGooglePinyin) append("  - cyime_cells/${GooglePinyinUserDictRepository.RIME_TABLE_BASE}\n")
                 if (mainTable != null) append("  - ${CellWordUpdates.MAIN_TABLE}\n")
                 append("...\n")
             }

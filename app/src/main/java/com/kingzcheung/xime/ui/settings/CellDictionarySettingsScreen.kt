@@ -206,6 +206,9 @@ fun CellDictionarySettingsPanel(
             item(key = "check-updates") {
                 TextButton(onClick = onCheckWordUpdates, enabled = !state.busy) { Text("检查内置词库更新") }
             }
+            item(key = "google-pinyin-user-dict") {
+                GooglePinyinUserDictSection(parentBusy = state.busy)
+            }
             // 导入认哪些文件：一行写出扩展名，点开看怎么导入和每种格式的示例。
             item(key = "import-hint") {
                 Row(Modifier.fillMaxWidth().clickable { showGuide = true }.padding(start = 4.dp)
