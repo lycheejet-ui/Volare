@@ -1,4 +1,5 @@
 #include "xiaohe_lattice_decoder.h"
+#include "xiaohe_word_source.h"
 
 #include <algorithm>
 #include <chrono>
@@ -247,6 +248,30 @@ bool XiaoheLexicon::IsHighFreqWord(const std::string& pinyin_key, const std::str
     const auto* list = Lookup(pinyin_key);
     if (!list || list->empty()) return false;
     return list->front().text == text && list->front().log_prob > -11.5;
+}
+
+size_t XiaoheLexicon::EstimatedMemoryBytes() const {
+    size_t bytes = sizeof(*this);
+    bytes += entries_.bucket_count() * sizeof(void*) * 2;
+    for (const auto& kv : entries_) {
+        bytes += kv.first.capacity() + sizeof(std::string) + sizeof(std::vector<LexiconEntry>);
+        bytes += kv.second.capacity() * sizeof(LexiconEntry);
+        for (const auto& e : kv.second) {
+            bytes += e.text.capacity();
+        }
+    }
+    bytes += user_prefs_.bucket_count() * sizeof(void*) * 2;
+    for (const auto& kv : user_prefs_) {
+        bytes += kv.first.capacity() + sizeof(double) + 16;
+    }
+    bytes += context_bigrams_.bucket_count() * sizeof(void*) * 2;
+    for (const auto& kv : context_bigrams_) {
+        bytes += kv.first.capacity() + sizeof(kv.second);
+        for (const auto& inner : kv.second) {
+            bytes += inner.first.capacity() + sizeof(double) + 16;
+        }
+    }
+    return bytes;
 }
 
 // -------------------- XiaoheLatticeDecoder --------------------
@@ -521,10 +546,10 @@ std::vector<TouchKeyObs> XiaoheLatticeDecoder::ParseTouchSequence(const std::str
 
 namespace {
 
-SentenceDPResult ScorePathWithLexicon(
+SentenceDPResult ScorePathWithWordSource(
     const PathState& path,
     const XiaoheLatticeDecoder& decoder,
-    const XiaoheLexicon& lexicon,
+    const XiaoheWordSource& word_source,
     const XiaoheDecoderConfig& cfg,
     const std::string& left_context
 ) {
@@ -576,7 +601,7 @@ SentenceDPResult ScorePathWithLexicon(
         size_t max_len = std::min<size_t>(4, n - i);
         for (size_t len = 1; len <= max_len; ++len) {
             enumerate_span(i, i + len, [&](const std::string& py_span) {
-                const auto* entries = lexicon.Lookup(py_span);
+                const auto* entries = word_source.LookupForDecoder(py_span);
                 if (!entries) {
                     // Never fabricate raw lowercase Pinyin tokens as fallback candidates;
                     // a correction path without real lexicon Hanzi coverage must not win.
@@ -586,9 +611,9 @@ SentenceDPResult ScorePathWithLexicon(
                 for (size_t k = 0; k < top_k; ++k) {
                     const auto& ent = (*entries)[k];
                     double ctx_b = (i == 0)
-                        ? cfg.context_weight * lexicon.ContextBonus(left_context, ent.text)
-                        : cfg.context_weight * lexicon.ContextBonus(dp[i].text, ent.text);
-                    double usr_b = cfg.user_pref_weight * lexicon.UserBonus(ent.text);
+                        ? cfg.context_weight * word_source.ContextBonus(left_context, ent.text)
+                        : cfg.context_weight * word_source.ContextBonus(dp[i].text, ent.text);
+                    double usr_b = cfg.user_pref_weight * word_source.UserBonus(ent.text);
                     double boundary = (i == 0) ? 0.0 : -cfg.word_boundary_penalty;
                     double length_bonus = (len >= 2) ? (0.45 * static_cast<double>(len - 1)) : 0.0;
                     double cand_score = dp[i].score + cfg.lm_weight * ent.log_prob + boundary + length_bonus + ctx_b + usr_b;
@@ -618,7 +643,7 @@ SentenceDPResult ScorePathWithLexicon(
 
 DecodeOutput XiaoheLatticeDecoder::DecodeKeys(
     const std::string& raw_keys,
-    const XiaoheLexicon& lexicon,
+    const XiaoheWordSource& word_source,
     uint32_t fuzzy_flags,
     const std::string& left_context
 ) const {
@@ -632,7 +657,7 @@ DecodeOutput XiaoheLatticeDecoder::DecodeKeys(
             obs.push_back(std::move(t));
         }
     }
-    return Decode(obs, lexicon, fuzzy_flags, left_context);
+    return Decode(obs, word_source, fuzzy_flags, left_context);
 }
 
 DecodeOutput XiaoheLatticeDecoder::Decode(
@@ -641,12 +666,32 @@ DecodeOutput XiaoheLatticeDecoder::Decode(
     uint32_t fuzzy_flags,
     const std::string& left_context
 ) const {
+    HostWordSource host_source(lexicon);
+    return Decode(observations, host_source, fuzzy_flags, left_context);
+}
+
+DecodeOutput XiaoheLatticeDecoder::DecodeKeys(
+    const std::string& raw_keys,
+    const XiaoheLexicon& lexicon,
+    uint32_t fuzzy_flags,
+    const std::string& left_context
+) const {
+    HostWordSource host_source(lexicon);
+    return DecodeKeys(raw_keys, host_source, fuzzy_flags, left_context);
+}
+
+DecodeOutput XiaoheLatticeDecoder::Decode(
+    const std::vector<TouchKeyObs>& observations,
+    const XiaoheWordSource& word_source,
+    uint32_t fuzzy_flags,
+    const std::string& left_context
+) const {
     const auto t0 = std::chrono::steady_clock::now();
     DecodeOutput out;
     const size_t len = observations.size();
     out.raw_keys.reserve(len);
     for (const auto& o : observations) out.raw_keys.push_back(o.typed);
-    if (len == 0 || lexicon.Size() == 0) return out;
+    if (len == 0 || !word_source.IsReady()) return out;
 
     const int max_edits = (len >= 10) ? config_.max_edits_long : config_.max_edits;
 
@@ -996,7 +1041,7 @@ DecodeOutput XiaoheLatticeDecoder::Decode(
     bool exact_fragmented = false;
 
     for (const auto& st : top_paths) {
-        SentenceDPResult dp = ScorePathWithLexicon(st, *this, lexicon, config_, left_context);
+        SentenceDPResult dp = ScorePathWithWordSource(st, *this, word_source, config_, left_context);
         if (dp.text.empty() || dp.has_oov || dp.lm_score <= kNegInf * 0.5) continue;
 
         double total = st.PathPriority() + dp.lm_score;

@@ -12,6 +12,8 @@
 
 namespace volare {
 
+class XiaoheWordSource;
+
 // Independent Xiaohe fuzzy pinyin flags (decoupled from full-pinyin settings).
 enum XiaoheFuzzyFlags : uint32_t {
     kFuzzyNone     = 0,
@@ -117,6 +119,7 @@ public:
     double UserBonus(const std::string& word) const;
     bool IsHighFreqWord(const std::string& pinyin_key, const std::string& text) const;
     size_t Size() const { return entries_.size(); }
+    size_t EstimatedMemoryBytes() const;
 
 private:
     std::unordered_map<std::string, std::vector<LexiconEntry>> entries_;
@@ -160,7 +163,24 @@ public:
     // Parses encoded geometry "a:x,y,w,h;b:..."
     void UpdateGeometryFromEncoded(const std::string& encoded);
 
-    // Core decode entry point. Must only be invoked under serialized queue / rimeLock.
+    // Core decode entry point using unified XiaoheWordSource abstraction.
+    // Must only be invoked under serialized queue / rimeLock.
+    DecodeOutput Decode(
+        const std::vector<TouchKeyObs>& observations,
+        const XiaoheWordSource& word_source,
+        uint32_t fuzzy_flags = kFuzzyNone,
+        const std::string& left_context = ""
+    ) const;
+
+    // Convenience overload when only raw key string is provided.
+    DecodeOutput DecodeKeys(
+        const std::string& raw_keys,
+        const XiaoheWordSource& word_source,
+        uint32_t fuzzy_flags = kFuzzyNone,
+        const std::string& left_context = ""
+    ) const;
+
+    // Legacy overloads retained for host tests and backward compatibility (wraps HostWordSource).
     DecodeOutput Decode(
         const std::vector<TouchKeyObs>& observations,
         const XiaoheLexicon& lexicon,

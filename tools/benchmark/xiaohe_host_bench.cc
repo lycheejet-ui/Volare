@@ -3,6 +3,7 @@
 //
 // Usage:
 //   clang++ -std=c++17 -O2 -I app/src/main/jni/cyime_rime \
+//     app/src/main/jni/cyime_rime/xiaohe_word_source.cc \
 //     app/src/main/jni/cyime_rime/xiaohe_lattice_decoder.cc \
 //     tools/benchmark/xiaohe_host_bench.cc -o /tmp/xiaohe_host_bench
 
