@@ -1,0 +1,413 @@
+{
+  "version": 1,
+  "seed": 20261130,
+  "schema_id": "double_pinyin_flypy",
+  "valid_flypy_pairs": 415,
+  "qwerty_geometry": {
+    "key_w": 96.0,
+    "key_h": 132.0,
+    "pitch_x": 108.0,
+    "pitch_y": 148.0
+  },
+  "user_dict_entries": [
+    {
+      "word": "伏拉雷输入法",
+      "pinyin": "fu la lei shu ru fa",
+      "flypy": "fulalwuurufa",
+      "weight": 80000
+    },
+    {
+      "word": "星辰大海号",
+      "pinyin": "xing chen da hai hao",
+      "flypy": "xkifdahdhc",
+      "weight": 75000
+    },
+    {
+      "word": "张若昀工作室",
+      "pinyin": "zhang ruo yun gong zuo shi",
+      "flypy": "vhroyygszoui",
+      "weight": 70000
+    },
+    {
+      "word": "墨韵键盘主题",
+      "pinyin": "mo yun jian pan zhu ti",
+      "flypy": "moyyjmpjvuti",
+      "weight": 65000
+    },
+    {
+      "word": "松烟配色方案",
+      "pinyin": "song yan pei se fang an",
+      "flypy": "ssyjpwsefhan",
+      "weight": 65000
+    },
+    {
+      "word": "天青色主题",
+      "pinyin": "tian qing se zhu ti",
+      "flypy": "tmqksevuti",
+      "weight": 65000
+    },
+    {
+      "word": "云雾蓝渐变",
+      "pinyin": "yun wu lan jian bian",
+      "flypy": "yywuljjmbm",
+      "weight": 60000
+    },
+    {
+      "word": "极光青主题",
+      "pinyin": "ji guang qing zhu ti",
+      "flypy": "jiglqkvuti",
+      "weight": 60000
+    },
+    {
+      "word": "小鹤双拼模式",
+      "pinyin": "xiao he shuang pin mo shi",
+      "flypy": "xnheulpbmoui",
+      "weight": 75000
+    },
+    {
+      "word": "混淆格解码器",
+      "pinyin": "hun xiao ge jie ma qi",
+      "flypy": "hyxngejpmaqi",
+      "weight": 65000
+    },
+    {
+      "word": "空间概率模型",
+      "pinyin": "kong jian gai lv mo xing",
+      "flypy": "ksjmgdlvmoxk",
+      "weight": 65000
+    },
+    {
+      "word": "端侧神经网络",
+      "pinyin": "duan ce shen jing wang luo",
+      "flypy": "drceufjkwhlo",
+      "weight": 65000
+    },
+    {
+      "word": "词库同步工具",
+      "pinyin": "ci ku tong bu gong ju",
+      "flypy": "cikutsbugsju",
+      "weight": 65000
+    },
+    {
+      "word": "候选词重排",
+      "pinyin": "hou xuan ci chong pai",
+      "flypy": "hzxrciispd",
+      "weight": 65000
+    },
+    {
+      "word": "触摸运动学",
+      "pinyin": "chu mo yun dong xue",
+      "flypy": "iumoyydsxt",
+      "weight": 65000
+    },
+    {
+      "word": "边缘误触修复",
+      "pinyin": "bian yuan wu chu xiu fu",
+      "flypy": "bmyrwuiuxqfu",
+      "weight": 65000
+    },
+    {
+      "word": "李明哲博士",
+      "pinyin": "li ming zhe bo shi",
+      "flypy": "limkveboui",
+      "weight": 70000
+    },
+    {
+      "word": "陈思远经理",
+      "pinyin": "chen si yuan jing li",
+      "flypy": "ifsiyrjkli",
+      "weight": 70000
+    },
+    {
+      "word": "林若溪设计师",
+      "pinyin": "lin ruo xi she ji shi",
+      "flypy": "lbroxiuejiui",
+      "weight": 70000
+    },
+    {
+      "word": "苏景行教授",
+      "pinyin": "su jing xing jiao shou",
+      "flypy": "sujkxkjnuz",
+      "weight": 70000
+    },
+    {
+      "word": "陆知行工程师",
+      "pinyin": "lu zhi xing gong cheng shi",
+      "flypy": "luvixkgsigui",
+      "weight": 70000
+    },
+    {
+      "word": "周子轩主任",
+      "pinyin": "zhou zi xuan zhu ren",
+      "flypy": "vzzixrvurf",
+      "weight": 70000
+    },
+    {
+      "word": "韩清晏研究员",
+      "pinyin": "han qing yan yan jiu yuan",
+      "flypy": "hjqkyjyjjqyr",
+      "weight": 70000
+    },
+    {
+      "word": "沈墨白总监",
+      "pinyin": "shen mo bai zong jian",
+      "flypy": "ufmobdzsjm",
+      "weight": 70000
+    },
+    {
+      "word": "顾长风架构师",
+      "pinyin": "gu chang feng jia gou shi",
+      "flypy": "guihfgjxgzui",
+      "weight": 70000
+    },
+    {
+      "word": "谢云舒顾问",
+      "pinyin": "xie yun shu gu wen",
+      "flypy": "xpyyuuguwf",
+      "weight": 70000
+    },
+    {
+      "word": "白露科技园",
+      "pinyin": "bai lu ke ji yuan",
+      "flypy": "bdlukejiyr",
+      "weight": 68000
+    },
+    {
+      "word": "青禾实验室",
+      "pinyin": "qing he shi yan shi",
+      "flypy": "qkheuiyjui",
+      "weight": 68000
+    },
+    {
+      "word": "知微研究院",
+      "pinyin": "zhi wei yan jiu yuan",
+      "flypy": "viwwyjjqyr",
+      "weight": 68000
+    },
+    {
+      "word": "远山软件园",
+      "pinyin": "yuan shan ruan jian yuan",
+      "flypy": "yrujrrjmyr",
+      "weight": 68000
+    },
+    {
+      "word": "明月软件公司",
+      "pinyin": "ming yue ruan jian gong si",
+      "flypy": "mkytrrjmgssi",
+      "weight": 68000
+    },
+    {
+      "word": "玄石云计算",
+      "pinyin": "xuan shi yun ji suan",
+      "flypy": "xruiyyjisr",
+      "weight": 68000
+    },
+    {
+      "word": "鸿蒙生态圈",
+      "pinyin": "hong meng sheng tai quan",
+      "flypy": "hsmgugtdqr",
+      "weight": 68000
+    },
+    {
+      "word": "灵犀智能体",
+      "pinyin": "ling xi zhi neng ti",
+      "flypy": "lkxivingti",
+      "weight": 68000
+    },
+    {
+      "word": "苍穹大模型",
+      "pinyin": "cang qiong da mo xing",
+      "flypy": "chqsdamoxk",
+      "weight": 68000
+    },
+    {
+      "word": "沧海数据库",
+      "pinyin": "cang hai shu ju ku",
+      "flypy": "chhduujuku",
+      "weight": 68000
+    },
+    {
+      "word": "云杉工作台",
+      "pinyin": "yun shan gong zuo tai",
+      "flypy": "yyujgszotd",
+      "weight": 68000
+    },
+    {
+      "word": "松风茶室",
+      "pinyin": "song feng cha shi",
+      "flypy": "ssfgiaui",
+      "weight": 68000
+    },
+    {
+      "word": "竹影书院",
+      "pinyin": "zhu ying shu yuan",
+      "flypy": "vuykuuyr",
+      "weight": 68000
+    },
+    {
+      "word": "南山创新港",
+      "pinyin": "nan shan chuang xin gang",
+      "flypy": "njujilxbgh",
+      "weight": 68000
+    },
+    {
+      "word": "北辰孵化器",
+      "pinyin": "bei chen fu hua qi",
+      "flypy": "bwiffuhxqi",
+      "weight": 68000
+    },
+    {
+      "word": "东篱咖啡馆",
+      "pinyin": "dong li ka fei guan",
+      "flypy": "dslikafwgr",
+      "weight": 68000
+    },
+    {
+      "word": "西溪数据中心",
+      "pinyin": "xi xi shu ju zhong xin",
+      "flypy": "xixiuujuvsxb",
+      "weight": 68000
+    },
+    {
+      "word": "江南半导体",
+      "pinyin": "jiang nan ban dao ti",
+      "flypy": "jlnjbjdcti",
+      "weight": 68000
+    },
+    {
+      "word": "华东超算中心",
+      "pinyin": "hua dong chao suan zhong xin",
+      "flypy": "hxdsicsrvsxb",
+      "weight": 68000
+    },
+    {
+      "word": "华南物联网",
+      "pinyin": "hua nan wu lian wang",
+      "flypy": "hxnjwulmwh",
+      "weight": 68000
+    },
+    {
+      "word": "天枢调度器",
+      "pinyin": "tian shu diao du qi",
+      "flypy": "tmuudnduqi",
+      "weight": 68000
+    },
+    {
+      "word": "天权编译器",
+      "pinyin": "tian quan bian yi qi",
+      "flypy": "tmqrbmyiqi",
+      "weight": 68000
+    },
+    {
+      "word": "玉衡分析仪",
+      "pinyin": "yu heng fen xi yi",
+      "flypy": "yuhgffxiyi",
+      "weight": 68000
+    },
+    {
+      "word": "开阳评测集",
+      "pinyin": "kai yang ping ce ji",
+      "flypy": "kdyhpkceji",
+      "weight": 68000
+    },
+    {
+      "word": "瑶光渲染器",
+      "pinyin": "yao guang xuan ran qi",
+      "flypy": "ycglxrrjqi",
+      "weight": 68000
+    },
+    {
+      "word": "北斗定位模块",
+      "pinyin": "bei dou ding wei mo kuai",
+      "flypy": "bwdzdkwwmokk",
+      "weight": 68000
+    },
+    {
+      "word": "量子纠错码",
+      "pinyin": "liang zi jiu cuo ma",
+      "flypy": "llzijqcoma",
+      "weight": 68000
+    },
+    {
+      "word": "声学置信度",
+      "pinyin": "sheng xue zhi xin du",
+      "flypy": "ugxtvixbdu",
+      "weight": 68000
+    },
+    {
+      "word": "双拼混淆矩阵",
+      "pinyin": "shuang pin hun xiao ju zhen",
+      "flypy": "ulpbhyxnjuvf",
+      "weight": 68000
+    },
+    {
+      "word": "动态阈值门控",
+      "pinyin": "dong tai yu zhi men kong",
+      "flypy": "dstdyuvimfks",
+      "weight": 68000
+    },
+    {
+      "word": "高德导航接口",
+      "pinyin": "gao de dao hang jie kou",
+      "flypy": "gcdedchhjpkz",
+      "weight": 68000
+    },
+    {
+      "word": "美团外卖订单",
+      "pinyin": "mei tuan wai mai ding dan",
+      "flypy": "mwtrwdmddkdj",
+      "weight": 68000
+    },
+    {
+      "word": "小爱音箱控制",
+      "pinyin": "xiao ai yin xiang kong zhi",
+      "flypy": "xnaiybxlksvi",
+      "weight": 68000
+    },
+    {
+      "word": "微信读书笔记",
+      "pinyin": "wei xin du shu bi ji",
+      "flypy": "wwxbduuubiji",
+      "weight": 68000
+    }
+  ],
+  "split_stats": {
+    "total": 2030,
+    "connected_components": 1008,
+    "cross_split_token_overlap": 0,
+    "calibration_total": 1421,
+    "holdout_total": 609,
+    "per_stratum": {
+      "S1_CLEAN_XIAOHE": {
+        "calibration": 434,
+        "holdout": 186,
+        "total": 620
+      },
+      "S2_SPATIAL_SUB": {
+        "calibration": 434,
+        "holdout": 186,
+        "total": 620
+      },
+      "S3_STRUCTURAL_EDITS": {
+        "calibration": 189,
+        "holdout": 81,
+        "total": 270
+      },
+      "S4_MULTI_ERROR": {
+        "calibration": 175,
+        "holdout": 75,
+        "total": 250
+      },
+      "S5_USER_DICT": {
+        "calibration": 84,
+        "holdout": 36,
+        "total": 120
+      },
+      "S6_EN_MIXED": {
+        "calibration": 105,
+        "holdout": 45,
+        "total": 150
+      }
+    }
+  }
+}

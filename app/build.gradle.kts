@@ -222,9 +222,17 @@ android {
     }
 
     // 测试 classpath 包含 main assets，使 T9Decoder() 无参构造可加载 pinyin_lm.bin
+    val correctionBenchOnly = findProperty("correctionBenchOnly")?.toString()?.toBoolean() == true
     sourceSets {
         getByName("test") {
             resources.srcDirs("src/main/assets")
+        }
+        if (correctionBenchOnly) {
+            getByName("androidTest") {
+                java.setSrcDirs(listOf("src/correctionBench/java"))
+                kotlin.setSrcDirs(listOf("src/correctionBench/java"))
+                assets.setSrcDirs(listOf("src/correctionBench/assets"))
+            }
         }
     }
     lint {
