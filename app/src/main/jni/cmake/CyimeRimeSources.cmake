@@ -20,6 +20,7 @@ target_sources(rime-static PRIVATE "${CMAKE_SOURCE_DIR}/cyime_rime/t9_script_opt
                "${CMAKE_SOURCE_DIR}/cyime_rime/t9_joint_decoder.cc"
                "${CMAKE_SOURCE_DIR}/cyime_rime/xiaohe_word_source.cc"
                "${CMAKE_SOURCE_DIR}/cyime_rime/xiaohe_score_calibrator.cc"
+               "${CMAKE_SOURCE_DIR}/cyime_rime/xiaohe_lattice_v2_shadow.cc"
                "${CMAKE_SOURCE_DIR}/cyime_rime/xiaohe_ngram_shadow.cc"
                "${CMAKE_SOURCE_DIR}/cyime_rime/android_rime_word_source.cc"
                "${CMAKE_SOURCE_DIR}/cyime_rime/xiaohe_lattice_decoder.cc")
