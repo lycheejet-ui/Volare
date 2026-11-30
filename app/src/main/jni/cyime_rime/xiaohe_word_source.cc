@@ -96,13 +96,19 @@ std::string EncodeSyllableToFlypy(const std::string& syllable) {
 
 std::string EncodePinyinSequenceToFlypy(const std::string& space_pinyin) {
     if (space_pinyin.empty()) return "";
-    std::stringstream ss(space_pinyin);
-    std::string tok;
     std::string out;
-    while (ss >> tok) {
-        std::string code = EncodeSyllableToFlypy(tok);
+    out.reserve(space_pinyin.size());
+    size_t i = 0;
+    const size_t n = space_pinyin.size();
+    while (i < n) {
+        while (i < n && (space_pinyin[i] == ' ' || space_pinyin[i] == '\t')) ++i;
+        if (i >= n) break;
+        size_t j = i;
+        while (j < n && space_pinyin[j] != ' ' && space_pinyin[j] != '\t') ++j;
+        std::string code = EncodeSyllableToFlypy(space_pinyin.substr(i, j - i));
         if (code.empty()) return "";
         out.append(code);
+        i = j;
     }
     return out;
 }
@@ -134,15 +140,30 @@ std::vector<WordEntryProjection> HostWordSource::LookupProjected(
     const std::string& pinyin_key,
     size_t max_entries
 ) const {
-    std::vector<WordEntryProjection> out;
-    const auto* entries = lexicon_.Lookup(pinyin_key);
-    if (!entries || entries->empty()) return out;
-
-    const std::string code = EncodePinyinSequenceToFlypy(pinyin_key);
+    const auto* full = LookupProjectedRef(pinyin_key);
+    if (!full || full->empty()) return {};
     const size_t limit = max_entries == 0
-        ? entries->size()
-        : std::min(entries->size(), max_entries);
+        ? full->size()
+        : std::min(full->size(), max_entries);
+    return std::vector<WordEntryProjection>(full->begin(), full->begin() + limit);
+}
+
+const std::vector<WordEntryProjection>* HostWordSource::LookupProjectedRef(
+    const std::string& pinyin_key
+) const {
+    static const std::vector<WordEntryProjection> kEmpty;
+    if (const auto* cached = projected_cache_.Find(pinyin_key)) {
+        return cached;
+    }
+    const auto* entries = lexicon_.Lookup(pinyin_key);
+    if (!entries || entries->empty()) {
+        return &kEmpty;
+    }
+    std::vector<WordEntryProjection> out;
+    const std::string code = EncodePinyinSequenceToFlypy(pinyin_key);
+    const size_t limit = std::min<size_t>(entries->size(), 12);
     out.reserve(limit);
+    size_t approx = 0;
     for (size_t i = 0; i < limit; ++i) {
         const auto& e = (*entries)[i];
         WordEntryProjection p;
@@ -156,9 +177,10 @@ std::vector<WordEntryProjection> HostWordSource::LookupProjected(
         p.is_user_entry = false;
         p.source_tag = source_tag_;
         p.dict_version_id = version_token_;
+        approx += sizeof(WordEntryProjection) + p.text.capacity() + p.pinyin.capacity() + p.xiaohe_code.capacity();
         out.push_back(std::move(p));
     }
-    return out;
+    return &projected_cache_.Put(pinyin_key, std::move(out), approx);
 }
 
 double HostWordSource::ContextBonus(

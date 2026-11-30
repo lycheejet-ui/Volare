@@ -343,7 +343,34 @@ struct DPPathOutcome {
     bool valid = false;
 };
 
-using ProjectionSpanCache = std::unordered_map<std::string, std::vector<WordEntryProjection>>;
+struct ProjectionSpanCache {
+    std::unordered_map<std::string, const std::vector<WordEntryProjection>*> ptrs;
+    std::unordered_map<std::string, std::vector<WordEntryProjection>> owned;
+
+    const std::vector<WordEntryProjection>* Lookup(
+        const XiaoheWordSource& word_source,
+        const std::string& py_span,
+        int64_t& lookup_us,
+        int& lookup_count
+    ) {
+        auto it = ptrs.find(py_span);
+        if (it != ptrs.end()) return it->second;
+        const auto lu_t0 = std::chrono::steady_clock::now();
+        const std::vector<WordEntryProjection>* ref = word_source.LookupProjectedRef(py_span);
+        if (ref != nullptr) {
+            lookup_us += MicrosSince(lu_t0);
+            lookup_count++;
+            ptrs.emplace(py_span, ref);
+            return ref;
+        }
+        auto rows = word_source.LookupProjected(py_span, 6);
+        lookup_us += MicrosSince(lu_t0);
+        lookup_count++;
+        auto& stored = owned.emplace(py_span, std::move(rows)).first->second;
+        ptrs.emplace(py_span, &stored);
+        return &stored;
+    }
+};
 
 struct NgramMemoKey {
     int32_t h2 = T9NgramModel::kUnseen;
@@ -434,6 +461,10 @@ DPPathOutcome ScorePathV2(
         rec(rec, start);
     };
 
+    const auto score_t0 = std::chrono::steady_clock::now();
+    const int64_t ws_us_before = perf.word_source_lookup_us;
+    int64_t ng_us_path = 0;
+
     const bool ng_ready = (ngram_model != nullptr && ngram_state == T9NgramModel::LoadState::kReady);
     const size_t max_span = static_cast<size_t>(std::max(1, cfg.max_word_span_syllables));
     for (size_t i = 0; i < n; ++i) {
@@ -441,42 +472,38 @@ DPPathOutcome ScorePathV2(
         const size_t span_lim = std::min<size_t>(max_span, n - i);
         for (size_t len = 1; len <= span_lim; ++len) {
             enumerate_span(i, i + len, [&](const std::string& py_span) {
-                auto cache_it = span_cache.find(py_span);
-                if (cache_it == span_cache.end()) {
-                    const auto lu_t0 = std::chrono::steady_clock::now();
-                    auto rows = word_source.LookupProjected(py_span, 6);
-                    perf.word_source_lookup_us += MicrosSince(lu_t0);
-                    word_source_lookups++;
-                    cache_it = span_cache.emplace(py_span, std::move(rows)).first;
-                }
-                const auto& projections = cache_it->second;
-                if (projections.empty()) return;
+                const auto* proj_ptr = span_cache.Lookup(
+                    word_source, py_span, perf.word_source_lookup_us, word_source_lookups);
+                if (!proj_ptr || proj_ptr->empty()) return;
+                const auto& projections = *proj_ptr;
 
                 const size_t top_k = std::min<size_t>(3, projections.size());
+                auto& dst = dp[i + len];
+                const bool seg_bos = (i == 0) && init_sentence_start;
+                const double boundary = (i == 0) ? 0.0 : -cfg.word_boundary_penalty;
+                const double cohesion = (len >= 2)
+                    ? (cfg.multi_char_cohesion_bonus * static_cast<double>(len - 1))
+                    : 0.0;
+
                 for (const auto& prev_st : dp[i]) {
-                    const bool seg_bos = (i == 0) && init_sentence_start;
                     for (size_t k = 0; k < top_k; ++k) {
                         const auto& proj = projections[k];
 
-                        const auto ds_t0 = std::chrono::steady_clock::now();
                         WordScoreComponents wsc;
                         wsc.source = proj.source;
                         wsc.calibration_status = XiaoheScoreCalibrator::DefaultStatusForSource(proj.source);
                         wsc.raw_rime_weight = proj.raw_weight;
                         wsc.calibrated_lexicon_score = proj.decoder_log_prob;
                         wsc.userdb_commit_count = proj.commit_count;
-                        wsc.word_cohesion_bonus = (len >= 2)
-                            ? (cfg.multi_char_cohesion_bonus * static_cast<double>(len - 1))
-                            : 0.0;
-                        perf.dictionary_scoring_us += MicrosSince(ds_t0);
+                        wsc.word_cohesion_bonus = cohesion;
 
-                        const auto ng_t0 = std::chrono::steady_clock::now();
                         int32_t next_h2 = prev_st.last_h1;
                         int32_t next_h1 = T9NgramModel::kUnseen;
                         if (ng_ready) {
                             const NgramMemoKey nkey{prev_st.last_h2, prev_st.last_h1, seg_bos, std::string_view(proj.text)};
                             auto ng_it = ngram_cache.find(nkey);
                             if (ng_it == ngram_cache.end()) {
+                                const auto ng_t0 = std::chrono::steady_clock::now();
                                 XiaoheScoreCalibrator::EvaluateWordNgram(
                                     ngram_model,
                                     ngram_state,
@@ -488,6 +515,7 @@ DPPathOutcome ScorePathV2(
                                     &next_h2,
                                     &next_h1
                                 );
+                                ng_us_path += MicrosSince(ng_t0);
                                 NgramMemoVal val;
                                 val.ngram_model_ready = wsc.ngram_model_ready;
                                 val.ngram_in_vocab = wsc.ngram_in_vocab;
@@ -514,16 +542,41 @@ DPPathOutcome ScorePathV2(
                         } else {
                             wsc.ngram_model_ready = false;
                         }
-                        perf.ngram_scoring_us += MicrosSince(ng_t0);
 
-                        const double boundary = (i == 0) ? 0.0 : -cfg.word_boundary_penalty;
                         const double step_lm = cfg.lm_weight * XiaoheScoreCalibrator::CombineWordLmScore(wsc, score_cfg) + boundary;
                         const double cand_score = prev_st.lm_score + step_lm;
 
+                        // Fast zero-allocation match & lower-bound prune against top-2 slots
+                        const size_t cand_text_len = prev_st.text.size() + proj.text.size();
+                        int match_idx = -1;
+                        for (size_t di = 0; di < dst.size(); ++di) {
+                            const auto& ex_t = dst[di].text;
+                            if (ex_t.size() == cand_text_len &&
+                                ex_t.compare(0, prev_st.text.size(), prev_st.text) == 0 &&
+                                ex_t.compare(prev_st.text.size(), proj.text.size(), proj.text) == 0) {
+                                match_idx = static_cast<int>(di);
+                                break;
+                            }
+                        }
+                        if (match_idx >= 0) {
+                            if (cand_score <= dst[match_idx].lm_score) continue;
+                        } else if (dst.size() >= 2 && cand_score <= dst[1].lm_score) {
+                            continue;
+                        }
+
                         DPSegmentState next_st;
                         next_st.lm_score = cand_score;
-                        next_st.text = prev_st.text + proj.text;
-                        next_st.pinyin = prev_st.pinyin.empty() ? py_span : (prev_st.pinyin + " " + py_span);
+                        next_st.text.reserve(cand_text_len);
+                        next_st.text.append(prev_st.text);
+                        next_st.text.append(proj.text);
+                        if (prev_st.pinyin.empty()) {
+                            next_st.pinyin = py_span;
+                        } else {
+                            next_st.pinyin.reserve(prev_st.pinyin.size() + 1 + py_span.size());
+                            next_st.pinyin.append(prev_st.pinyin);
+                            next_st.pinyin.push_back(' ');
+                            next_st.pinyin.append(py_span);
+                        }
                         next_st.word_count = prev_st.word_count + 1;
                         next_st.single_chars = prev_st.single_chars + (len == 1 ? 1 : 0);
                         next_st.last_h2 = next_h2;
@@ -552,26 +605,20 @@ DPPathOutcome ScorePathV2(
                         next_st.agg_score.ngram_trigram_score += wsc.ngram_trigram_score;
                         next_st.agg_score.word_cohesion_bonus += wsc.word_cohesion_bonus;
 
-                        auto& dst = dp[i + len];
-                        bool updated = false;
-                        for (auto& ex : dst) {
-                            if (ex.text == next_st.text) {
-                                if (next_st.lm_score > ex.lm_score) ex = std::move(next_st);
-                                updated = true;
-                                break;
+                        if (match_idx >= 0) {
+                            dst[match_idx] = std::move(next_st);
+                            if (match_idx == 1 && dst[1].lm_score > dst[0].lm_score) {
+                                std::swap(dst[0], dst[1]);
                             }
-                        }
-                        if (!updated) {
-                            if (dst.size() < 2) {
-                                dst.push_back(std::move(next_st));
-                                if (dst.size() == 2 && dst[1].lm_score > dst[0].lm_score) {
-                                    std::swap(dst[0], dst[1]);
-                                }
-                            } else if (next_st.lm_score > dst[1].lm_score) {
-                                dst[1] = std::move(next_st);
-                                if (dst[1].lm_score > dst[0].lm_score) {
-                                    std::swap(dst[0], dst[1]);
-                                }
+                        } else if (dst.size() < 2) {
+                            dst.push_back(std::move(next_st));
+                            if (dst.size() == 2 && dst[1].lm_score > dst[0].lm_score) {
+                                std::swap(dst[0], dst[1]);
+                            }
+                        } else {
+                            dst[1] = std::move(next_st);
+                            if (dst[1].lm_score > dst[0].lm_score) {
+                                std::swap(dst[0], dst[1]);
                             }
                         }
                     }
@@ -579,6 +626,11 @@ DPPathOutcome ScorePathV2(
             });
         }
     }
+
+    const int64_t score_total_us = MicrosSince(score_t0);
+    const int64_t ws_us_delta = perf.word_source_lookup_us - ws_us_before;
+    perf.ngram_scoring_us += ng_us_path;
+    perf.dictionary_scoring_us += std::max<int64_t>(0, score_total_us - ws_us_delta - ng_us_path);
 
     if (!dp[n].empty() && !dp[n][0].text.empty() && dp[n][0].lm_score > kNegInfV2 * 0.5) {
         outcome.best = std::move(dp[n][0]);
@@ -670,7 +722,7 @@ ShadowDecodeOutputV2 ShuangpinLatticeV2ShadowDecoder::DecodeShadow(
     buckets[0].push_back(V2PathState{});
 
     ProjectionSpanCache span_cache;
-    span_cache.reserve(64);
+    span_cache.ptrs.reserve(64);
     NgramTransitionCache ngram_cache;
     ngram_cache.reserve(128);
 
@@ -690,17 +742,11 @@ ShadowDecodeOutputV2 ShuangpinLatticeV2ShadowDecoder::DecodeShadow(
             double best_lp = -22.0;
             bool found_any = false;
             for (const auto& syl : helper.SyllablesForPair(c1, c2)) {
-                auto it = span_cache.find(syl);
-                if (it == span_cache.end()) {
-                    const auto lu_t0 = std::chrono::steady_clock::now();
-                    auto rows = word_source.LookupProjected(syl, 6);
-                    out.perf.word_source_lookup_us += MicrosSince(lu_t0);
-                    out.word_source_lookups++;
-                    it = span_cache.emplace(syl, std::move(rows)).first;
-                }
-                if (!it->second.empty()) {
+                const auto* rows = span_cache.Lookup(
+                    word_source, syl, out.perf.word_source_lookup_us, out.word_source_lookups);
+                if (rows && !rows->empty()) {
                     found_any = true;
-                    best_lp = std::max(best_lp, it->second[0].decoder_log_prob);
+                    best_lp = std::max(best_lp, (*rows)[0].decoder_log_prob);
                 }
             }
             if (!found_any) best_lp = -18.0;

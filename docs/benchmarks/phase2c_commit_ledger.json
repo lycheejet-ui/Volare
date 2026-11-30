@@ -457,6 +457,235 @@
           }
         }
       }
+    },
+    "C": {
+      "message": "perf: improve rime word source cache behavior",
+      "android": {
+        "step": "C",
+        "lm_choice": "phase2a",
+        "overall": {
+          "count": 2030,
+          "standalone_top1_pct": 77.33990147783251,
+          "standalone_top3_pct": 89.75369458128078,
+          "candidate_recall_pct": 90.04926108374384,
+          "merged_top1_pct": 84.38423645320196,
+          "merged_top3_pct": 86.60098522167488,
+          "clean_fcr_pct": 0,
+          "correct_base_displacement_count": 4,
+          "correct_base_displacement_pct": 0.4479283314669653,
+          "s1_preservation_pct": 100,
+          "s6_preservation_pct": 100
+        },
+        "calibration": {
+          "count": 1421,
+          "standalone_top1_pct": 79.02885292047854,
+          "standalone_top3_pct": 90.0070372976777,
+          "candidate_recall_pct": 90.0774102744546,
+          "merged_top1_pct": 86.0661505981703,
+          "merged_top3_pct": 87.82547501759325,
+          "clean_fcr_pct": 0,
+          "correct_base_displacement_count": 1,
+          "correct_base_displacement_pct": 0.16051364365971107,
+          "s1_preservation_pct": 100,
+          "s6_preservation_pct": 100
+        },
+        "holdout": {
+          "count": 609,
+          "standalone_top1_pct": 73.39901477832512,
+          "standalone_top3_pct": 89.16256157635468,
+          "candidate_recall_pct": 89.98357963875205,
+          "merged_top1_pct": 80.45977011494253,
+          "merged_top3_pct": 83.74384236453201,
+          "clean_fcr_pct": 0,
+          "correct_base_displacement_count": 3,
+          "correct_base_displacement_pct": 1.1111111111111112,
+          "s1_preservation_pct": 100,
+          "s6_preservation_pct": 100
+        },
+        "calibration_displaced_base_audit": [
+          {
+            "id": "s3_0054",
+            "stratum": "S3_STRUCTURAL_EDITS",
+            "error_type": "omit_final",
+            "input_keys": "xxc",
+            "base_top1": "下次",
+            "shadow_top1": "下",
+            "exact_path_valid": false,
+            "top1_is_corr": true,
+            "primary_edit": "DUPLICATE_KEY"
+          }
+        ],
+        "diagnostics": {
+          "mean_beam_expansions": 416.93645320197044,
+          "mean_word_source_lookups": 665.2049261083744,
+          "merged_lru_hit_rate_pct": 27.63258257390959
+        },
+        "word_source_stats": {
+          "active_schema": "double_pinyin_flypy",
+          "ready": true,
+          "force_host_lexicon": false,
+          "version_token": 17179869188,
+          "estimated_memory_bytes": 8078285,
+          "host_lexicon_bytes": 136,
+          "total_lookups": 1350366,
+          "merged_lru_hits": 373141,
+          "static_lru_hits": 0,
+          "user_lru_hits": 0,
+          "merged_lru_entries": 6077,
+          "static_lru_entries": 8192,
+          "user_lru_entries": 0,
+          "static_entry_hits": 504437,
+          "cell_pack_entry_hits": 60,
+          "user_db_entry_hits": 0,
+          "static_invalidations": 1,
+          "user_invalidations": 1,
+          "all_lookup_p50_us": 0,
+          "all_lookup_p95_us": 6,
+          "userdb_lookup_p95_us": 0
+        },
+        "memory": {
+          "vm_rss_kb": 382164,
+          "vm_hwm_kb": 392124,
+          "native_heap_allocated_kb": 20508
+        },
+        "performance": {
+          "shadow_v2_total": {
+            "count": 2030,
+            "p50_ms": 2.024,
+            "p95_ms": 6.312,
+            "p99_ms": 8.461,
+            "max_ms": 13.243
+          },
+          "stage_word_source_lookup": {
+            "count": 2030,
+            "p50_ms": 0.602,
+            "p95_ms": 1.869,
+            "p99_ms": 3.562,
+            "max_ms": 6.192
+          },
+          "stage_lattice_expansion": {
+            "count": 2030,
+            "p50_ms": 0.129,
+            "p95_ms": 0.913,
+            "p99_ms": 1.405,
+            "max_ms": 4.775
+          },
+          "stage_dictionary_scoring": {
+            "count": 2030,
+            "p50_ms": 0.781,
+            "p95_ms": 2.08,
+            "p99_ms": 3.08,
+            "max_ms": 5.403
+          },
+          "stage_ngram_scoring": {
+            "count": 2030,
+            "p50_ms": 0.006,
+            "p95_ms": 0.046,
+            "p99_ms": 0.409,
+            "max_ms": 3.891
+          },
+          "stage_beam_pruning": {
+            "count": 2030,
+            "p50_ms": 0.2,
+            "p95_ms": 1.613,
+            "p99_ms": 2.338,
+            "max_ms": 4.011
+          },
+          "stage_candidate_dedup": {
+            "count": 2030,
+            "p50_ms": 0,
+            "p95_ms": 0.01,
+            "p99_ms": 0.03,
+            "max_ms": 4.028
+          },
+          "stage_snapshot_construction": {
+            "count": 2030,
+            "p50_ms": 0.015,
+            "p95_ms": 0.022,
+            "p99_ms": 0.032,
+            "max_ms": 0.189
+          }
+        }
+      },
+      "host": {
+        "lexicon_entries": 772468,
+        "ngram_ready": true,
+        "rss_kb": 109488,
+        "splits": {
+          "overall": {
+            "count": 2030,
+            "top1_pct": 73.0542,
+            "top3_pct": 86.3054,
+            "candidate_recall_pct": 86.798,
+            "clean_fcr_pct": 0,
+            "duplicate_candidates": 0
+          },
+          "calibration": {
+            "count": 1421,
+            "top1_pct": 74.9472,
+            "top3_pct": 87.1217,
+            "candidate_recall_pct": 87.2625,
+            "clean_fcr_pct": 0,
+            "duplicate_candidates": 0
+          },
+          "holdout": {
+            "count": 609,
+            "top1_pct": 68.6371,
+            "top3_pct": 84.4007,
+            "candidate_recall_pct": 85.7143,
+            "clean_fcr_pct": 0,
+            "duplicate_candidates": 0
+          }
+        },
+        "diagnostics": {
+          "mean_beam_expansions": 414.997,
+          "mean_pruned_paths": 5175.33,
+          "mean_dedup_dropped_paths": 206.455,
+          "mean_word_source_lookups": 649.64
+        },
+        "latency": {
+          "shadow_v2_total": {
+            "p50_ms": 1.158,
+            "p95_ms": 3.752,
+            "p99_ms": 5.562
+          },
+          "stage_word_source_lookup": {
+            "p50_ms": 0.052,
+            "p95_ms": 0.13,
+            "p99_ms": 0.198
+          },
+          "stage_lattice_expansion": {
+            "p50_ms": 0.121,
+            "p95_ms": 0.668,
+            "p99_ms": 0.916
+          },
+          "stage_dictionary_scoring": {
+            "p50_ms": 0.643,
+            "p95_ms": 1.644,
+            "p99_ms": 2.398
+          },
+          "stage_ngram_scoring": {
+            "p50_ms": 0,
+            "p95_ms": 0.018,
+            "p99_ms": 0.049
+          },
+          "stage_beam_pruning": {
+            "p50_ms": 0.159,
+            "p95_ms": 1.287,
+            "p99_ms": 1.816
+          },
+          "stage_candidate_dedup": {
+            "p50_ms": 0,
+            "p95_ms": 0,
+            "p99_ms": 0.006
+          },
+          "stage_snapshot_construction": {
+            "p50_ms": 0.014,
+            "p95_ms": 0.021,
+            "p99_ms": 0.03
+          }
+        }
+      }
     }
   }
 }

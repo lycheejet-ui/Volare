@@ -3,13 +3,14 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <list>
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
+#include "bounded_lru.h"
 #include "xiaohe_word_source.h"
 
 namespace rime {
@@ -54,11 +55,14 @@ public:
         SessionBindGuard& operator=(const SessionBindGuard&) = delete;
 
         bool is_bound() const { return bound_; }
+        bool EnsureBound();
 
     private:
         struct OwnedHandles;
         AndroidRimeWordSource& source_;
+        uintptr_t session_id_ = 0;
         std::unique_ptr<OwnedHandles> handles_;
+        bool handles_opened_ = false;
         bool bound_ = false;
     };
 
@@ -72,6 +76,10 @@ public:
     std::vector<WordEntryProjection> LookupProjected(
         const std::string& pinyin_key,
         size_t max_entries = 8
+    ) const override;
+
+    const std::vector<WordEntryProjection>* LookupProjectedRef(
+        const std::string& pinyin_key
     ) const override;
 
     const std::vector<LexiconEntry>* LookupForDecoder(
@@ -129,58 +137,8 @@ private:
         size_t approx_bytes = 0;
     };
 
-    template <typename Value>
-    class BoundedLru {
-    public:
-        BoundedLru(size_t max_entries, size_t max_bytes)
-            : max_entries_(max_entries), max_bytes_(max_bytes) {}
-
-        const Value* Find(const std::string& key) {
-            auto it = index_.find(key);
-            if (it == index_.end()) return nullptr;
-            items_.splice(items_.begin(), items_, it->second);
-            return &it->second->second;
-        }
-
-        const Value& Put(const std::string& key, Value value, size_t val_bytes) {
-            auto old = index_.find(key);
-            if (old != index_.end()) {
-                bytes_ -= old->second->second.approx_bytes + key.capacity() + 64;
-                items_.erase(old->second);
-                index_.erase(old);
-            }
-            const size_t entry_bytes = val_bytes + key.capacity() + 64;
-            while (!items_.empty() &&
-                   (items_.size() >= max_entries_ || bytes_ + entry_bytes > max_bytes_)) {
-                const auto& tail = items_.back();
-                bytes_ -= tail.second.approx_bytes + tail.first.capacity() + 64;
-                index_.erase(tail.first);
-                items_.pop_back();
-            }
-            items_.emplace_front(key, std::move(value));
-            index_[items_.front().first] = items_.begin();
-            bytes_ += entry_bytes;
-            return items_.front().second;
-        }
-
-        void Clear() {
-            index_.clear();
-            items_.clear();
-            bytes_ = 0;
-        }
-
-        size_t size() const { return items_.size(); }
-        size_t approx_bytes() const { return bytes_; }
-
-    private:
-        std::list<std::pair<std::string, Value>> items_;
-        std::unordered_map<std::string, typename std::list<std::pair<std::string, Value>>::iterator> index_;
-        size_t max_entries_;
-        size_t max_bytes_;
-        size_t bytes_ = 0;
-    };
-
     void BindSession(
+        uintptr_t session_id,
         const std::string& schema_id,
         rime::Dictionary* dict,
         rime::UserDictionary* user_dict
@@ -192,9 +150,12 @@ private:
     const ProjectionBucket& LookupUserDb(const std::string& pinyin_key) const;
 
     // Transient pointers valid ONLY while SessionBindGuard is alive on stack under rimeLock.
+    SessionBindGuard* active_guard_ = nullptr;
     rime::Dictionary* bound_dict_ = nullptr;
     rime::UserDictionary* bound_user_dict_ = nullptr;
 
+    uintptr_t last_session_id_ = 0;
+    bool signatures_valid_ = false;
     StaticSignature static_sig_;
     UserSignature user_sig_;
     uint64_t static_gen_ = 0;
@@ -204,9 +165,17 @@ private:
     // Compact syllable -> SyllableId map per open Table (~420 entries/table, ~16 KB each).
     std::vector<std::unordered_map<std::string, rime::SyllableId>> table_syllable_ids_;
 
-    mutable BoundedLru<ProjectionBucket> static_pack_lru_{2048, 384 * 1024};
-    mutable BoundedLru<ProjectionBucket> user_db_lru_{512, 96 * 1024};
-    mutable BoundedLru<MergedBucket> merged_lru_{2048, 384 * 1024};
+    // Lightweight 64-bit custom-code filter built once per user_gen_ when UserDB <= 32768 entries.
+    // Exact negative rejection skips LevelDB LookupWords Seek() on the 99.9% of lattice spans
+    // not present in UserDB, with zero false negatives (hash match verifies via real LookupWords).
+    mutable bool user_db_filter_ready_ = false;
+    mutable std::unordered_set<uint64_t> user_db_code_hashes_;
+
+    mutable BoundedLru<ProjectionBucket> static_pack_lru_{8192, 1536 * 1024};
+    mutable BoundedLru<ProjectionBucket> user_db_lru_{2048, 512 * 1024};
+    mutable BoundedLru<MergedBucket> merged_lru_{12288, 4096 * 1024};
+    mutable BoundedLru<uint8_t> negative_merged_lru_{24576, 1536 * 1024};
+    mutable std::unordered_map<std::string, MergedBucket> single_syllable_cache_;
 
     mutable AndroidWordSourceStats stats_;
 };

@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "bounded_lru.h"
 #include "xiaohe_lattice_decoder.h"
 
 namespace volare {
@@ -56,6 +57,15 @@ public:
         size_t max_entries = 8
     ) const = 0;
 
+    // Optional zero-copy pointer view into cached projections valid for the active
+    // lock/decode scope. Callers fall back to LookupProjected() if nullptr is returned.
+    virtual const std::vector<WordEntryProjection>* LookupProjectedRef(
+        const std::string& pinyin_key
+    ) const {
+        (void)pinyin_key;
+        return nullptr;
+    }
+
     // Fast non-owning slice for the DP scorer; pointer stays valid for the active
     // decode/guard call on the calling thread under lock.
     virtual const std::vector<LexiconEntry>* LookupForDecoder(
@@ -95,6 +105,10 @@ public:
         size_t max_entries = 8
     ) const override;
 
+    const std::vector<WordEntryProjection>* LookupProjectedRef(
+        const std::string& pinyin_key
+    ) const override;
+
     const std::vector<LexiconEntry>* LookupForDecoder(
         const std::string& pinyin_key
     ) const override;
@@ -110,6 +124,7 @@ private:
     const XiaoheLexicon& lexicon_;
     uint64_t version_token_;
     std::string source_tag_;
+    mutable BoundedLru<std::vector<WordEntryProjection>> projected_cache_{16384, 8 * 1024 * 1024};
 };
 
 }  // namespace volare

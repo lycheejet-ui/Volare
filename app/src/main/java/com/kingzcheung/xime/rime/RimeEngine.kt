@@ -169,7 +169,12 @@ class RimeEngine {
      */
     private val sessionGeneration = java.util.concurrent.atomic.AtomicLong(0L)
     @Volatile private var schemaAppliedGeneration = -1L
-    private fun sessionReplaced() { sessionGeneration.incrementAndGet() }
+    private fun sessionReplaced() {
+        sessionGeneration.incrementAndGet()
+        if (isInitialized) {
+            nativeXiaoheInvalidateWordSource()
+        }
+    }
 
     /** 当前会话已完整切过方案时返回它的代号；没有会话、或会话之后被换过时返回 null。 */
     internal fun liveSchemaGeneration(): Long? {
