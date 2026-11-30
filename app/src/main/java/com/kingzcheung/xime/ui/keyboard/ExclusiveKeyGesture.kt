@@ -131,8 +131,19 @@ internal fun KeyGestureActions.longPressDelayMillis(systemTimeoutMillis: Long): 
     if (longPressItems.isEmpty() && onLongPress == null) null
     else longPressTimeoutMillis ?: if (longPressItems.isNotEmpty()) 400L else systemTimeoutMillis
 
+internal data class TapKinematics(
+    val downPos: Offset,
+    val upPos: Offset,
+    val widthPx: Float,
+    val heightPx: Float,
+    val downUptimeMs: Long,
+    val upUptimeMs: Long,
+    val overlapped: Boolean,
+)
+
 internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
     onDownPosition: ((downPos: Offset, widthPx: Float, heightPx: Float) -> Unit)? = null,
+    onTapSettled: ((TapKinematics) -> Unit)? = null,
     currentActions: () -> KeyGestureActions,
 ) = coroutineScope {
     val gestureScope = this
@@ -222,6 +233,7 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
         } else null
         // 后按下的键先抬手出字时，这一下已经提前按点按出过了：之后这根手指只等抬起，不再出字。
         var settled = false
+        val overlappedOnDown = KeyPressOrder.heldCount > 0
         val press = KeyPressOrder.begin {
             // 这一下还是点按（没到长按、没滑出方向、没滑到别的键）才提前出；别的照旧等它自己抬手。
             if (!settled && !longPressed && !slid && !crossedSwipeThreshold && verticalDrag == null && !flickClaimed &&
@@ -230,6 +242,17 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
                 outcome = Outcome.TAP_EARLY
                 longPressJob?.cancel()
                 TouchStats.early(touch)
+                onTapSettled?.invoke(
+                    TapKinematics(
+                        downPos = down.position,
+                        upPos = Offset(lastX, lastY),
+                        widthPx = size.width.toFloat(),
+                        heightPx = size.height.toFloat(),
+                        downUptimeMs = down.uptimeMillis,
+                        upUptimeMs = lastAt,
+                        overlapped = true,
+                    )
+                )
                 actions.onTap()
                 emitPreview(SwipeState())
             }
@@ -337,7 +360,21 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
                         downSwipe -> { actions.onDown?.invoke(actions.downText.orEmpty()); Outcome.SWIPE }
                         left -> { actions.onLeft?.invoke(); Outcome.SWIPE }
                         right -> { actions.onRight?.invoke(); Outcome.SWIPE }
-                        !crossedSwipeThreshold && (actions.freeDirection || abs(dx) < horizontalCancelThreshold) -> { actions.onTap(); tap }
+                        !crossedSwipeThreshold && (actions.freeDirection || abs(dx) < horizontalCancelThreshold) -> {
+                            onTapSettled?.invoke(
+                                TapKinematics(
+                                    downPos = down.position,
+                                    upPos = change.position,
+                                    widthPx = size.width.toFloat(),
+                                    heightPx = size.height.toFloat(),
+                                    downUptimeMs = down.uptimeMillis,
+                                    upUptimeMs = change.uptimeMillis,
+                                    overlapped = overlappedOnDown || nextDown != null || KeyPressOrder.heldCount > 1,
+                                )
+                            )
+                            actions.onTap()
+                            tap
+                        }
                         // 没出字：滑过了阈值（那个方向没有动作），或者横着拖出了取消的距离。
                         crossedSwipeThreshold -> Outcome.NONE_BLOCKED
                         else -> Outcome.NONE_FAR

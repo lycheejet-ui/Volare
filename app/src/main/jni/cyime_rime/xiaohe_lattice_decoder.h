@@ -36,11 +36,14 @@ struct KeyRect {
     float height = 1.0f;
 };
 
-// Per-keystroke physical touch observation: typed key + top-K Gaussian log-likelihoods.
+// Per-keystroke physical touch observation: typed key + top-K Gaussian log-likelihoods + kinematics.
 struct TouchKeyObs {
     char typed = 0;
     // Pairs of (candidate_key, log_likelihood <= 0.0).
     std::vector<std::pair<char, double>> key_log_probs;
+    int32_t iki_ms = -1;
+    bool overlapped = false;
+    double drift_norm = 0.0;
 };
 
 // Configurable weights and pruning thresholds (never hard-coded in scoring).
@@ -63,6 +66,14 @@ struct XiaoheDecoderConfig {
     double extra_neighbor_cost = 3.10;
     double omit_key_cost = 3.85;
     double incomplete_tail_cost = 0.65;
+
+    // Phase 1 kinematic priors (bounded edit discounts).
+    double overlap_swap_discount = 0.85;
+    double rapid_iki_swap_discount = 0.45;
+    double rapid_bounce_extra_discount = 0.55;
+    double high_drift_sub_discount = 0.30;
+    int32_t rapid_iki_threshold_ms = 85;
+    int32_t bounce_iki_threshold_ms = 65;
 
     // Language / context / preference weights.
     double lm_weight = 1.0;

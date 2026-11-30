@@ -53,6 +53,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -420,6 +421,11 @@ fun SwipeableKeyButton(
 
     val view = LocalView.current
     val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val padLeftPx = with(density) { edgeContentPadding.calculateLeftPadding(layoutDirection).toPx() }
+    val padTopPx = with(density) { edgeContentPadding.calculateTopPadding().toPx() }
+    val padRightPx = with(density) { edgeContentPadding.calculateRightPadding(layoutDirection).toPx() }
+    val padBottomPx = with(density) { edgeContentPadding.calculateBottomPadding().toPx() }
     val flick = flickLetters?.takeIf { onFlickLetter != null && it.isNotEmpty() }
     val fourteenSingle = LocalFourteenKeyLayout.current && inputPreferences.fourteenLetterSwipe &&
         text.length == 1 && text[0].lowercaseChar() in 'a'..'z'
@@ -452,7 +458,7 @@ fun SwipeableKeyButton(
     // 14 键快捷键键面出来前双字母键还没拆开：按点在左半还是右半决定是哪个字母，和拆开后的位置一样（用户 10-31）。
     val ctrlTapFraction = remember { floatArrayOf(0.5f) }
     val singleAsciiLetter = (letterGroup ?: text).trim().lowercase().singleOrNull()?.takeIf { it in 'a'..'z' }
-    val lastTouchSample = remember { floatArrayOf(Float.NaN, Float.NaN, 0f, 0f) }
+    val touchMetaHolder = remember { KeyTouchMetaHolder() }
     // 自建布局里的合并键（we、rt）和 14 键一样：按住 Ctrl 时按字母拆开，各出各的快捷键（用户 11-17）。
     val pairedLetterKeys = LocalFourteenKeyLayout.current || customLayout?.mergedGroups?.isNotEmpty() == true
     val tapOrCtrl: () -> Unit = {
@@ -461,14 +467,18 @@ fun SwipeableKeyButton(
             ?: if (pairedLetterKeys && letters.length == 2 && ctrlTargets?.ctrl == true)
             letters[if (ctrlTapFraction[0] < 0.5f) 0 else 1].toString() else letters
         if (ctrlTargets?.ctrlTap(pick) != true) {
-            if (singleAsciiLetter != null && lastTouchSample[2] > 0f && lastTouchSample[3] > 0f) {
+            if (singleAsciiLetter != null && touchMetaHolder.keyWidthPx > 0f && touchMetaHolder.keyHeightPx > 0f) {
                 com.kingzcheung.xime.keyboard.VolareTouchSession.recordKeyTap(
                     typedKey = singleAsciiLetter,
-                    localX = lastTouchSample[0],
-                    localY = lastTouchSample[1],
-                    keyWidthPx = lastTouchSample[2],
-                    keyHeightPx = lastTouchSample[3],
+                    localX = touchMetaHolder.localX,
+                    localY = touchMetaHolder.localY,
+                    keyWidthPx = touchMetaHolder.keyWidthPx,
+                    keyHeightPx = touchMetaHolder.keyHeightPx,
                     posture = com.kingzcheung.xime.keyboard.VolareTouchSession.currentPosture,
+                    downUptimeMs = touchMetaHolder.downUptimeMs,
+                    driftDxPx = touchMetaHolder.driftDxPx,
+                    driftDyPx = touchMetaHolder.driftDyPx,
+                    overlapped = touchMetaHolder.overlapped,
                 )
             }
             onClick()
@@ -755,10 +765,44 @@ fun SwipeableKeyButton(
         functionDepth = glassFunctionKeyDepth(resolvedBackground),
     )
     val downSampler: ((Offset, Float, Float) -> Unit)? = if (singleAsciiLetter != null) { pos, w, h ->
-        lastTouchSample[0] = pos.x
-        lastTouchSample[1] = pos.y
-        lastTouchSample[2] = w
-        lastTouchSample[3] = h
+        val mapped = mapOuterTouchToKeycap(
+            outerX = pos.x,
+            outerY = pos.y,
+            outerW = w,
+            outerH = h,
+            padLeftPx = padLeftPx,
+            padTopPx = padTopPx,
+            padRightPx = padRightPx,
+            padBottomPx = padBottomPx,
+        )
+        touchMetaHolder.localX = mapped.localX
+        touchMetaHolder.localY = mapped.localY
+        touchMetaHolder.keyWidthPx = mapped.widthPx
+        touchMetaHolder.keyHeightPx = mapped.heightPx
+        touchMetaHolder.downUptimeMs = -1L
+        touchMetaHolder.driftDxPx = 0f
+        touchMetaHolder.driftDyPx = 0f
+        touchMetaHolder.overlapped = false
+    } else null
+    val tapSettledSampler: ((TapKinematics) -> Unit)? = if (singleAsciiLetter != null) { kin ->
+        val mapped = mapOuterTouchToKeycap(
+            outerX = kin.downPos.x,
+            outerY = kin.downPos.y,
+            outerW = kin.widthPx,
+            outerH = kin.heightPx,
+            padLeftPx = padLeftPx,
+            padTopPx = padTopPx,
+            padRightPx = padRightPx,
+            padBottomPx = padBottomPx,
+        )
+        touchMetaHolder.localX = mapped.localX
+        touchMetaHolder.localY = mapped.localY
+        touchMetaHolder.keyWidthPx = mapped.widthPx
+        touchMetaHolder.keyHeightPx = mapped.heightPx
+        touchMetaHolder.downUptimeMs = kin.downUptimeMs
+        touchMetaHolder.driftDxPx = kin.upPos.x - kin.downPos.x
+        touchMetaHolder.driftDyPx = kin.upPos.y - kin.downPos.y
+        touchMetaHolder.overlapped = kin.overlapped
     } else null
 
     BoxWithConstraints(
@@ -772,7 +816,10 @@ fun SwipeableKeyButton(
                 }
             } else Modifier)
             .pointerInput(singleAsciiLetter) {
-                detectExclusiveKeyGestures(onDownPosition = downSampler) { currentActions }
+                detectExclusiveKeyGestures(
+                    onDownPosition = downSampler,
+                    onTapSettled = tapSettledSampler,
+                ) { currentActions }
             }
             .padding(edgeContentPadding)
             .onGloballyPositioned { coordinates ->
@@ -1387,3 +1434,41 @@ fun SwipeableIconKeyButton(
         }
     }
 }
+
+internal data class InnerKeycapTouch(
+    val localX: Float,
+    val localY: Float,
+    val widthPx: Float,
+    val heightPx: Float,
+)
+
+internal fun mapOuterTouchToKeycap(
+    outerX: Float,
+    outerY: Float,
+    outerW: Float,
+    outerH: Float,
+    padLeftPx: Float,
+    padTopPx: Float,
+    padRightPx: Float,
+    padBottomPx: Float,
+): InnerKeycapTouch {
+    val innerW = if (outerW <= 0f) 0f else (outerW - padLeftPx - padRightPx).coerceAtLeast(1f)
+    val innerH = if (outerH <= 0f) 0f else (outerH - padTopPx - padBottomPx).coerceAtLeast(1f)
+    return InnerKeycapTouch(
+        localX = outerX - padLeftPx,
+        localY = outerY - padTopPx,
+        widthPx = innerW,
+        heightPx = innerH,
+    )
+}
+
+private class KeyTouchMetaHolder(
+    var localX: Float = Float.NaN,
+    var localY: Float = Float.NaN,
+    var keyWidthPx: Float = 0f,
+    var keyHeightPx: Float = 0f,
+    var downUptimeMs: Long = -1L,
+    var driftDxPx: Float = 0f,
+    var driftDyPx: Float = 0f,
+    var overlapped: Boolean = false,
+)

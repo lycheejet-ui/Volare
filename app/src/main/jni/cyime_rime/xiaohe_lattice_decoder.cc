@@ -452,22 +452,56 @@ std::vector<TouchKeyObs> XiaoheLatticeDecoder::ParseTouchSequence(const std::str
     std::string step;
     while (std::getline(ss, step, '|')) {
         if (step.empty()) continue;
+        std::string main_part = step;
+        std::string meta_part;
+        size_t at_pos = step.find('@');
+        if (at_pos != std::string::npos) {
+            main_part = step.substr(0, at_pos);
+            meta_part = step.substr(at_pos + 1);
+        }
+
+        auto apply_meta = [&](TouchKeyObs& target) {
+            if (meta_part.empty()) return;
+            std::stringstream ms(meta_part);
+            std::string item;
+            while (std::getline(ms, item, ',')) {
+                size_t eq = item.find('=');
+                if (eq == std::string::npos) continue;
+                std::string k = item.substr(0, eq);
+                std::string v = item.substr(eq + 1);
+                char* endp = nullptr;
+                if (k == "dt") {
+                    long parsed = std::strtol(v.c_str(), &endp, 10);
+                    if (endp != v.c_str()) target.iki_ms = static_cast<int32_t>(parsed);
+                } else if (k == "ov") {
+                    long parsed = std::strtol(v.c_str(), &endp, 10);
+                    if (endp != v.c_str()) target.overlapped = (parsed != 0);
+                } else if (k == "dr") {
+                    double parsed = std::strtod(v.c_str(), &endp);
+                    if (endp != v.c_str() && std::isfinite(parsed)) {
+                        target.drift_norm = std::max(0.0, parsed);
+                    }
+                }
+            }
+        };
+
         TouchKeyObs obs;
-        size_t colon = step.find(':');
+        size_t colon = main_part.find(':');
         if (colon == std::string::npos) {
-            for (char raw_c : step) {
+            for (char raw_c : main_part) {
                 char lc = (raw_c >= 'A' && raw_c <= 'Z') ? static_cast<char>(raw_c - 'A' + 'a') : raw_c;
                 if (IsLowerAlpha(lc)) {
                     TouchKeyObs plain;
                     plain.typed = lc;
+                    apply_meta(plain);
                     result.push_back(std::move(plain));
                 }
             }
             continue;
         }
-        if (colon == 0 || !IsLowerAlpha(step[0])) continue;
-        obs.typed = step[0];
-        std::stringstream ps(step.substr(colon + 1));
+        if (colon == 0 || !IsLowerAlpha(main_part[0])) continue;
+        obs.typed = main_part[0];
+        std::stringstream ps(main_part.substr(colon + 1));
         std::string kv;
         while (std::getline(ps, kv, ',')) {
             size_t eq = kv.find('=');
@@ -479,6 +513,7 @@ std::vector<TouchKeyObs> XiaoheLatticeDecoder::ParseTouchSequence(const std::str
                 }
             }
         }
+        apply_meta(obs);
         result.push_back(std::move(obs));
     }
     return result;
@@ -650,7 +685,8 @@ DecodeOutput XiaoheLatticeDecoder::Decode(
         }
         beam.swap(pruned);
 
-        const char k0 = observations[pos].typed;
+        const TouchKeyObs& obs0 = observations[pos];
+        const char k0 = obs0.typed;
         const auto& probs0 = key_probs[pos];
 
         for (const auto& st : beam) {
@@ -681,7 +717,11 @@ DecodeOutput XiaoheLatticeDecoder::Decode(
                             next.pos = len;
                             next.edit_count += 1;
                             next.consecutive_skips += 1;
-                            next.edit_cost += (prev_d == 0.0) ? config_.extra_repeat_cost : config_.extra_neighbor_cost;
+                            next.edit_cost += (prev_d == 0.0)
+                                ? ((obs0.iki_ms >= 0 && obs0.iki_ms <= config_.bounce_iki_threshold_ms)
+                                    ? std::max(1.10, config_.extra_repeat_cost - config_.rapid_bounce_extra_discount)
+                                    : config_.extra_repeat_cost)
+                                : config_.extra_neighbor_cost;
                             next.edit_tags.push_back(std::string("extra:") + k0);
                             push_state(len, std::move(next));
                         }
@@ -691,7 +731,8 @@ DecodeOutput XiaoheLatticeDecoder::Decode(
             }
 
             // ---- Standard 2-key window (pos, pos + 1) ----
-            const char k1 = observations[pos + 1].typed;
+            const TouchKeyObs& obs1 = observations[pos + 1];
+            const char k1 = obs1.typed;
             const auto& probs1 = key_probs[pos + 1];
 
             // 1. Exact pair match (0 edits).
@@ -746,7 +787,11 @@ DecodeOutput XiaoheLatticeDecoder::Decode(
                     next.codes.push_back(std::string(1, c1) + k1);
                     next.edit_count += 1;
                     next.acoustic_score += config_.touch_weight * p0.second;
-                    next.edit_cost += config_.sub_initial_cost;
+                    double init_cost = config_.sub_initial_cost;
+                    if (obs0.drift_norm >= 0.35) {
+                        init_cost = std::max(1.20, init_cost - config_.high_drift_sub_discount);
+                    }
+                    next.edit_cost += init_cost;
                     next.edit_tags.push_back(std::string("sub_init:") + k0 + "->" + c1);
                     next.consecutive_skips = 0;
                     push_state(pos + 2, std::move(next));
@@ -764,7 +809,11 @@ DecodeOutput XiaoheLatticeDecoder::Decode(
                     next.codes.push_back(std::string(1, k0) + c2);
                     next.edit_count += 1;
                     next.acoustic_score += config_.touch_weight * p1.second;
-                    next.edit_cost += config_.sub_final_cost;
+                    double final_cost = config_.sub_final_cost;
+                    if (obs1.drift_norm >= 0.35) {
+                        final_cost = std::max(1.20, final_cost - config_.high_drift_sub_discount);
+                    }
+                    next.edit_cost += final_cost;
                     next.edit_tags.push_back(std::string("sub_final:") + k1 + "->" + c2);
                     next.consecutive_skips = 0;
                     push_state(pos + 2, std::move(next));
@@ -802,7 +851,13 @@ DecodeOutput XiaoheLatticeDecoder::Decode(
                 next.pairs.push_back({k1, k0});
                 next.codes.push_back(std::string(1, k1) + k0);
                 next.edit_count += 1;
-                next.edit_cost += config_.swap_intra_cost;
+                double swap_cost = config_.swap_intra_cost;
+                if (obs1.overlapped || obs0.overlapped) {
+                    swap_cost = std::max(0.85, swap_cost - config_.overlap_swap_discount);
+                } else if (obs1.iki_ms >= 0 && obs1.iki_ms <= config_.rapid_iki_threshold_ms) {
+                    swap_cost = std::max(0.85, swap_cost - config_.rapid_iki_swap_discount);
+                }
+                next.edit_cost += swap_cost;
                 next.edit_tags.push_back(std::string("swap_intra:") + k0 + k1 + "->" + k1 + k0);
                 next.consecutive_skips = 0;
                 push_state(pos + 2, std::move(next));
@@ -810,7 +865,8 @@ DecodeOutput XiaoheLatticeDecoder::Decode(
 
             // 7. Cross-syllable transposition: (k0, k1, k2, k3) -> (k0, k2) + (k1, k3).
             if (pos + 3 < len) {
-                char k2 = observations[pos + 2].typed;
+                const TouchKeyObs& obs2 = observations[pos + 2];
+                char k2 = obs2.typed;
                 char k3 = observations[pos + 3].typed;
                 if (k1 != k2 && IsValidPair(k0, k2) && IsValidPair(k1, k3)) {
                     PathState next = st;
@@ -820,7 +876,13 @@ DecodeOutput XiaoheLatticeDecoder::Decode(
                     next.codes.push_back(std::string(1, k0) + k2);
                     next.codes.push_back(std::string(1, k1) + k3);
                     next.edit_count += 1;
-                    next.edit_cost += config_.swap_cross_cost;
+                    double cross_cost = config_.swap_cross_cost;
+                    if (obs2.overlapped || obs1.overlapped) {
+                        cross_cost = std::max(1.10, cross_cost - config_.overlap_swap_discount);
+                    } else if (obs2.iki_ms >= 0 && obs2.iki_ms <= config_.rapid_iki_threshold_ms) {
+                        cross_cost = std::max(1.10, cross_cost - config_.rapid_iki_swap_discount);
+                    }
+                    next.edit_cost += cross_cost;
                     next.edit_tags.push_back(std::string("swap_cross:") + k1 + k2 + "->" + k2 + k1);
                     next.consecutive_skips = 0;
                     push_state(pos + 4, std::move(next));
@@ -838,7 +900,12 @@ DecodeOutput XiaoheLatticeDecoder::Decode(
                     next.pos = pos + 1;
                     next.edit_count += 1;
                     next.consecutive_skips += 1;
-                    next.edit_cost += is_repeat ? config_.extra_repeat_cost : config_.extra_neighbor_cost;
+                    double extra_cost = is_repeat ? config_.extra_repeat_cost : config_.extra_neighbor_cost;
+                    if (is_repeat && ((d_prev == 0.0 && obs0.iki_ms >= 0 && obs0.iki_ms <= config_.bounce_iki_threshold_ms) ||
+                                      (d_next == 0.0 && obs1.iki_ms >= 0 && obs1.iki_ms <= config_.bounce_iki_threshold_ms))) {
+                        extra_cost = std::max(1.10, extra_cost - config_.rapid_bounce_extra_discount);
+                    }
+                    next.edit_cost += extra_cost;
                     next.edit_tags.push_back(std::string("extra:") + k0);
                     push_state(pos + 1, std::move(next));
                 }
@@ -846,7 +913,8 @@ DecodeOutput XiaoheLatticeDecoder::Decode(
 
             // 8b. Extra key deletion inside syllable at pos+1 (skip k1, pair k0 with k2, advance +3).
             if (st.consecutive_skips == 0 && pos + 2 < len) {
-                char k2 = observations[pos + 2].typed;
+                const TouchKeyObs& obs2 = observations[pos + 2];
+                char k2 = obs2.typed;
                 if (IsValidPair(k0, k2)) {
                     double d_left = KeyDistance(k0, k1);
                     double d_right = KeyDistance(k1, k2);
@@ -859,7 +927,12 @@ DecodeOutput XiaoheLatticeDecoder::Decode(
                         next.codes.push_back(std::string(1, k0) + k2);
                         next.edit_count += 1;
                         next.consecutive_skips = 0;
-                        next.edit_cost += is_repeat ? config_.extra_repeat_cost : config_.extra_neighbor_cost;
+                        double mid_cost = is_repeat ? config_.extra_repeat_cost : config_.extra_neighbor_cost;
+                        if (is_repeat && ((d_left == 0.0 && obs1.iki_ms >= 0 && obs1.iki_ms <= config_.bounce_iki_threshold_ms) ||
+                                          (d_right == 0.0 && obs2.iki_ms >= 0 && obs2.iki_ms <= config_.bounce_iki_threshold_ms))) {
+                            mid_cost = std::max(1.10, mid_cost - config_.rapid_bounce_extra_discount);
+                        }
+                        next.edit_cost += mid_cost;
                         next.edit_tags.push_back(std::string("extra_mid:") + k1);
                         push_state(pos + 3, std::move(next));
                     }

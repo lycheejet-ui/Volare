@@ -20,6 +20,10 @@ object VolareTouchSession {
         val relDx: Double,
         val relDy: Double,
         val posture: InputPosture,
+        val downUptimeMs: Long = -1L,
+        val driftDxPx: Float = 0f,
+        val driftDyPx: Float = 0f,
+        val overlapped: Boolean = false,
     )
 
     private const val MAX_SAMPLES = 64
@@ -59,6 +63,10 @@ object VolareTouchSession {
         keyWidthPx: Float,
         keyHeightPx: Float,
         posture: InputPosture,
+        downUptimeMs: Long = -1L,
+        driftDxPx: Float = 0f,
+        driftDyPx: Float = 0f,
+        overlapped: Boolean = false,
     ) {
         if (IncognitoState.active) return
         val ch = typedKey.lowercaseChar()
@@ -70,10 +78,12 @@ object VolareTouchSession {
         val lx = if (localX.isFinite()) localX else w * 0.5f
         val ly = if (localY.isFinite()) localY else h * 0.5f
 
-        val relDx = ((lx / w) - 0.5).coerceIn(-0.5, 0.5)
-        val relDy = ((ly / h) - 0.5).coerceIn(-0.5, 0.5)
+        val relDx = ((lx / w) - 0.5).coerceIn(-1.5, 1.5)
+        val relDy = ((ly / h) - 0.5).coerceIn(-1.5, 1.5)
         val absX = (rect?.x ?: 0f) + lx
         val absY = (rect?.y ?: 0f) + ly
+        val safeDriftX = if (driftDxPx.isFinite()) driftDxPx else 0f
+        val safeDriftY = if (driftDyPx.isFinite()) driftDyPx else 0f
 
         synchronized(lock) {
             if (samples.size >= MAX_SAMPLES) {
@@ -87,6 +97,10 @@ object VolareTouchSession {
                     relDx = relDx,
                     relDy = relDy,
                     posture = posture,
+                    downUptimeMs = downUptimeMs,
+                    driftDxPx = safeDriftX,
+                    driftDyPx = safeDriftY,
+                    overlapped = overlapped,
                 )
             )
         }
@@ -130,6 +144,19 @@ object VolareTouchSession {
         return letters.mapIndexed { idx, ch ->
             val sample = captured.getOrNull(alignedStart + idx)?.takeIf { it.typedKey == ch }
             if (sample != null && rects.isNotEmpty()) {
+                val prevDownMs = if (idx > 0) captured.getOrNull(alignedStart + idx - 1)?.downUptimeMs ?: -1L else -1L
+                val ikiMs = if (sample.downUptimeMs >= 0L && prevDownMs >= 0L && sample.downUptimeMs >= prevDownMs) {
+                    sample.downUptimeMs - prevDownMs
+                } else {
+                    -1L
+                }
+                val r = rects[ch]
+                val rw = r?.width?.takeIf { it > 1f } ?: 100f
+                val rh = r?.height?.takeIf { it > 1f } ?: 132f
+                val driftNorm = kotlin.math.hypot(
+                    (sample.driftDxPx / rw).toDouble(),
+                    (sample.driftDyPx / rh).toDouble(),
+                )
                 TouchProbabilityModel.scoreTouchAdapted(
                     typedKey = ch,
                     touchX = sample.touchX,
@@ -138,6 +165,9 @@ object VolareTouchSession {
                     posture = sample.posture,
                     adaptation = adaptation,
                     mode = mode,
+                    ikiMs = ikiMs,
+                    overlapped = sample.overlapped,
+                    driftNorm = driftNorm,
                 )
             } else {
                 val rect = rects[ch]

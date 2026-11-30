@@ -1,0 +1,42 @@
+{
+  "calibration_keystrokes": 6128,
+  "holdout_keystrokes": 1606,
+  "calibrated_config": {
+    "top_k": 5,
+    "row_sigma_scale_x": "[0.46, 0.46, 0.46]",
+    "row_sigma_scale_y": "[0.5, 0.48, 0.5]",
+    "row_center_bias_y": "[0.0, 0.0, 0.04]"
+  },
+  "calibration": {
+    "uncalibrated_v0": {
+      "keystroke_count": 6128,
+      "key_top1_accuracy_pct": 93.04830287206266,
+      "key_top3_recall_pct": 100,
+      "clean_key_top1_pct": 100,
+      "mean_intended_nll": 0.5597057526373186
+    },
+    "calibrated_v1": {
+      "keystroke_count": 6128,
+      "key_top1_accuracy_pct": 93.06462140992167,
+      "key_top3_recall_pct": 100,
+      "clean_key_top1_pct": 100,
+      "mean_intended_nll": 0.2782097460251166
+    }
+  },
+  "holdout": {
+    "uncalibrated_v0": {
+      "keystroke_count": 1606,
+      "key_top1_accuracy_pct": 88.7920298879203,
+      "key_top3_recall_pct": 100,
+      "clean_key_top1_pct": 100,
+      "mean_intended_nll": 0.5978748230328637
+    },
+    "calibrated_v1": {
+      "keystroke_count": 1606,
+      "key_top1_accuracy_pct": 88.85429638854296,
+      "key_top3_recall_pct": 100,
+      "clean_key_top1_pct": 100,
+      "mean_intended_nll": 0.3449121606986373
+    }
+  }
+}

@@ -63,8 +63,29 @@ class TouchAdaptationModel {
             get() = if (comparisons == 0L) 1.0 else agreementCount.toDouble() / comparisons
     }
 
+    /** 五区人体工学键集群：冷启动键继承同手区/同区集群触点偏移，不改写 schemaVersion=1。 */
+    enum class KeyCluster {
+        LEFT_TOP,
+        LEFT_BOTTOM,
+        CENTER,
+        RIGHT_TOP,
+        RIGHT_BOTTOM,
+        ;
+
+        companion object {
+            fun ofKey(ch: Char): KeyCluster = when (ch.lowercaseChar()) {
+                'q', 'w', 'e', 'r', 'a', 's', 'd' -> LEFT_TOP
+                'z', 'x', 'c', 'v' -> LEFT_BOTTOM
+                't', 'f', 'g', 'b', 'y', 'h' -> CENTER
+                'u', 'i', 'o', 'p', 'k', 'l' -> RIGHT_TOP
+                else -> RIGHT_BOTTOM // j, n, m
+            }
+        }
+    }
+
     private class PostureBucket {
         val keyOffsets: MutableMap<Char, KeyOffsetStats> = LinkedHashMap()
+        val clusterOffsets: MutableMap<KeyCluster, KeyOffsetStats> = LinkedHashMap()
         val confusionCounts: MutableMap<String, Double> = LinkedHashMap()
         val omissionCounts: MutableMap<Char, Double> = LinkedHashMap()
         val extraKeyCounts: MutableMap<Char, Double> = LinkedHashMap()
@@ -107,16 +128,16 @@ class TouchAdaptationModel {
         return true
     }
 
-    private fun updateKeyOffsetInBucket(
-        bucket: PostureBucket,
-        key: Char,
+    private fun <K> updateOffsetStatsInMap(
+        map: MutableMap<K, KeyOffsetStats>,
+        key: K,
         normalizedDx: Double,
         normalizedDy: Double,
     ) {
         if (!normalizedDx.isFinite() || !normalizedDy.isFinite()) return
         val clampedDx = normalizedDx.coerceIn(-MAX_OFFSET_CLAMP, MAX_OFFSET_CLAMP)
         val clampedDy = normalizedDy.coerceIn(-MAX_OFFSET_CLAMP, MAX_OFFSET_CLAMP)
-        val stats = bucket.keyOffsets.getOrPut(key) { KeyOffsetStats() }
+        val stats = map.getOrPut(key) { KeyOffsetStats() }
         val prevCount = stats.sampleCount
         val alpha = if (prevCount < 5) EMA_ALPHA * 1.25 else EMA_ALPHA
         val dxDelta = clampedDx - stats.meanDx
@@ -128,6 +149,16 @@ class TouchAdaptationModel {
         stats.varDx = (stats.varDx * (1.0 - alpha) + alpha * targetVarX).coerceIn(MIN_VARIANCE, MAX_VARIANCE)
         stats.varDy = (stats.varDy * (1.0 - alpha) + alpha * targetVarY).coerceIn(MIN_VARIANCE, MAX_VARIANCE)
         stats.sampleCount = prevCount + 1
+    }
+
+    private fun updateKeyAndClusterOffset(
+        bucket: PostureBucket,
+        key: Char,
+        normalizedDx: Double,
+        normalizedDy: Double,
+    ) {
+        updateOffsetStatsInMap(bucket.keyOffsets, key, normalizedDx, normalizedDy)
+        updateOffsetStatsInMap(bucket.clusterOffsets, KeyCluster.ofKey(key), normalizedDx, normalizedDy)
     }
 
     private fun incrementConfusionInBucket(bucket: PostureBucket, typedKey: Char, intendedKey: Char) {
@@ -167,7 +198,7 @@ class TouchAdaptationModel {
                 listOf(bucketOf(posture), bucketOf(InputPosture.GLOBAL))
             }
             for (bucket in targets) {
-                updateKeyOffsetInBucket(bucket, intended, normalizedDx, normalizedDy)
+                updateKeyAndClusterOffset(bucket, intended, normalizedDx, normalizedDy)
                 if (typed != intended) {
                     incrementConfusionInBucket(bucket, typed, intended)
                 }
@@ -199,7 +230,7 @@ class TouchAdaptationModel {
                 listOf(bucketOf(posture), bucketOf(InputPosture.GLOBAL))
             }
             for (bucket in targets) {
-                updateKeyOffsetInBucket(bucket, retyped, normalizedDx, normalizedDy)
+                updateKeyAndClusterOffset(bucket, retyped, normalizedDx, normalizedDy)
                 if (deleted != retyped) {
                     incrementConfusionInBucket(bucket, deleted, retyped)
                 }
@@ -319,23 +350,75 @@ class TouchAdaptationModel {
         }
     }
 
+    /** 查询某姿态 + 5 区键集群的层次收缩几何先验（Cluster -> Global -> Neutral）。 */
+    fun effectiveClusterPrior(posture: InputPosture, cluster: KeyCluster): EffectiveKeyGeometryPrior {
+        synchronized(lock) {
+            return effectiveClusterPriorLocked(posture, cluster)
+        }
+    }
+
+    private fun effectiveClusterPriorLocked(posture: InputPosture, cluster: KeyCluster): EffectiveKeyGeometryPrior {
+        val gStats = buckets[InputPosture.GLOBAL]?.clusterOffsets?.get(cluster)
+        val gN = gStats?.sampleCount ?: 0
+        val wGlobal = if (gN <= 0) 0.0 else gN / (gN + CLUSTER_GLOBAL_TAU)
+        val gMeanDx = wGlobal * (gStats?.meanDx ?: 0.0)
+        val gMeanDy = wGlobal * (gStats?.meanDy ?: 0.0)
+        val gVarDx = wGlobal * (gStats?.varDx ?: DEFAULT_VARIANCE) + (1.0 - wGlobal) * DEFAULT_VARIANCE
+        val gVarDy = wGlobal * (gStats?.varDy ?: DEFAULT_VARIANCE) + (1.0 - wGlobal) * DEFAULT_VARIANCE
+        if (posture == InputPosture.GLOBAL) {
+            return EffectiveKeyGeometryPrior(
+                meanDx = gMeanDx,
+                meanDy = gMeanDy,
+                sigmaScaleX = sqrt(gVarDx).coerceIn(MIN_SIGMA_SCALE, MAX_SIGMA_SCALE),
+                sigmaScaleY = sqrt(gVarDy).coerceIn(MIN_SIGMA_SCALE, MAX_SIGMA_SCALE),
+                postureWeight = 0.0,
+                globalWeight = wGlobal,
+            )
+        }
+        val pStats = buckets[posture]?.clusterOffsets?.get(cluster)
+        val pN = pStats?.sampleCount ?: 0
+        val wPosture = if (pN <= 0) 0.0 else pN / (pN + CLUSTER_SHRINKAGE_TAU)
+        val effDx = (wPosture * (pStats?.meanDx ?: 0.0) + (1.0 - wPosture) * gMeanDx).coerceIn(-MAX_OFFSET_CLAMP, MAX_OFFSET_CLAMP)
+        val effDy = (wPosture * (pStats?.meanDy ?: 0.0) + (1.0 - wPosture) * gMeanDy).coerceIn(-MAX_OFFSET_CLAMP, MAX_OFFSET_CLAMP)
+        val effVx = (wPosture * (pStats?.varDx ?: DEFAULT_VARIANCE) + (1.0 - wPosture) * gVarDx).coerceIn(MIN_VARIANCE, MAX_VARIANCE)
+        val effVy = (wPosture * (pStats?.varDy ?: DEFAULT_VARIANCE) + (1.0 - wPosture) * gVarDy).coerceIn(MIN_VARIANCE, MAX_VARIANCE)
+        return EffectiveKeyGeometryPrior(
+            meanDx = effDx,
+            meanDy = effDy,
+            sigmaScaleX = sqrt(effVx).coerceIn(MIN_SIGMA_SCALE, MAX_SIGMA_SCALE),
+            sigmaScaleY = sqrt(effVy).coerceIn(MIN_SIGMA_SCALE, MAX_SIGMA_SCALE),
+            postureWeight = wPosture,
+            globalWeight = wGlobal,
+        )
+    }
+
     /**
-     * 查询某姿态 + 按键的层次收缩几何先验：
-     * Posture 样本不足时按 `n_p / (n_p + tau_p)` 平滑退回 Global，再按 `n_g / (n_g + tau_g)` 收缩回中性先验。
+     * 查询某姿态 + 按键的三层层次收缩几何先验：
+     * Key -> 5-Cluster -> Global -> Neutral。
      */
     fun effectiveKeyPrior(posture: InputPosture, key: Char): EffectiveKeyGeometryPrior {
         val ch = key.lowercaseChar()
         if (ch !in 'a'..'z') {
             return EffectiveKeyGeometryPrior(0.0, 0.0, DEFAULT_SIGMA_SCALE, DEFAULT_SIGMA_SCALE, 0.0, 0.0)
         }
+        val cluster = KeyCluster.ofKey(ch)
         synchronized(lock) {
+            val globalCluster = effectiveClusterPriorLocked(InputPosture.GLOBAL, cluster)
+            val globalClusterVarX = globalCluster.sigmaScaleX * globalCluster.sigmaScaleX
+            val globalClusterVarY = globalCluster.sigmaScaleY * globalCluster.sigmaScaleY
+
             val globalStats = buckets[InputPosture.GLOBAL]?.keyOffsets?.get(ch)
             val globalN = globalStats?.sampleCount ?: 0
-            val wGlobal = if (globalN <= 0) 0.0 else globalN / (globalN + GLOBAL_PRIOR_TAU)
-            val globalMeanDx = wGlobal * (globalStats?.meanDx ?: 0.0)
-            val globalMeanDy = wGlobal * (globalStats?.meanDy ?: 0.0)
-            val globalVarDx = wGlobal * (globalStats?.varDx ?: DEFAULT_VARIANCE) + (1.0 - wGlobal) * DEFAULT_VARIANCE
-            val globalVarDy = wGlobal * (globalStats?.varDy ?: DEFAULT_VARIANCE) + (1.0 - wGlobal) * DEFAULT_VARIANCE
+            val wGlobalKey = if (globalN <= 0) 0.0 else globalN / (globalN + GLOBAL_PRIOR_TAU)
+            val globalMeanDx = (wGlobalKey * (globalStats?.meanDx ?: 0.0) + (1.0 - wGlobalKey) * globalCluster.meanDx)
+                .coerceIn(-MAX_OFFSET_CLAMP, MAX_OFFSET_CLAMP)
+            val globalMeanDy = (wGlobalKey * (globalStats?.meanDy ?: 0.0) + (1.0 - wGlobalKey) * globalCluster.meanDy)
+                .coerceIn(-MAX_OFFSET_CLAMP, MAX_OFFSET_CLAMP)
+            val globalVarDx = (wGlobalKey * (globalStats?.varDx ?: DEFAULT_VARIANCE) + (1.0 - wGlobalKey) * globalClusterVarX)
+                .coerceIn(MIN_VARIANCE, MAX_VARIANCE)
+            val globalVarDy = (wGlobalKey * (globalStats?.varDy ?: DEFAULT_VARIANCE) + (1.0 - wGlobalKey) * globalClusterVarY)
+                .coerceIn(MIN_VARIANCE, MAX_VARIANCE)
+            val effectiveGlobalWeight = maxOf(wGlobalKey, globalCluster.globalWeight * 0.65)
 
             if (posture == InputPosture.GLOBAL) {
                 return EffectiveKeyGeometryPrior(
@@ -344,28 +427,43 @@ class TouchAdaptationModel {
                     sigmaScaleX = sqrt(globalVarDx).coerceIn(MIN_SIGMA_SCALE, MAX_SIGMA_SCALE),
                     sigmaScaleY = sqrt(globalVarDy).coerceIn(MIN_SIGMA_SCALE, MAX_SIGMA_SCALE),
                     postureWeight = 0.0,
-                    globalWeight = wGlobal,
+                    globalWeight = effectiveGlobalWeight,
                 )
             }
+
+            val postureCluster = effectiveClusterPriorLocked(posture, cluster)
             val postureStats = buckets[posture]?.keyOffsets?.get(ch)
             val postureN = postureStats?.sampleCount ?: 0
-            val wPosture = if (postureN <= 0) 0.0 else postureN / (postureN + POSTURE_SHRINKAGE_TAU)
-            val effMeanDx = (wPosture * (postureStats?.meanDx ?: 0.0) + (1.0 - wPosture) * globalMeanDx)
+            val wPostureKey = if (postureN <= 0) 0.0 else postureN / (postureN + POSTURE_SHRINKAGE_TAU)
+            val clusterAnchorDx = if (postureCluster.postureWeight > 0.0) postureCluster.meanDx else globalMeanDx
+            val clusterAnchorDy = if (postureCluster.postureWeight > 0.0) postureCluster.meanDy else globalMeanDy
+            val clusterAnchorVx = if (postureCluster.postureWeight > 0.0) {
+                postureCluster.sigmaScaleX * postureCluster.sigmaScaleX
+            } else {
+                globalVarDx
+            }
+            val clusterAnchorVy = if (postureCluster.postureWeight > 0.0) {
+                postureCluster.sigmaScaleY * postureCluster.sigmaScaleY
+            } else {
+                globalVarDy
+            }
+            val effMeanDx = (wPostureKey * (postureStats?.meanDx ?: 0.0) + (1.0 - wPostureKey) * clusterAnchorDx)
                 .coerceIn(-MAX_OFFSET_CLAMP, MAX_OFFSET_CLAMP)
-            val effMeanDy = (wPosture * (postureStats?.meanDy ?: 0.0) + (1.0 - wPosture) * globalMeanDy)
+            val effMeanDy = (wPostureKey * (postureStats?.meanDy ?: 0.0) + (1.0 - wPostureKey) * clusterAnchorDy)
                 .coerceIn(-MAX_OFFSET_CLAMP, MAX_OFFSET_CLAMP)
-            val effVarDx = (wPosture * (postureStats?.varDx ?: DEFAULT_VARIANCE) + (1.0 - wPosture) * globalVarDx)
+            val effVarDx = (wPostureKey * (postureStats?.varDx ?: DEFAULT_VARIANCE) + (1.0 - wPostureKey) * clusterAnchorVx)
                 .coerceIn(MIN_VARIANCE, MAX_VARIANCE)
-            val effVarDy = (wPosture * (postureStats?.varDy ?: DEFAULT_VARIANCE) + (1.0 - wPosture) * globalVarDy)
+            val effVarDy = (wPostureKey * (postureStats?.varDy ?: DEFAULT_VARIANCE) + (1.0 - wPostureKey) * clusterAnchorVy)
                 .coerceIn(MIN_VARIANCE, MAX_VARIANCE)
+            val effPostureWeight = maxOf(wPostureKey, postureCluster.postureWeight * 0.65)
 
             return EffectiveKeyGeometryPrior(
                 meanDx = effMeanDx,
                 meanDy = effMeanDy,
                 sigmaScaleX = sqrt(effVarDx).coerceIn(MIN_SIGMA_SCALE, MAX_SIGMA_SCALE),
                 sigmaScaleY = sqrt(effVarDy).coerceIn(MIN_SIGMA_SCALE, MAX_SIGMA_SCALE),
-                postureWeight = wPosture,
-                globalWeight = wGlobal,
+                postureWeight = effPostureWeight,
+                globalWeight = effectiveGlobalWeight,
             )
         }
     }
@@ -484,6 +582,19 @@ class TouchAdaptationModel {
             }
             bObj.put("keyOffsets", offsetsObj)
 
+            val clustersObj = JSONObject()
+            for ((cluster, st) in bucket.clusterOffsets) {
+                if (st.sampleCount <= 0) continue
+                val cObj = JSONObject()
+                cObj.put("n", st.sampleCount)
+                cObj.put("mx", round4(st.meanDx))
+                cObj.put("my", round4(st.meanDy))
+                cObj.put("vx", round4(st.varDx))
+                cObj.put("vy", round4(st.varDy))
+                clustersObj.put(cluster.name, cObj)
+            }
+            bObj.put("clusterOffsets", clustersObj)
+
             fun putDoubleMap(key: String, src: Map<out Any, Double>) {
                 val obj = JSONObject()
                 for ((k, v) in src) {
@@ -531,6 +642,23 @@ class TouchAdaptationModel {
                             meanDy = kObj.optDouble("my", 0.0).coerceIn(-MAX_OFFSET_CLAMP, MAX_OFFSET_CLAMP),
                             varDx = kObj.optDouble("vx", DEFAULT_VARIANCE).coerceIn(MIN_VARIANCE, MAX_VARIANCE),
                             varDy = kObj.optDouble("vy", DEFAULT_VARIANCE).coerceIn(MIN_VARIANCE, MAX_VARIANCE),
+                        )
+                    }
+                }
+
+                val clustersObj = bObj.optJSONObject("clusterOffsets")
+                if (clustersObj != null) {
+                    val ck = clustersObj.keys()
+                    while (ck.hasNext()) {
+                        val cName = ck.next()
+                        val cluster = runCatching { KeyCluster.valueOf(cName) }.getOrNull() ?: continue
+                        val cObj = clustersObj.optJSONObject(cName) ?: continue
+                        bucket.clusterOffsets[cluster] = KeyOffsetStats(
+                            sampleCount = cObj.optInt("n", 0).coerceAtLeast(0),
+                            meanDx = cObj.optDouble("mx", 0.0).coerceIn(-MAX_OFFSET_CLAMP, MAX_OFFSET_CLAMP),
+                            meanDy = cObj.optDouble("my", 0.0).coerceIn(-MAX_OFFSET_CLAMP, MAX_OFFSET_CLAMP),
+                            varDx = cObj.optDouble("vx", DEFAULT_VARIANCE).coerceIn(MIN_VARIANCE, MAX_VARIANCE),
+                            varDy = cObj.optDouble("vy", DEFAULT_VARIANCE).coerceIn(MIN_VARIANCE, MAX_VARIANCE),
                         )
                     }
                 }
@@ -594,6 +722,8 @@ class TouchAdaptationModel {
         const val MAX_OFFSET_CLAMP = 0.35
         const val POSTURE_SHRINKAGE_TAU = 12.0
         const val GLOBAL_PRIOR_TAU = 15.0
+        const val CLUSTER_SHRINKAGE_TAU = 8.0
+        const val CLUSTER_GLOBAL_TAU = 8.0
         const val CONFUSION_PRIOR_TAU = 16.0
         const val MAX_CONFUSION_LOG_BONUS = 1.6
         const val MAX_EDIT_PENALTY_REDUCTION = 0.55

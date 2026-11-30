@@ -276,6 +276,7 @@ class VolareCorrectionBenchmarkTest {
                     VolareTouchSession.updateRects(rects)
                     var fakeClock = 100_000L
                     for (step in s.touchTrace) {
+                        if (step.dtMs > 0) fakeClock += step.dtMs
                         val r = rects[step.key]
                         if (r != null) {
                             VolareTouchSession.recordKeyTap(
@@ -285,9 +286,12 @@ class VolareCorrectionBenchmarkTest {
                                 keyWidthPx = r.width,
                                 keyHeightPx = r.height,
                                 posture = InputPosture.PORTRAIT_TWO_HAND,
+                                downUptimeMs = fakeClock,
+                                driftDxPx = step.driftDxPx,
+                                driftDyPx = step.driftDyPx,
+                                overlapped = step.overlapped,
                             )
                         }
-                        if (step.dtMs > 0) fakeClock += step.dtMs
                     }
 
                     val t0 = SystemClock.elapsedRealtimeNanos()
@@ -524,9 +528,9 @@ class VolareCorrectionBenchmarkTest {
                 .put("e2e_default_off", e2eDefaultOff)
                 .put("e2e_opt_in_on", e2eOptInOn)
 
-            val outFile = File(context.filesDir, "v180_correction_baseline.json")
+            val outFile = File(context.filesDir, "phase1_correction_eval.json")
             outFile.writeText(report.toString(2))
-            android.util.Log.i("VolareCorrBench", "WROTE_BASELINE path=${outFile.absolutePath} s1Top1=$s1IntendedTop1/$s1Count notInTop3=${invalidLabels.length()}")
+            android.util.Log.i("VolareCorrBench", "WROTE_PHASE1 path=${outFile.absolutePath} s1Top1=$s1IntendedTop1/$s1Count notInTop3=${invalidLabels.length()}")
         } finally {
             XiaoheCorrectionEngine.mode = prevCorrectionMode
             VolareTouchSession.clear()

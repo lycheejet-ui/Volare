@@ -55,4 +55,7 @@ internal object KeyPressOrder {
 
     /** 还在排队的按下有几个（测试用）。 */
     internal val pendingCount: Int get() = pending.size
+
+    /** 当前按住未结束的手指数（供触点运动学交叠判断使用）。 */
+    internal val heldCount: Int get() = held
 }
