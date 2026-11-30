@@ -642,11 +642,19 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                     posture,
                     personalMode,
                 )
+                val safeLeftContext = com.kingzcheung.xime.rime.CorrectionLeftContext.extractForCorrection(
+                    rawCommittedText = service.predictionManager.lastCommittedText,
+                    isSecretEditor = service.isSecretEditor(),
+                    isInternalEditor = service.uiState.value.inputTarget.isInternal,
+                    incognitoActive = com.kingzcheung.xime.settings.IncognitoState.active,
+                    paused = SettingsPreferences.isPersonalizationPaused(service),
+                    editorInfo = service.currentInputEditorInfo,
+                )
                 val shadow = com.kingzcheung.xime.rime.XiaoheCorrectionEngine.evaluateWithEngine(
                     engine = service.rimeEngine,
                     context = service,
                     observations = observations,
-                    leftContext = "",
+                    leftContext = safeLeftContext,
                     requestRevision = result.engineRevision,
                 )
                 com.kingzcheung.xime.rime.XiaoheCorrectionEngine.applyWithActions(

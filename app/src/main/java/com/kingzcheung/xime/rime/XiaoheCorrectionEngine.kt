@@ -337,7 +337,7 @@ object XiaoheCorrectionEngine {
             requestRevision = requestRevision,
             touchSeqEncoded = encodedSeq,
             fuzzyMask = fuzzyMask,
-            leftContext = leftContext.takeLast(16),
+            leftContext = CorrectionLeftContext.sanitizeCodePointSuffix(leftContext, 16),
         ) ?: return null
         return parseNativeOutput(requestRevision, rawKeys, tsv)
     }
