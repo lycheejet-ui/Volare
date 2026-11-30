@@ -86,7 +86,7 @@ class NgramFusionEngine(private val context: Context, private val userNgramCache
         // One scale: every source contributes a probability of the continuation given the
         // context, mixed with fixed weights. The corpus table leads; personal observations only
         // add a bounded share, so a rare long phrase cannot outrank 个/是/些 after 这 on its own.
-        val allCandidates = mutableMapOf<String, Float>()
+        val allCandidates = LinkedHashMap<String, Float>(32)
         baseModel?.predict(context, BaseAssociationModel.MAX_PER_CONTEXT, afterWholeWord)?.forEach {
             allCandidates[it.text] = BASE_WEIGHT * it.score
         }
@@ -104,9 +104,12 @@ class NgramFusionEngine(private val context: Context, private val userNgramCache
             allCandidates[word] = (allCandidates[word] ?: 0f) + USER_WEIGHT * confidence * userScore
         }
 
-        return allCandidates.map { (word, score) ->
-            AssociationCandidate(word, score)
-        }.sortedByDescending { it.score }
+        val out = ArrayList<AssociationCandidate>(allCandidates.size)
+        for ((word, score) in allCandidates) {
+            out.add(AssociationCandidate(word, score))
+        }
+        out.sortByDescending { it.score }
+        return out
     }
     
     suspend fun saveCache() {

@@ -62,12 +62,67 @@ data class CandidateSnapshot(
     val primaryCandidateId: String? = items.firstOrNull()?.id,
     val allowReorder: Boolean = true,
 ) {
+    data class StabilizeResult(
+        val snapshot: CandidateSnapshot,
+        val reorderBlocked: Boolean,
+    )
+
     fun primaryCandidate(): UnifiedCandidate? =
         items.firstOrNull { it.id == primaryCandidateId } ?: items.firstOrNull()
 
     /**
+     * 同轮输入刷新保护（T8）：
+     * 若新快照与 [previous] 处于相同的 [compositionRevision] 且已有展示候选，
+     * 严禁替换或重排 [previous] 既有的首位与前缀候选，仅按 append-only 追加新候选，
+     * 同时依据最新引擎候选表同步修正 `engineIndex`（找不到的置 -1 交由上屏文本兜底）。
+     */
+    fun stabilizeAgainst(previous: CandidateSnapshot?): StabilizeResult {
+        if (previous == null ||
+            previous.compositionRevision != compositionRevision ||
+            previous.items.isEmpty() ||
+            previous.inputText != inputText
+        ) {
+            return StabilizeResult(this, reorderBlocked = false)
+        }
+        val latestRimeByText = HashMap<String, UnifiedCandidate>(items.size)
+        for (item in items) {
+            if (item.engineIndex >= 0) latestRimeByText.putIfAbsent(item.displayText, item)
+        }
+        val remappedExisting = previous.items.map { existing ->
+            if (existing.engineIndex >= 0 || existing.origin == CandidateOrigin.OMISSION_APPEND) {
+                val matched = latestRimeByText[existing.displayText]
+                existing.copy(engineIndex = matched?.engineIndex ?: -1)
+            } else {
+                existing
+            }
+        }
+        val prevPrimaryText = previous.primaryCandidate()?.commitText
+        val newPrimaryText = items.firstOrNull()?.commitText
+        val blocked = prevPrimaryText != null && newPrimaryText != null && prevPrimaryText != newPrimaryText
+
+        val merged = ArrayList<UnifiedCandidate>(remappedExisting.size + items.size)
+        val seen = HashSet<Pair<String, CandidateType>>(remappedExisting.size + items.size)
+        for (existing in remappedExisting) {
+            merged.add(existing)
+            seen.add(existing.commitText to existing.type)
+        }
+        for (cand in items) {
+            if (seen.add(cand.commitText to cand.type)) {
+                merged.add(cand)
+            }
+        }
+        val stable = copy(
+            candidateRevision = maxOf(candidateRevision, previous.candidateRevision + 1L),
+            items = merged,
+            primaryCandidateId = previous.primaryCandidateId ?: merged.firstOrNull()?.id,
+            allowReorder = false,
+        )
+        return StabilizeResult(stable, reorderBlocked = blocked)
+    }
+
+    /**
      * 同一输入轮次的尾追加合并：严格保留现有 [items] 及其顺序和 [primaryCandidateId]，
-     * 仅将未出现过的新候选按 `(commitText, type)` 去重后追加到尾部。
+     * 仅将未出现过的新候选按 `(commitText, type)` 去重后追加到尾部，并同步校对既有候选的最新引擎索引。
      */
     fun mergeAppendOnly(
         incoming: List<UnifiedCandidate>,
@@ -89,11 +144,23 @@ data class CandidateSnapshot(
                 allowReorder = false,
             )
         }
+        val incomingEngineByText = HashMap<String, Int>(incoming.size)
+        for (cand in incoming) {
+            if (cand.engineIndex >= 0 && cand.origin == CandidateOrigin.OMISSION_APPEND) {
+                incomingEngineByText.putIfAbsent(cand.displayText, cand.engineIndex)
+            }
+        }
         val merged = ArrayList<UnifiedCandidate>(items.size + incoming.size)
         val seen = HashSet<Pair<String, CandidateType>>(items.size + incoming.size)
         for (existing in items) {
-            merged.add(existing)
-            seen.add(existing.commitText to existing.type)
+            val refreshed = if (incomingEngineByText.isNotEmpty() &&
+                (existing.engineIndex >= 0 || existing.origin == CandidateOrigin.OMISSION_APPEND)) {
+                existing.copy(engineIndex = incomingEngineByText[existing.displayText] ?: -1)
+            } else {
+                existing
+            }
+            merged.add(refreshed)
+            seen.add(refreshed.commitText to refreshed.type)
         }
         for (cand in incoming) {
             if (seen.add(cand.commitText to cand.type)) {

@@ -227,6 +227,10 @@ class RimeEngine {
         if (letter.uppercaseChar() in mergedSpellerAlphabet()) letter.uppercaseChar().code else letter.lowercaseChar().code
     }
 
+    private val lastLockWaitUs = java.util.concurrent.atomic.AtomicLong(0L)
+
+    internal fun takeLastLockWaitUs(): Long = lastLockWaitUs.getAndSet(0L)
+
     /**
      * 管理路径（初始化/部署/会话创建/方案切换等）：阻塞等待锁。
      * 这类调用在后台线程执行，等待部署/编译完成是预期行为。
@@ -235,6 +239,7 @@ class RimeEngine {
         val requested = System.nanoTime()
         rimeLock.lock()
         val acquired = System.nanoTime()
+        lastLockWaitUs.set(((acquired - requested) / 1000L).coerceAtLeast(0L))
         try {
             RimeCommandContext.check()
             return block()

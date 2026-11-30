@@ -220,9 +220,8 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             service.uiState.value.inputTarget.isInternal) {
             ""
         } else {
-            val cachedLeft = service.predictionManager.lastCommittedText
-            if (cachedLeft.isNotEmpty()) cachedLeft.takeLast(4)
-            else runCatching { service.currentInputConnection?.getTextBeforeCursor(4, 0)?.toString().orEmpty() }.getOrDefault("")
+            // 热路径严禁同步 Binder IPC（getTextBeforeCursor 在重型宿主下可阻塞 5–30ms）；只读内存缓存上文。
+            service.predictionManager.lastCommittedText.takeLast(4)
         }
         val scene = com.kingzcheung.xime.rime.EditorSceneClassifier.classify(service.currentInputEditorInfo)
         val inputs = texts.mapIndexed { idx, text ->
@@ -416,6 +415,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             }) return
         val length = state.inputText.length
         omissionJob = service.serviceScope.launch(Dispatchers.Main.immediate) {
+            val scheduleStartNanos = CandidateLatencyTracker.nowNanos()
             // 停顿按自己的打字节奏算，打字途中不补算；补算占着引擎时退格和下一键都得等（见 OmissionPause）。
             kotlinx.coroutines.delay(omissionPause.delayMs())
             if (service.uiState.value.inputSessionId != ui.inputSessionId ||
@@ -460,7 +460,45 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
                             engineIndex = idx,
                         )
                     }
-                    applyAppendOnlyUpdate(current, incoming, latestComp.engineRevision)
+                    val stableSnap = current.snapshot?.let { base ->
+                        val nextSnap = base.mergeAppendOnly(incoming, latestComp.engineRevision)
+                        nextSnap.stabilizeAgainst(base).also { st ->
+                            if (st.reorderBlocked) CandidateLatencyTracker.recordReorderBlocked(current.compositionRevision, st.snapshot.candidateRevision)
+                        }
+                    }
+                    if (stableSnap != null) {
+                        val mergedSnapshot = stableSnap.snapshot
+                        currentCandidateRevision = maxOf(currentCandidateRevision, mergedSnapshot.candidateRevision)
+                        service.candidateState.value = current.copy(
+                            engineRevision = latestComp.engineRevision,
+                            candidateRevision = mergedSnapshot.candidateRevision,
+                            candidates = mergedSnapshot.items.map { it.displayText },
+                            candidateComments = mergedSnapshot.items.map { it.comment },
+                            candidateActions = mergedSnapshot.items.map { u ->
+                                CandidateAction(
+                                    engineIndex = u.engineIndex,
+                                    commitText = if (u.engineIndex < 0) u.commitText else "",
+                                    isPrivate = u.isPrivate,
+                                    type = u.type,
+                                    anchorText = u.anchorText,
+                                    replaceComposition = u.replaceComposition,
+                                )
+                            },
+                            snapshot = mergedSnapshot,
+                            expandedCandidates = emptyList(),
+                            expandedCandidatesLoaded = false,
+                        )
+                    } else {
+                        applyAppendOnlyUpdate(current, incoming, latestComp.engineRevision)
+                    }
+                    val finalStableState = service.candidateState.value
+                    CandidateLatencyTracker.recordStableCandidate(
+                        t0Nanos = scheduleStartNanos,
+                        tStableNanos = CandidateLatencyTracker.nowNanos(),
+                        compRev = finalStableState.compositionRevision,
+                        candRev = finalStableState.candidateRevision,
+                        appendedCount = (finalStableState.candidates.size - current.candidates.size).coerceAtLeast(0),
+                    )
                     service.loadExpandedCandidatesIfRequested()
                 }
             }
@@ -471,8 +509,10 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         composition: com.kingzcheung.xime.rime.RimeComposition,
         pluginActions: List<CandidateAction> = emptyList(),
         t9PluginInjections: List<T9CandidateInjection> = emptyList(),
+        keyTrace: CandidateLatencyTracker.KeyTrace? = null,
     ) {
         if (suppressFieldComposition()) return
+        val applyStartNanos = CandidateLatencyTracker.nowNanos()
         val inputText = composition.input
         val codeInInputBox = TerminalEditor.inputTextLocation(service) == SettingsPreferences.INPUT_TEXT_INPUT_BOX
         // 日语罗马音显示归一化：末尾未拼完的字母按按下的键显示（与 updateUIWithResult 同一出口规则）
@@ -568,6 +608,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         val correctedMap = candidatesWithComments
             .filter { com.kingzcheung.xime.rime.CorrectionMarks.isValidMarks(it.correction) }
             .associate { it.text to it.correction }
+        val rerankStartNanos = CandidateLatencyTracker.nowNanos()
         val rerankedRows = rerankWithContextIfEligible(
             isT9Schema = isT9Schema,
             isAsciiMode = isAsciiMode,
@@ -577,12 +618,14 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             actions = if (isT9Schema) t9CandidateActions else pluginActions,
             correctedMap = correctedMap,
         )
+        val rerankUs = ((CandidateLatencyTracker.nowNanos() - rerankStartNanos) / 1000L).coerceAtLeast(0L)
 
         engineInput = inputText
+        val prevState = service.candidateState.value
         val effectiveInput = if (isT9Schema) displayText else inputText
         val decoratedRows = decorateWithContextPlugins(isAsciiMode, isT9Schema, isComposing, effectiveInput, rerankedRows)
         val compRev = advanceCompositionRevision(effectiveInput, isAsciiMode, hasPrevPage)
-        val unifiedSnapshot = buildUnifiedSnapshot(
+        val rawSnapshot = buildUnifiedSnapshot(
             compositionRevision = compRev,
             engineRevision = composition.engineRevision,
             inputText = effectiveInput,
@@ -591,38 +634,73 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             actions = decoratedRows.actions,
             isAsciiMode = isAsciiMode,
         )
-        service.candidateState.value = service.candidateState.value.copy(
+        val stabilized = rawSnapshot.stabilizeAgainst(prevState.snapshot)
+        if (stabilized.reorderBlocked) {
+            CandidateLatencyTracker.recordReorderBlocked(compRev, stabilized.snapshot.candidateRevision)
+        }
+        val finalSnapshot = stabilized.snapshot
+        currentCandidateRevision = maxOf(currentCandidateRevision, finalSnapshot.candidateRevision)
+        val finalTexts = finalSnapshot.items.map { it.displayText }
+        val finalComments = finalSnapshot.items.map { it.comment }
+        val finalActions = finalSnapshot.items.map { u ->
+            CandidateAction(
+                engineIndex = u.engineIndex,
+                commitText = if (u.engineIndex < 0) u.commitText else "",
+                isPrivate = u.isPrivate,
+                type = u.type,
+                anchorText = u.anchorText,
+                replaceComposition = u.replaceComposition,
+            )
+        }
+        service.candidateState.value = prevState.copy(
             traceEventId = composition.traceEventId,
             engineRevision = composition.engineRevision,
             compositionRevision = compRev,
-            candidateRevision = unifiedSnapshot.candidateRevision,
-            snapshot = unifiedSnapshot,
+            candidateRevision = finalSnapshot.candidateRevision,
+            snapshot = finalSnapshot,
             // T9 保持合成显示态同源；非 T9 仅显示层用 preedit 回显，inputText 保留原始键入串
             inputText = effectiveInput,
             preeditText = displayText,
-            candidates = decoratedRows.texts,
-            candidateComments = decoratedRows.comments,
+            candidates = finalTexts,
+            candidateComments = finalComments,
             learnedCandidates = candidatesWithComments.filter { it.learned }.mapTo(HashSet()) { it.text },
             correctedCandidates = correctedMap,
             isComposing = isComposing,
             // 刚打 @ 给的邮箱后缀（默认关）不是英文补全，跟着这次刷新留着。
             associationCandidates = if ((isAsciiMode || !service.isChineseMode) && pendingEnglish.isEmpty() &&
-                !EmailSuffixes.isSuggestionList(service.candidateState.value.associationCandidates)) emptyList()
-                else service.candidateState.value.associationCandidates,
+                !EmailSuffixes.isSuggestionList(prevState.associationCandidates)) emptyList()
+                else prevState.associationCandidates,
             isShowingRecentClipboard = false,
             hasNextPage = hasNextPage,
             hasPrevPage = hasPrevPage,
             // 候选词变换映射（全键盘 pluginActions / T9 平行 actions；防御空）
-            candidateActions = decoratedRows.actions,
+            candidateActions = finalActions,
             expandedCandidates = emptyList(),
             expandedCandidatesLoaded = false,
         )
-        if (isComposing && decoratedRows.texts.isNotEmpty()) {
-            CandidateLatencyTracker.recordKeyCandidate(
-                t0Nanos = CandidateLatencyTracker.nowNanos(),
-                tDoneNanos = CandidateLatencyTracker.nowNanos(),
+        val publishDoneNanos = CandidateLatencyTracker.nowNanos()
+        if (isComposing && finalTexts.isNotEmpty()) {
+            val activeTrace = (keyTrace ?: CandidateLatencyTracker.startTrace(applyStartNanos)).copy(rerankUs = rerankUs)
+            CandidateLatencyTracker.recordKeyPipeline(
+                trace = activeTrace,
+                t8PublishNanos = publishDoneNanos,
                 compRev = compRev,
-                candRev = unifiedSnapshot.candidateRevision,
+                candRev = finalSnapshot.candidateRevision,
+                candidateCount = finalTexts.size,
+                scheme = service.uiState.value.currentSchemaId,
+            )
+            if (CandidateLatencyTracker.enabled) {
+                runCatching {
+                    android.view.Choreographer.getInstance().postFrameCallback {
+                        CandidateLatencyTracker.recordFirstFrameRendered(activeTrace.traceId, activeTrace.t0KeyDownNanos)
+                    }
+                }
+            }
+            CandidateLatencyTracker.recordKeyCandidate(
+                t0Nanos = activeTrace.t0KeyDownNanos,
+                tDoneNanos = publishDoneNanos,
+                compRev = compRev,
+                candRev = finalSnapshot.candidateRevision,
                 candidateCount = rerankedRows.texts.size,
                 scheme = service.uiState.value.currentSchemaId,
             )
@@ -771,8 +849,10 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         pluginActions: List<CandidateAction> = emptyList(),
         updateInputBoxComposition: Boolean = true,
         clearPreviousAssociation: Boolean = false,
+        keyTrace: CandidateLatencyTracker.KeyTrace? = null,
     ) {
         if (suppressFieldComposition()) return
+        val updateStartNanos = CandidateLatencyTracker.nowNanos()
         val isAsciiMode = result.isAsciiMode
         val candidatesWithComments = result.candidates
         // 日语罗马音显示归一化：末尾未拼完的字母按按下的键显示（引擎回显会给 っ / ん），
@@ -837,6 +917,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         val correctedMap = candidatesWithComments
             .filter { com.kingzcheung.xime.rime.CorrectionMarks.isValidMarks(it.correction) }
             .associate { it.text to it.correction }
+        val rerankStartNanos = CandidateLatencyTracker.nowNanos()
         val rerankedRows = rerankWithContextIfEligible(
             isT9Schema = isT9Schema,
             isAsciiMode = isAsciiMode,
@@ -846,13 +927,14 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             actions = if (isT9Schema) emptyList() else pluginActions,
             correctedMap = correctedMap,
         )
+        val rerankUs = ((CandidateLatencyTracker.nowNanos() - rerankStartNanos) / 1000L).coerceAtLeast(0L)
 
         engineInput = result.inputText
         val prevSnapshot = service.candidateState.value
         val effectiveInput = if (isT9Schema) displayText else result.inputText
         val decoratedRows = decorateWithContextPlugins(isAsciiMode, isT9Schema, isComposing, effectiveInput, rerankedRows)
         val compRev = advanceCompositionRevision(effectiveInput, isAsciiMode, result.hasPrevPage)
-        val unifiedSnapshot = buildUnifiedSnapshot(
+        val rawSnapshot = buildUnifiedSnapshot(
             compositionRevision = compRev,
             engineRevision = result.engineRevision,
             inputText = effectiveInput,
@@ -861,15 +943,33 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             actions = decoratedRows.actions,
             isAsciiMode = isAsciiMode,
         )
+        val stabilized = rawSnapshot.stabilizeAgainst(prevSnapshot.snapshot)
+        if (stabilized.reorderBlocked) {
+            CandidateLatencyTracker.recordReorderBlocked(compRev, stabilized.snapshot.candidateRevision)
+        }
+        val finalSnapshot = stabilized.snapshot
+        currentCandidateRevision = maxOf(currentCandidateRevision, finalSnapshot.candidateRevision)
+        val finalTexts = finalSnapshot.items.map { it.displayText }
+        val finalComments = finalSnapshot.items.map { it.comment }
+        val finalActions = finalSnapshot.items.map { u ->
+            CandidateAction(
+                engineIndex = u.engineIndex,
+                commitText = if (u.engineIndex < 0) u.commitText else "",
+                isPrivate = u.isPrivate,
+                type = u.type,
+                anchorText = u.anchorText,
+                replaceComposition = u.replaceComposition,
+            )
+        }
         service.candidateState.value = prevSnapshot.copy(
             engineRevision = result.engineRevision,
             compositionRevision = compRev,
-            candidateRevision = unifiedSnapshot.candidateRevision,
-            snapshot = unifiedSnapshot,
+            candidateRevision = finalSnapshot.candidateRevision,
+            snapshot = finalSnapshot,
             inputText = effectiveInput,
             preeditText = displayText,
-            candidates = decoratedRows.texts,
-            candidateComments = decoratedRows.comments,
+            candidates = finalTexts,
+            candidateComments = finalComments,
             learnedCandidates = candidatesWithComments.filter { it.learned }.mapTo(HashSet()) { it.text },
             correctedCandidates = correctedMap,
             isComposing = isComposing,
@@ -881,10 +981,37 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             hasNextPage = result.hasNextPage,
             hasPrevPage = result.hasPrevPage,
             // 候选词变换映射（T9 不接入变换，防御清空；ascii 时调用方不产生 actions）
-            candidateActions = decoratedRows.actions,
+            candidateActions = finalActions,
             expandedCandidates = emptyList(),
             expandedCandidatesLoaded = false,
         )
+        val publishDoneNanos = CandidateLatencyTracker.nowNanos()
+        if (isComposing && finalTexts.isNotEmpty()) {
+            val activeTrace = (keyTrace ?: CandidateLatencyTracker.startTrace(updateStartNanos)).copy(rerankUs = rerankUs)
+            CandidateLatencyTracker.recordKeyPipeline(
+                trace = activeTrace,
+                t8PublishNanos = publishDoneNanos,
+                compRev = compRev,
+                candRev = finalSnapshot.candidateRevision,
+                candidateCount = finalTexts.size,
+                scheme = service.uiState.value.currentSchemaId,
+            )
+            if (CandidateLatencyTracker.enabled) {
+                runCatching {
+                    android.view.Choreographer.getInstance().postFrameCallback {
+                        CandidateLatencyTracker.recordFirstFrameRendered(activeTrace.traceId, activeTrace.t0KeyDownNanos)
+                    }
+                }
+            }
+            CandidateLatencyTracker.recordKeyCandidate(
+                t0Nanos = activeTrace.t0KeyDownNanos,
+                tDoneNanos = publishDoneNanos,
+                compRev = compRev,
+                candRev = finalSnapshot.candidateRevision,
+                candidateCount = finalTexts.size,
+                scheme = service.uiState.value.currentSchemaId,
+            )
+        }
         if (service.uiState.value.isAsciiMode != isAsciiMode) {
             service.uiState.value = service.uiState.value.copy(isAsciiMode = isAsciiMode)
         }
