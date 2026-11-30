@@ -1603,26 +1603,54 @@ fun KeyboardView(
                         T9InputController.LeftPanelState.SELECTION
                     ) t9Controller.firstOptions.indexOf(t9Controller.selectedOption)
                     else if (!isT9Layout) syllableChoices?.selectedIndex ?: -1 else -1
-                // 仅过滤并保留引擎索引；换行在候选区测得实际可用宽度后进行。
-                val currentEntries = remember(allExpanded, singleCharFilter, visibleBarCandidates) {
-                    ExpandedCandidatePager.filterIndices(allExpanded, singleCharFilter).map { gi ->
-                        CandidateEntry(allExpanded[gi].text, allExpanded[gi].comment, gi)
-                    }.let { entries ->
-                        // Exclude only the exact rendered prefix; preserve native selection indices.
-                        remainingCandidates(entries, visibleBarCandidates)
+                // 仅过滤并保留引擎索引；首帧全量未拉完时以当前页候选+统一插件候选兜底，保证首帧即可响应点击。
+                val rimeSource = if (allExpanded.isNotEmpty()) allExpanded else {
+                    cs.candidates.mapIndexed { idx, txt ->
+                        com.kingzcheung.xime.rime.RimeCandidate(txt, cs.candidateComments.getOrElse(idx) { "" })
+                    }
+                }
+                val currentEntries = remember(rimeSource, singleCharFilter, visibleBarCandidates, cs.snapshot) {
+                    val rimeEntries = ExpandedCandidatePager.filterIndices(rimeSource, singleCharFilter).map { gi ->
+                        val rc = rimeSource[gi]
+                        val snapMatch = cs.snapshot?.items?.firstOrNull { it.engineIndex == gi && it.displayText == rc.text }
+                        CandidateEntry(
+                            text = rc.text,
+                            comment = rc.comment,
+                            globalIndex = gi,
+                            id = snapMatch?.id ?: "rime:$gi:${rc.text}:${rc.comment}",
+                            unified = snapMatch,
+                        )
+                    }
+                    val remaining = remainingCandidates(rimeEntries, visibleBarCandidates)
+                    if (singleCharFilter) {
+                        remaining
+                    } else {
+                        val existingTexts = HashSet<String>(remaining.size + visibleBarCandidates.size)
+                        remaining.forEach { existingTexts.add(it.text) }
+                        visibleBarCandidates.forEach { existingTexts.add(it) }
+                        val extras = cs.snapshot?.items.orEmpty()
+                            .filter { it.engineIndex < 0 && existingTexts.add(it.displayText) }
+                            .map { u ->
+                                CandidateEntry(
+                                    text = u.displayText,
+                                    comment = u.comment,
+                                    globalIndex = -1,
+                                    id = u.id,
+                                    unified = u,
+                                )
+                            }
+                        remaining + extras
                     }
                 }
                 var lastExpandedFrame by remember(candidatePageOpening, state.inputSessionId, singleCharFilter) {
                     mutableStateOf(0L to emptyList<CandidateEntry>())
                 }
-                val expandedReady = cs.expandedCandidatesLoaded && visibleBarUsesExpanded &&
-                    visibleBarCandidateRevision == cs.engineRevision
+                val expandedReady = currentEntries.isNotEmpty()
                 SideEffect {
                     if (expandedReady) lastExpandedFrame = cs.engineRevision to currentEntries
                 }
-                // Keep the previous frame until both sides have measured the new revision.
-                val expandedEntries = if (!expandedReady && cs.candidates.isNotEmpty()) lastExpandedFrame.second else currentEntries
-                val displayedExpandedRevision = if (!expandedReady && cs.candidates.isNotEmpty()) lastExpandedFrame.first else cs.engineRevision
+                val expandedEntries = if (expandedReady || cs.candidates.isEmpty()) currentEntries else lastExpandedFrame.second
+                val displayedExpandedRevision = if (expandedReady || cs.candidates.isEmpty()) cs.engineRevision else lastExpandedFrame.first
                 val candidateQwerty = remember(configVersion, keyboardState, state.inputProfile,
                     inputPreferences.splitKeyboardEnabled, underlyingPage) {
                     val ascii = keyboardState is KeyboardLayoutState.English
@@ -1643,12 +1671,16 @@ fun KeyboardView(
                 // 栏里的联想序号：英文打字时第一个是已打的原词（[associationWordAt] 同一规矩），展开页接着往下排。
                 val barAssociationWords = if (cs.showsTypedEnglishWord)
                     listOf(cs.pendingEnglishText) + cs.associationCandidates else cs.associationCandidates
+                val expandedAssocEntries = if (sentenceEdit != null) emptyList() else {
+                    barAssociationWords.mapIndexed { idx, w -> ExpandedAssociationEntry(w, idx) }.drop(barAssociationCount)
+                }
                 CandidatePage(
                     state = CandidatePageState(
                         candidates = sentenceEdit?.let { sentenceWords.mapIndexed { index, word -> CandidateEntry(word.text, globalIndex = index) } }
                             ?: expandedEntries,
                         engineRevision = displayedExpandedRevision,
-                        associationCandidates = if (sentenceEdit != null) emptyList() else barAssociationWords.drop(barAssociationCount),
+                        associationCandidates = expandedAssocEntries.map { it.text },
+                        associationEntries = expandedAssocEntries,
                         backgroundColor = keyboardBgColor,
                         textColor = candidateTextColor,
                         keyBackgroundColor = keyBgColor,
@@ -1680,17 +1712,20 @@ fun KeyboardView(
                                 }
                                 return@CandidatePageCallbacks
                             }
-                            if (!expandedReady || !candidateState.value.expandedCandidatesLoaded) return@CandidatePageCallbacks
-                            if (!callbacks.isCandidateSnapshotCurrent(cs)) return@CandidatePageCallbacks
-                            // entry.globalIndex 即跨页全局索引（引擎侧 select_candidate）
-                            callbacks.onGlobalCandidateSelect?.invoke(entry.globalIndex)
+                            val live = candidateState.value
+                            val unifiedCb = callbacks.onUnifiedCandidateSelect
+                            if (unifiedCb != null) {
+                                unifiedCb.invoke(entry, live)
+                            } else if (entry.globalIndex >= 0) {
+                                callbacks.onGlobalCandidateSelect?.invoke(entry.globalIndex)
+                            }
                         },
                         onCandidateLongPress = { entry ->
                             if (sentenceEdit != null) return@CandidatePageCallbacks
-                            if (!expandedReady || !candidateState.value.expandedCandidatesLoaded) return@CandidatePageCallbacks
+                            if (entry.globalIndex < 0) return@CandidatePageCallbacks
                             // 长按删除自造词：与候选栏共用确认弹窗
-                            val word = cs.expandedCandidates
-                                .getOrNull(entry.globalIndex)?.text
+                            val word = cs.expandedCandidates.getOrNull(entry.globalIndex)?.text
+                                ?: entry.text.takeIf { it.isNotEmpty() }
                             if (!word.isNullOrEmpty()) {
                                 onHapticFeedback?.invoke()
                                 val parts = sentenceParts(callbacks, cs, word, first = entry.globalIndex == 0, state.inputProfile, inputPreferences.sentenceDragEdit)
@@ -1709,9 +1744,34 @@ fun KeyboardView(
                             val sourceIndex = index + barAssociationCount
                             val word = barAssociationWords.getOrNull(sourceIndex) ?: return@select
                             val current = candidateState.value
-                            if (cs.pendingEnglishText != current.pendingEnglishText ||
-                                com.kingzcheung.xime.service.associationWordAt(current, sourceIndex) != word) return@select
-                            callbacks.onAssociationSelect?.invoke(sourceIndex)
+                            val resolvedIdx = if (com.kingzcheung.xime.service.associationWordAt(current, sourceIndex) == word) {
+                                sourceIndex
+                            } else {
+                                val liveList = if (current.showsTypedEnglishWord) {
+                                    listOf(current.pendingEnglishText) + current.associationCandidates
+                                } else {
+                                    current.associationCandidates
+                                }
+                                liveList.indexOf(word).takeIf { it >= 0 } ?: return@select
+                            }
+                            callbacks.onAssociationSelect?.invoke(resolvedIdx)
+                            viewModel.setCandidatePageExpanded(false)
+                        },
+                        onAssociationEntrySelect = select@{ assocEntry ->
+                            val current = candidateState.value
+                            val sourceIndex = assocEntry.sourceIndex
+                            val word = assocEntry.text
+                            val resolvedIdx = if (com.kingzcheung.xime.service.associationWordAt(current, sourceIndex) == word) {
+                                sourceIndex
+                            } else {
+                                val liveList = if (current.showsTypedEnglishWord) {
+                                    listOf(current.pendingEnglishText) + current.associationCandidates
+                                } else {
+                                    current.associationCandidates
+                                }
+                                liveList.indexOf(word).takeIf { it >= 0 } ?: return@select
+                            }
+                            callbacks.onAssociationSelect?.invoke(resolvedIdx)
                             viewModel.setCandidatePageExpanded(false)
                         },
                         onRailPinyinSelect = { index ->

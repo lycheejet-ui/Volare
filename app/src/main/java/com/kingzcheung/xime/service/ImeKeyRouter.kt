@@ -2772,6 +2772,141 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
      * [RimeEngine.commit]（get_commit）拉取文本并自行上屏——只刷新 composition
      * 拿不到上屏内容（编码已消费、字却丢失，即此前"展开页点选无法上屏"的根因）。
      */
+    internal fun selectExpandedEntry(
+        entry: com.kingzcheung.xime.ui.keyboard.CandidateEntry,
+        clickedState: CandidateState,
+    ) {
+        val t0 = CandidateLatencyTracker.nowNanos()
+        service.composeViewRef?.let { service.feedbackManager.performKeyPressEffect(view = it) }
+        postRimeJob("select_expanded") {
+            selectExpandedEntryAsync(entry, clickedState, t0)
+        }
+    }
+
+    internal suspend fun commitUnifiedPluginCandidate(
+        action: CandidateAction,
+        snapshot: CandidateState,
+    ) {
+        val textToCommit = when {
+            action.type == CandidateType.PUNCTUATION && action.replaceComposition && action.anchorText.isNotEmpty() ->
+                action.anchorText + action.commitText
+            else -> action.commitText
+        }
+        val t9 = isT9Schema(service.uiState.value.currentSchemaId)
+        val delivered = if (action.isPrivate) {
+            deliverCandidateCommit(PendingCandidateCommit(InputCommandOwner.requireOwner(), textToCommit, t9, learnSelection = false, isPrivate = true))
+        } else {
+            val autoSpace = !t9 && action.type != CandidateType.EMOJI && action.type != CandidateType.PUNCTUATION && wordsAutoSpaceAfter(textToCommit)
+            val finalCommit = if (autoSpace) "$textToCommit " else textToCommit
+            val res = deliverCandidateCommit(PendingCandidateCommit(InputCommandOwner.requireOwner(), finalCommit, t9))
+            if (autoSpace && res.accepted) englishAutoSpace.arm(textToCommit)
+            res
+        }
+        if (delivered.accepted) {
+            if (action.type == CandidateType.EMOJI || !action.emojiRecord.isNullOrEmpty()) {
+                val emoji = action.emojiRecord ?: action.commitText
+                runCatching {
+                    val clazz = Class.forName("com.kingzcheung.xime.data.EmojiCandidateLexicon")
+                    val instance = clazz.getField("INSTANCE").get(null)
+                    clazz.getMethod("onEmojiUsed", android.content.Context::class.java, String::class.java)
+                        .invoke(instance, service, emoji)
+                }
+            }
+            com.kingzcheung.xime.keyboard.VolareTouchSession.clear()
+        } else if (snapshot.isComposing) {
+            withEditor { service.updateUI() }
+        }
+    }
+
+    private suspend fun selectExpandedEntryAsync(
+        entry: com.kingzcheung.xime.ui.keyboard.CandidateEntry,
+        clickedState: CandidateState,
+        t0: Long,
+    ) {
+        if (usesDirectFieldInput) {
+            CandidateLatencyTracker.recordExpandedClick(t0, false, clickedState.compositionRevision, entry.unified?.type ?: CandidateType.CHINESE)
+            return
+        }
+        val live = service.candidateState.value
+        val unified = entry.unified
+        val type = unified?.type ?: CandidateType.CHINESE
+        if (!clickedState.isSameCompositionAs(live)) {
+            CandidateLatencyTracker.recordExpandedClick(t0, false, clickedState.compositionRevision, type)
+            return
+        }
+        if (unified != null && entry.globalIndex < 0) {
+            val action = CandidateAction(
+                engineIndex = unified.engineIndex,
+                commitText = unified.commitText,
+                isPrivate = unified.isPrivate,
+                type = unified.type,
+                anchorText = unified.anchorText,
+                replaceComposition = unified.replaceComposition,
+                emojiRecord = if (unified.type == CandidateType.EMOJI) unified.commitText else null,
+            )
+            commitUnifiedPluginCandidate(action, clickedState)
+            withEditor {
+                service.keyboardViewModel.setCandidatePageExpanded(false)
+            }
+            CandidateLatencyTracker.recordExpandedClick(t0, true, clickedState.compositionRevision, type)
+            return
+        }
+        if (entry.globalIndex < 0) {
+            CandidateLatencyTracker.recordExpandedClick(t0, false, clickedState.compositionRevision, type)
+            return
+        }
+        if (service.japaneseInputController.commit(entry.globalIndex)) {
+            CandidateLatencyTracker.recordExpandedClick(t0, true, clickedState.compositionRevision, type)
+            return
+        }
+        if (isT9Schema(service.uiState.value.currentSchemaId)) {
+            selectCandidateAsync(entry.globalIndex, RimeCandidate(entry.text, entry.comment), clickedState)
+            withEditor {
+                if (!service.candidateState.value.isComposing) {
+                    service.keyboardViewModel.setCandidatePageExpanded(false)
+                }
+            }
+            CandidateLatencyTracker.recordExpandedClick(t0, true, clickedState.compositionRevision, type)
+            return
+        }
+        val useGlobal = entry.globalIndex >= clickedState.candidates.size || clickedState.expandedCandidatesLoaded
+        val selection = service.rimeEngine.selectCandidateMatchingText(
+            preferredIndex = entry.globalIndex,
+            expectedText = entry.text,
+            expectedRevision = clickedState.engineRevision,
+            global = useGlobal,
+        )
+        if (selection == null) {
+            CandidateLatencyTracker.recordExpandedClick(t0, false, clickedState.compositionRevision, type)
+            return
+        }
+        com.kingzcheung.xime.stats.TypingStats.onCandidatePicked(
+            entry.globalIndex,
+            clickedState.correctedCandidates[entry.text].orEmpty(),
+        )
+        val committedText = selection.committedText
+        if (committedText.isNotEmpty()) {
+            val autoSpace = wordsAutoSpaceAfter(committedText)
+            val delivered = deliverCandidateCommit(
+                PendingCandidateCommit(
+                    InputCommandOwner.requireOwner(),
+                    if (autoSpace) "$committedText " else committedText,
+                    false,
+                )
+            )
+            if (autoSpace && delivered.accepted) englishAutoSpace.arm(committedText)
+            withEditor {
+                service.keyboardViewModel.setCandidatePageExpanded(false)
+            }
+            CandidateLatencyTracker.recordExpandedClick(t0, delivered.accepted, clickedState.compositionRevision, type)
+        } else {
+            withEditor {
+                service.updateUI()
+            }
+            CandidateLatencyTracker.recordExpandedClick(t0, true, clickedState.compositionRevision, type)
+        }
+    }
+
     internal fun selectCandidateGlobal(globalIndex: Int) {
         // 点选震动反馈与候选栏同源（performKeyPressEffect），保证手感一致
         service.composeViewRef?.let { service.feedbackManager.performKeyPressEffect(view = it) }

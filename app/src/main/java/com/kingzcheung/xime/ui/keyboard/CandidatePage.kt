@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -42,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
@@ -84,6 +86,13 @@ data class CandidateEntry(
     val text: String,
     val comment: String = "",
     val globalIndex: Int = -1,
+    val id: String = "$globalIndex:$text:$comment",
+    val unified: com.kingzcheung.xime.service.UnifiedCandidate? = null,
+)
+
+data class ExpandedAssociationEntry(
+    val text: String,
+    val sourceIndex: Int,
 )
 
 /**
@@ -97,6 +106,7 @@ data class CandidatePageState(
     val candidates: List<CandidateEntry> = emptyList(),
     val engineRevision: Long = 0L,
     val associationCandidates: List<String> = emptyList(),
+    val associationEntries: List<ExpandedAssociationEntry> = emptyList(),
     val backgroundColor: Color,
     val textColor: Color,
     val keyBackgroundColor: Color = Color.Unspecified,
@@ -132,6 +142,7 @@ data class CandidatePageState(
 data class CandidatePageCallbacks(
     val onCandidateSelect: (CandidateEntry) -> Unit,
     val onAssociationSelect: ((Int) -> Unit)? = null,
+    val onAssociationEntrySelect: ((ExpandedAssociationEntry) -> Unit)? = null,
     val onToggleSingleCharFilter: (() -> Unit)? = null,
     /** 长按候选删除自造词 */
     val onCandidateLongPress: ((CandidateEntry) -> Unit)? = null,
@@ -215,6 +226,7 @@ private fun CandidatePageContent(
     onHapticFeedback: (() -> Unit)? = null,
     paintBackground: Boolean = true,
 ) {
+    val latestCallbacks by rememberUpdatedState(callbacks)
     val configuration = LocalConfiguration.current
     // 展开页候选字号与候选栏一起随键盘放大。
     val candidateTextSize = (rememberCandidateTextSize() * LocalCandidateBarScale.current).roundToInt()
@@ -300,8 +312,8 @@ private fun CandidatePageContent(
                                 CandidateRailSymbolKey(
                                     text = item,
                                     onClick = {
-                                        if (isPinyinRail) callbacks.onRailPinyinSelect?.invoke(index)
-                                        else callbacks.onCommitText?.invoke(item)
+                                        if (isPinyinRail) latestCallbacks.onRailPinyinSelect?.invoke(index)
+                                        else latestCallbacks.onCommitText?.invoke(item)
                                     },
                                     keyBg = keyBg,
                                     textColor = state.textColor,
@@ -343,8 +355,9 @@ private fun CandidatePageContent(
                             }
                         }
                     }
-                    if (callbacks.onToggleSingleCharFilter == null) Spacer(Modifier.weight(1f)) else RailKey(
-                        onClick = callbacks.onToggleSingleCharFilter,
+                    val toggleSingleChar = latestCallbacks.onToggleSingleCharFilter
+                    if (toggleSingleChar == null) Spacer(Modifier.weight(1f)) else RailKey(
+                        onClick = toggleSingleChar,
                         keyBg = if (state.singleCharFilter) state.textColor.copy(alpha = 0.28f) else keyBg,
                         textColor = state.textColor,
                         opacityScale = if (state.singleCharFilter) 0.28f else 1f,
@@ -395,28 +408,36 @@ private fun CandidatePageContent(
                     ) {
                         itemsIndexed(
                             candidateRows,
-                            // Reflow changes row membership; do not reuse a cached row by its first word alone.
-                            key = { _, row -> row.joinToString(",") { it.globalIndex.toString() } },
+                            // 行号+条目稳定 ID 作 key，避免多个 -1 插件候选碰撞复用同一行。
+                            key = { rowIdx, row -> "$rowIdx:" + row.joinToString("|") { it.id } },
                             contentType = { _, _ -> "candidateRow" }
                         ) { _, row ->
-                            // 估算只负责惰性分组；最终按真实文字宽度分配空间，长短词不会等分挤压。
-                            FlexRow(Modifier.fillMaxWidth(), horizontalSpacing = 6.dp, verticalSpacing = 0.dp) {
+                            // 估算只负责惰性分组；最终按真实文字宽度分配空间，消除列间点击盲区。
+                            FlexRow(Modifier.fillMaxWidth(), horizontalSpacing = 0.dp, verticalSpacing = 0.dp) {
                                 row.forEachIndexed { colIndex, entry ->
                                     if (colIndex > 0) FlexRowDivider(dividerColor)
                                     CandidatePageItem(
                                         entry = entry,
                                         textSizeSp = candidateTextSize,
                                         showComment = showComments,
-                                        onClick = { callbacks.onCandidateSelect(entry) },
-                                        onLongClick = { callbacks.onCandidateLongPress?.invoke(entry) },
+                                        onClick = { latestCallbacks.onCandidateSelect(entry) },
+                                        onLongClick = { latestCallbacks.onCandidateLongPress?.invoke(entry) },
                                         textColor = state.textColor,
-                                        modifier = Modifier.testTag("expanded-candidate:${entry.globalIndex}")
+                                        modifier = Modifier.testTag(
+                                            if (entry.globalIndex >= 0) "expanded-candidate:${entry.globalIndex}"
+                                            else "expanded-candidate:${entry.id}"
+                                        )
                                     )
                                 }
                             }
                         }
 
-                        if (state.associationCandidates.isNotEmpty()) {
+                        val effectiveAssoc = if (state.associationEntries.isNotEmpty()) {
+                            state.associationEntries
+                        } else {
+                            state.associationCandidates.mapIndexed { i, w -> ExpandedAssociationEntry(w, i) }
+                        }
+                        if (effectiveAssoc.isNotEmpty()) {
                             // 联想可能先于首批拼音候选到达。它是页脚，不能让列表跟着它移到末尾。
                             item(contentType = "associations") {
                                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -433,17 +454,25 @@ private fun CandidatePageContent(
                                     }
                                     FlexRow(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalSpacing = 6.dp,
-                                        verticalSpacing = 6.dp
+                                        horizontalSpacing = 0.dp,
+                                        verticalSpacing = 4.dp
                                     ) {
-                                        state.associationCandidates.forEachIndexed { index, candidate ->
-                                            if (index > 0) FlexRowDivider(dividerColor)
-                                            androidx.compose.runtime.key(index, candidate) {
+                                        effectiveAssoc.forEachIndexed { idx, assocEntry ->
+                                            if (idx > 0) FlexRowDivider(dividerColor)
+                                            androidx.compose.runtime.key(assocEntry.sourceIndex, assocEntry.text) {
                                                 CandidatePageItem(
-                                                    entry = CandidateEntry(text = candidate),
+                                                    entry = CandidateEntry(
+                                                        text = assocEntry.text,
+                                                        id = "assoc:${assocEntry.sourceIndex}:${assocEntry.text}",
+                                                    ),
                                                     textSizeSp = candidateTextSize,
-                                                    onClick = { callbacks.onAssociationSelect?.invoke(index) },
-                                                    textColor = state.textColor
+                                                    onClick = {
+                                                        val entryCb = latestCallbacks.onAssociationEntrySelect
+                                                        if (entryCb != null) entryCb.invoke(assocEntry)
+                                                        else latestCallbacks.onAssociationSelect?.invoke(idx)
+                                                    },
+                                                    textColor = state.textColor,
+                                                    modifier = Modifier.testTag("expanded-association:${assocEntry.sourceIndex}")
                                                 )
                                             }
                                         }
@@ -579,6 +608,7 @@ private fun CandidatePageItem(
 
     Box(
         modifier = modifier
+            .defaultMinSize(minWidth = 44.dp, minHeight = 40.dp)
             .clip(RoundedCornerShape(6.dp))
             .background(if (isPressed) textColor.copy(alpha = 0.12f) else Color.Transparent)
             .tolerantClick(
@@ -587,7 +617,7 @@ private fun CandidatePageItem(
                 onLongClick = onLongClick,
                 onClick = onClick
             )
-            .padding(horizontal = 4.dp, vertical = 8.dp),
+            .padding(horizontal = 7.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         BasicText(
