@@ -699,6 +699,17 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         loadExpandedCandidates()
     }
 
+    /** 候选栏已在单次 snapshot copy 中清空 expandedCandidates 时仅取消在途加载，按需重拉展开列表。 */
+    internal fun loadExpandedCandidatesIfRequested() {
+        expandedCandidateLoader.cancel()
+        if (keyboardViewModel.candidateStripExtended.value) {
+            keyboardViewModel.setCandidateStripExtended(false)
+        }
+        if (keyboardViewModel.candidatePageExpanded.value) {
+            loadExpandedCandidates()
+        }
+    }
+
     /** 收起的候选栏滑到最后几个：把展开列表接在候选栏后面，展开页不打开。 */
     internal fun extendCandidateStrip() {
         if (keyboardViewModel.candidateStripExtended.value) return

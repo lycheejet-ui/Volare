@@ -1,6 +1,7 @@
 package com.kingzcheung.xime.settings
 
 import android.content.Context
+import android.content.SharedPreferences
 import com.charleskorn.kaml.YamlList
 import com.charleskorn.kaml.YamlMap
 import com.charleskorn.kaml.YamlNode
@@ -129,26 +130,75 @@ object SpellingPatches {
             .apply()
     }
 
+    @Volatile private var cachedPrefs: SharedPreferences? = null
+    @Volatile private var cachedFuzzyForDoublePinyin: Set<Fuzzy>? = null
+    @Volatile private var cachedFuzzyDoublePinyin: Boolean? = null
+    @Volatile private var cachedDoublePinyinCorrection: Boolean? = null
+
+    private fun refreshDoublePinyinCache(prefs: SharedPreferences) {
+        cachedFuzzyForDoublePinyin = readFuzzyForDoublePinyin(prefs)
+        cachedFuzzyDoublePinyin = prefs.getBoolean(FUZZY_DOUBLE_PINYIN_KEY, true)
+        cachedDoublePinyinCorrection = prefs.getBoolean(DOUBLE_PINYIN_CORRECTION_KEY, false)
+    }
+
+    private val doublePinyinCacheListener = SharedPreferences.OnSharedPreferenceChangeListener { p, key ->
+        when (key) {
+            null -> refreshDoublePinyinCache(p)
+            FUZZY_DOUBLE_PINYIN_SET_KEY -> cachedFuzzyForDoublePinyin = readFuzzyForDoublePinyin(p)
+            FUZZY_DOUBLE_PINYIN_KEY -> cachedFuzzyDoublePinyin = p.getBoolean(FUZZY_DOUBLE_PINYIN_KEY, true)
+            DOUBLE_PINYIN_CORRECTION_KEY -> cachedDoublePinyinCorrection = p.getBoolean(DOUBLE_PINYIN_CORRECTION_KEY, false)
+        }
+    }
+
+    private fun ensureDoublePinyinCache(context: Context): SharedPreferences {
+        val prefs = SettingsPreferences.getPrefsPublic(context)
+        if (cachedPrefs !== prefs) {
+            synchronized(this) {
+                if (cachedPrefs !== prefs) {
+                    cachedPrefs?.unregisterOnSharedPreferenceChangeListener(doublePinyinCacheListener)
+                    prefs.registerOnSharedPreferenceChangeListener(doublePinyinCacheListener)
+                    cachedPrefs = prefs
+                    refreshDoublePinyinCache(prefs)
+                }
+            }
+        }
+        return prefs
+    }
+
+    private fun readFuzzyForDoublePinyin(prefs: SharedPreferences): Set<Fuzzy> {
+        val ids = prefs.getStringSet(FUZZY_DOUBLE_PINYIN_SET_KEY, null)
+        if (ids.isNullOrEmpty()) return emptySet()
+        return Fuzzy.entries.filterTo(linkedSetOf()) { it.id in ids }
+    }
+
     /** 小鹤双拼独立的模糊音集合，与全拼完全隔离（默认全关，可独立控制 in/ing、en/eng 等）。 */
     fun fuzzyForDoublePinyin(context: Context): Set<Fuzzy> {
-        val ids = SettingsPreferences.getPrefsPublic(context)
-            .getStringSet(FUZZY_DOUBLE_PINYIN_SET_KEY, null).orEmpty()
-        return Fuzzy.entries.filterTo(linkedSetOf()) { it.id in ids }
+        val prefs = ensureDoublePinyinCache(context)
+        return cachedFuzzyForDoublePinyin ?: readFuzzyForDoublePinyin(prefs).also {
+            cachedFuzzyForDoublePinyin = it
+        }
     }
 
     fun setFuzzyForDoublePinyin(context: Context, item: Fuzzy, enabled: Boolean) {
         val ids = fuzzyForDoublePinyin(context).mapTo(HashSet()) { it.id }
         if (enabled) ids += item.id else ids -= item.id
-        SettingsPreferences.getPrefsPublic(context).edit()
+        val updated = if (ids.isEmpty()) emptySet() else Fuzzy.entries.filterTo(linkedSetOf()) { it.id in ids }
+        cachedFuzzyForDoublePinyin = updated
+        ensureDoublePinyinCache(context).edit()
             .putStringSet(FUZZY_DOUBLE_PINYIN_SET_KEY, ids)
             .apply()
     }
 
-    fun fuzzyDoublePinyin(context: Context): Boolean =
-        SettingsPreferences.getPrefsPublic(context).getBoolean(FUZZY_DOUBLE_PINYIN_KEY, true)
+    fun fuzzyDoublePinyin(context: Context): Boolean {
+        val prefs = ensureDoublePinyinCache(context)
+        return cachedFuzzyDoublePinyin ?: prefs.getBoolean(FUZZY_DOUBLE_PINYIN_KEY, true).also {
+            cachedFuzzyDoublePinyin = it
+        }
+    }
 
     fun setFuzzyDoublePinyin(context: Context, enabled: Boolean) {
-        SettingsPreferences.getPrefsPublic(context).edit().putBoolean(FUZZY_DOUBLE_PINYIN_KEY, enabled).apply()
+        cachedFuzzyDoublePinyin = enabled
+        ensureDoublePinyinCache(context).edit().putBoolean(FUZZY_DOUBLE_PINYIN_KEY, enabled).apply()
     }
 
     fun fuzzyT9Digits(context: Context): Boolean =
@@ -178,8 +228,12 @@ object SpellingPatches {
         SettingsPreferences.getPrefsPublic(context).edit().putBoolean(STROKE_GLYPH_PREEDIT_KEY, enabled).apply()
     }
 
-    fun doublePinyinCorrection(context: Context): Boolean =
-        SettingsPreferences.getPrefsPublic(context).getBoolean(DOUBLE_PINYIN_CORRECTION_KEY, false)
+    fun doublePinyinCorrection(context: Context): Boolean {
+        val prefs = ensureDoublePinyinCache(context)
+        return cachedDoublePinyinCorrection ?: prefs.getBoolean(DOUBLE_PINYIN_CORRECTION_KEY, false).also {
+            cachedDoublePinyinCorrection = it
+        }
+    }
 
     /**
      * 双拼辅助码（用户 11-15：很多人要辅助码，「先做出来个能用的」）：双拼 26 键打完拼音，点「辅」（打字时左下角的 Shift 键，

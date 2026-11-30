@@ -360,7 +360,6 @@ fun CandidateBar(
     val commentFontFamily = AppFonts.commentFontFamily
 
     val density = LocalDensity.current
-    val textMeasurer = rememberTextMeasurer()
     val itemPaddingPx = with(density) { 8.dp.toPx() }
     val spacingPx = with(density) { 4.dp.toPx() }
 
@@ -1635,6 +1634,13 @@ private fun Modifier.glassStripBoost(alpha: Float): Modifier {
     }
 }
 
+private val NonFocusablePreeditPopupProperties = PopupProperties(
+    focusable = false,
+    dismissOnBackPress = false,
+    dismissOnClickOutside = false,
+    clippingEnabled = true,
+)
+
 /** 非聚焦窗口提供真实触控区域，点击编码不会抢走宿主编辑框焦点。 */
 @Composable
 private fun PreeditPreview(text: String, visuals: CandidateBarVisuals, onEdit: ((Int?) -> Unit)?, bubbleColor: Color,
@@ -1655,9 +1661,12 @@ private fun PreeditPreview(text: String, visuals: CandidateBarVisuals, onEdit: (
     }
     // 气泡在键盘外面（上方），键盘的玻璃模糊盖不到它：开玻璃时给气泡单独垫一块同样的实时模糊（用户反馈 10-31
     // 「字母显示栏的模糊会消失」：气泡底色和按键一样半透明，后面却是没模糊的应用）。区域按气泡在输入法窗口里的位置算。
+    val glass = LocalKeyboardInputPreferences.current.frostedGlass.normalized()
+    val blurBehind = floatingPreeditBlurBehind(glass)
     val bubbleBounds = remember { mutableStateOf<IntRect?>(null) }
+    val lastBoundsRef = remember { arrayOfNulls<IntRect>(1) }
     // 气泡默认贴着键盘左边（用户 10-20 要求恢复）：不跟光标，所有应用位置一样；11-21 起可选居中、靠右。
-    val positionProvider = remember(margin, gap, align) {
+    val positionProvider = remember(margin, gap, align, blurBehind) {
         object : PopupPositionProvider {
             override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize,
                 layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
@@ -1673,13 +1682,13 @@ private fun PreeditPreview(text: String, visuals: CandidateBarVisuals, onEdit: (
                         (windowSize.height - popupContentSize.height).coerceAtLeast(0)),
                 ).also { offset ->
                     val bounds = IntRect(offset, popupContentSize)
-                    if (bubbleBounds.value != bounds) bubbleBounds.value = bounds
+                    lastBoundsRef[0] = bounds
+                    if (blurBehind && bubbleBounds.value != bounds) bubbleBounds.value = bounds
                 }
             }
         }
     }
-    val glass = LocalKeyboardInputPreferences.current.frostedGlass.normalized()
-    if (floatingPreeditBlurBehind(glass)) {
+    if (blurBehind) {
         // 气泡内容最少 44dp 高、上下各留 6dp，真正的底色块在中间，圆角 4dp（见下面 PreeditLabel）。
         val inset = with(density) { 6.dp.roundToPx() }
         PreeditBubbleBlur(bubbleBounds.value?.let { IntRect(it.left, it.top + inset, it.right, it.bottom - inset) },
@@ -1690,14 +1699,13 @@ private fun PreeditPreview(text: String, visuals: CandidateBarVisuals, onEdit: (
     val vertical = with(density) { 6.dp.roundToPx() }
     val edit: ((Int?) -> Unit)? = onEdit?.let { open -> { letters: Int? ->
         // 编辑条从气泡的底色块处渐渐变长（用户 11-21：原来的样式只要逐渐变长）。
-        origin?.value = bubbleBounds.value?.let {
+        origin?.value = lastBoundsRef[0]?.let {
             PreeditOrigin(IntRect(it.left, it.top + vertical, it.right, it.bottom - vertical), bubbleColor, fontSp)
         }
         open(letters)
     } }
     Popup(popupPositionProvider = positionProvider,
-        properties = PopupProperties(focusable = false, dismissOnBackPress = false,
-            dismissOnClickOutside = false, clippingEnabled = true)) {
+        properties = NonFocusablePreeditPopupProperties) {
         PreeditLabel(text, visuals, edit.takeUnless { hidden }, Modifier.widthIn(max = screenWidth - 16.dp)
             .heightIn(min = 44.dp).padding(vertical = 6.dp).then(if (hidden) HiddenPreeditBubble else Modifier),
             solidBackground = bubbleColor, maxLines = PREEDIT_BUBBLE_MAX_LINES)
@@ -1774,8 +1782,7 @@ private fun PreeditTab(text: androidx.compose.ui.text.AnnotatedString, textColor
         open(if (corrected) null else tap.lettersBefore(slop))
     } }
     Popup(popupPositionProvider = positionProvider,
-        properties = PopupProperties(focusable = false, dismissOnBackPress = false,
-            dismissOnClickOutside = false, clippingEnabled = true)) {
+        properties = NonFocusablePreeditPopupProperties) {
         val placed = tabBounds.value
         val popupDensity = LocalDensity.current
         val stripWidth = with(popupDensity) { stripWidthPx.toDp() }

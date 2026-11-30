@@ -350,14 +350,16 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             hasNextPage = hasNextPage,
             hasPrevPage = hasPrevPage,
             // 候选词变换映射（全键盘 pluginActions / T9 平行 actions；防御空）
-            candidateActions = rerankedRows.actions
+            candidateActions = rerankedRows.actions,
+            expandedCandidates = emptyList(),
+            expandedCandidatesLoaded = false,
         )
         if (isAsciiMode != service.uiState.value.isAsciiMode) {
             FileLogger.i(XimeInputMethodService.TAG, "applyComposition: ascii ${service.uiState.value.isAsciiMode}->$isAsciiMode")
         }
-        // 展开态时刷新跨页全量候选并重置页码（编码已变化）
+        // 展开态时刷新跨页全量候选并重置页码（编码已变化），避免二次写 candidateState
         scheduleOmission(isAsciiMode)
-        service.refreshExpandedCandidates()
+        service.loadExpandedCandidatesIfRequested()
 
         if (pendingEnglish.isNotEmpty() && !service.isSecretEditor() && service.supportsEnglishCandidateReplace() &&
             !EmailSuffixes.isSuggestionList(service.candidateState.value.associationCandidates)) {
@@ -391,6 +393,10 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         isComposing: Boolean,
         displayCandidates: List<String>,
     ) {
+        if (!com.kingzcheung.xime.ai.DeepSeekConfig.isAutoCorrectActiveFast(service)) {
+            service.deepSeekCoordinator.cancelAll()
+            return
+        }
         if (!isAsciiMode && isComposing && displayCandidates.isNotEmpty() && !service.isSecretEditor() && !com.kingzcheung.xime.settings.IncognitoState.active) {
             val leftCtx = runCatching {
                 service.currentInputConnection?.getTextBeforeCursor(com.kingzcheung.xime.ai.DeepSeekConfig.MAX_LEFT_CONTEXT_CHARS, 0)
@@ -467,6 +473,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         result: com.kingzcheung.xime.rime.RimeProcessResult,
         pluginActions: List<CandidateAction> = emptyList(),
         updateInputBoxComposition: Boolean = true,
+        clearPreviousAssociation: Boolean = false,
     ) {
         if (suppressFieldComposition()) return
         val isAsciiMode = result.isAsciiMode
@@ -544,7 +551,8 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         )
 
         engineInput = result.inputText
-        service.candidateState.value = service.candidateState.value.copy(
+        val prevSnapshot = service.candidateState.value
+        service.candidateState.value = prevSnapshot.copy(
             engineRevision = result.engineRevision,
             inputText = if (isT9Schema) displayText else result.inputText,
             preeditText = displayText,
@@ -554,19 +562,23 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             correctedCandidates = correctedMap,
             isComposing = isComposing,
             // 刚打 @ 给的邮箱后缀（默认关）不是英文补全，跟着这次刷新留着。
-            associationCandidates = if ((isAsciiMode || !service.isChineseMode) && pendingEnglish.isEmpty() &&
-                !EmailSuffixes.isSuggestionList(service.candidateState.value.associationCandidates)) emptyList()
-                else service.candidateState.value.associationCandidates,
+            associationCandidates = if (clearPreviousAssociation || ((isAsciiMode || !service.isChineseMode) && pendingEnglish.isEmpty() &&
+                !EmailSuffixes.isSuggestionList(prevSnapshot.associationCandidates))) emptyList()
+                else prevSnapshot.associationCandidates,
             isShowingRecentClipboard = false,
             hasNextPage = result.hasNextPage,
             hasPrevPage = result.hasPrevPage,
             // 候选词变换映射（T9 不接入变换，防御清空；ascii 时调用方不产生 actions）
-            candidateActions = rerankedRows.actions
+            candidateActions = rerankedRows.actions,
+            expandedCandidates = emptyList(),
+            expandedCandidatesLoaded = false,
         )
-        service.uiState.value = service.uiState.value.copy(isAsciiMode = isAsciiMode)
-        // 展开态时刷新跨页全量候选并重置页码（编码已变化）
+        if (service.uiState.value.isAsciiMode != isAsciiMode) {
+            service.uiState.value = service.uiState.value.copy(isAsciiMode = isAsciiMode)
+        }
+        // 展开态时刷新跨页全量候选并重置页码（编码已变化），避免二次写 candidateState
         scheduleOmission(isAsciiMode)
-        service.refreshExpandedCandidates()
+        service.loadExpandedCandidatesIfRequested()
         // 候选展开页：编码删空（候选与联想均空）时自动收起，不留空页
         service.maybeCollapseCandidatePage()
 

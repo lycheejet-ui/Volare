@@ -37,8 +37,11 @@ class DeepSeekAutoCorrectionCoordinator(
 
     private var activeJob: Job? = null
     private var lastSubmittedKey: Pair<Long, String>? = null
+    @Volatile private var hasInFlightWork: Boolean = false
 
     fun cancelAll() {
+        if (!hasInFlightWork) return
+        hasInFlightWork = false
         synchronized(lock) {
             activeJob?.cancel()
             activeJob = null
@@ -109,7 +112,8 @@ class DeepSeekAutoCorrectionCoordinator(
         if (!jobToLaunch) return
 
         // 在进入后台前立即取消任何旧在途 HTTP 请求，控制并发为 1
-        client.cancelAllInFlight()
+        if (hasInFlightWork) client.cancelAllInFlight()
+        hasInFlightWork = true
 
         val reqId = "v${targetRev}_${requestSeq.incrementAndGet()}"
         val localRefs = snapshot.candidates
@@ -174,6 +178,13 @@ class DeepSeekAutoCorrectionCoordinator(
                 val reordered = applyAiReorder(snapshot, aiResp, verifySuggestedText)
                 if (reordered != null) {
                     onReordered(reordered)
+                }
+            }
+        }
+        launched.invokeOnCompletion {
+            synchronized(lock) {
+                if (activeJob == null || activeJob === launched) {
+                    hasInFlightWork = false
                 }
             }
         }

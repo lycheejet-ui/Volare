@@ -613,10 +613,10 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         KeyLatencyProbe.posted(result.inputText.length)
         publishUi {
             if (!service.rimeEngine.isCandidateRevisionCurrent(result.engineRevision)) return@publishUi
-            if (clearPreviousAssociation) service.candidateState.value = service.candidateState.value.copy(associationCandidates = emptyList())
             service.sessionController.updateUIWithResult(
                 finalResult,
-                finalActions
+                finalActions,
+                clearPreviousAssociation = clearPreviousAssociation,
             )
             if (caretSnapshot != null) service.showInlinePinyinCaret(caretSnapshot, state.inputSessionId, state.currentSchemaId)
             if (afterUpdate != null) afterUpdate()
@@ -1781,8 +1781,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                         )
                         if (capturedIsAscii != service.uiState.value.isAsciiMode) {
                             FileLogger.i(XimeInputMethodService.TAG, "keyRouter UI refresh: ascii ${service.uiState.value.isAsciiMode}->$capturedIsAscii")
+                            service.uiState.value = service.uiState.value.copy(isAsciiMode = capturedIsAscii)
                         }
-                        service.uiState.value = service.uiState.value.copy(isAsciiMode = capturedIsAscii)
                         if (pendingEnglish.isNotEmpty() && !secret && service.supportsEnglishCandidateReplace()) {
                             service.serviceScope.launch(InputCommandOwner.requireOwner().context()) {
                                 val candidates = service.predictionManager.getEnglishAssociations(pendingEnglish, PredictionManager.MAX_ASSOCIATION_COUNT)

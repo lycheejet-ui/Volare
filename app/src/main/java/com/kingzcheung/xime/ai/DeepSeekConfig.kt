@@ -57,8 +57,39 @@ object DeepSeekConfig {
         val minComposingLength: Int = DEFAULT_MIN_COMPOSING_LEN,
     )
 
+    @Volatile private var cachedAutoCorrectActive: Boolean? = null
+    @Volatile private var cachedPrefs: SharedPreferences? = null
+    private val autoCorrectListener = SharedPreferences.OnSharedPreferenceChangeListener { p, key ->
+        if (key == null || key == KEY_AI_MASTER_ENABLED || key == KEY_AI_AUTO_CORRECT_ENABLED || key == KEY_AI_CONSENT_ACCEPTED) {
+            cachedAutoCorrectActive = computeAutoCorrectActive(p)
+        }
+    }
+
+    private fun computeAutoCorrectActive(p: SharedPreferences): Boolean =
+        p.getBoolean(KEY_AI_MASTER_ENABLED, false) &&
+            p.getBoolean(KEY_AI_AUTO_CORRECT_ENABLED, false) &&
+            p.getBoolean(KEY_AI_CONSENT_ACCEPTED, false)
+
     private fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    /** 热路径快速开关判断：首次注册监听并缓存，普通打字 0 SharedPreferences/Binder 开销。 */
+    fun isAutoCorrectActiveFast(context: Context): Boolean {
+        val p = prefs(context)
+        if (cachedPrefs !== p) {
+            synchronized(this) {
+                if (cachedPrefs !== p) {
+                    cachedPrefs?.unregisterOnSharedPreferenceChangeListener(autoCorrectListener)
+                    p.registerOnSharedPreferenceChangeListener(autoCorrectListener)
+                    cachedPrefs = p
+                    val active = computeAutoCorrectActive(p)
+                    cachedAutoCorrectActive = active
+                    return active
+                }
+            }
+        }
+        return cachedAutoCorrectActive ?: computeAutoCorrectActive(p).also { cachedAutoCorrectActive = it }
+    }
 
     fun readSettings(context: Context): DeepSeekSettings {
         val p = prefs(context)
@@ -79,15 +110,21 @@ object DeepSeekConfig {
     }
 
     fun setMasterEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_AI_MASTER_ENABLED, enabled).apply()
+        val p = prefs(context)
+        p.edit().putBoolean(KEY_AI_MASTER_ENABLED, enabled).apply()
+        if (cachedPrefs === p) cachedAutoCorrectActive = computeAutoCorrectActive(p)
     }
 
     fun setAutoCorrectEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_AI_AUTO_CORRECT_ENABLED, enabled).apply()
+        val p = prefs(context)
+        p.edit().putBoolean(KEY_AI_AUTO_CORRECT_ENABLED, enabled).apply()
+        if (cachedPrefs === p) cachedAutoCorrectActive = computeAutoCorrectActive(p)
     }
 
     fun setConsentAccepted(context: Context, accepted: Boolean) {
-        prefs(context).edit().putBoolean(KEY_AI_CONSENT_ACCEPTED, accepted).apply()
+        val p = prefs(context)
+        p.edit().putBoolean(KEY_AI_CONSENT_ACCEPTED, accepted).apply()
+        if (cachedPrefs === p) cachedAutoCorrectActive = computeAutoCorrectActive(p)
     }
 
     fun setSendContextEnabled(context: Context, enabled: Boolean) {

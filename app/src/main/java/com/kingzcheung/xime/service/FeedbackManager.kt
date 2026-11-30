@@ -61,6 +61,36 @@ class FeedbackManager(private val context: Context) {
     }
 
     private var hasAmplitudeControl = false
+    private var hasVibratorCached = false
+    private var clickPrimitiveSupported = false
+    private var tickPrimitiveSupported = false
+    private var clickEffectSupported = false
+    private var tickEffectSupported = false
+    @Volatile private var cachedSystemHapticEnabled = true
+    private var hapticObserver: android.database.ContentObserver? = null
+
+    private val touchVibrationAttributes: VibrationAttributes? by lazy {
+        if (AndroidPlatform.touchVibrationUsage) {
+            VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH)
+        } else null
+    }
+
+    private val defaultClickPrimitiveEffect: VibrationEffect? by lazy {
+        if (AndroidPlatform.hapticQuery) {
+            VibrationEffect.startComposition().addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 1f).compose()
+        } else null
+    }
+    private val defaultTickPrimitiveEffect: VibrationEffect? by lazy {
+        if (AndroidPlatform.hapticQuery) {
+            VibrationEffect.startComposition().addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.8f).compose()
+        } else null
+    }
+    private val predefinedClickEffect: VibrationEffect? by lazy {
+        if (AndroidPlatform.hapticQuery) VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK) else null
+    }
+    private val predefinedTickEffect: VibrationEffect? by lazy {
+        if (AndroidPlatform.hapticQuery) VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK) else null
+    }
 
     private val samsungTuned = isSamsungTuned(AndroidPlatform.vendor)
 
@@ -224,15 +254,20 @@ class FeedbackManager(private val context: Context) {
     private var prefsListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
 
     fun initialize() {
+        hasVibratorCached = vibrator.hasVibrator()
         hasAmplitudeControl = vibrator.hasAmplitudeControl()
         if (AndroidPlatform.hapticQuery) {
+            clickPrimitiveSupported = vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_CLICK)
+            tickPrimitiveSupported = vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_TICK)
+            clickEffectSupported = vibrator.areAllEffectsSupported(VibrationEffect.EFFECT_CLICK) == Vibrator.VIBRATION_EFFECT_SUPPORT_YES
+            tickEffectSupported = vibrator.areAllEffectsSupported(VibrationEffect.EFFECT_TICK) == Vibrator.VIBRATION_EFFECT_SUPPORT_YES
             android.util.Log.i(
                 "FeedbackManager",
-                "haptics click=${vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_CLICK)} " +
-                    "tick=${vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_TICK)} " +
-                    "effectTick=${vibrator.areAllEffectsSupported(VibrationEffect.EFFECT_TICK)} amp=$hasAmplitudeControl"
+                "haptics click=$clickPrimitiveSupported tick=$tickPrimitiveSupported effectTick=$tickEffectSupported amp=$hasAmplitudeControl"
             )
         }
+        refreshSystemHapticEnabled()
+        registerHapticObserver()
         soundCapturable = SettingsPreferences.getPrefsPublic(context).getBoolean(KEY_SOUND_CAPTURABLE, false)
         initSoundPool()
         loadSettings()
@@ -240,6 +275,10 @@ class FeedbackManager(private val context: Context) {
     }
 
     fun release() {
+        hapticObserver?.let {
+            runCatching { context.contentResolver.unregisterContentObserver(it) }
+            hapticObserver = null
+        }
         prefsListener?.let {
             SettingsPreferences.getPrefsPublic(context).unregisterOnSharedPreferenceChangeListener(it)
         }
@@ -411,7 +450,7 @@ class FeedbackManager(private val context: Context) {
         // 普通转子马达（如 Tab S8）：系统 KEYBOARD_TAP 只给 20 ms，马达还没转起来就停了，几乎感觉不到；
         // 改用与三星系统界面相同量级的短震（按键 45 ms、光标/抬起 30 ms、长按 70 ms）。
         // 其他厂商能调振幅的马达（自定义了振幅，或系统触感关着时的「启用」）只给十几毫秒，避免线性马达嗡嗡响。
-        if (duration == 0L && AndroidPlatform.hapticQuery && vibrator.hasVibrator()) {
+        if (duration == 0L && AndroidPlatform.hapticQuery && hasVibratorCached) {
             val amp = if (hasAmplitudeControl && amplitude != 0) amplitude else VibrationEffect.DEFAULT_AMPLITUDE
             vibrateTouch(VibrationEffect.createOneShot(fallbackPulseMs(samsungTuned, hasAmplitudeControl, longPress, light), amp))
             return
@@ -425,11 +464,37 @@ class FeedbackManager(private val context: Context) {
         }
     }
 
-    private fun systemHapticEnabled(): Boolean = try {
-        Settings.System.getInt(context.contentResolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) == 1
-    } catch (_: Exception) {
-        true
+    private fun refreshSystemHapticEnabled() {
+        cachedSystemHapticEnabled = try {
+            Settings.System.getInt(context.contentResolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) == 1
+        } catch (_: Exception) {
+            true
+        }
     }
+
+    private fun registerHapticObserver() {
+        if (hapticObserver != null) return
+        val observer = object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                refreshSystemHapticEnabled()
+            }
+        }
+        val registered = runCatching {
+            context.contentResolver.registerContentObserver(
+                Settings.System.getUriFor(Settings.System.HAPTIC_FEEDBACK_ENABLED),
+                false,
+                observer,
+            )
+            true
+        }.getOrDefault(false)
+        if (registered) hapticObserver = observer
+    }
+
+    private fun systemHapticEnabled(): Boolean =
+        if (hapticObserver != null) cachedSystemHapticEnabled else {
+            refreshSystemHapticEnabled()
+            cachedSystemHapticEnabled
+        }
 
     private fun systemHapticFlags(): Int {
         var flags = HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING
@@ -440,10 +505,11 @@ class FeedbackManager(private val context: Context) {
         return flags
     }
 
-    private val primitivesSupported: Boolean by lazy {
-        AndroidPlatform.hapticQuery &&
-            vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_CLICK, VibrationEffect.Composition.PRIMITIVE_TICK)
-    }
+    private val primitivesSupported: Boolean
+        get() = if (hapticObserver != null) (clickPrimitiveSupported && tickPrimitiveSupported) else (
+            AndroidPlatform.hapticQuery &&
+                vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_CLICK, VibrationEffect.Composition.PRIMITIVE_TICK)
+            )
 
     /** 移动光标每走一字：按两个开关分别轻震、出声，仍受全局振动模式和按键音开关约束。 */
     fun cursorStepFeedback(view: View) {
@@ -481,17 +547,46 @@ class FeedbackManager(private val context: Context) {
     /** 设备支持组合原语（线性马达）时按原语震动；振幅 0 用 [defaultScale]。不支持时返回 false 交给原路径。 */
     private fun vibratePrimitive(primitive: Int, amplitude: Int, defaultScale: Float = 1f): Boolean {
         if (!AndroidPlatform.hapticQuery) return false
-        if (!vibrator.areAllPrimitivesSupported(primitive)) return false
-        val scale = if (amplitude != 0) (amplitude / 255f).coerceIn(0.05f, 1f) else defaultScale
-        vibrateTouch(VibrationEffect.startComposition().addPrimitive(primitive, scale).compose())
+        val supported = if (hapticObserver != null) {
+            when (primitive) {
+                VibrationEffect.Composition.PRIMITIVE_CLICK -> clickPrimitiveSupported
+                VibrationEffect.Composition.PRIMITIVE_TICK -> tickPrimitiveSupported
+                else -> vibrator.areAllPrimitivesSupported(primitive)
+            }
+        } else vibrator.areAllPrimitivesSupported(primitive)
+        if (!supported) return false
+        val effect = if (amplitude == 0) {
+            when (primitive) {
+                VibrationEffect.Composition.PRIMITIVE_CLICK -> defaultClickPrimitiveEffect
+                VibrationEffect.Composition.PRIMITIVE_TICK -> defaultTickPrimitiveEffect
+                else -> null
+            }
+        } else null
+        val resolved = effect ?: run {
+            val scale = if (amplitude != 0) (amplitude / 255f).coerceIn(0.05f, 1f) else defaultScale
+            VibrationEffect.startComposition().addPrimitive(primitive, scale).compose()
+        }
+        vibrateTouch(resolved)
         return true
     }
 
     /** 不支持原语但马达确认支持预设效果（tick/click）时使用；状态未知时不用，交回系统触感。 */
     private fun vibratePredefined(effect: Int): Boolean {
         if (!AndroidPlatform.hapticQuery) return false
-        if (vibrator.areAllEffectsSupported(effect) != Vibrator.VIBRATION_EFFECT_SUPPORT_YES) return false
-        vibrateTouch(VibrationEffect.createPredefined(effect))
+        val supported = if (hapticObserver != null) {
+            when (effect) {
+                VibrationEffect.EFFECT_CLICK -> clickEffectSupported
+                VibrationEffect.EFFECT_TICK -> tickEffectSupported
+                else -> vibrator.areAllEffectsSupported(effect) == Vibrator.VIBRATION_EFFECT_SUPPORT_YES
+            }
+        } else vibrator.areAllEffectsSupported(effect) == Vibrator.VIBRATION_EFFECT_SUPPORT_YES
+        if (!supported) return false
+        val predefined = when (effect) {
+            VibrationEffect.EFFECT_CLICK -> predefinedClickEffect
+            VibrationEffect.EFFECT_TICK -> predefinedTickEffect
+            else -> VibrationEffect.createPredefined(effect)
+        } ?: return false
+        vibrateTouch(predefined)
         return true
     }
 
@@ -502,8 +597,9 @@ class FeedbackManager(private val context: Context) {
     private fun vibrateTouch(effect: VibrationEffect) {
         val touchUsage = hapticMode == HapticMode.FollowingSystem ||
             enabledUsesTouchUsage(hapticMode == HapticMode.Enabled, samsungTuned, systemHapticEnabled())
-        if (touchUsage && AndroidPlatform.touchVibrationUsage) {
-            vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH))
+        val attrs = if (touchUsage) touchVibrationAttributes else null
+        if (attrs != null) {
+            vibrator.vibrate(effect, attrs)
         } else {
             vibrator.vibrate(effect)
         }

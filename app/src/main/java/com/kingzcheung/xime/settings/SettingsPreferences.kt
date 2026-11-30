@@ -432,10 +432,35 @@ object SettingsPreferences {
     /** Volare Phase 4: 个性化自适应模式（off / shadow / active，默认 shadow 对照评估）。 */
     const val KEY_PERSONALIZATION_MODE = "volare_personalization_mode"
 
-    fun getPersonalizationMode(context: Context): String =
-        getPrefs(context).getString(KEY_PERSONALIZATION_MODE, "shadow") ?: "shadow"
+    @Volatile private var cachedPersonalizationPrefs: SharedPreferences? = null
+    @Volatile private var cachedPersonalizationMode: String? = null
+    private val personalizationModeListener = SharedPreferences.OnSharedPreferenceChangeListener { p, key ->
+        if (key == null || key == KEY_PERSONALIZATION_MODE) {
+            cachedPersonalizationMode = p.getString(KEY_PERSONALIZATION_MODE, "shadow") ?: "shadow"
+        }
+    }
+
+    fun getPersonalizationMode(context: Context): String {
+        val prefs = getPrefs(context)
+        if (cachedPersonalizationPrefs !== prefs) {
+            synchronized(this) {
+                if (cachedPersonalizationPrefs !== prefs) {
+                    cachedPersonalizationPrefs?.unregisterOnSharedPreferenceChangeListener(personalizationModeListener)
+                    prefs.registerOnSharedPreferenceChangeListener(personalizationModeListener)
+                    cachedPersonalizationPrefs = prefs
+                    val mode = prefs.getString(KEY_PERSONALIZATION_MODE, "shadow") ?: "shadow"
+                    cachedPersonalizationMode = mode
+                    return mode
+                }
+            }
+        }
+        return cachedPersonalizationMode ?: (prefs.getString(KEY_PERSONALIZATION_MODE, "shadow") ?: "shadow").also {
+            cachedPersonalizationMode = it
+        }
+    }
 
     fun setPersonalizationMode(context: Context, mode: String) {
+        cachedPersonalizationMode = mode
         getPrefs(context).edit().putString(KEY_PERSONALIZATION_MODE, mode).apply()
     }
 

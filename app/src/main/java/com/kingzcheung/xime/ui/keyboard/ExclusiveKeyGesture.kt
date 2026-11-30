@@ -132,6 +132,7 @@ internal fun KeyGestureActions.longPressDelayMillis(systemTimeoutMillis: Long): 
     else longPressTimeoutMillis ?: if (longPressItems.isNotEmpty()) 400L else systemTimeoutMillis
 
 internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
+    onDownPosition: ((downPos: Offset, widthPx: Float, heightPx: Float) -> Unit)? = null,
     currentActions: () -> KeyGestureActions,
 ) = coroutineScope {
     val gestureScope = this
@@ -146,6 +147,7 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
         val swipeThreshold = actions.verticalThresholdDp.dp.toPx()
         val horizontalThreshold = actions.horizontalThresholdDp.dp.toPx()
         down.consume()
+        onDownPosition?.invoke(down.position, size.width.toFloat(), size.height.toFloat())
         // 按键落点统计（只有自用包在记，见 [TouchStats]）：落点在按下回调之前给，回调里报了键名才有这一下的号。
         TouchStats.landing(down.position.x, down.position.y, size.width, size.height, density, down.uptimeMillis)
         actions.onPress()
@@ -153,7 +155,14 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
         // 这一下最后的结果，只给统计用。长按动作已经执行、已经提前出字的，手指之后被上层拿走也不改。
         var outcome = Outcome.NONE_LOST
         var lastAt = down.uptimeMillis
-        actions.onPreview(SwipeState(isPressed = true, pressedText = actions.text))
+        var lastPreviewState: SwipeState? = SwipeState(isPressed = true, pressedText = actions.text)
+        fun emitPreview(next: SwipeState) {
+            if (next != lastPreviewState) {
+                lastPreviewState = next
+                actions.onPreview(next)
+            }
+        }
+        actions.onPreview(lastPreviewState!!)
         var longPressed = false
         var moved = false
         var crossedSwipeThreshold = false
@@ -200,14 +209,14 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
                     items = arrangeLongPressMenu(items, actions.longPressCenterItems, selectedIndex)
                     selectedIndex = items.indexOf(actions.longPressCenterItems.first()).coerceAtLeast(0)
                 }
-                actions.onPreview(SwipeState(isPressed = true, isLongPress = true,
+                emitPreview(SwipeState(isPressed = true, isLongPress = true,
                     longPressItems = items, selectedLongPressIndex = selectedIndex,
                     longPressDrawableIds = actions.longPressDrawableIds, longPressAnchorIndex = menuAnchor))
             } else {
                 outcome = Outcome.LONG
                 actions.onLongPress?.invoke()
                 actions.longPressBubbleText?.takeIf { it.isNotEmpty() }?.let { shown ->
-                    actions.onPreview(SwipeState(isPressed = true, isLongPress = true, longPressItems = listOf(shown)))
+                    emitPreview(SwipeState(isPressed = true, isLongPress = true, longPressItems = listOf(shown)))
                 }
             }
         } else null
@@ -222,7 +231,7 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
                 longPressJob?.cancel()
                 TouchStats.early(touch)
                 actions.onTap()
-                actions.onPreview(SwipeState())
+                emitPreview(SwipeState())
             }
         }
         try {
@@ -295,12 +304,12 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
                         KeyboardKeyMetrics.longPressMenuStep(menuAnchor, change.position.x - menuAnchorX, menuCellWidth, items.size)
                     else menuCells?.let { KeyboardKeyMetrics.longPressMenuIndex(change.position.x, it, items.size) }
                         ?: longPressIndexByKeyWidth(dx, actions.keyWidth, items.size)
-                    actions.onPreview(SwipeState(isPressed = true, isLongPress = true,
+                    emitPreview(SwipeState(isPressed = true, isLongPress = true,
                         longPressItems = items, selectedLongPressIndex = selectedIndex,
                         longPressDrawableIds = actions.longPressDrawableIds, longPressAnchorIndex = menuAnchor))
                 } else if (!longPressed) {
                     val hint = if (up) actions.upText else if (downSwipe) actions.downText else if (left) actions.leftText else if (right) actions.rightText else null
-                    actions.onPreview(SwipeState(isSwiping = hint != null, swipeText = hint,
+                    emitPreview(SwipeState(isSwiping = hint != null, swipeText = hint,
                         isSwipeDown = downSwipe, isPressed = !moved, pressedText = actions.text,
                         keyFlick = (if (actions.inlineVerticalPreview && verticalDrag == true) keyFlickPreview(
                             0f, dy, viewConfiguration.touchSlop, swipeThreshold,

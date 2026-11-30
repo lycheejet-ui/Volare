@@ -515,10 +515,13 @@ class RimeEngine {
     @Volatile private var appliedNeighborMap: String? = null
 
     /** Called on the serial input executor; properties affect the next native query only. */
-    internal fun setNeighborMap(encoded: String) = locked {
-        if (encoded == appliedNeighborMap) return@locked
-        nativeSetNeighborMap(encoded)
-        appliedNeighborMap = encoded
+    internal fun setNeighborMap(encoded: String) {
+        if (encoded == appliedNeighborMap) return
+        locked {
+            if (encoded == appliedNeighborMap) return@locked
+            nativeSetNeighborMap(encoded)
+            appliedNeighborMap = encoded
+        }
     }
 
     fun getProcessResult(processed: Boolean): RimeProcessResult {
