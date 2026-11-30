@@ -1,0 +1,10 @@
+{
+  "s5_user_dict_unique_entries": 60,
+  "host_word_source_s5_hits": 60,
+  "android_rime_word_source_s5_hits": 60,
+  "ext_multi_syllable_probe_count": 5,
+  "host_word_source_ext_hits": 3,
+  "android_rime_word_source_ext_hits": 5,
+  "google_pinyin_pack_verified": true,
+  "dynamic_userdb_verified": true
+}

@@ -1,0 +1,97 @@
+{
+  "suite": "Phase2A_AndroidRimeWordSource",
+  "cases": [
+    {
+      "case": "01_static_base_word",
+      "status": "PASS",
+      "detail": "top=我们\/RIME_STATIC_DICT\/womf"
+    },
+    {
+      "case": "02_static_8105_char",
+      "status": "PASS",
+      "detail": "count=7"
+    },
+    {
+      "case": "03_ext_dict_multi_syllable_beyond_host",
+      "status": "PASS",
+      "detail": "host_abu=0, host_abel=0, rime_abu=[阿布达比], rime_abel=[阿贝尔奖]"
+    },
+    {
+      "case": "04_cyime_terms_phrase",
+      "status": "PASS",
+      "detail": "top=[输入法]"
+    },
+    {
+      "case": "05_homophone_ordering",
+      "status": "PASS",
+      "detail": "texts=[世间, 事件, 十件, 失检, 始建, 实践]"
+    },
+    {
+      "case": "06_polyphone_disambiguation",
+      "status": "PASS",
+      "detail": "chang_du=长度\/ihdu, zhang_da=张大\/vhda"
+    },
+    {
+      "case": "07_umlaut_nv_wa",
+      "status": "PASS",
+      "detail": "matched=[nvwa]"
+    },
+    {
+      "case": "08_google_pinyin_cell_pack",
+      "status": "PASS",
+      "detail": "gp1=[火山测试词:RIME_CELL_PACK], gp2=[谷歌拼音词:RIME_CELL_PACK]"
+    },
+    {
+      "case": "09_dynamic_userdb_learn_and_tick_invalidation",
+      "status": "PASS",
+      "detail": "after=WordSourceEntryProjection(sourceKind=RIME_USER_DB, sourceTag=rime_ice, text=伏拉雷测试词, pinyin=fu la lei ce shi ci, flypy=fulalwceuici, rawWeight=-3.2072, decoderLogProb=-5.2072, commitCount=6, isUserEntry=true, dictVersionId=4294967298), user_inv=1->2"
+    },
+    {
+      "case": "10_userdb_homophone_precedence",
+      "status": "PASS",
+      "detail": "top=[跟手:RIME_USER_DB:8:-2.5]"
+    },
+    {
+      "case": "11_dynamic_userdb_unlearn_invalidation",
+      "status": "PASS",
+      "detail": "remaining=0, user_inv=3->4"
+    },
+    {
+      "case": "12_warm_lru_and_memory_budget",
+      "status": "PASS",
+      "detail": "hits=475\/500, ws_bytes=141547, host_bytes=74822106"
+    },
+    {
+      "case": "13_schema_switch_invalidation",
+      "status": "PASS",
+      "detail": "static_inv=0->1->2"
+    }
+  ],
+  "warm_lru_stats": {
+    "active_schema": "double_pinyin_flypy",
+    "ready": true,
+    "force_host_lexicon": false,
+    "version_token": 4294967300,
+    "estimated_memory_bytes": 141547,
+    "host_lexicon_bytes": 74822106,
+    "total_lookups": 500,
+    "merged_lru_hits": 475,
+    "static_lru_hits": 8,
+    "user_lru_hits": 0,
+    "merged_lru_entries": 26,
+    "static_lru_entries": 30,
+    "user_lru_entries": 26,
+    "static_entry_hits": 84,
+    "cell_pack_entry_hits": 1,
+    "user_db_entry_hits": 1,
+    "static_invalidations": 0,
+    "user_invalidations": 0,
+    "all_lookup_p50_us": 0,
+    "all_lookup_p95_us": 3,
+    "userdb_lookup_p95_us": 3
+  },
+  "host_lexicon_entries": 446810,
+  "host_lexicon_bytes": 74822106,
+  "android_word_source_bytes": 141547,
+  "memory_reduction_ratio": 528.6025560414562
+}
