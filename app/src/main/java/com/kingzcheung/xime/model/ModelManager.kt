@@ -19,7 +19,10 @@ object ModelManager {
         kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO))
     private val _installedRevision = MutableStateFlow(0L)
     val installedRevision: StateFlow<Long> = _installedRevision
-    fun notifyInstalledModelsChanged() { _installedRevision.update { it + 1 } }
+    fun notifyInstalledModelsChanged() {
+        _installedRevision.update { it + 1 }
+        com.kingzcheung.xime.rime.T9ModelCacheBridge.notifyModelChanged()
+    }
 
     internal suspend fun installBundled(context: Context, entry: org.json.JSONObject) {
         val id = entry.getString("id")

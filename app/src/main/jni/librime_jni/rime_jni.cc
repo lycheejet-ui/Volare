@@ -31,6 +31,7 @@
 namespace rime {
 // cyime_rime/t9_cylm_sentence.h (in rime-static; that header needs cylm.h, not on this target's include path).
 int T9CylmForget(const std::string& text, int wait_ms);
+void T9InvalidateScriptResolvedResources();
 }
 #include <android/log.h>
 #include <algorithm>
@@ -2122,6 +2123,41 @@ Java_com_kingzcheung_xime_rime_RimeEngine_nativeReleaseT9ModelPages(
     (void)env;
     (void)thiz;
     T9NgramModel::ReleaseResidentPages();
+}
+
+JNIEXPORT void JNICALL
+Java_com_kingzcheung_xime_rime_RimeEngine_nativeInvalidateT9ModelCache(
+    JNIEnv* env,
+    jobject /*thiz*/,
+    jstring path
+) {
+    std::string target;
+    if (path) {
+        const char* raw = env->GetStringUTFChars(path, nullptr);
+        if (raw) {
+            target = raw;
+            env->ReleaseStringUTFChars(path, raw);
+        }
+    }
+    T9NgramModel::Invalidate(target);
+    rime::T9InvalidateScriptResolvedResources();
+}
+
+JNIEXPORT jint JNICALL
+Java_com_kingzcheung_xime_rime_RimeEngine_nativeGetT9ModelState(
+    JNIEnv* env,
+    jobject /*thiz*/,
+    jstring path
+) {
+    std::string target;
+    if (path) {
+        const char* raw = env->GetStringUTFChars(path, nullptr);
+        if (raw) {
+            target = raw;
+            env->ReleaseStringUTFChars(path, raw);
+        }
+    }
+    return static_cast<jint>(T9NgramModel::GetState(target));
 }
 
 // 抽查文件有多少页在内存里：每 stride 页查一页，返回 0~1，打不开返回 -1。

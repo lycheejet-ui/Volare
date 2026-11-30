@@ -6,6 +6,8 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <atomic>
+#include <cerrno>
 #include <cstring>
 #include <limits>
 #include <map>
@@ -18,43 +20,153 @@ using cyime_t9_ngram::Header3;
 using cyime_t9_ngram::WordEntry;
 
 namespace {
+struct FileIdentity {
+  uint64_t dev = 0;
+  uint64_t ino = 0;
+  int64_t size = 0;
+  int64_t mtime_sec = 0;
+  int64_t mtime_nsec = 0;
+  bool operator==(const FileIdentity& o) const {
+    return dev == o.dev && ino == o.ino && size == o.size &&
+           mtime_sec == o.mtime_sec && mtime_nsec == o.mtime_nsec;
+  }
+};
+
+FileIdentity IdentityFromStat(const struct stat& st) {
+  FileIdentity id;
+  id.dev = static_cast<uint64_t>(st.st_dev);
+  id.ino = static_cast<uint64_t>(st.st_ino);
+  id.size = static_cast<int64_t>(st.st_size);
+#ifdef __APPLE__
+  id.mtime_sec = static_cast<int64_t>(st.st_mtimespec.tv_sec);
+  id.mtime_nsec = static_cast<int64_t>(st.st_mtimespec.tv_nsec);
+#else
+  id.mtime_sec = static_cast<int64_t>(st.st_mtim.tv_sec);
+  id.mtime_nsec = static_cast<int64_t>(st.st_mtim.tv_nsec);
+#endif
+  return id;
+}
+
+struct ModelSlot {
+  T9NgramModel::LoadState state = T9NgramModel::LoadState::kUninitialized;
+  std::shared_ptr<const T9NgramModel> model;
+  FileIdentity identity;
+  uint64_t observed_epoch = 0;
+};
+
 std::mutex& OpenMutex() {
   static std::mutex mutex;
   return mutex;
 }
-std::map<std::string, std::shared_ptr<const T9NgramModel>>& OpenModels() {
-  static std::map<std::string, std::shared_ptr<const T9NgramModel>> models;
+std::map<std::string, ModelSlot>& OpenModels() {
+  static std::map<std::string, ModelSlot> models;
   return models;
+}
+uint64_t& ReloadEpoch() {
+  static uint64_t epoch = 1;
+  return epoch;
+}
+std::atomic<uint64_t>& NextInstanceId() {
+  static std::atomic<uint64_t> next_id{1};
+  return next_id;
 }
 }  // namespace
 
 void T9NgramModel::ReleaseResidentPages() {
   std::lock_guard<std::mutex> lock(OpenMutex());
   for (const auto& entry : OpenModels()) {
-    const auto& model = entry.second;
+    const auto& model = entry.second.model;
     // Read-only shared file mapping: DONTNEED only unmaps pages, it never loses data.
     if (model && model->data_) madvise(model->data_, model->size_, MADV_DONTNEED);
   }
 }
 
+T9NgramModel::LoadState T9NgramModel::GetState(const std::string& path) {
+  std::lock_guard<std::mutex> lock(OpenMutex());
+  const auto& models = OpenModels();
+  auto found = models.find(path);
+  if (found == models.end() || found->second.observed_epoch != ReloadEpoch()) {
+    return LoadState::kUninitialized;
+  }
+  return found->second.state;
+}
+
+void T9NgramModel::Invalidate(const std::string& path) {
+  std::lock_guard<std::mutex> lock(OpenMutex());
+  if (path.empty()) {
+    ++ReloadEpoch();
+    return;
+  }
+  auto& models = OpenModels();
+  auto found = models.find(path);
+  if (found != models.end()) {
+    found->second.observed_epoch = 0;
+  }
+}
+
+std::shared_ptr<const T9NgramModel> T9NgramModel::Reload(const std::string& path) {
+  Invalidate(path);
+  return Open(path);
+}
+
 std::shared_ptr<const T9NgramModel> T9NgramModel::Open(const std::string& path) {
   std::lock_guard<std::mutex> lock(OpenMutex());
   auto& models = OpenModels();
-  auto found = models.find(path);
-  if (found != models.end()) return found->second;
+  const uint64_t epoch = ReloadEpoch();
+  auto& slot = models[path];
+  if (slot.observed_epoch == epoch && slot.state != LoadState::kUninitialized) {
+    return slot.model;
+  }
+  if (path.empty()) {
+    slot.state = LoadState::kUnavailable;
+    slot.model.reset();
+    slot.identity = {};
+    slot.observed_epoch = epoch;
+    return nullptr;
+  }
+  struct stat st;
+  if (stat(path.c_str(), &st) != 0) {
+    slot.state = (errno == ENOENT || errno == ENOTDIR)
+        ? LoadState::kUnavailable
+        : LoadState::kFailed;
+    slot.model.reset();
+    slot.identity = {};
+    slot.observed_epoch = epoch;
+    return nullptr;
+  }
+  const FileIdentity cur_id = IdentityFromStat(st);
+  if (slot.state == LoadState::kReady && slot.model && slot.identity == cur_id) {
+    slot.observed_epoch = epoch;
+    return slot.model;
+  }
   std::shared_ptr<T9NgramModel> model(new T9NgramModel());
-  if (path.empty() || !model->Map(path)) model.reset();
-  // A missing file is also remembered: installing a model takes effect after restart,
-  // like the grammar, and the decoder never stats the file on every key.
-  models[path] = model;
-  return model;
+  FileIdentity mapped_id;
+  if (!model->Map(path, &mapped_id.dev, &mapped_id.ino, &mapped_id.size,
+                  &mapped_id.mtime_sec, &mapped_id.mtime_nsec)) {
+    slot.state = LoadState::kFailed;
+    slot.model.reset();
+    slot.identity = {};
+    slot.observed_epoch = epoch;
+    return nullptr;
+  }
+  model->instance_id_ = NextInstanceId().fetch_add(1, std::memory_order_relaxed);
+  slot.state = LoadState::kReady;
+  slot.model = std::move(model);
+  slot.identity = mapped_id;
+  slot.observed_epoch = epoch;
+  return slot.model;
 }
 
 T9NgramModel::~T9NgramModel() {
   if (data_) munmap(data_, size_);
 }
 
-bool T9NgramModel::Map(const std::string& path) {
+bool T9NgramModel::Map(const std::string& path,
+                       uint64_t* out_dev,
+                       uint64_t* out_ino,
+                       int64_t* out_size,
+                       int64_t* out_mtime_sec,
+                       int64_t* out_mtime_nsec) {
   const int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
   if (fd < 0) return false;
   struct stat st;
@@ -69,7 +181,13 @@ bool T9NgramModel::Map(const std::string& path) {
   if (std::memcmp(bytes, cyime_t9_ngram::kMagic, sizeof(cyime_t9_ngram::kMagic)) == 0) valid = MapV2(bytes);
   else if (std::memcmp(bytes, cyime_t9_ngram::kMagic3, sizeof(cyime_t9_ngram::kMagic3)) == 0 &&
            size_ >= sizeof(Header3)) valid = MapV3(bytes);
-  if (!valid) { munmap(data_, size_); data_ = nullptr; return false; }
+  if (!valid) { munmap(data_, size_); data_ = nullptr; size_ = 0; return false; }
+  const FileIdentity fid = IdentityFromStat(st);
+  if (out_dev) *out_dev = fid.dev;
+  if (out_ino) *out_ino = fid.ino;
+  if (out_size) *out_size = fid.size;
+  if (out_mtime_sec) *out_mtime_sec = fid.mtime_sec;
+  if (out_mtime_nsec) *out_mtime_nsec = fid.mtime_nsec;
   return true;
 }
 
@@ -216,13 +334,15 @@ double T9NgramModel::LogProb3(int32_t history2, int32_t history, int32_t word) c
   // same (history2, history) pair comes many times in a row: remember its index per thread.
   struct PairMemo {
     const T9NgramModel* model = nullptr;
+    uint64_t instance_id = 0;
     int32_t history2 = 0, history = 0;
     int64_t pair = -1;
   };
   static thread_local PairMemo memo;
-  if (memo.model != this || memo.history2 != history2 || memo.history != history) {
+  if (memo.model != this || memo.instance_id != instance_id_ || memo.history2 != history2 || memo.history != history) {
     memo.pair = FindBigram(begin_[history2], begin_[history2 + 1], static_cast<uint32_t>(history));
     memo.model = this;
+    memo.instance_id = instance_id_;
     memo.history2 = history2;
     memo.history = history;
   }

@@ -6,7 +6,9 @@
 #include <chrono>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "t9_ngram_model.h"
@@ -135,5 +137,37 @@ TEST_F(NgramModelTest, CompactTrigramIndexSurvivesBlockBoundaries) {
   EXPECT_NEAR(-0.07, model->LogProb3(69, 0, 7), tol);               // trigram under bigram 69
   EXPECT_NEAR(-0.2 + (-0.5 + -3.0), model->LogProb3(69, 0, 8), tol);  // backoff under bigram 69
   EXPECT_NEAR(-0.2 + -0.32, model->LogProb3(30, 31, 32), tol);      // bigram 31→32 stored, no trigram
+}
+
+TEST_F(NgramModelTest, MissingCorruptAndReplacedModelsAreRecoverableOnInvalidate) {
+  const std::string path = (directory / "recoverable.lm").string();
+  EXPECT_EQ(T9NgramModel::LoadState::kUninitialized, T9NgramModel::GetState(path));
+  EXPECT_EQ(nullptr, T9NgramModel::Open(path));
+  EXPECT_EQ(T9NgramModel::LoadState::kUnavailable, T9NgramModel::GetState(path));
+
+  cyime_t9_ngram::WriteStats stats;
+  ASSERT_TRUE(cyime_t9_ngram::WriteV3(path, TinyModel(), &stats));
+  // Cached Unavailable persists without per-key stat until explicit Invalidate.
+  EXPECT_EQ(nullptr, T9NgramModel::Open(path));
+  T9NgramModel::Invalidate(path);
+  EXPECT_EQ(T9NgramModel::LoadState::kUninitialized, T9NgramModel::GetState(path));
+
+  auto loaded = T9NgramModel::Open(path);
+  ASSERT_TRUE(loaded != nullptr);
+  EXPECT_EQ(T9NgramModel::LoadState::kReady, T9NgramModel::GetState(path));
+  EXPECT_EQ(loaded.get(), T9NgramModel::Open(path).get());
+
+  // Corrupt file enters kFailed without crashing, then recovers on replacement + Reload.
+  const std::string bad_path = (directory / "corrupt.lm").string();
+  {
+    std::ofstream bad(bad_path, std::ios::binary);
+    bad << "NOT_A_VALID_LM_FILE";
+  }
+  EXPECT_EQ(nullptr, T9NgramModel::Open(bad_path));
+  EXPECT_EQ(T9NgramModel::LoadState::kFailed, T9NgramModel::GetState(bad_path));
+  ASSERT_TRUE(cyime_t9_ngram::WriteV3(bad_path, TinyModel(), &stats));
+  auto recovered = T9NgramModel::Reload(bad_path);
+  ASSERT_TRUE(recovered != nullptr);
+  EXPECT_EQ(T9NgramModel::LoadState::kReady, T9NgramModel::GetState(bad_path));
 }
 }  // namespace

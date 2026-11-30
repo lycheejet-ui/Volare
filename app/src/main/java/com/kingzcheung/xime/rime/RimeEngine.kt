@@ -396,6 +396,9 @@ class RimeEngine {
                         this.userDataDir = userDataDir
                         this.sharedDataDir = sharedDataDir
                         nativeInstallSignalHandler(userDataDir)
+                        T9ModelCacheBridge.registerListener { changedPath ->
+                            invalidateT9ModelCache(changedPath)
+                        }
                         notifyDeploymentStatus(true, "正在加载输入法引擎...")
                         nativeInitialize(userDataDir, sharedDataDir)
                         mergedAlphabet = null
@@ -1354,6 +1357,12 @@ class RimeEngine {
         if (!usesModel) nativeReleaseT9ModelPages()
     }
 
+    internal fun invalidateT9ModelCache(path: String = "") {
+        nativeInvalidateT9ModelCache(path)
+    }
+
+    internal fun getT9ModelState(path: String): Int = nativeGetT9ModelState(path)
+
     /** 抽查文件在内存里的比例（每 [stride] 页查一页），0~1；打不开为 -1。在 IO 线程调用。 */
     @androidx.annotation.WorkerThread
     fun residentFraction(path: String, stride: Int = 64): Float = nativeResidentFraction(path, stride)
@@ -1497,6 +1506,8 @@ class RimeEngine {
     private external fun nativePrefetchFile(path: String): Long
     private external fun nativeResidentFraction(path: String, stride: Int): Float
     private external fun nativeReleaseT9ModelPages()
+    private external fun nativeInvalidateT9ModelCache(path: String)
+    private external fun nativeGetT9ModelState(path: String): Int
     private external fun nativeGetCurrentSchema(): String?
     private external fun nativeProcessKey(keycode: Int, mask: Int): Boolean
     private external fun nativeProcessKeyAndGetResult(keycode: Int, mask: Int): RimeProcessResult

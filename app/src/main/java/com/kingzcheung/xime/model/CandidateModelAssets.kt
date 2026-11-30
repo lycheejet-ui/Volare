@@ -70,14 +70,17 @@ internal object CandidateModelAssets {
     }
 
     fun installAvailable(context: Context, models: List<ModelInfo> = catalog()) {
+        var anyChanged = false
         for (model in models) {
             if (SettingsPreferences.getPrefsPublic(context).getBoolean(disabledKey(model.id), false)) continue
             val source = ModelStorage.getModelDir(context, model.id)
             val version = model.versions.firstOrNull { hasDownloadedModelFiles(source, it) } ?: continue
             // A user-owned conflicting resource must never prevent ordinary keyboard startup.
             runCatching { installCandidateModel(source, File(context.filesDir, "rime"), version) }
+                .onSuccess { changed -> if (changed) anyChanged = true }
                 .onFailure { com.kingzcheung.xime.util.FileLogger.w("CandidateModels", "候选增强未应用：${it.message}") }
         }
+        if (anyChanged) com.kingzcheung.xime.rime.T9ModelCacheBridge.notifyModelChanged()
     }
 
     fun installDownloaded(context: Context, model: ModelInfo, version: ModelVersion) {
@@ -93,6 +96,7 @@ internal object CandidateModelAssets {
             dropSupersededGrammar(context)
             dropUnusedNgramVariant(context)
         }
+        com.kingzcheung.xime.rime.T9ModelCacheBridge.notifyModelChanged()
     }
 
     /** 启动时清掉被替代或已停用模型留下的文件，免得空间只增不减。 */
@@ -179,7 +183,9 @@ internal object CandidateModelAssets {
         val files = model.versions.flatMap { it.files }.map { it.name }.distinct().map { it to modelDownloadFile(root, it) }
         if (files.any { (name, file) -> file.exists() && !matchesAnyVersion(model, name, file) }) return false
         setDisabled(context, model.id, true)
-        return files.all { (_, file) -> !file.exists() || file.delete() }
+        val removed = files.all { (_, file) -> !file.exists() || file.delete() }
+        if (removed) com.kingzcheung.xime.rime.T9ModelCacheBridge.notifyModelChanged()
+        return removed
     }
 }
 

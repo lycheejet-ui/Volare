@@ -208,10 +208,29 @@ void T9ScriptOptions::LoadT9Options(Config* config, Context* context) {
   }
 }
 
-string T9ScriptOptions::T9ResolveOnce(const char* type_name, const char* suffix, const string& name) {
+namespace {
+std::mutex& T9ResolveMutex() {
   static std::mutex mutex;
+  return mutex;
+}
+std::map<string, string>& T9ResolveMap() {
   static std::map<string, string> resolved;
-  std::lock_guard<std::mutex> lock(mutex);
+  return resolved;
+}
+}  // namespace
+
+void T9ScriptOptions::T9InvalidateResolvedResources() {
+  std::lock_guard<std::mutex> lock(T9ResolveMutex());
+  T9ResolveMap().clear();
+}
+
+void T9InvalidateScriptResolvedResources() {
+  T9ScriptOptions::T9InvalidateResolvedResources();
+}
+
+string T9ScriptOptions::T9ResolveOnce(const char* type_name, const char* suffix, const string& name) {
+  std::lock_guard<std::mutex> lock(T9ResolveMutex());
+  auto& resolved = T9ResolveMap();
   auto& path = resolved[Service::instance().deployer().user_data_dir.string() + '\n' + type_name + '\n' + name];
   if (path.empty()) {
     const ResourceType type{type_name, "", suffix};

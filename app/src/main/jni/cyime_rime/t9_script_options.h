@@ -147,10 +147,9 @@ struct T9ScriptOptions {
   bool t9_cache_with_correction_ = false;
   std::shared_ptr<CylmModel> t9_cylm_;
 
-  // Resource paths resolved once per type and name. Resolving stats files in the user and shared
-  // data directories, and the translation reading this config is rebuilt on every key. A model
-  // installed later already needs a restart (T9NgramModel::Open remembers missing files too).
+  // Resource paths resolved once per type and name (until invalidated on model install/removal).
   static string T9ResolveOnce(const char* type_name, const char* suffix, const string& name);
+  static void T9InvalidateResolvedResources();
   // Loaded once per file and kept: a translation (and this member) is rebuilt on every key, so a
   // weak cache reread the file per key. Lines are text<TAB>spelling<TAB>ln share.
   static std::shared_ptr<const T9Readings> T9LoadReadings(const string& path);
@@ -161,6 +160,8 @@ struct T9ScriptOptions {
                                                const string& reranker, const string& vocab, const string& params,
                                                const string& prefer, const string& adapt);
 };
+
+void T9InvalidateScriptResolvedResources();
 
 }  // namespace rime
 

@@ -19,9 +19,21 @@ class T9NgramModel {
   // A dictionary word that never occurred in the corpus, or no history.
   static constexpr int32_t kUnseen = -1;
 
-  // One mapping per path for the process lifetime; nullptr when the file is absent
-  // or invalid (the decoder then keeps its previous scoring).
+  enum class LoadState : uint8_t {
+    kUninitialized = 0,
+    kReady = 1,
+    kUnavailable = 2,
+    kFailed = 3,
+  };
+
+  // One mapping per path for the process lifetime until Invalidate/Reload is called;
+  // nullptr when the file is absent or invalid (the decoder then keeps its previous scoring).
   static std::shared_ptr<const T9NgramModel> Open(const std::string& path);
+  static LoadState GetState(const std::string& path);
+  // Clears cached availability/resolution for `path` (or all paths when empty) so
+  // the next Open() re-checks the filesystem without stating on every keystroke.
+  static void Invalidate(const std::string& path = "");
+  static std::shared_ptr<const T9NgramModel> Reload(const std::string& path);
   // Drops this process's page mappings of every opened model (madvise DONTNEED). The mapping and
   // the data stay valid: the next read faults the page back in from the page cache or storage.
   // For the keyboard to call when the current schema does not use a model (26 keys after 9 keys).
@@ -58,7 +70,12 @@ class T9NgramModel {
 
  private:
   T9NgramModel() = default;
-  bool Map(const std::string& path);
+  bool Map(const std::string& path,
+           uint64_t* out_dev = nullptr,
+           uint64_t* out_ino = nullptr,
+           int64_t* out_size = nullptr,
+           int64_t* out_mtime_sec = nullptr,
+           int64_t* out_mtime_nsec = nullptr);
   bool MapV2(const char* bytes);
   bool MapV3(const char* bytes);
 
@@ -118,6 +135,7 @@ class T9NgramModel {
   const uint8_t* tri_next3_ = nullptr;
   const int16_t* tri_logp3_ = nullptr;
   // Shared.
+  uint64_t instance_id_ = 0;
   const uint32_t* begin_ = nullptr;
   void* data_ = nullptr;
   size_t size_ = 0;
