@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Paint
 import android.view.MotionEvent
 import android.widget.FrameLayout
+import kotlin.math.roundToInt
 
 /**
  * Root container for the IME input view.
@@ -44,7 +45,7 @@ class KeyboardContainer(
     }
 
     fun updateHeight(heightDp: Int) {
-        val heightPx = (heightDp * resources.displayMetrics.density).toInt()
+        val heightPx = (heightDp * resources.displayMetrics.density).roundToInt()
         val params = layoutParams ?: return
         if (params.height != heightPx) {
             params.height = heightPx

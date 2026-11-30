@@ -339,17 +339,28 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     private fun suggestedBottomDp() = imeBottomSpaceDp(bottomInsetPxState.value, resources.displayMetrics.density)
 
     private fun updateKeyboardBottomInsets(insets: android.view.WindowInsets?) {
-        // 窗口切换时 null 是尚未上报，不代表系统栏已消失。首次出现先保守估算。
+        // 窗口切换时 null 是尚未上报，不代表系统栏已消失。首次出现按底部位置偏好保守估算，避免首帧过度撑高。
         if (insets == null && hasMeasuredBottomInsets) return
         val win = window.window
-        val normal = if (insets != null) extractBottomInset(insets, win) else
-            (tryGetNavBarHeightDp(this, win) * resources.displayMetrics.density).roundToInt()
+        val position = SettingsPreferences.keyboardBottomPosition(this)
+        val rawFallbackPx = (tryGetNavBarHeightDp(this, win) * resources.displayMetrics.density).roundToInt()
+        val normal = if (insets != null) {
+            extractBottomInset(insets, win)
+        } else if (position == SettingsPreferences.KeyboardBottomPosition.FLUSH) {
+            0
+        } else if (position == SettingsPreferences.KeyboardBottomPosition.AUTO &&
+            com.kingzcheung.xime.platform.AndroidPlatform.vendor != com.kingzcheung.xime.platform.DeviceVendor.OTHER &&
+            gestureStripVerifiedVendor(com.kingzcheung.xime.platform.AndroidPlatform.vendor) &&
+            runCatching { android.provider.Settings.Secure.getInt(contentResolver, "navigation_mode") == 2 }.getOrDefault(false)) {
+            minOf(rawFallbackPx, (GESTURE_BAR_MAX_DP * resources.displayMetrics.density).roundToInt())
+        } else {
+            rawFallbackPx
+        }
         if (insets != null) hasMeasuredBottomInsets = true
         val previousSuggestion = suggestedBottomDp()
         bottomInsetPxState.value = normal
         // 底部是哪种导航只判断一次（决策表 classifyBottomNav），固定键盘、悬浮键盘和诊断行都用这一份。
         val reading = if (win != null && insets != null) readBottomNav(insets, this, win) else null
-        val position = SettingsPreferences.keyboardBottomPosition(this)
         val minimum = if (win != null && insets != null && reading != null)
             fixedKeyboardMinimumInsetPx(insets, win, normal, position, reading) else normal
         fixedMinimumInsetPxState.value = minimum
@@ -1942,6 +1953,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
 
     override fun setInputView(view: View) {
         super.setInputView(view)
+        setCandidatesViewShown(false)
         try {
             window.window?.decorView
                 ?.findViewById<FrameLayout>(android.R.id.inputArea)
@@ -1976,8 +1988,10 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 val activeBottomDp = keyboardBottomSpaceDp(state)
                 val displayHeight = resolveKeyboardSize(resources.configuration.screenWidthDp,
                     resources.configuration.screenHeightDp, state.keyboardBottomPaddingDp + activeBottomDp, state).height
+                val kbdPrefs = com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(this, isDarkTheme())
+                val preeditStripExtra = com.kingzcheung.xime.ui.keyboard.preeditStripRowDp(kbdPrefs, available = true)
                 view.updateLayoutParams<android.widget.FrameLayout.LayoutParams> {
-                    height = ((displayHeight + state.keyboardBottomPaddingDp + activeBottomDp) * density).toInt()
+                    height = ((displayHeight + preeditStripExtra + state.keyboardBottomPaddingDp + activeBottomDp) * density).roundToInt()
                 }
             }
         } catch (_: Exception) {}
@@ -3679,14 +3693,28 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             // 容器高度变化（面板撑高/收起）→ View relayout → traversal → 本方法
             // 自动以新几何重算并上报，无需 hack；窗口全屏时 super 会误判键盘占满
             // 全屏导致布局下沉，故必须显式报告容器顶部。
-            if (::keyboardContainer.isInitialized && keyboardContainer.height > 0) {
+            val targetHeight = if (::keyboardContainer.isInitialized) keyboardContainer.layoutParams?.height ?: 0 else 0
+            if (::keyboardContainer.isInitialized && (keyboardContainer.height > 0 || targetHeight > 0)) {
                 val loc = IntArray(2)
                 keyboardContainer.getLocationInWindow(loc)
-                val targetHeight = keyboardContainer.layoutParams.height
-                val topPx = if (targetHeight > 0 && targetHeight != keyboardContainer.height) {
-                    ((window.window?.decorView?.height ?: resources.displayMetrics.heightPixels) - targetHeight).coerceAtLeast(0)
-                } else loc[1].coerceAtLeast(0)
+                val decorH = window.window?.decorView?.height ?: 0
+                val windowHeightPx = if (decorH > 0) {
+                    decorH
+                } else {
+                    (resources.displayMetrics.heightPixels -
+                        (tryGetStatusBarHeightDp(this, window.window) * resources.displayMetrics.density).roundToInt())
+                        .coerceAtLeast(0)
+                }
                 val card = fixedCardBounds
+                val topPx = when {
+                    keyboardContainer.height <= 0 && targetHeight > 0 ->
+                        (windowHeightPx - targetHeight).coerceAtLeast(0)
+                    targetHeight > 0 && targetHeight != keyboardContainer.height ->
+                        (((loc[1] + keyboardContainer.height).takeIf { it > 0 } ?: windowHeightPx) - targetHeight).coerceAtLeast(0)
+                    card != null && card.width() > 0 && card.top > 0 ->
+                        card.top.coerceAtLeast(0)
+                    else -> loc[1].coerceAtLeast(0)
+                }
                 // 键盘比窗口窄、输入框整个在卡片左边或右边（如旁边的小窗）：没盖住它，跟悬浮键盘一样报「不占地方」，
                 // 小窗和应用都留在原处。系统只收一条顶线、不收左右范围，报了顶线就会把整屏宽度都当成被盖住。
                 val editor = softEditorBoundsOnScreen
@@ -3697,11 +3725,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                         SettingsPreferences.isKeyboardBlankFilled(this),
                         editor.left - decorOnScreen[0], editor.right - decorOnScreen[0])
                 }
-                // 拼音贴在键盘上沿（小标签、方块、整行）：顶线再往上报一截，应用把输入框顶到拼音上面（11-21 他：
-                // 「还是挡住的,根本没抬高输入框」）。只改报给应用的顶线，触摸范围仍从键盘顶开始，空出来那条点下去还是应用的。
                 val tabReserve = com.kingzcheung.xime.ui.keyboard.PreeditTabInsets.reservePx
-                val reportedTop = if (editorBeside)
-                    window.window?.decorView?.height ?: resources.displayMetrics.heightPixels else (topPx - tabReserve).coerceAtLeast(0)
+                val reportedTop = if (editorBeside) windowHeightPx else (topPx - tabReserve).coerceAtLeast(0)
                 outInsets.contentTopInsets = reportedTop
                 outInsets.visibleTopInsets = reportedTop
                 // Transparent side gutters must not swallow touches to the host app.
@@ -3722,8 +3747,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 } else if (tabReserve > 0 && !editorBeside) {
                     // 顶线提上去了，不能再用「可见范围就是触摸范围」，否则空出来那条会吃掉点按。
                     outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
-                    outInsets.touchableRegion.set(loc[0], topPx, loc[0] + keyboardContainer.width,
-                        window.window?.decorView?.height ?: resources.displayMetrics.heightPixels)
+                    outInsets.touchableRegion.set(loc[0], topPx, loc[0] + keyboardContainer.width, windowHeightPx)
                 } else {
                     outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_VISIBLE
                 }
