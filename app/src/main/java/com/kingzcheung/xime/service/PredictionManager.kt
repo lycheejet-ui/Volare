@@ -77,15 +77,19 @@ class PredictionManager(
                     bridge.traditionalWords(AssociationManager.predict(bridge.toSimplified(text), MAX_ASSOCIATION_COUNT,
                         afterWholeWord).takeIf { !chained || continuesAssociationChain(it) }.orEmpty().map { it.text })
                 }
+                val emojis = com.kingzcheung.xime.data.EmojiCandidateLexicon.matchPostCommit(text)
+                val merged = if (emojis.isEmpty() || chained) raw else {
+                    (emojis + raw).distinct().take(MAX_ASSOCIATION_COUNT)
+                }
                 if (lastAssocSubmitMs > 0L) {
                     CandidateLatencyTracker.recordAssociation(
                         startUptimeMs = lastAssocSubmitMs,
-                        count = raw.size,
+                        count = merged.size,
                         settledDelayMs = 0L,
                         chained = chained,
                     )
                 }
-                raw
+                merged
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
         catch (error: Exception) { Log.e(TAG, "Prediction failed", error); emptyList() }
@@ -156,6 +160,7 @@ class PredictionManager(
             try {
                 if (SettingsPreferences.isSmartPredictionEnabled(context)) {
                     try {
+                        com.kingzcheung.xime.data.EmojiCandidateLexicon.warmRecent(context, serviceScope)
                         val initialized = AssociationManager.initialize(context)
                         if (initialized) {
                             FileLogger.i(TAG, "Smart prediction initialized")

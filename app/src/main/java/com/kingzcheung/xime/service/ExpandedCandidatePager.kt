@@ -17,10 +17,14 @@ object ExpandedCandidatePager {
     /** 单字符宽度（字符当量）：CJK 约 1 个字宽，其余（拉丁/数字/标点）约 0.55 */
     fun charUnits(c: Char): Float = if (c.code > 0x2E80) 1.0f else 0.55f
 
-    /** 条目估算宽度：候选词全字宽 + 注释按小字号折算 + 固定开销 */
+    /** 条目估算宽度：候选词全字宽（Emoji 按单字形计，不被 ZWJ/变体选择符放大）+ 注释按小字号折算 + 固定开销 */
     fun estimateItemUnits(candidate: RimeCandidate): Float {
         var units = ITEM_FIXED_UNITS
-        candidate.text.forEach { units += charUnits(it) }
+        if (com.kingzcheung.xime.data.EmojiCandidateLexicon.isPureEmoji(candidate.text)) {
+            units += 1.25f
+        } else {
+            candidate.text.forEach { units += charUnits(it) }
+        }
         candidate.comment.forEach { units += charUnits(it) * COMMENT_SIZE_RATIO }
         return units
     }

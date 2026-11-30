@@ -134,6 +134,7 @@ private fun EmojiContent(
     }
     val recordRecent: (String) -> Unit = { emoji ->
         val updated = RecentUsageStore.record(context, RecentUsageStore.KEY_RECENT_EMOJIS, emoji)
+        com.kingzcheung.xime.data.EmojiCandidateLexicon.onEmojiUsed(context, emoji)
         if (pager.settledPage != 0) recentEmojis = updated
     }
     val toggleFav: (String) -> Unit = { emoji ->

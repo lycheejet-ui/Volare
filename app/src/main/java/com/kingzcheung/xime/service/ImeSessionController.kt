@@ -273,6 +273,71 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             RerankedUiRows(outTexts, outComments, outActions)
         }
     }
+
+    /**
+     * 组合态非侵入式补充上下文插件候选（Emoji 关键词与后续智能标点）：
+     * 绝不替换 index 0 主候选，在非密码/非 URL/非代码输入框里将新候选插入靠前可见位（slot >= 2）。
+     */
+    private fun decorateWithContextPlugins(
+        isAsciiMode: Boolean,
+        isT9Schema: Boolean,
+        isComposing: Boolean,
+        inputText: String,
+        rows: RerankedUiRows,
+    ): RerankedUiRows {
+        if (!isComposing || rows.texts.isEmpty()) return rows
+        val info = service.currentInputEditorInfo
+        if (service.isSecretEditor() || service.isTerminalEditor() ||
+            service.uiState.value.inputTarget.isInternal || service.uiState.value.isAddressField ||
+            (info != null && EditorInfoClassifier.isNumberEditor(info))) return rows
+        val scene = com.kingzcheung.xime.rime.EditorSceneClassifier.classify(info)
+        if (scene == com.kingzcheung.xime.rime.EditorScene.CODE_TERMINAL) {
+            return rows
+        }
+        val primary = rows.texts.firstOrNull()
+        val matchedEmojis = if (!isT9Schema) {
+            com.kingzcheung.xime.data.EmojiCandidateLexicon.matchComposing(
+                inputText = inputText,
+                primaryCandidate = primary,
+                isAsciiMode = isAsciiMode,
+            ).filterNot { it in rows.texts }
+        } else {
+            emptyList()
+        }
+        if (matchedEmojis.isEmpty()) return rows
+
+        val outTexts = ArrayList<String>(rows.texts.size + matchedEmojis.size)
+        val outComments = ArrayList<String>(rows.texts.size + matchedEmojis.size)
+        val outActions = ArrayList<CandidateAction>(rows.texts.size + matchedEmojis.size)
+        val baseActions = if (rows.actions.size == rows.texts.size) rows.actions
+        else List(rows.texts.size) { idx -> CandidateAction.engine(idx) }
+
+        val insertAt = minOf(2, rows.texts.size)
+        for (i in 0 until insertAt) {
+            outTexts.add(rows.texts[i])
+            outComments.add(rows.comments.getOrElse(i) { "" })
+            outActions.add(baseActions[i])
+        }
+        for (emoji in matchedEmojis) {
+            outTexts.add(emoji)
+            outComments.add("")
+            outActions.add(
+                CandidateAction(
+                    engineIndex = -1,
+                    commitText = emoji,
+                    type = CandidateType.EMOJI,
+                    replaceComposition = true,
+                    emojiRecord = emoji,
+                )
+            )
+        }
+        for (i in insertAt until rows.texts.size) {
+            outTexts.add(rows.texts[i])
+            outComments.add(rows.comments.getOrElse(i) { "" })
+            outActions.add(baseActions[i])
+        }
+        return RerankedUiRows(outTexts, outComments, outActions)
+    }
     /** 上一帧九键编码属于哪个输入框和方案；只有同一个才能借上一帧的字母编码，见 [com.kingzcheung.xime.rime.t9RawPreedit]。 */
     private var t9PreeditOwner: Pair<Long, String>? = null
 
@@ -479,14 +544,15 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
 
         engineInput = inputText
         val effectiveInput = if (isT9Schema) displayText else inputText
+        val decoratedRows = decorateWithContextPlugins(isAsciiMode, isT9Schema, isComposing, effectiveInput, rerankedRows)
         val compRev = advanceCompositionRevision(effectiveInput, isAsciiMode, hasPrevPage)
         val unifiedSnapshot = buildUnifiedSnapshot(
             compositionRevision = compRev,
             engineRevision = composition.engineRevision,
             inputText = effectiveInput,
-            texts = rerankedRows.texts,
-            comments = rerankedRows.comments,
-            actions = rerankedRows.actions,
+            texts = decoratedRows.texts,
+            comments = decoratedRows.comments,
+            actions = decoratedRows.actions,
             isAsciiMode = isAsciiMode,
         )
         service.candidateState.value = service.candidateState.value.copy(
@@ -498,8 +564,8 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             // T9 保持合成显示态同源；非 T9 仅显示层用 preedit 回显，inputText 保留原始键入串
             inputText = effectiveInput,
             preeditText = displayText,
-            candidates = rerankedRows.texts,
-            candidateComments = rerankedRows.comments,
+            candidates = decoratedRows.texts,
+            candidateComments = decoratedRows.comments,
             learnedCandidates = candidatesWithComments.filter { it.learned }.mapTo(HashSet()) { it.text },
             correctedCandidates = correctedMap,
             isComposing = isComposing,
@@ -511,11 +577,11 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             hasNextPage = hasNextPage,
             hasPrevPage = hasPrevPage,
             // 候选词变换映射（全键盘 pluginActions / T9 平行 actions；防御空）
-            candidateActions = rerankedRows.actions,
+            candidateActions = decoratedRows.actions,
             expandedCandidates = emptyList(),
             expandedCandidatesLoaded = false,
         )
-        if (isComposing && rerankedRows.texts.isNotEmpty()) {
+        if (isComposing && decoratedRows.texts.isNotEmpty()) {
             CandidateLatencyTracker.recordKeyCandidate(
                 t0Nanos = CandidateLatencyTracker.nowNanos(),
                 tDoneNanos = CandidateLatencyTracker.nowNanos(),
@@ -536,12 +602,14 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             !EmailSuffixes.isSuggestionList(service.candidateState.value.associationCandidates)) {
             service.serviceScope.launch {
                 val candidates = service.predictionManager.getEnglishAssociations(pendingEnglish, PredictionManager.MAX_ASSOCIATION_COUNT)
+                val tailEmojis = com.kingzcheung.xime.data.EmojiCandidateLexicon.matchPostCommit(pendingEnglish)
+                val mergedAssoc = if (tailEmojis.isEmpty()) candidates else (candidates + tailEmojis).distinct().take(PredictionManager.MAX_ASSOCIATION_COUNT)
                 withContext(Dispatchers.Main) {
                     val current = service.candidateState.value
                     // 在途联想过期校验：pendingEnglish 已变/已清（如点击候选栏"清空"）→
                     // 丢弃迟到回填，防止"清了又冒出来"与旧联想覆盖新联想的竞态
                     if (current.pendingEnglishText == pendingEnglish) {
-                        service.candidateState.value = current.copy(associationCandidates = candidates)
+                        service.candidateState.value = current.copy(associationCandidates = mergedAssoc)
                     }
                 }
             }
@@ -746,14 +814,15 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         engineInput = result.inputText
         val prevSnapshot = service.candidateState.value
         val effectiveInput = if (isT9Schema) displayText else result.inputText
+        val decoratedRows = decorateWithContextPlugins(isAsciiMode, isT9Schema, isComposing, effectiveInput, rerankedRows)
         val compRev = advanceCompositionRevision(effectiveInput, isAsciiMode, result.hasPrevPage)
         val unifiedSnapshot = buildUnifiedSnapshot(
             compositionRevision = compRev,
             engineRevision = result.engineRevision,
             inputText = effectiveInput,
-            texts = rerankedRows.texts,
-            comments = rerankedRows.comments,
-            actions = rerankedRows.actions,
+            texts = decoratedRows.texts,
+            comments = decoratedRows.comments,
+            actions = decoratedRows.actions,
             isAsciiMode = isAsciiMode,
         )
         service.candidateState.value = prevSnapshot.copy(
@@ -763,8 +832,8 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             snapshot = unifiedSnapshot,
             inputText = effectiveInput,
             preeditText = displayText,
-            candidates = rerankedRows.texts,
-            candidateComments = rerankedRows.comments,
+            candidates = decoratedRows.texts,
+            candidateComments = decoratedRows.comments,
             learnedCandidates = candidatesWithComments.filter { it.learned }.mapTo(HashSet()) { it.text },
             correctedCandidates = correctedMap,
             isComposing = isComposing,
@@ -776,7 +845,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             hasNextPage = result.hasNextPage,
             hasPrevPage = result.hasPrevPage,
             // 候选词变换映射（T9 不接入变换，防御清空；ascii 时调用方不产生 actions）
-            candidateActions = rerankedRows.actions,
+            candidateActions = decoratedRows.actions,
             expandedCandidates = emptyList(),
             expandedCandidatesLoaded = false,
         )
@@ -793,11 +862,13 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             !EmailSuffixes.isSuggestionList(service.candidateState.value.associationCandidates)) {
             service.serviceScope.launch {
                 val candidates = service.predictionManager.getEnglishAssociations(pendingEnglish, PredictionManager.MAX_ASSOCIATION_COUNT)
+                val tailEmojis = com.kingzcheung.xime.data.EmojiCandidateLexicon.matchPostCommit(pendingEnglish)
+                val mergedAssoc = if (tailEmojis.isEmpty()) candidates else (candidates + tailEmojis).distinct().take(PredictionManager.MAX_ASSOCIATION_COUNT)
                 withContext(Dispatchers.Main) {
                     val current = service.candidateState.value
                     // 在途联想过期校验：pendingEnglish 已变/已清 → 丢弃迟到回填
                     if (current.pendingEnglishText == pendingEnglish) {
-                        service.candidateState.value = current.copy(associationCandidates = candidates)
+                        service.candidateState.value = current.copy(associationCandidates = mergedAssoc)
                     }
                 }
             }

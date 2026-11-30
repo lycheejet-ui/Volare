@@ -14,7 +14,7 @@ object EmojiSearchIndex {
         val category: String,
     )
 
-    private val entries: List<EmojiKeywordEntry> = listOf(
+    internal val entries: List<EmojiKeywordEntry> = listOf(
         // 笑脸与表情
         EmojiKeywordEntry("😀", "笑脸 开心 大笑 露齿笑 kaixin xiao happy grin smile", "笑脸"),
         EmojiKeywordEntry("😃", "大笑 高兴 开心 haha happy smile", "笑脸"),

@@ -41,6 +41,9 @@ internal fun commitAssociationSelection(
     val word = associationWordAt(state, index) ?: return false
     return when {
         pending.isEmpty() -> commit(word)
+        // 英文输入尾部出 Emoji：保留已打英文词，在词后自然追加 Emoji（如 "cool" -> "cool 🚀"）。
+        com.kingzcheung.xime.data.EmojiCandidateLexicon.isPureEmoji(word) ->
+            commit(if (pending.last().isWhitespace()) word else " $word")
         // The original word is already in the editor; only the suffix is new.
         hasOriginal && index == 0 -> suffix.isEmpty() || replace(pending, pending + suffix)
         !state.englishReplaceSupported -> false

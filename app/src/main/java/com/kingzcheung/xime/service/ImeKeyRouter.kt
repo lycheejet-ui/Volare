@@ -463,27 +463,34 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
      * 查表在后台；查完光标前已不是「词 + 空格」、已经在打别的或候选栏有别的东西时不出。
      */
     private fun requestEnglishNextWords(word: String) {
-        if (!EnglishNextWords.isEnabled(service) || service.isSecretEditor()) return
+        if (service.isSecretEditor()) return
         val ui = service.uiState.value
         val english = ui.isAsciiMode || ui.inputProfile.typesLettersDirectly &&
             ui.inputProfile.language == com.kingzcheung.xime.settings.InputLanguage.ENGLISH
         if (!english || ui.inputTarget.isInternal || service.editorInputPolicy.field.scoped) return
-        if (EnglishNextWords.key(word) == null) return
+        val canPredictNextWords = EnglishNextWords.isEnabled(service) && EnglishNextWords.key(word) != null
+        val preEmojis = com.kingzcheung.xime.data.EmojiCandidateLexicon.matchPostCommit(word)
+        if (!canPredictNextWords && preEmojis.isEmpty()) return
         val session = ui.inputSessionId
         val context = runCatching { captureInputContext() }.getOrNull() ?: return
         service.serviceScope.launch(context) {
-            val words = withContext(Dispatchers.IO) {
-                runCatching { EnglishNextWords.predict(service, word) }.getOrDefault(emptyList())
+            val words = if (canPredictNextWords) {
+                withContext(Dispatchers.IO) {
+                    runCatching { EnglishNextWords.predict(service, word) }.getOrDefault(emptyList())
+                }
+            } else {
+                emptyList()
             }
-            if (words.isEmpty()) return@launch
+            val merged = if (preEmojis.isEmpty()) words else (preEmojis + words).distinct().take(6)
+            if (merged.isEmpty()) return@launch
             withEditor {
                 val current = service.candidateState.value
                 if (service.uiState.value.inputSessionId != session || current.pendingEnglishText.isNotEmpty() ||
                     current.isComposing || current.associationCandidates.isNotEmpty() || current.isShowingRecentClipboard) return@withEditor
                 val before = runCatching { service.currentInputConnection?.getTextBeforeCursor(word.length + 1, 0)?.toString() }.getOrNull()
                 if (before != "$word ") return@withEditor
-                englishNextWordList = words
-                service.candidateState.value = current.copy(associationCandidates = words)
+                englishNextWordList = words.takeIf { it.isNotEmpty() }
+                service.candidateState.value = current.copy(associationCandidates = merged)
             }
         }
     }
@@ -1441,7 +1448,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                         // 打数字给的短语只能点选：数字后面按空格还是空格。
                         !candState.isDigitPhraseList &&
                         // 邮箱后缀只能点选：@ 后面按空格还是空格。
-                        !EmailSuffixes.isSuggestionList(candState.associationCandidates)
+                        !EmailSuffixes.isSuggestionList(candState.associationCandidates) &&
+                        !com.kingzcheung.xime.data.EmojiCandidateLexicon.isPureEmoji(candState.associationCandidates.first())
                     ) {
                         // 空格上屏联想候选，不计入双击空格。
                         lastLiteralSpaceAtMs = 0L
@@ -1928,14 +1936,16 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         // 英文下一词（#101）：和补全词一样跟「选词后自动加空格」。
         val nextWordPick = englishNextWordList != null && englishNextWordList == state.associationCandidates
         englishNextWordList = null
-        // 英文选词后自动加空格（默认关）：只跟在英文补全词后面，中文联想、邮箱后缀不加。
-        val autoSpace = (state.pendingEnglishText.isNotEmpty() || nextWordPick) && !emailSuffix &&
+        val candidateWord = associationWordAt(state, index)
+        val pickedEmoji = candidateWord?.let { com.kingzcheung.xime.data.EmojiCandidateLexicon.isPureEmoji(it) } == true
+        // 英文选词后自动加空格（默认关）：只跟在英文补全词后面，中文联想、邮箱后缀、Emoji 不加。
+        val autoSpace = !pickedEmoji && (state.pendingEnglishText.isNotEmpty() || nextWordPick) && !emailSuffix &&
             service.uiState.value.let { (it.isAsciiMode || it.inputProfile.typesLettersDirectly) && !it.inputTarget.isInternal } &&
             SettingsPreferences.getPrefsPublic(service).getBoolean(EnglishAutoSpace.PREF_KEY, false)
         val accepted = commitAssociationSelection(state, index,
             commit = { text ->
                 service.commitTextAndPredict(if (nextWordPick && autoSpace) "$text " else text, isPaste = false,
-                    allowPrediction = !emailSuffix && !SettingsPreferences.isSingleAssociationMode(service),
+                    allowPrediction = !emailSuffix && !pickedEmoji && !SettingsPreferences.isSingleAssociationMode(service),
                     chained = true).accepted
             },
             replace = { prefix, completion ->
@@ -1944,11 +1954,14 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             },
             suffix = if (autoSpace) " " else "")
         if (!accepted) return false
-        associationWordAt(state, index)?.let(com.kingzcheung.xime.stats.TypingStats::onAssociationPicked)
-        if (autoSpace) associationWordAt(state, index)?.let(englishAutoSpace::arm)
         val picked = associationWordAt(state, index)
+        if (picked != null && pickedEmoji) {
+            com.kingzcheung.xime.data.EmojiCandidateLexicon.onEmojiUsed(service, picked)
+        }
+        picked?.let(com.kingzcheung.xime.stats.TypingStats::onAssociationPicked)
+        if (autoSpace) picked?.let(englishAutoSpace::arm)
         // 英文下一词没自动加空格：选的词当作刚打的词，接着打字母是在改它，按空格再出下一批。
-        val pending = if (nextWordPick && !autoSpace && picked != null && EnglishNextWords.key(picked) != null) picked else ""
+        val pending = if (nextWordPick && !autoSpace && !pickedEmoji && picked != null && EnglishNextWords.key(picked) != null) picked else ""
         service.candidateState.value = service.candidateState.value.copy(
             pendingEnglishText = pending, associationCandidates = emptyList())
         // 自动加了空格：光标前已是「词 + 空格」，直接出下一批（补全词也一样）。
@@ -2312,7 +2325,12 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             val engineHasComposition = service.rimeEngine.getInput().isNotEmpty() ||
                 service.rimeEngine.getCandidates().isNotEmpty()
             if (engineHasComposition) {
-                if (pendingAction.isPrivate) commitPrivateText(pendingAction.commitText, isT9Schema(service.uiState.value.currentSchemaId))
+                if (pendingAction.type == CandidateType.EMOJI ||
+                    pendingAction.type == CandidateType.PUNCTUATION ||
+                    !pendingAction.emojiRecord.isNullOrEmpty()
+                ) {
+                    commitUnifiedPluginCandidate(pendingAction, snapshot)
+                } else if (pendingAction.isPrivate) commitPrivateText(pendingAction.commitText, isT9Schema(service.uiState.value.currentSchemaId))
                 else {
                     commitSelectedText(pendingAction.commitText)
                     val corrTag = snapshot.correctedCandidates[pendingAction.commitText]
