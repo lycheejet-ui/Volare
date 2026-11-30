@@ -1,0 +1,901 @@
+{
+  "version": "1.1",
+  "seed": 20261130,
+  "schema_id": "double_pinyin_flypy",
+  "valid_flypy_pairs": 415,
+  "qwerty_geometry": {
+    "key_w": 96.0,
+    "key_h": 132.0,
+    "pitch_x": 108.0,
+    "pitch_y": 148.0
+  },
+  "user_dict_entries": [
+    {
+      "word": "伏拉雷输入法",
+      "pinyin": "fu la lei shu ru fa",
+      "flypy": "fulalwuurufa",
+      "weight": 80000
+    },
+    {
+      "word": "星辰大海号",
+      "pinyin": "xing chen da hai hao",
+      "flypy": "xkifdahdhc",
+      "weight": 75000
+    },
+    {
+      "word": "张若昀工作室",
+      "pinyin": "zhang ruo yun gong zuo shi",
+      "flypy": "vhroyygszoui",
+      "weight": 70000
+    },
+    {
+      "word": "墨韵键盘主题",
+      "pinyin": "mo yun jian pan zhu ti",
+      "flypy": "moyyjmpjvuti",
+      "weight": 65000
+    },
+    {
+      "word": "松烟配色方案",
+      "pinyin": "song yan pei se fang an",
+      "flypy": "ssyjpwsefhan",
+      "weight": 65000
+    },
+    {
+      "word": "天青色主题",
+      "pinyin": "tian qing se zhu ti",
+      "flypy": "tmqksevuti",
+      "weight": 65000
+    },
+    {
+      "word": "云雾蓝渐变",
+      "pinyin": "yun wu lan jian bian",
+      "flypy": "yywuljjmbm",
+      "weight": 60000
+    },
+    {
+      "word": "极光青主题",
+      "pinyin": "ji guang qing zhu ti",
+      "flypy": "jiglqkvuti",
+      "weight": 60000
+    },
+    {
+      "word": "小鹤双拼模式",
+      "pinyin": "xiao he shuang pin mo shi",
+      "flypy": "xnheulpbmoui",
+      "weight": 75000
+    },
+    {
+      "word": "混淆格解码器",
+      "pinyin": "hun xiao ge jie ma qi",
+      "flypy": "hyxngejpmaqi",
+      "weight": 65000
+    },
+    {
+      "word": "空间概率模型",
+      "pinyin": "kong jian gai lv mo xing",
+      "flypy": "ksjmgdlvmoxk",
+      "weight": 65000
+    },
+    {
+      "word": "端侧神经网络",
+      "pinyin": "duan ce shen jing wang luo",
+      "flypy": "drceufjkwhlo",
+      "weight": 65000
+    },
+    {
+      "word": "词库同步工具",
+      "pinyin": "ci ku tong bu gong ju",
+      "flypy": "cikutsbugsju",
+      "weight": 65000
+    },
+    {
+      "word": "候选词重排",
+      "pinyin": "hou xuan ci chong pai",
+      "flypy": "hzxrciispd",
+      "weight": 65000
+    },
+    {
+      "word": "触摸运动学",
+      "pinyin": "chu mo yun dong xue",
+      "flypy": "iumoyydsxt",
+      "weight": 65000
+    },
+    {
+      "word": "边缘误触修复",
+      "pinyin": "bian yuan wu chu xiu fu",
+      "flypy": "bmyrwuiuxqfu",
+      "weight": 65000
+    },
+    {
+      "word": "李明哲博士",
+      "pinyin": "li ming zhe bo shi",
+      "flypy": "limkveboui",
+      "weight": 70000
+    },
+    {
+      "word": "陈思远经理",
+      "pinyin": "chen si yuan jing li",
+      "flypy": "ifsiyrjkli",
+      "weight": 70000
+    },
+    {
+      "word": "林若溪设计师",
+      "pinyin": "lin ruo xi she ji shi",
+      "flypy": "lbroxiuejiui",
+      "weight": 70000
+    },
+    {
+      "word": "苏景行教授",
+      "pinyin": "su jing xing jiao shou",
+      "flypy": "sujkxkjnuz",
+      "weight": 70000
+    },
+    {
+      "word": "陆知行工程师",
+      "pinyin": "lu zhi xing gong cheng shi",
+      "flypy": "luvixkgsigui",
+      "weight": 70000
+    },
+    {
+      "word": "周子轩主任",
+      "pinyin": "zhou zi xuan zhu ren",
+      "flypy": "vzzixrvurf",
+      "weight": 70000
+    },
+    {
+      "word": "韩清晏研究员",
+      "pinyin": "han qing yan yan jiu yuan",
+      "flypy": "hjqkyjyjjqyr",
+      "weight": 70000
+    },
+    {
+      "word": "沈墨白总监",
+      "pinyin": "shen mo bai zong jian",
+      "flypy": "ufmobdzsjm",
+      "weight": 70000
+    },
+    {
+      "word": "顾长风架构师",
+      "pinyin": "gu chang feng jia gou shi",
+      "flypy": "guihfgjxgzui",
+      "weight": 70000
+    },
+    {
+      "word": "谢云舒顾问",
+      "pinyin": "xie yun shu gu wen",
+      "flypy": "xpyyuuguwf",
+      "weight": 70000
+    },
+    {
+      "word": "白露科技园",
+      "pinyin": "bai lu ke ji yuan",
+      "flypy": "bdlukejiyr",
+      "weight": 68000
+    },
+    {
+      "word": "青禾实验室",
+      "pinyin": "qing he shi yan shi",
+      "flypy": "qkheuiyjui",
+      "weight": 68000
+    },
+    {
+      "word": "知微研究院",
+      "pinyin": "zhi wei yan jiu yuan",
+      "flypy": "viwwyjjqyr",
+      "weight": 68000
+    },
+    {
+      "word": "远山软件园",
+      "pinyin": "yuan shan ruan jian yuan",
+      "flypy": "yrujrrjmyr",
+      "weight": 68000
+    },
+    {
+      "word": "明月软件公司",
+      "pinyin": "ming yue ruan jian gong si",
+      "flypy": "mkytrrjmgssi",
+      "weight": 68000
+    },
+    {
+      "word": "玄石云计算",
+      "pinyin": "xuan shi yun ji suan",
+      "flypy": "xruiyyjisr",
+      "weight": 68000
+    },
+    {
+      "word": "鸿蒙生态圈",
+      "pinyin": "hong meng sheng tai quan",
+      "flypy": "hsmgugtdqr",
+      "weight": 68000
+    },
+    {
+      "word": "灵犀智能体",
+      "pinyin": "ling xi zhi neng ti",
+      "flypy": "lkxivingti",
+      "weight": 68000
+    },
+    {
+      "word": "苍穹大模型",
+      "pinyin": "cang qiong da mo xing",
+      "flypy": "chqsdamoxk",
+      "weight": 68000
+    },
+    {
+      "word": "沧海数据库",
+      "pinyin": "cang hai shu ju ku",
+      "flypy": "chhduujuku",
+      "weight": 68000
+    },
+    {
+      "word": "云杉工作台",
+      "pinyin": "yun shan gong zuo tai",
+      "flypy": "yyujgszotd",
+      "weight": 68000
+    },
+    {
+      "word": "松风茶室",
+      "pinyin": "song feng cha shi",
+      "flypy": "ssfgiaui",
+      "weight": 68000
+    },
+    {
+      "word": "竹影书院",
+      "pinyin": "zhu ying shu yuan",
+      "flypy": "vuykuuyr",
+      "weight": 68000
+    },
+    {
+      "word": "南山创新港",
+      "pinyin": "nan shan chuang xin gang",
+      "flypy": "njujilxbgh",
+      "weight": 68000
+    },
+    {
+      "word": "北辰孵化器",
+      "pinyin": "bei chen fu hua qi",
+      "flypy": "bwiffuhxqi",
+      "weight": 68000
+    },
+    {
+      "word": "东篱咖啡馆",
+      "pinyin": "dong li ka fei guan",
+      "flypy": "dslikafwgr",
+      "weight": 68000
+    },
+    {
+      "word": "西溪数据中心",
+      "pinyin": "xi xi shu ju zhong xin",
+      "flypy": "xixiuujuvsxb",
+      "weight": 68000
+    },
+    {
+      "word": "江南半导体",
+      "pinyin": "jiang nan ban dao ti",
+      "flypy": "jlnjbjdcti",
+      "weight": 68000
+    },
+    {
+      "word": "华东超算中心",
+      "pinyin": "hua dong chao suan zhong xin",
+      "flypy": "hxdsicsrvsxb",
+      "weight": 68000
+    },
+    {
+      "word": "华南物联网",
+      "pinyin": "hua nan wu lian wang",
+      "flypy": "hxnjwulmwh",
+      "weight": 68000
+    },
+    {
+      "word": "天枢调度器",
+      "pinyin": "tian shu diao du qi",
+      "flypy": "tmuudnduqi",
+      "weight": 68000
+    },
+    {
+      "word": "天权编译器",
+      "pinyin": "tian quan bian yi qi",
+      "flypy": "tmqrbmyiqi",
+      "weight": 68000
+    },
+    {
+      "word": "玉衡分析仪",
+      "pinyin": "yu heng fen xi yi",
+      "flypy": "yuhgffxiyi",
+      "weight": 68000
+    },
+    {
+      "word": "开阳评测集",
+      "pinyin": "kai yang ping ce ji",
+      "flypy": "kdyhpkceji",
+      "weight": 68000
+    },
+    {
+      "word": "瑶光渲染器",
+      "pinyin": "yao guang xuan ran qi",
+      "flypy": "ycglxrrjqi",
+      "weight": 68000
+    },
+    {
+      "word": "北斗定位模块",
+      "pinyin": "bei dou ding wei mo kuai",
+      "flypy": "bwdzdkwwmokk",
+      "weight": 68000
+    },
+    {
+      "word": "量子纠错码",
+      "pinyin": "liang zi jiu cuo ma",
+      "flypy": "llzijqcoma",
+      "weight": 68000
+    },
+    {
+      "word": "声学置信度",
+      "pinyin": "sheng xue zhi xin du",
+      "flypy": "ugxtvixbdu",
+      "weight": 68000
+    },
+    {
+      "word": "双拼混淆矩阵",
+      "pinyin": "shuang pin hun xiao ju zhen",
+      "flypy": "ulpbhyxnjuvf",
+      "weight": 68000
+    },
+    {
+      "word": "动态阈值门控",
+      "pinyin": "dong tai yu zhi men kong",
+      "flypy": "dstdyuvimfks",
+      "weight": 68000
+    },
+    {
+      "word": "高德导航接口",
+      "pinyin": "gao de dao hang jie kou",
+      "flypy": "gcdedchhjpkz",
+      "weight": 68000
+    },
+    {
+      "word": "美团外卖订单",
+      "pinyin": "mei tuan wai mai ding dan",
+      "flypy": "mwtrwdmddkdj",
+      "weight": 68000
+    },
+    {
+      "word": "小爱音箱控制",
+      "pinyin": "xiao ai yin xiang kong zhi",
+      "flypy": "xnaiybxlksvi",
+      "weight": 68000
+    },
+    {
+      "word": "微信读书笔记",
+      "pinyin": "wei xin du shu bi ji",
+      "flypy": "wwxbduuubiji",
+      "weight": 68000
+    }
+  ],
+  "s6_coverage": {
+    "english_brand": 91,
+    "english_common": 35,
+    "mixed_cn_en": 24,
+    "sample_brands": [
+      "GitHub",
+      "DIY",
+      "Gemini",
+      "Motorola",
+      "macOS",
+      "iOS",
+      "OpenAI",
+      "China",
+      "Apple",
+      "Garmin",
+      "Volare",
+      "Android"
+    ],
+    "sample_mixed": [
+      "X光片",
+      "X射线",
+      "T恤衫",
+      "AD钙奶",
+      "UU加速器",
+      "Cinity厅",
+      "红Buff",
+      "蓝Buff",
+      "老Baby",
+      "小Baby",
+      "艾AA",
+      "B站"
+    ]
+  },
+  "human_review_shortlist": [
+    {
+      "id": "s1_0001",
+      "stratum": "S1_CLEAN_XIAOHE",
+      "error_type": "hard_negative_clean",
+      "input_keys": "gfuz",
+      "intended_output": "跟手",
+      "rival_word": "分手",
+      "split": "holdout",
+      "reason": "hard_negative_low_freq_vs_high_freq_neighbor"
+    },
+    {
+      "id": "s1_0002",
+      "stratum": "S1_CLEAN_XIAOHE",
+      "error_type": "hard_negative_clean",
+      "input_keys": "zgda",
+      "intended_output": "增大",
+      "rival_word": "更大",
+      "split": "calibration",
+      "reason": "hard_negative_low_freq_vs_high_freq_neighbor"
+    },
+    {
+      "id": "s1_0003",
+      "stratum": "S1_CLEAN_XIAOHE",
+      "error_type": "hard_negative_clean",
+      "input_keys": "bjui",
+      "intended_output": "办事",
+      "rival_word": "表示",
+      "split": "calibration",
+      "reason": "hard_negative_low_freq_vs_high_freq_neighbor"
+    },
+    {
+      "id": "s1_0004",
+      "stratum": "S1_CLEAN_XIAOHE",
+      "error_type": "hard_negative_clean",
+      "input_keys": "ufke",
+      "intended_output": "深刻",
+      "rival_word": "什么",
+      "split": "holdout",
+      "reason": "hard_negative_low_freq_vs_high_freq_neighbor"
+    },
+    {
+      "id": "s1_0005",
+      "stratum": "S1_CLEAN_XIAOHE",
+      "error_type": "hard_negative_clean",
+      "input_keys": "hfmw",
+      "intended_output": "很美",
+      "rival_word": "还没",
+      "split": "calibration",
+      "reason": "hard_negative_low_freq_vs_high_freq_neighbor"
+    },
+    {
+      "id": "s1_0006",
+      "stratum": "S1_CLEAN_XIAOHE",
+      "error_type": "hard_negative_clean",
+      "input_keys": "rfyi",
+      "intended_output": "任意",
+      "rival_word": "认识",
+      "split": "calibration",
+      "reason": "hard_negative_low_freq_vs_high_freq_neighbor"
+    },
+    {
+      "id": "s1_0007",
+      "stratum": "S1_CLEAN_XIAOHE",
+      "error_type": "hard_negative_clean",
+      "input_keys": "rfuu",
+      "intended_output": "人数",
+      "rival_word": "认识",
+      "split": "holdout",
+      "reason": "hard_negative_low_freq_vs_high_freq_neighbor"
+    },
+    {
+      "id": "s1_0008",
+      "stratum": "S1_CLEAN_XIAOHE",
+      "error_type": "hard_negative_clean",
+      "input_keys": "bmui",
+      "intended_output": "便是",
+      "rival_word": "表示",
+      "split": "calibration",
+      "reason": "hard_negative_low_freq_vs_high_freq_neighbor"
+    },
+    {
+      "id": "s1_0009",
+      "stratum": "S1_CLEAN_XIAOHE",
+      "error_type": "hard_negative_clean",
+      "input_keys": "biyc",
+      "intended_output": "必要",
+      "rival_word": "不要",
+      "split": "calibration",
+      "reason": "hard_negative_low_freq_vs_high_freq_neighbor"
+    },
+    {
+      "id": "s1_0010",
+      "stratum": "S1_CLEAN_XIAOHE",
+      "error_type": "hard_negative_clean",
+      "input_keys": "uihx",
+      "intended_output": "实话",
+      "rival_word": "时候",
+      "split": "calibration",
+      "reason": "hard_negative_low_freq_vs_high_freq_neighbor"
+    },
+    {
+      "id": "s1_0011",
+      "stratum": "S1_CLEAN_XIAOHE",
+      "error_type": "hard_negative_clean",
+      "input_keys": "hebi",
+      "intended_output": "何必",
+      "rival_word": "和你",
+      "split": "calibration",
+      "reason": "hard_negative_low_freq_vs_high_freq_neighbor"
+    },
+    {
+      "id": "s1_0012",
+      "stratum": "S1_CLEAN_XIAOHE",
+      "error_type": "hard_negative_clean",
+      "input_keys": "hege",
+      "intended_output": "合格",
+      "rival_word": "呵呵",
+      "split": "holdout",
+      "reason": "hard_negative_low_freq_vs_high_freq_neighbor"
+    },
+    {
+      "id": "s5_0001",
+      "stratum": "S5_USER_DICT",
+      "error_type": "user_clean",
+      "input_keys": "fulalwuurufa",
+      "intended_output": "伏拉雷输入法",
+      "split": "calibration",
+      "reason": "synthetic_user_dict_domain_term"
+    },
+    {
+      "id": "s5_0003",
+      "stratum": "S5_USER_DICT",
+      "error_type": "user_clean",
+      "input_keys": "xkifdahdhc",
+      "intended_output": "星辰大海号",
+      "split": "calibration",
+      "reason": "synthetic_user_dict_domain_term"
+    },
+    {
+      "id": "s5_0005",
+      "stratum": "S5_USER_DICT",
+      "error_type": "user_clean",
+      "input_keys": "vhroyygszoui",
+      "intended_output": "张若昀工作室",
+      "split": "holdout",
+      "reason": "synthetic_user_dict_domain_term"
+    },
+    {
+      "id": "s5_0007",
+      "stratum": "S5_USER_DICT",
+      "error_type": "user_clean",
+      "input_keys": "moyyjmpjvuti",
+      "intended_output": "墨韵键盘主题",
+      "split": "calibration",
+      "reason": "synthetic_user_dict_domain_term"
+    },
+    {
+      "id": "s5_0009",
+      "stratum": "S5_USER_DICT",
+      "error_type": "user_clean",
+      "input_keys": "ssyjpwsefhan",
+      "intended_output": "松烟配色方案",
+      "split": "calibration",
+      "reason": "synthetic_user_dict_domain_term"
+    },
+    {
+      "id": "s5_0011",
+      "stratum": "S5_USER_DICT",
+      "error_type": "user_clean",
+      "input_keys": "tmqksevuti",
+      "intended_output": "天青色主题",
+      "split": "calibration",
+      "reason": "synthetic_user_dict_domain_term"
+    },
+    {
+      "id": "s6_0092",
+      "stratum": "S6_EN_MIXED",
+      "error_type": "mixed_cn_en",
+      "input_keys": "xglpm",
+      "intended_output": "X光片",
+      "split": "calibration",
+      "reason": "cn_en_mixed_short_code_preservation"
+    },
+    {
+      "id": "s6_0093",
+      "stratum": "S6_EN_MIXED",
+      "error_type": "mixed_cn_en",
+      "input_keys": "xuexm",
+      "intended_output": "X射线",
+      "split": "holdout",
+      "reason": "cn_en_mixed_short_code_preservation"
+    },
+    {
+      "id": "s6_0094",
+      "stratum": "S6_EN_MIXED",
+      "error_type": "mixed_cn_en",
+      "input_keys": "txuuj",
+      "intended_output": "T恤衫",
+      "split": "calibration",
+      "reason": "cn_en_mixed_short_code_preservation"
+    },
+    {
+      "id": "s6_0095",
+      "stratum": "S6_EN_MIXED",
+      "error_type": "mixed_cn_en",
+      "input_keys": "adgdnd",
+      "intended_output": "AD钙奶",
+      "split": "calibration",
+      "reason": "cn_en_mixed_short_code_preservation"
+    },
+    {
+      "id": "s6_0096",
+      "stratum": "S6_EN_MIXED",
+      "error_type": "mixed_cn_en",
+      "input_keys": "uujxsuqi",
+      "intended_output": "UU加速器",
+      "split": "calibration",
+      "reason": "cn_en_mixed_short_code_preservation"
+    },
+    {
+      "id": "s6_0097",
+      "stratum": "S6_EN_MIXED",
+      "error_type": "mixed_cn_en",
+      "input_keys": "cinitytk",
+      "intended_output": "Cinity厅",
+      "split": "calibration",
+      "reason": "cn_en_mixed_short_code_preservation"
+    }
+  ],
+  "split_stats": {
+    "total": 2030,
+    "connected_components": 1011,
+    "cross_split_token_overlap": 0,
+    "calibration_total": 1421,
+    "holdout_total": 609,
+    "largest_group": {
+      "group_id": "grp_0000",
+      "sample_count": 302,
+      "pct_of_dataset": 14.88
+    },
+    "group_size_histogram": {
+      "size_1": 727,
+      "size_2_3": 235,
+      "size_4_6": 29,
+      "size_7_10": 7,
+      "size_11_plus": 13
+    },
+    "per_stratum": {
+      "S1_CLEAN_XIAOHE": {
+        "calibration": 434,
+        "holdout": 186,
+        "total": 620,
+        "input_length": {
+          "count": 620,
+          "min": 4,
+          "p50": 4.0,
+          "mean": 5.53,
+          "p95": 12.0,
+          "max": 18,
+          "buckets": {
+            "len_2_4": 434,
+            "len_5_8": 139,
+            "len_9_12": 25,
+            "len_13_plus": 22
+          }
+        }
+      },
+      "S2_SPATIAL_SUB": {
+        "calibration": 434,
+        "holdout": 186,
+        "total": 620,
+        "input_length": {
+          "count": 620,
+          "min": 4,
+          "p50": 4.0,
+          "mean": 5.16,
+          "p95": 8.0,
+          "max": 16,
+          "buckets": {
+            "len_2_4": 414,
+            "len_5_8": 203,
+            "len_9_12": 1,
+            "len_13_plus": 2
+          }
+        }
+      },
+      "S3_STRUCTURAL_EDITS": {
+        "calibration": 189,
+        "holdout": 81,
+        "total": 270,
+        "input_length": {
+          "count": 270,
+          "min": 3,
+          "p50": 5.0,
+          "mean": 5.81,
+          "p95": 12.0,
+          "max": 17,
+          "buckets": {
+            "len_2_4": 107,
+            "len_5_8": 127,
+            "len_9_12": 24,
+            "len_13_plus": 12
+          }
+        }
+      },
+      "S4_MULTI_ERROR": {
+        "calibration": 175,
+        "holdout": 75,
+        "total": 250,
+        "input_length": {
+          "count": 250,
+          "min": 7,
+          "p50": 8.0,
+          "mean": 8.06,
+          "p95": 9.0,
+          "max": 14,
+          "buckets": {
+            "len_2_4": 0,
+            "len_5_8": 205,
+            "len_9_12": 44,
+            "len_13_plus": 1
+          }
+        }
+      },
+      "S5_USER_DICT": {
+        "calibration": 84,
+        "holdout": 36,
+        "total": 120,
+        "input_length": {
+          "count": 120,
+          "min": 8,
+          "p50": 10.0,
+          "mean": 10.73,
+          "p95": 12.0,
+          "max": 12,
+          "buckets": {
+            "len_2_4": 0,
+            "len_5_8": 4,
+            "len_9_12": 116,
+            "len_13_plus": 0
+          }
+        }
+      },
+      "S6_EN_MIXED": {
+        "calibration": 105,
+        "holdout": 45,
+        "total": 150,
+        "input_length": {
+          "count": 150,
+          "min": 3,
+          "p50": 6.0,
+          "mean": 6.14,
+          "p95": 10.0,
+          "max": 13,
+          "buckets": {
+            "len_2_4": 31,
+            "len_5_8": 101,
+            "len_9_12": 17,
+            "len_13_plus": 1
+          }
+        }
+      }
+    },
+    "error_type_distribution": {
+      "clean_clause": {
+        "calibration": 118,
+        "holdout": 41,
+        "total": 159
+      },
+      "clean_word": {
+        "calibration": 202,
+        "holdout": 94,
+        "total": 296
+      },
+      "english_brand": {
+        "calibration": 67,
+        "holdout": 24,
+        "total": 91
+      },
+      "english_common": {
+        "calibration": 21,
+        "holdout": 14,
+        "total": 35
+      },
+      "extra_neighbor": {
+        "calibration": 25,
+        "holdout": 20,
+        "total": 45
+      },
+      "extra_repeat": {
+        "calibration": 35,
+        "holdout": 10,
+        "total": 45
+      },
+      "hard_negative_clean": {
+        "calibration": 114,
+        "holdout": 51,
+        "total": 165
+      },
+      "mixed_cn_en": {
+        "calibration": 17,
+        "holdout": 7,
+        "total": 24
+      },
+      "multi_sub": {
+        "calibration": 56,
+        "holdout": 28,
+        "total": 84
+      },
+      "multi_sub_extra": {
+        "calibration": 30,
+        "holdout": 12,
+        "total": 42
+      },
+      "multi_sub_omit": {
+        "calibration": 30,
+        "holdout": 11,
+        "total": 41
+      },
+      "multi_sub_swap": {
+        "calibration": 59,
+        "holdout": 24,
+        "total": 83
+      },
+      "omit_final": {
+        "calibration": 31,
+        "holdout": 14,
+        "total": 45
+      },
+      "omit_init": {
+        "calibration": 33,
+        "holdout": 12,
+        "total": 45
+      },
+      "sub_final_boundary": {
+        "calibration": 105,
+        "holdout": 50,
+        "total": 155
+      },
+      "sub_final_deep": {
+        "calibration": 114,
+        "holdout": 41,
+        "total": 155
+      },
+      "sub_init_boundary": {
+        "calibration": 105,
+        "holdout": 50,
+        "total": 155
+      },
+      "sub_init_deep": {
+        "calibration": 110,
+        "holdout": 45,
+        "total": 155
+      },
+      "swap_cross": {
+        "calibration": 36,
+        "holdout": 9,
+        "total": 45
+      },
+      "swap_intra": {
+        "calibration": 29,
+        "holdout": 16,
+        "total": 45
+      },
+      "user_clean": {
+        "calibration": 42,
+        "holdout": 18,
+        "total": 60
+      },
+      "user_sub": {
+        "calibration": 42,
+        "holdout": 18,
+        "total": 60
+      }
+    },
+    "granularity_by_split": {
+      "calibration": {
+        "word_le3": 865,
+        "short_phrase_4_5": 473,
+        "long_sentence_ge6": 83
+      },
+      "holdout": {
+        "word_le3": 405,
+        "short_phrase_4_5": 174,
+        "long_sentence_ge6": 30
+      },
+      "overall": {
+        "word_le3": 1270,
+        "short_phrase_4_5": 647,
+        "long_sentence_ge6": 113
+      }
+    }
+  }
+}

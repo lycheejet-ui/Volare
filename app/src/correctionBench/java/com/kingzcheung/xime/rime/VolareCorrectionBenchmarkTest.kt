@@ -17,6 +17,7 @@ import com.kingzcheung.xime.service.UnifiedCandidate
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -82,7 +83,7 @@ class VolareCorrectionBenchmarkTest {
 
     private fun loadSamples(instrContext: android.content.Context): List<BenchSample> {
         val out = ArrayList<BenchSample>(2200)
-        instrContext.assets.open("ime_lab/correction_benchmark_v1.jsonl").bufferedReader().useLines { lines ->
+        instrContext.assets.open("ime_lab/correction_benchmark_v1.1.jsonl").bufferedReader().useLines { lines ->
             for (line in lines) {
                 if (line.isBlank()) continue
                 val obj = JSONObject(line)
@@ -267,8 +268,18 @@ class VolareCorrectionBenchmarkTest {
                     val top3Match: Boolean,
                     val promotedCorrection: Boolean,
                     val decodeUs: Long,
+                    val compositionRevision: Long,
+                    val candidateRevision: Long,
+                    val requestRevision: Long,
+                    val eligible: Boolean,
+                    val fastPathSkipped: Boolean,
+                    val jniInvoked: Boolean,
+                    val normalReturn: Boolean,
+                    val staleRejected: Boolean,
+                    val top1Source: String,
                 )
 
+                var seqCompRev = 0L
                 val rows = ArrayList<EvalRow>(samples.size)
                 for (s in samples) {
                     engine.clearQueuedComposition()
@@ -295,41 +306,63 @@ class VolareCorrectionBenchmarkTest {
                     }
 
                     val t0 = SystemClock.elapsedRealtimeNanos()
-                    engine.setInput(s.inputKeys)
-                    val baseRime = engine.getCandidatesWithComments().take(12).toList()
+                    val compRev = ++seqCompRev
+                    val comp = engine.setInputAndGetComposition(s.inputKeys)
+                        ?: error("setInputAndGetComposition failed for ${s.id}")
+                    val reqRev = comp.engineRevision
+                    val candRev = engine.currentCandidateRevision()
+                    val baseRime = comp.candidates.take(12).toList()
                     var finalTexts = baseRime.map { it.text }
                     var promotedCorr = baseRime.firstOrNull()?.correction?.contains('=') == true
+                    val eligible = optInDpCorr && s.inputKeys.length >= 2 && baseRime.isNotEmpty()
+                    var fastPathSkipped = false
+                    var jniInvoked = false
+                    var normalReturn = false
+                    var staleRejected = false
+                    var top1Source = "RIME_NATIVE"
 
-                    if (optInDpCorr && s.inputKeys.length >= 2 && baseRime.isNotEmpty()) {
+                    if (eligible) {
                         val rawSamples = VolareTouchSession.snapshotSamples()
                         val canSkip = rawSamples.isEmpty() || (
                             rawSamples.all { kotlin.math.abs(it.relDx) < 0.22 && kotlin.math.abs(it.relDy) < 0.25 } &&
-                                engine.getComposition().preedit.count { it.isLetter() } >= s.inputKeys.count { it.isLetter() }
+                                comp.preedit.count { it.isLetter() } >= s.inputKeys.count { it.isLetter() }
                             )
-                        if (!canSkip) {
+                        if (canSkip) {
+                            fastPathSkipped = true
+                        } else {
                             val obs = VolareTouchSession.snapshotObservations(
                                 s.inputKeys,
                                 InputPosture.PORTRAIT_TWO_HAND,
                                 PersonalizationMode.SHADOW_ONLY,
                             )
-                            val shadow = XiaoheCorrectionEngine.evaluateWithEngine(
+                            val evalDiag = XiaoheCorrectionEngine.evaluateWithEngineDiag(
                                 engine = engine,
                                 context = context,
                                 observations = obs,
-                                leftContext = "",
-                                requestRevision = 1L,
+                                leftContext = CorrectionLeftContext.sanitizeCodePointSuffix(s.leftContext, 16),
+                                requestRevision = reqRev,
                             )
+                            jniInvoked = evalDiag.diag.jniInvoked
+                            normalReturn = evalDiag.diag.normalReturn
+                            staleRejected = evalDiag.diag.staleRejected
+                            val shadow = evalDiag.shadow
                             val baseActions = List(baseRime.size) { CandidateAction.engine(it) }
                             val applied = XiaoheCorrectionEngine.applyWithActions(
                                 baseCandidates = baseRime,
                                 baseActions = baseActions,
                                 shadow = shadow,
-                                currentRevision = 1L,
+                                currentRevision = reqRev,
                             )
                             finalTexts = applied.candidates.map { it.text }
                             val topText = finalTexts.firstOrNull().orEmpty()
+                            val rimeTop = baseRime.firstOrNull()?.text.orEmpty()
                             if (topText in applied.correctedTags || (shadow?.top1IsCorrection == true && topText == shadow.candidates.firstOrNull()?.text)) {
                                 promotedCorr = true
+                                top1Source = "XIAOHE_ENGINE_PROMOTED"
+                            } else if (topText.isNotEmpty() && topText != rimeTop && shadow != null && shadow.candidates.any { it.text == topText }) {
+                                top1Source = "XIAOHE_ENGINE_PROMOTED"
+                            } else if (shadow != null && shadow.candidates.firstOrNull()?.text == topText) {
+                                top1Source = "XIAOHE_ENGINE_SHADOW_MATCH"
                             }
                         }
                     }
@@ -339,9 +372,66 @@ class VolareCorrectionBenchmarkTest {
                     val allowCase = s.stratum == "S6_EN_MIXED"
                     val t1Match = finalTexts.firstOrNull()?.let { matchesAcceptable(it, s.acceptableTop1, allowCase) } == true
                     val t3Match = finalTexts.take(3).any { matchesAcceptable(it, s.acceptableTop1, allowCase) }
-                    rows.add(EvalRow(s, t1Match, t3Match, promotedCorr, decodeUs))
+                    rows.add(
+                        EvalRow(
+                            s = s,
+                            top1Match = t1Match,
+                            top3Match = t3Match,
+                            promotedCorrection = promotedCorr,
+                            decodeUs = decodeUs,
+                            compositionRevision = compRev,
+                            candidateRevision = candRev,
+                            requestRevision = reqRev,
+                            eligible = eligible,
+                            fastPathSkipped = fastPathSkipped,
+                            jniInvoked = jniInvoked,
+                            normalReturn = normalReturn,
+                            staleRejected = staleRejected,
+                            top1Source = top1Source,
+                        )
+                    )
                 }
                 VolareTouchSession.clear()
+
+                val expectedJniCalls = rows.count { it.eligible && !it.fastPathSkipped }
+                val actualJniCalls = rows.count { it.jniInvoked }
+                val normalJniReturns = rows.count { it.normalReturn }
+                val staleRejectedCount = rows.count { it.staleRejected }
+                assertEquals("Zero stale revision rejections allowed (optIn=$optInDpCorr)", 0, staleRejectedCount)
+                if (optInDpCorr) {
+                    assertEquals("Actual JNI invocations must equal expected eligible non-skipped count", expectedJniCalls, actualJniCalls)
+                    assertEquals("All JNI calls must return normally", expectedJniCalls, normalJniReturns)
+                    assertTrue("Expected > 1000 real Xiaohe JNI calls in Opt-In ON, got $actualJniCalls", actualJniCalls > 1000)
+                }
+
+                val sampleDiagArray = JSONArray()
+                for (r in rows) {
+                    sampleDiagArray.put(
+                        JSONObject()
+                            .put("id", r.s.id)
+                            .put("stratum", r.s.stratum)
+                            .put("comp_rev", r.compositionRevision)
+                            .put("cand_rev", r.candidateRevision)
+                            .put("req_rev", r.requestRevision)
+                            .put("jni_invoked", r.jniInvoked)
+                            .put("normal_return", r.normalReturn)
+                            .put("stale_rejected", r.staleRejected)
+                            .put("top1_source", r.top1Source)
+                    )
+                }
+
+                val diagSummary = JSONObject()
+                    .put("eligible_count", rows.count { it.eligible })
+                    .put("fast_path_skipped_count", rows.count { it.fastPathSkipped })
+                    .put("expected_jni_call_count", expectedJniCalls)
+                    .put("actual_jni_invoked_count", actualJniCalls)
+                    .put("normal_return_count", normalJniReturns)
+                    .put("stale_rejected_count", staleRejectedCount)
+                    .put("top1_source_counts", JSONObject()
+                        .put("RIME_NATIVE", rows.count { it.top1Source == "RIME_NATIVE" })
+                        .put("XIAOHE_ENGINE_PROMOTED", rows.count { it.top1Source == "XIAOHE_ENGINE_PROMOTED" })
+                        .put("XIAOHE_ENGINE_SHADOW_MATCH", rows.count { it.top1Source == "XIAOHE_ENGINE_SHADOW_MATCH" }))
+                    .put("per_sample_sample_trace_head20", JSONArray((0 until minOf(20, sampleDiagArray.length())).map { sampleDiagArray.get(it) }))
 
                 fun aggSubset(subset: List<EvalRow>): JSONObject {
                     val n = subset.size.coerceAtLeast(1)
@@ -396,6 +486,7 @@ class VolareCorrectionBenchmarkTest {
                 }
 
                 return JSONObject()
+                    .put("diagnostics", diagSummary)
                     .put("overall", aggSubset(rows))
                     .put("calibration", aggSubset(rows.filter { it.s.split == "calibration" }))
                     .put("holdout", aggSubset(rows.filter { it.s.split == "holdout" }))
@@ -452,7 +543,11 @@ class VolareCorrectionBenchmarkTest {
                                 PersonalizationMode.SHADOW_ONLY,
                             )
                             val sh = XiaoheCorrectionEngine.evaluateWithEngine(
-                                engine, context, obs, "", proc.engineRevision
+                                engine,
+                                context,
+                                obs,
+                                CorrectionLeftContext.sanitizeCodePointSuffix(s.leftContext, 16),
+                                proc.engineRevision,
                             )
                             val applied = XiaoheCorrectionEngine.applyWithActions(
                                 cands, List(cands.size) { CandidateAction.engine(it) }, sh, proc.engineRevision
@@ -512,6 +607,8 @@ class VolareCorrectionBenchmarkTest {
             val report = JSONObject()
                 .put("version", BuildConfig.VERSION_NAME)
                 .put("version_code", BuildConfig.VERSION_CODE)
+                .put("dataset_version", "correction_benchmark_v1.1")
+                .put("invalidated_prior_baselines", JSONArray(listOf("phase0_config_opt_in_on_due_to_reqRev_1L", "phase1_config_opt_in_on_due_to_reqRev_1L")))
                 .put("device", android.os.Build.MODEL)
                 .put("abi", android.os.Build.SUPPORTED_ABIS.firstOrNull().orEmpty())
                 .put("sample_count", samples.size)
@@ -528,9 +625,9 @@ class VolareCorrectionBenchmarkTest {
                 .put("e2e_default_off", e2eDefaultOff)
                 .put("e2e_opt_in_on", e2eOptInOn)
 
-            val outFile = File(context.filesDir, "phase1_correction_eval.json")
+            val outFile = File(context.filesDir, "phase1_5_android_benchmark.json")
             outFile.writeText(report.toString(2))
-            android.util.Log.i("VolareCorrBench", "WROTE_PHASE1 path=${outFile.absolutePath} s1Top1=$s1IntendedTop1/$s1Count notInTop3=${invalidLabels.length()}")
+            android.util.Log.i("VolareCorrBench", "WROTE_PHASE1_5 path=${outFile.absolutePath} s1Top1=$s1IntendedTop1/$s1Count notInTop3=${invalidLabels.length()}")
         } finally {
             XiaoheCorrectionEngine.mode = prevCorrectionMode
             VolareTouchSession.clear()

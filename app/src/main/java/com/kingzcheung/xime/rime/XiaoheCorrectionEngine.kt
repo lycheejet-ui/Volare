@@ -317,6 +317,11 @@ object XiaoheCorrectionEngine {
         return AppliedCandidates(outCands, outActions, tags)
     }
 
+    internal data class EvaluationWithDiag(
+        val shadow: XiaoheShadowResult?,
+        val diag: RimeEngine.XiaoheNativeCallDiag,
+    )
+
     /** 便捷入口：在串行队列中用 [RimeEngine] 运行 Shadow/Rerank 解码。 */
     internal fun evaluateWithEngine(
         engine: RimeEngine,
@@ -324,22 +329,63 @@ object XiaoheCorrectionEngine {
         observations: List<TouchProbabilityModel.TouchObservation>,
         leftContext: String,
         requestRevision: Long,
-    ): XiaoheShadowResult? {
-        if (mode == CorrectionMode.OFF || observations.isEmpty()) return null
+    ): XiaoheShadowResult? = evaluateWithEngineDiag(
+        engine = engine,
+        context = context,
+        observations = observations,
+        leftContext = leftContext,
+        requestRevision = requestRevision,
+    ).shadow
+
+    internal fun evaluateWithEngineDiag(
+        engine: RimeEngine,
+        context: Context,
+        observations: List<TouchProbabilityModel.TouchObservation>,
+        leftContext: String,
+        requestRevision: Long,
+    ): EvaluationWithDiag {
+        if (mode == CorrectionMode.OFF || observations.isEmpty()) {
+            return EvaluationWithDiag(
+                shadow = null,
+                diag = RimeEngine.XiaoheNativeCallDiag(
+                    requestRevision = requestRevision,
+                    candidateRevisionAtEntry = engine.currentCandidateRevision(),
+                    lexiconSize = engine.xiaoheLexiconLoadedSize(),
+                    jniInvoked = false,
+                    staleRejected = false,
+                    normalReturn = false,
+                    rawTsv = null,
+                ),
+            )
+        }
         if (engine.xiaoheLexiconLoadedSize() <= 0) {
             engine.ensureXiaoheLexiconLoaded()
         }
-        if (engine.xiaoheLexiconLoadedSize() <= 0) return null
+        if (engine.xiaoheLexiconLoadedSize() <= 0) {
+            return EvaluationWithDiag(
+                shadow = null,
+                diag = RimeEngine.XiaoheNativeCallDiag(
+                    requestRevision = requestRevision,
+                    candidateRevisionAtEntry = engine.currentCandidateRevision(),
+                    lexiconSize = 0,
+                    jniInvoked = false,
+                    staleRejected = false,
+                    normalReturn = false,
+                    rawTsv = null,
+                ),
+            )
+        }
         val encodedSeq = TouchProbabilityModel.encodeSequence(observations)
         val rawKeys = observations.joinToString("") { it.typedKey.toString() }
         val fuzzyMask = fuzzyMaskFrom(context)
-        val tsv = engine.decodeXiaoheShadow(
+        val diag = engine.decodeXiaoheShadowWithDiag(
             requestRevision = requestRevision,
             touchSeqEncoded = encodedSeq,
             fuzzyMask = fuzzyMask,
             leftContext = CorrectionLeftContext.sanitizeCodePointSuffix(leftContext, 16),
-        ) ?: return null
-        return parseNativeOutput(requestRevision, rawKeys, tsv)
+        )
+        val parsed = diag.rawTsv?.let { parseNativeOutput(requestRevision, rawKeys, it) }
+        return EvaluationWithDiag(shadow = parsed, diag = diag)
     }
 
     private fun recordShadowComparison(baselineTop1: String?, shadow: XiaoheShadowResult) {

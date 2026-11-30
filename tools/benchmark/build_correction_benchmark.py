@@ -20,8 +20,8 @@ from typing import Dict, List, Optional, Set, Tuple
 
 ROOT = Path("/Users/JethroLai/agy-test/vola\u0304re/volare-dev")
 GEN_RIME = ROOT / "app/build/generated/chinese-assets/rime_ice"
-OUT_JSONL = ROOT / "app/src/correctionBench/assets/ime_lab/correction_benchmark_v1.jsonl"
-OUT_MANIFEST = ROOT / "docs/benchmarks/dataset_manifest_v1.json"
+OUT_JSONL = ROOT / "app/src/correctionBench/assets/ime_lab/correction_benchmark_v1.1.jsonl"
+OUT_MANIFEST = ROOT / "docs/benchmarks/correction_benchmark_v1.1_manifest.json"
 
 RNG = random.Random(20261130)
 
@@ -436,11 +436,33 @@ def make_clause_pool(data: dict) -> List[Tuple[str, str, str, str]]:
         ("需要", "重新", "启动应用"), ("选择", "合适", "工具处理"), ("每天", "坚持", "认真练习"),
         ("尽量", "减少", "不必要的错误"), ("市场", "需求", "变化很快"), ("计划", "下周", "正式发布"),
         ("其实", "这个", "并不复杂"), ("重要", "信息", "提前备份"),
+        # v1.1 Curated natural clauses (replacing synthetic Cartesian product templates)
+        ("今天", "晚上", "早点休息"), ("周末", "一起", "吃顿火锅"), ("麻烦", "帮我", "看一下"),
+        ("请问", "明天", "几点开会"), ("我先", "确认", "一下时间"), ("大家", "觉得", "怎么样"),
+        ("功能", "表现", "越来越稳定"), ("键盘", "手感", "特别跟手"), ("系统", "响应", "非常迅速"),
+        ("这个", "版本", "已经修复"), ("刚刚", "已经", "发给你了"), ("记得", "保存", "修改内容"),
+        ("下午", "还要", "继续测试"), ("目前", "进度", "比较理想"), ("先别", "着急", "慢慢来"),
+        ("天气", "预报", "说明天有雨"), ("出门", "记得", "带把雨伞"), ("路上", "开车", "注意安全"),
+        ("刚才", "电话", "一直占线"), ("有空", "时候", "回个消息"), ("不用", "客气", "随时联系"),
+        ("方案", "细节", "还要确认"), ("文档", "内容", "比较清楚"), ("代码", "逻辑", "比较严谨"),
+        ("内存", "占用", "明显降低"), ("电池", "续航", "提升不少"), ("界面", "设计", "简单大方"),
+        ("用户", "反馈", "非常积极"), ("需求", "已经", "全部实现"), ("测试", "环境", "准备好了"),
+        ("今天", "咖啡", "味道不错"), ("中午", "准备", "点什么菜"), ("下午", "一起", "喝杯奶茶"),
+        ("房间", "空调", "温度太低"), ("晚上", "公园", "散散步吧"), ("电影", "评价", "相当不错"),
+        ("音乐", "节奏", "特别舒服"), ("地铁", "早高峰", "特别拥挤"), ("高铁", "车票", "已经买好"),
+        ("酒店", "位置", "交通方便"), ("行李", "已经", "整理完毕"), ("护照", "千万", "别忘记带"),
+        ("老师", "解释", "非常清楚"), ("学生", "作业", "按时提交"), ("医生", "建议", "多喝热水"),
+        ("医院", "挂号", "非常方便"), ("运动", "之后", "记得拉伸"), ("跑步", "锻炼", "增强体质"),
+        ("睡眠", "质量", "非常重要"), ("早睡", "早起", "精神更好"), ("手机", "电量", "已经充满"),
+        ("网络", "信号", "有点不稳定"), ("网页", "加载", "稍微有点慢"), ("视频", "画质", "非常清晰"),
+        ("照片", "色彩", "特别自然"), ("耳机", "音质", "确实不错"), ("快递", "今天", "应该能到"),
+        ("订单", "已经", "确认发货"), ("发票", "抬头", "请核对一下"), ("合同", "条款", "仔细看看"),
+        ("会议", "纪要", "已经整理"), ("项目", "按时", "顺利交付"), ("团队", "配合", "非常默契"),
+        ("问题", "原因", "已经定位"), ("补丁", "已经", "合入主干"), ("分支", "代码", "保持干净"),
+        ("性能", "指标", "达到预期"), ("延迟", "基本", "没有增加"), ("词库", "大小", "显著减小"),
+        ("拼音", "输入", "更加准确"), ("双拼", "打字", "非常省力"), ("候选", "顺序", "比较稳定"),
+        ("苹果", "价格", "最近涨了"), ("超市", "蔬菜", "特别新鲜"), ("厨房", "食材", "准备齐全"),
     ]
-    # Also dynamically pair frequent 2-char subjects + verbs + objects
-    subjects = ["我们", "你们", "他们", "今天", "明天", "昨天", "最近", "现在", "大家", "朋友", "老师", "同事", "医生", "学生", "公司", "团队", "产品", "系统", "手机", "电脑"]
-    verbs = ["需要", "准备", "开始", "打算", "喜欢", "希望", "应该", "可以", "已经", "正在", "继续", "完成", "检查", "确认", "改进", "测试", "解决", "支持", "理解", "开展"]
-    objects = ["工作", "学习", "开发", "功能", "测试", "分析", "讨论", "休息", "出发", "计划", "吃饭", "开会", "合作", "服务", "体验", "效果", "质量", "安全", "管理", "流程"]
 
     clauses: List[Tuple[str, str, str, str]] = []
     seen_texts = set()
@@ -468,16 +490,13 @@ def make_clause_pool(data: dict) -> List[Tuple[str, str, str, str]]:
         if item2:
             clauses.append(item2)
 
-    # Combine additional distinct 3-word sentences up to ~320 unique clauses
-    for s in subjects:
-        for v in verbs:
-            for o in objects:
-                if len(clauses) >= 340:
-                    break
-                if RNG.random() < 0.08:
-                    item = build_seq([s, v, o], "")
-                    if item:
-                        clauses.append(item)
+    # Also include natural multi-word spoken phrases verified from cyime_spoken_phrases.tsv (4-5 chars)
+    for word, py, flypy, w in data["spoken"]:
+        if len(clauses) >= 340:
+            break
+        if len(word) >= 4 and word not in seen_texts:
+            seen_texts.add(word)
+            clauses.append((word, py, flypy, ""))
     return clauses
 
 
@@ -550,8 +569,32 @@ def sample_valid_clean(data: dict, count: int) -> List[dict]:
     samples = []
     used_keys = set()
 
-    # 1. Hard negatives (~160 valid lower-frequency words near higher-frequency neighbors)
-    for word, py, flypy, _w, _rival in data["hard_neg"]:
+    # 1. Explicit curated realistic low/mid-frequency hard negatives near high-frequency neighbors
+    curated_hard_neg = [
+        ("跟手", "gen shou", "gfuz", "分手"),
+        ("增大", "zeng da", "zgda", "更大"),
+    ]
+    for word, py, flypy, rival in curated_hard_neg:
+        if flypy in used_keys:
+            continue
+        used_keys.add(flypy)
+        samples.append({
+            "stratum": "S1_CLEAN_XIAOHE",
+            "error_type": "hard_negative_clean",
+            "left_context": "",
+            "input_keys": flypy,
+            "intended_keys": flypy,
+            "touch_trace": make_clean_trace(flypy, RNG),
+            "intended_output": word,
+            "intended_pinyin": py,
+            "acceptable_top1": [word],
+            "rival_word": rival,
+            "should_correct": False,
+            "must_preserve_original": True,
+        })
+
+    # Additional real hard negatives (~163 valid lower-frequency words near higher-frequency neighbors)
+    for word, py, flypy, _w, rival in data["hard_neg"]:
         if len(samples) >= 165:
             break
         if flypy in used_keys:
@@ -567,6 +610,7 @@ def sample_valid_clean(data: dict, count: int) -> List[dict]:
             "intended_output": word,
             "intended_pinyin": py,
             "acceptable_top1": [word],
+            "rival_word": rival,
             "should_correct": False,
             "must_preserve_original": True,
         })
@@ -1077,19 +1121,97 @@ def assign_splits(samples: List[dict], known_words: Set[str]) -> Tuple[List[dict
     overlap = cal_tokens & hold_tokens
     assert len(overlap) == 0, f"Leakage detected across splits: {list(overlap)[:10]}"
 
+    group_sizes = [len(c) for c in comp_list]
+    largest_idx = 0 if not group_sizes else max(range(len(comp_list)), key=lambda i: len(comp_list[i]))
+    largest_cnt = len(comp_list[largest_idx]) if comp_list else 0
+    group_hist = {
+        "size_1": sum(1 for g in group_sizes if g == 1),
+        "size_2_3": sum(1 for g in group_sizes if 2 <= g <= 3),
+        "size_4_6": sum(1 for g in group_sizes if 4 <= g <= 6),
+        "size_7_10": sum(1 for g in group_sizes if 7 <= g <= 10),
+        "size_11_plus": sum(1 for g in group_sizes if g >= 11),
+    }
+
+    def pct_val(vals: List[int], p: float) -> float:
+        if not vals:
+            return 0.0
+        sv = sorted(vals)
+        i = int(round((len(sv) - 1) * p))
+        return float(sv[min(max(i, 0), len(sv) - 1)])
+
+    def length_stats(subset: List[dict]) -> dict:
+        lens = [len(x["input_keys"]) for x in subset]
+        if not lens:
+            return {}
+        return {
+            "count": len(lens),
+            "min": min(lens),
+            "p50": pct_val(lens, 0.50),
+            "mean": round(sum(lens) / len(lens), 2),
+            "p95": pct_val(lens, 0.95),
+            "max": max(lens),
+            "buckets": {
+                "len_2_4": sum(1 for v in lens if 2 <= v <= 4),
+                "len_5_8": sum(1 for v in lens if 5 <= v <= 8),
+                "len_9_12": sum(1 for v in lens if 9 <= v <= 12),
+                "len_13_plus": sum(1 for v in lens if v >= 13),
+            },
+        }
+
+    def output_granularity(subset: List[dict]) -> dict:
+        words = short_phrases = long_sentences = 0
+        for x in subset:
+            out = x["intended_output"]
+            han_len = len(re.findall(r"[\u4e00-\u9fff]", out))
+            if han_len == 0:
+                words += 1  # ASCII/English brand or word
+            elif han_len <= 3:
+                words += 1
+            elif han_len <= 5:
+                short_phrases += 1
+            else:
+                long_sentences += 1
+        return {
+            "word_le3": words,
+            "short_phrase_4_5": short_phrases,
+            "long_sentence_ge6": long_sentences,
+        }
+
+    err_dist = {}
+    for et in sorted({s["error_type"] for s in samples}):
+        sub_et = [s for s in samples if s["error_type"] == et]
+        err_dist[et] = {
+            "calibration": sum(1 for x in sub_et if x["split"] == "calibration"),
+            "holdout": sum(1 for x in sub_et if x["split"] == "holdout"),
+            "total": len(sub_et),
+        }
+
     stats = {
         "total": n,
         "connected_components": len(comp_list),
         "cross_split_token_overlap": len(overlap),
         "calibration_total": sum(cal_counts.values()),
         "holdout_total": sum(hold_counts.values()),
+        "largest_group": {
+            "group_id": f"grp_{largest_idx:04d}" if comp_list else "",
+            "sample_count": largest_cnt,
+            "pct_of_dataset": round(100.0 * largest_cnt / max(1, n), 2),
+        },
+        "group_size_histogram": group_hist,
         "per_stratum": {
             st: {
                 "calibration": cal_counts[st],
                 "holdout": hold_counts[st],
                 "total": cal_counts[st] + hold_counts[st],
+                "input_length": length_stats([s for s in samples if s["stratum"] == st]),
             }
             for st in sorted({s["stratum"] for s in samples})
+        },
+        "error_type_distribution": err_dist,
+        "granularity_by_split": {
+            "calibration": output_granularity([s for s in samples if s["split"] == "calibration"]),
+            "holdout": output_granularity([s for s in samples if s["split"] == "holdout"]),
+            "overall": output_granularity(samples),
         },
     }
     return samples, stats
@@ -1132,9 +1254,53 @@ def main():
         for s in all_samples:
             f.write(json.dumps(s, ensure_ascii=False) + "\n")
 
+    review_shortlist = []
+    for s in all_samples:
+        if s["stratum"] == "S1_CLEAN_XIAOHE" and s["error_type"] == "hard_negative_clean":
+            if s["intended_output"] in ("跟手", "增大") or len(review_shortlist) < 12:
+                review_shortlist.append({
+                    "id": s["id"],
+                    "stratum": s["stratum"],
+                    "error_type": s["error_type"],
+                    "input_keys": s["input_keys"],
+                    "intended_output": s["intended_output"],
+                    "rival_word": s.get("rival_word", ""),
+                    "split": s["split"],
+                    "reason": "hard_negative_low_freq_vs_high_freq_neighbor",
+                })
+        elif s["stratum"] == "S5_USER_DICT" and s["error_type"] == "user_clean" and sum(1 for r in review_shortlist if r["stratum"] == "S5_USER_DICT") < 6:
+            review_shortlist.append({
+                "id": s["id"],
+                "stratum": s["stratum"],
+                "error_type": s["error_type"],
+                "input_keys": s["input_keys"],
+                "intended_output": s["intended_output"],
+                "split": s["split"],
+                "reason": "synthetic_user_dict_domain_term",
+            })
+        elif s["stratum"] == "S6_EN_MIXED" and s["error_type"] == "mixed_cn_en" and sum(1 for r in review_shortlist if r["stratum"] == "S6_EN_MIXED") < 6:
+            review_shortlist.append({
+                "id": s["id"],
+                "stratum": s["stratum"],
+                "error_type": s["error_type"],
+                "input_keys": s["input_keys"],
+                "intended_output": s["intended_output"],
+                "split": s["split"],
+                "reason": "cn_en_mixed_short_code_preservation",
+            })
+
+    s6_items = [s for s in all_samples if s["stratum"] == "S6_EN_MIXED"]
+    s6_coverage = {
+        "english_brand": sum(1 for x in s6_items if x["error_type"] == "english_brand"),
+        "english_common": sum(1 for x in s6_items if x["error_type"] == "english_common"),
+        "mixed_cn_en": sum(1 for x in s6_items if x["error_type"] == "mixed_cn_en"),
+        "sample_brands": [x["intended_output"] for x in s6_items if x["error_type"] == "english_brand"][:12],
+        "sample_mixed": [x["intended_output"] for x in s6_items if x["error_type"] == "mixed_cn_en"][:12],
+    }
+
     OUT_MANIFEST.parent.mkdir(parents=True, exist_ok=True)
     manifest = {
-        "version": 1,
+        "version": "1.1",
         "seed": 20261130,
         "schema_id": "double_pinyin_flypy",
         "valid_flypy_pairs": len(VALID_PAIRS),
@@ -1143,6 +1309,8 @@ def main():
             {"word": w, "pinyin": p, "flypy": "".join(encode_flypy_syllable(s) or "" for s in p.split()), "weight": wt}
             for w, p, wt in USER_DICT_TERMS
         ],
+        "s6_coverage": s6_coverage,
+        "human_review_shortlist": review_shortlist,
         "split_stats": split_stats,
     }
     OUT_MANIFEST.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

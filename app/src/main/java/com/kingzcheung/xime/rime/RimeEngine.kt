@@ -829,6 +829,23 @@ class RimeEngine {
         }
     }
 
+    /** 设置输入并在同一 engine lock 内递增且返回原子匹配的 [RimeComposition.engineRevision]。 */
+    internal fun setInputAndGetComposition(input: String): RimeComposition? = mutateLocked {
+        if (!isInitialized) return@mutateLocked null
+        if (!nativeHasSession() && !createSession()) return@mutateLocked null
+        val japanese = !nativeIsAsciiMode() && com.kingzcheung.xime.settings.InputProfiles
+            .describe(nativeGetCurrentSchema().orEmpty()).capabilities.japaneseConversion
+        if (!nativeSetInput(if (japanese) canonicalJapaneseRomaji(input) else input)) {
+            return@mutateLocked null
+        }
+        nativeGetComposition().let { result ->
+            result.copy(
+                preedit = displayPreedit(result.input, result.preedit, result.candidates),
+                engineRevision = candidateRevision.get(),
+            )
+        }.also { noteCommit(it.committedText) }
+    }
+
     internal fun saveClearUndo(): Boolean = locked {
         isInitialized && nativeHasSession() && !nativeIsAsciiMode() && nativeSaveClearUndo()
     }
@@ -2234,6 +2251,16 @@ class RimeEngine {
         locked { nativeXiaoheConfigure(beamWidth, maxEdits, touchWeight, exactOverrideBase, fuzzyCost) }
     }
 
+    internal data class XiaoheNativeCallDiag(
+        val requestRevision: Long,
+        val candidateRevisionAtEntry: Long,
+        val lexiconSize: Int,
+        val jniInvoked: Boolean,
+        val staleRejected: Boolean,
+        val normalReturn: Boolean,
+        val rawTsv: String?,
+    )
+
     @androidx.annotation.WorkerThread
     internal fun decodeXiaoheShadow(
         requestRevision: Long,
@@ -2241,12 +2268,68 @@ class RimeEngine {
         fuzzyMask: Int,
         leftContext: String,
         maxResults: Int = 8,
-    ): String? = locked {
-        if (!isInitialized || !nativeHasSession() || !isCandidateRevisionCurrent(requestRevision)) {
-            return@locked null
+    ): String? = decodeXiaoheShadowWithDiag(
+        requestRevision = requestRevision,
+        touchSeqEncoded = touchSeqEncoded,
+        fuzzyMask = fuzzyMask,
+        leftContext = leftContext,
+        maxResults = maxResults,
+    ).rawTsv
+
+    @androidx.annotation.WorkerThread
+    internal fun decodeXiaoheShadowWithDiag(
+        requestRevision: Long,
+        touchSeqEncoded: String,
+        fuzzyMask: Int,
+        leftContext: String,
+        maxResults: Int = 8,
+    ): XiaoheNativeCallDiag = locked {
+        val entryRev = candidateRevision.get()
+        if (!isInitialized || !nativeHasSession()) {
+            return@locked XiaoheNativeCallDiag(
+                requestRevision = requestRevision,
+                candidateRevisionAtEntry = entryRev,
+                lexiconSize = xiaoheLexiconSize,
+                jniInvoked = false,
+                staleRejected = false,
+                normalReturn = false,
+                rawTsv = null,
+            )
+        }
+        if (entryRev != requestRevision) {
+            return@locked XiaoheNativeCallDiag(
+                requestRevision = requestRevision,
+                candidateRevisionAtEntry = entryRev,
+                lexiconSize = xiaoheLexiconSize,
+                jniInvoked = false,
+                staleRejected = true,
+                normalReturn = false,
+                rawTsv = null,
+            )
         }
         val raw = nativeXiaoheDecodeShadow(touchSeqEncoded, fuzzyMask, leftContext, maxResults)
-        if (!isCandidateRevisionCurrent(requestRevision)) null else raw
+        val afterRev = candidateRevision.get()
+        if (afterRev != requestRevision) {
+            return@locked XiaoheNativeCallDiag(
+                requestRevision = requestRevision,
+                candidateRevisionAtEntry = afterRev,
+                lexiconSize = xiaoheLexiconSize,
+                jniInvoked = true,
+                staleRejected = true,
+                normalReturn = false,
+                rawTsv = null,
+            )
+        }
+        val ok = !raw.isNullOrEmpty() && raw.contains("META\t")
+        XiaoheNativeCallDiag(
+            requestRevision = requestRevision,
+            candidateRevisionAtEntry = entryRev,
+            lexiconSize = xiaoheLexiconSize,
+            jniInvoked = true,
+            staleRejected = false,
+            normalReturn = ok,
+            rawTsv = if (ok) raw else null,
+        )
     }
 
     private external fun nativeXiaoheUpdateGeometry(encodedRects: String)
