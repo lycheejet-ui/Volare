@@ -116,6 +116,8 @@ object XiaoheCorrectionEngine {
         val wordSourceLookups: Int,
         val perf: ShadowPerfBreakdownV2,
         val candidates: List<ShadowCandidateV2Kt>,
+        val baseTop1SingleDictEntry: Boolean = false,
+        val baseTop1LexiconLp: Double = -99.0,
     )
 
     data class ShadowMetricsSnapshot(
@@ -491,6 +493,8 @@ object XiaoheCorrectionEngine {
         var dedupPaths = 0
         var dedupCands = 0
         var wsLookups = 0
+        var baseSingleEntry = false
+        var baseLexLp = -99.0
         var perf = ShadowPerfBreakdownV2(0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L)
         val cands = mutableListOf<ShadowCandidateV2Kt>()
         var hasMeta = false
@@ -510,6 +514,10 @@ object XiaoheCorrectionEngine {
                     dedupPaths = cols[7].toIntOrNull() ?: 0
                     dedupCands = cols[8].toIntOrNull() ?: 0
                     wsLookups = cols[9].toIntOrNull() ?: 0
+                    if (cols.size >= 12) {
+                        baseSingleEntry = cols[10] == "1"
+                        baseLexLp = cols[11].toDoubleOrNull() ?: -99.0
+                    }
                 }
                 "PERFV2" -> if (cols.size >= 9) {
                     perf = ShadowPerfBreakdownV2(
@@ -572,6 +580,8 @@ object XiaoheCorrectionEngine {
             wordSourceLookups = wsLookups,
             perf = perf,
             candidates = cands,
+            baseTop1SingleDictEntry = baseSingleEntry,
+            baseTop1LexiconLp = baseLexLp,
         )
     }
 

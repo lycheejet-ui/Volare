@@ -484,4 +484,119 @@ class Phase2cShadowSafetyJvmTest {
             assertEquals(null, m.latestDecision)
         }
     }
+
+    @Test
+    fun `phase2d structural guards protect cohesive long and jianpin base without blocking fragmented bounce typos`() {
+        // 1. Parse METAV2 12-column extension cleanly
+        val metaTsv = "METAV2\t0\t1\t0\t0\t32\t8\t2\t1\t14\t1\t-8.30373\n" +
+            "PERFV2\t620\t150\t220\t30\t12\t180\t10\t18\n" +
+            "CANDV2\t一个\tyi ge\tyi ge\tDUPLICATE_KEY\tDUPLICATE_KEY:r->\t1\t1\t0\tRIME_STATIC_DICT\tCORPUS_EXACT\t14.69\t-7.69\t0\t0\t0\t0\t0\t0\t0\t0\t2.3\t2.95\t0.45\t-7.89\n"
+        val parsed = XiaoheCorrectionEngine.parseShadowV2Output(44L, "yiger", metaTsv)
+        assertNotNull(parsed)
+        assertTrue(parsed!!.baseTop1SingleDictEntry)
+        assertEquals(-8.30373, parsed.baseTop1LexiconLp, 1e-5)
+
+        // 2. Cohesive 3-char dictionary entry ("yiger" -> base "一个人", shadow "一个" DUPLICATE_KEY)
+        val snapYiger = buildSnapshot("yiger", 1L, 44L, listOf("一个人", "依个人"))
+        val decYiger = ShadowCandidateReranker.rerank(
+            ShadowCandidateReranker.ShadowRerankInput(
+                inputKeys = "yiger",
+                baseSnapshot = snapYiger,
+                shadowV2 = parsed,
+                compositionRevision = 1L,
+                candidateRevision = 44L,
+            ),
+        )
+        assertTrue(decYiger.preservedBaseTop1)
+        assertEquals("PRESERVE_COHESIVE_LONG_BASE_AGAINST_SHRINKAGE", decYiger.decisionReason)
+        assertEquals("一个人", decYiger.candidates.first().candidateText)
+
+        // 3. Fragmented non-dictionary base with rapid bounce key ("yikkk" -> base "一块块", shadow "一块") MUST still promote
+        val snapBounce = buildSnapshot("yikkk", 2L, 45L, listOf("一块块", "一块"))
+        val bounceTouch = listOf(
+            TouchProbabilityModel.TouchObservation('y', emptyList(), ikiMs = -1L),
+            TouchProbabilityModel.TouchObservation('i', emptyList(), ikiMs = 130L),
+            TouchProbabilityModel.TouchObservation('k', emptyList(), ikiMs = 120L),
+            TouchProbabilityModel.TouchObservation('k', emptyList(), ikiMs = 35L),
+            TouchProbabilityModel.TouchObservation('k', emptyList(), ikiMs = 42L),
+        )
+        val bounceShadow = XiaoheCorrectionEngine.XiaoheShadowV2Result(
+            candidateRevision = 45L,
+            rawKeys = "yikkk",
+            exactPathValid = false,
+            top1IsCorrection = true,
+            englishGuardTriggered = false,
+            budgetExceeded = false,
+            beamExpansions = 40,
+            prunedPaths = 5,
+            dedupDroppedPaths = 1,
+            dedupDroppedCandidates = 1,
+            wordSourceLookups = 12,
+            perf = dummyPerf(),
+            candidates = listOf(
+                dummyShadowCand("一块", true, "DUPLICATE_KEY", "DUPLICATE_KEY:k->", dummyScore(total = -5.8, cohesion = 0.45)),
+                dummyShadowCand("一块块", true, "OMIT_FINAL_KEY", "OMIT_FINAL_KEY:k->kd", dummyScore(total = -12.3, cohesion = 0.90)),
+            ),
+            baseTop1SingleDictEntry = false,
+            baseTop1LexiconLp = -99.0,
+        )
+        val decBounce = ShadowCandidateReranker.rerank(
+            ShadowCandidateReranker.ShadowRerankInput(
+                inputKeys = "yikkk",
+                baseSnapshot = snapBounce,
+                shadowV2 = bounceShadow,
+                touchObservations = bounceTouch,
+                compositionRevision = 2L,
+                candidateRevision = 45L,
+            ),
+        )
+        assertFalse(decBounce.preservedBaseTop1)
+        assertEquals("PROMOTE_SHADOW_CORRECTION:DUPLICATE_KEY", decBounce.decisionReason)
+        assertEquals("一块", decBounce.candidates.first().candidateText)
+
+        // 4. Jianpin multi-char base exceeding 2*baseCp > L + 1
+        val snapJp = buildSnapshot("rgvng", 3L, 46L, listOf("人工智能", "如果"))
+        val jpShadow = bounceShadow.copy(
+            candidateRevision = 46L,
+            rawKeys = "rgvng",
+            candidates = listOf(dummyShadowCand("如果", true, "DUPLICATE_KEY", "DUPLICATE_KEY:n->", dummyScore(total = -6.0))),
+            baseTop1SingleDictEntry = true,
+            baseTop1LexiconLp = -9.2,
+        )
+        val decJp = ShadowCandidateReranker.rerank(
+            ShadowCandidateReranker.ShadowRerankInput(
+                inputKeys = "rgvng",
+                baseSnapshot = snapJp,
+                shadowV2 = jpShadow,
+                compositionRevision = 3L,
+                candidateRevision = 46L,
+            ),
+        )
+        assertTrue(decJp.preservedBaseTop1)
+        assertEquals("PRESERVE_JIANPIN_LONG_PHRASE_BASE", decJp.decisionReason)
+
+        // 5. 5-key odd prefix cohesive 3-char phrase vs same-length 1-edit competitor
+        val snapOdd = buildSnapshot("womfd", 4L, 47L, listOf("我们的", "我们都"))
+        val oddShadow = bounceShadow.copy(
+            candidateRevision = 47L,
+            rawKeys = "womfd",
+            candidates = listOf(
+                dummyShadowCand("我们都", true, "OMIT_FINAL_KEY", "OMIT_FINAL_KEY:d->dz", dummyScore(total = -8.5)),
+                dummyShadowCand("我们的", true, "OMIT_FINAL_KEY", "OMIT_FINAL_KEY:f->fa", dummyScore(total = -9.9, cohesion = 0.9)),
+            ),
+            baseTop1SingleDictEntry = true,
+            baseTop1LexiconLp = -8.4,
+        )
+        val decOdd = ShadowCandidateReranker.rerank(
+            ShadowCandidateReranker.ShadowRerankInput(
+                inputKeys = "womfd",
+                baseSnapshot = snapOdd,
+                shadowV2 = oddShadow,
+                compositionRevision = 4L,
+                candidateRevision = 47L,
+            ),
+        )
+        assertTrue(decOdd.preservedBaseTop1)
+        assertEquals("PRESERVE_COHESIVE_ODD_PREFIX_PHRASE", decOdd.decisionReason)
+    }
 }

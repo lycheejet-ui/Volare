@@ -114,6 +114,9 @@ internal object ShadowCandidateReranker {
         val baseExactMatch = if (baseTop1Text.isNotEmpty()) {
             exactShadows.firstOrNull { it.text == baseTop1Text }
         } else null
+        val baseAnyShadowMatch = if (baseTop1Text.isNotEmpty()) {
+            validShadow.firstOrNull { it.text == baseTop1Text }
+        } else null
 
         // Determine runtime spatial slip evidence strictly from touch observations.
         val maxAltNeighborLlr = input.touchObservations.maxOfOrNull { obs ->
@@ -123,6 +126,12 @@ internal object ShadowCandidateReranker {
         } ?: -99.0
         val hasOverlapOrFastSwap = input.touchObservations.any { obs ->
             obs.overlapped || (obs.ikiMs in 0L..85L)
+        }
+        val hasAdjacentRepeatKey = (1 until input.inputKeys.length).any { i ->
+            input.inputKeys[i] == input.inputKeys[i - 1]
+        }
+        val hasRapidBounce = hasAdjacentRepeatKey && input.touchObservations.any { obs ->
+            obs.ikiMs in 0L..65L
         }
         val baseHasRimeCorrection = baseTop1Text.isNotEmpty() && input.rimeCorrectionMarks.containsKey(baseTop1Text)
         val baseIsPureHanzi = XiaoheCorrectionEngine.isPureHanziCandidate(baseTop1Text)
@@ -143,6 +152,18 @@ internal object ShadowCandidateReranker {
         val exactStrongGap = bestExactShadow?.let {
             topShadow.score.totalShadowScore - it.score.totalShadowScore
         } ?: 99.0
+        val baseIsCohesiveSingleWord = (shadow.baseTop1SingleDictEntry && shadow.baseTop1LexiconLp >= -12.5) ||
+            (baseAnyShadowMatch != null &&
+                baseCp >= 2 &&
+                baseAnyShadowMatch.score.wordCohesionBonus >= (baseCp - 1) * 0.40 - 0.01 &&
+                baseAnyShadowMatch.score.calibratedLexiconScore >= -12.5)
+        val baseCompetitorGap = baseAnyShadowMatch?.let {
+            topShadow.score.totalShadowScore - it.score.totalShadowScore
+        } ?: if (shadow.baseTop1SingleDictEntry && shadow.baseTop1LexiconLp > -30.0) {
+            topShadow.score.totalShadowScore - (shadow.baseTop1LexiconLp + (baseCp - 1) * 0.45)
+        } else {
+            99.0
+        }
 
         // Evaluate base-candidate preservation guards (strict priority order G1..G4).
         val preserveReason: String? = when {
@@ -192,6 +213,34 @@ internal object ShadowCandidateReranker {
                 corrCp <= 1 &&
                 (!shadow.exactPathValid || exactStrongGap < 5.0) ->
                 "PRESERVE_MULTI_CHAR_BASE_AGAINST_SINGLE_CHAR"
+
+            baseIsPureHanzi &&
+                !baseHasRimeCorrection &&
+                !shadowIsUserOrCell &&
+                baseCp >= 2 &&
+                corrCp < baseCp &&
+                2 * baseCp > input.inputKeys.length + 1 &&
+                (shadow.baseTop1SingleDictEntry || !hasRapidBounce) ->
+                "PRESERVE_JIANPIN_LONG_PHRASE_BASE"
+
+            baseIsPureHanzi &&
+                !baseHasRimeCorrection &&
+                !shadowIsUserOrCell &&
+                baseCp >= 2 &&
+                corrCp < baseCp &&
+                baseIsCohesiveSingleWord &&
+                baseCompetitorGap < (if (hasRapidBounce) 2.0 else 4.5) ->
+                "PRESERVE_COHESIVE_LONG_BASE_AGAINST_SHRINKAGE"
+
+            input.inputKeys.length >= 5 &&
+                input.inputKeys.length % 2 == 1 &&
+                baseIsPureHanzi &&
+                !baseHasRimeCorrection &&
+                !shadowIsUserOrCell &&
+                baseCp >= 3 &&
+                baseIsCohesiveSingleWord &&
+                baseCompetitorGap < EXACT_PATH_MIN_PROMOTE_MARGIN ->
+                "PRESERVE_COHESIVE_ODD_PREFIX_PHRASE"
 
             else -> null
         }

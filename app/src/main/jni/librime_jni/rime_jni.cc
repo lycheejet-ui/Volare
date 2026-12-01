@@ -1054,6 +1054,58 @@ public:
         return rows;
     }
 
+    // Read-only introspection: checks whether Rime's active Top-1 candidate is a full-span
+    // single dictionary entry (Phrase or 1-component Sentence, never a multi-word sentence)
+    // and estimates its calibrated lexicon log-probability on the same scale as WordSource.
+    void baseTop1SingleEntryMeta(
+        const std::string& expected_text,
+        bool* out_single_entry,
+        double* out_calibrated_lp
+    ) {
+        if (out_single_entry) *out_single_entry = false;
+        if (out_calibrated_lp) *out_calibrated_lp = -99.0;
+        if (!rime || !session_id_ || expected_text.empty()) return;
+        auto session = rime::Service::instance().GetSession(static_cast<rime::SessionId>(session_id_));
+        if (!session || session->context()->composition().empty()) return;
+        const auto& seg = session->context()->composition().back();
+        auto menu = seg.menu;
+        if (!menu) return;
+        menu->Prepare(1);
+        if (menu->candidate_count() == 0) return;
+        auto c = menu->GetCandidateAt(0);
+        if (!c || c->text() != expected_text) return;
+        if (c->start() != seg.start || c->end() < seg.end) return;
+
+        auto genuine = rime::Candidate::GetGenuineCandidate(c);
+        const rime::DictEntry* entry = nullptr;
+        if (auto sentence = rime::As<rime::Sentence>(genuine)) {
+            if (sentence->components().size() != 1) return;
+            entry = &sentence->components().front();
+        } else if (auto phrase = rime::As<rime::Phrase>(genuine)) {
+            entry = &phrase->entry();
+        } else {
+            return;
+        }
+        if (!entry) return;
+
+        size_t cp_count = 0;
+        for (unsigned char ch : entry->text) {
+            if ((ch & 0xC0) != 0x80) cp_count++;
+        }
+        const bool is_user = (entry->commit_count > 0 && !inSystemDictionary(entry->text));
+        constexpr double kRimeDictLogShift = 18.420680743952367;  // librime dictionary kS = log(1e8)
+        const double raw_weight = is_user ? entry->weight : (entry->weight + kRimeDictLogShift);
+        const double lp = volare::XiaoheScoreCalibrator::CalibrateLexiconScore(
+            is_user ? volare::XiaoheWordSourceKind::kRimeUserDb
+                    : volare::XiaoheWordSourceKind::kRimeStaticDict,
+            raw_weight,
+            entry->commit_count,
+            std::max<size_t>(1, cp_count)
+        );
+        if (out_single_entry) *out_single_entry = true;
+        if (out_calibrated_lp) *out_calibrated_lp = lp;
+    }
+
     bool selectCandidate(int index) {
         if (!rime || !session_id_) return false;
         return rime->select_candidate_on_current_page(session_id_, index);
@@ -4551,6 +4603,10 @@ Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheDecodeShadowV2(
             rime_top1);
     }
 
+    bool base_top1_single_entry = false;
+    double base_top1_lex_lp = -99.0;
+    Rime::Instance().baseTop1SingleEntryMeta(rime_top1, &base_top1_single_entry, &base_top1_lex_lp);
+
     std::ostringstream oss;
     oss << "METAV2\t" << (out.exact_path_valid ? 1 : 0)
         << "\t" << (out.top1_is_correction ? 1 : 0)
@@ -4560,7 +4616,9 @@ Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheDecodeShadowV2(
         << "\t" << out.pruned_paths
         << "\t" << out.dedup_dropped_paths
         << "\t" << out.dedup_dropped_candidates
-        << "\t" << out.word_source_lookups << "\n";
+        << "\t" << out.word_source_lookups
+        << "\t" << (base_top1_single_entry ? 1 : 0)
+        << "\t" << base_top1_lex_lp << "\n";
     oss << "PERFV2\t" << out.perf.total_us
         << "\t" << out.perf.word_source_lookup_us
         << "\t" << out.perf.lattice_expansion_us
