@@ -11,6 +11,10 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Phase 2E 保守拒绝（ABSTAIN）与 Promotion Gate JVM 单元测试：
@@ -420,5 +424,104 @@ class Phase2eConservativeAbstentionJvmTest {
         assertEquals(ShadowCandidateReranker.DecisionType.PRESERVE_BASE, matchBaseDecision.decisionType)
         assertTrue(matchBaseDecision.preservedBaseTop1)
         assertEquals("PRESERVE_SHADOW_MATCHES_BASE_TOP1", matchBaseDecision.decisionReason)
+    }
+
+    @Test
+    fun `coordinatorCloseDiscardsInFlightResultAndReachesQuiescenceWithoutInterruptingUnsafeJni`() {
+        val started = CountDownLatch(1)
+        val allowFinish = CountDownLatch(1)
+        val sawInterrupted = AtomicBoolean(false)
+        val runnerInvoked = AtomicInteger(0)
+
+        val coordinator = XiaoheShadowCoordinator(
+            currentRevisionProvider = { 10L to 100L },
+            decoderRunner = { task ->
+                runnerInvoked.incrementAndGet()
+                started.countDown()
+                try {
+                    allowFinish.await(2, TimeUnit.SECONDS)
+                } catch (_: InterruptedException) {
+                    sawInterrupted.set(true)
+                }
+                v2(
+                    rev = task.candidateRevision,
+                    rawKeys = task.inputKeys,
+                    candidates = listOf(cand("你好", true, "OMIT_FINAL_KEY", 1)),
+                    exactPathValid = false,
+                ) to false
+            },
+        )
+
+        val submitted = coordinator.submit(
+            XiaoheShadowCoordinator.ShadowTask(
+                appContext = null,
+                engine = null,
+                inputKeys = "nihc",
+                baseSnapshot = snap("nihc", 10L, 100L, listOf("泥耗")),
+                learnedTexts = emptySet(),
+                rimeCorrectionMarks = emptyMap(),
+                observations = emptyList(),
+                leftContext = "",
+                compositionRevision = 10L,
+                candidateRevision = 100L,
+                engineRevision = 100L,
+            )
+        )
+        assertTrue(submitted)
+        assertTrue(started.await(2, TimeUnit.SECONDS))
+
+        coordinator.close()
+        allowFinish.countDown()
+        assertTrue(coordinator.awaitQuiescent(2_000L))
+
+        val metrics = coordinator.snapshotMetrics()
+        assertFalse("close() must not interrupt worker mid-JNI", sawInterrupted.get())
+        assertEquals(1, runnerInvoked.get())
+        assertEquals(0L, metrics.completedCount)
+        assertEquals(0, metrics.activeConcurrency)
+        assertTrue(coordinator.recentDecisions().isEmpty())
+
+        // Idempotent second close and post-close submit rejection
+        coordinator.close()
+        val postCloseSubmit = coordinator.submit(
+            XiaoheShadowCoordinator.ShadowTask(
+                appContext = null,
+                engine = null,
+                inputKeys = "nihc",
+                baseSnapshot = snap("nihc", 11L, 101L, listOf("泥耗")),
+                learnedTexts = emptySet(),
+                rimeCorrectionMarks = emptyMap(),
+                observations = emptyList(),
+                leftContext = "",
+                compositionRevision = 11L,
+                candidateRevision = 101L,
+                engineRevision = 101L,
+            )
+        )
+        assertFalse(postCloseSubmit)
+    }
+
+    @Test
+    fun `lifecycleAuditConfirmsSerializedRimeEnsureSessionAndDestroyLockOrder`() {
+        val rimeEngineSrc = resolveRepoFile("app/src/main/java/com/kingzcheung/xime/rime/RimeEngine.kt").readText()
+        val ensureStart = rimeEngineSrc.indexOf("fun ensureSession(timeoutMs: Long")
+        val ensureEnd = rimeEngineSrc.indexOf("fun isMaintaining(): Boolean")
+        assertTrue(ensureStart > 0 && ensureEnd > ensureStart)
+        val ensureBody = rimeEngineSrc.substring(ensureStart, ensureEnd)
+        assertFalse("ensureSession must not use lockless Thread.sleep(1000) under lock", ensureBody.contains("Thread.sleep(1000)"))
+        assertTrue("ensureSession must acquire lock before checking native session", ensureBody.contains("val state = locked {"))
+
+        val destroyStart = rimeEngineSrc.indexOf("fun destroy() {")
+        val destroyEnd = rimeEngineSrc.indexOf("internal fun restoreUserData")
+        assertTrue(destroyStart > 0 && destroyEnd > destroyStart)
+        val destroyBody = rimeEngineSrc.substring(destroyStart, destroyEnd)
+        assertTrue("destroy must synchronize on initLock before rimeLock", destroyBody.contains("synchronized(initLock)"))
+        assertTrue("destroy must invalidate word source before nativeDestroy", destroyBody.contains("nativeXiaoheInvalidateWordSource()"))
+        assertTrue("destroy must notify RimeConfigHelper on completion", destroyBody.contains("RimeConfigHelper.onEngineDestroyed()"))
+
+        val helperSrc = resolveRepoFile("app/src/main/java/com/kingzcheung/xime/rime/RimeConfigHelper.kt").readText()
+        assertTrue(helperSrc.contains("@Volatile\n    private var preparedInProcess = false"))
+        assertTrue(helperSrc.contains("internal fun onEngineDestroyed()"))
+        RimeConfigHelper.onEngineDestroyed()
     }
 }

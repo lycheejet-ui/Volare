@@ -35,6 +35,7 @@ object RimeConfigHelper {
     private val assetInitializationMutex = kotlinx.coroutines.sync.Mutex()
     
     private val preparationMutex = kotlinx.coroutines.sync.Mutex()
+    @Volatile
     private var preparedInProcess = false
     const val DEPLOYMENT_REVISION = "rime_deployment_revision"
     /** 最近一次部署没过的方案和原因（给设置页、输入法提示用）；空表示上次部署没有问题。 */
@@ -59,6 +60,10 @@ object RimeConfigHelper {
     private fun readyInProcess(context: Context): Boolean =
         preparedInProcess && SettingsPreferences.isDeploymentDone(context) && RimeEngine.isInitialized() &&
             RimeEngine.getInstance().ensureSession(1_000L)
+
+    internal fun onEngineDestroyed() {
+        preparedInProcess = false
+    }
 
     /** 这次要准备的是哪些语言：只看还没编译出来的启用方案，中文早已编译好时不再说「准备中文」。 */
     private fun preparingNotice(context: Context): String {

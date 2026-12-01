@@ -1962,6 +1962,10 @@ public:
     }
 
     void destroy() {
+        if (!initialized_) {
+            return;
+        }
+        initialized_ = false;
         if (rime) {
             if (session_id_) {
                 rime->destroy_session(session_id_);
@@ -1969,7 +1973,6 @@ public:
             }
             rime->finalize();
         }
-        initialized_ = false;
     }
 
     // 读取方案配置中的字符串项（schema + custom.yaml patch 合并后的最终值）

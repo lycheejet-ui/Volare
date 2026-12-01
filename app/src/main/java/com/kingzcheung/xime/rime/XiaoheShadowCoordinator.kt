@@ -5,6 +5,7 @@ import com.kingzcheung.xime.association.TrieAssociationEngine
 import com.kingzcheung.xime.keyboard.TouchProbabilityModel
 import com.kingzcheung.xime.service.CandidateSnapshot
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -77,6 +78,9 @@ internal class XiaoheShadowCoordinator(
 
     @Volatile
     private var closed: Boolean = false
+
+    @Volatile
+    private var activeTaskEngine: RimeEngine? = null
 
     private val pendingSlot = AtomicReference<ShadowTask?>(null)
     private val workerScheduled = AtomicBoolean(false)
@@ -161,8 +165,11 @@ internal class XiaoheShadowCoordinator(
                 val conc = activeWorkers.incrementAndGet()
                 updateMaxConcurrency(conc)
                 val taskT0 = System.nanoTime()
+                activeTaskEngine = task.engine
                 try {
+                    if (closed) break
                     val (shadowV2, nativeStale) = decoderRunner(task)
+                    if (closed) break
                     if (nativeStale || !isStillCurrent(task)) {
                         staleRejectedCount.incrementAndGet()
                         continue
@@ -183,8 +190,8 @@ internal class XiaoheShadowCoordinator(
                             candidateRevision = task.candidateRevision,
                         )
                     )
-                    if (!isStillCurrent(task)) {
-                        staleRejectedCount.incrementAndGet()
+                    if (closed || !isStillCurrent(task)) {
+                        if (!closed) staleRejectedCount.incrementAndGet()
                         continue
                     }
                     val elapsedUs = ((System.nanoTime() - taskT0) / 1000L).coerceAtLeast(0L)
@@ -196,6 +203,7 @@ internal class XiaoheShadowCoordinator(
                     }
                     completedCount.incrementAndGet()
                 } finally {
+                    activeTaskEngine = null
                     activeWorkers.decrementAndGet()
                 }
             }
@@ -254,8 +262,12 @@ internal class XiaoheShadowCoordinator(
     override fun close() {
         closed = true
         pendingSlot.set(null)
-        executor.shutdownNow()
+        activeTaskEngine?.notifyShadowPreempt()
+        executor.shutdown()
     }
+
+    fun awaitQuiescent(timeoutMs: Long = 2_000L): Boolean =
+        executor.awaitTermination(timeoutMs, TimeUnit.MILLISECONDS)
 
     companion object {
         const val MAX_CONCURRENCY = 1

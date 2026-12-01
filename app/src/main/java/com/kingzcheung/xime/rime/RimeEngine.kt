@@ -150,7 +150,9 @@ class RimeEngine {
         fun isModuleRegistered(moduleName: String): Boolean {
             val engine = instance ?: return false
             if (!engine.isInitialized) return false
-            return engine.nativeIsModuleRegistered(moduleName)
+            return engine.locked {
+                if (!engine.isInitialized) false else engine.nativeIsModuleRegistered(moduleName)
+            }
         }
 
         fun setDeploymentCallback(callback: (isDeploying: Boolean, message: String) -> Unit) {
@@ -160,6 +162,10 @@ class RimeEngine {
 
     @Volatile
     private var isInitialized = false
+    @Volatile
+    private var hasActiveNativeSession = false
+    @Volatile
+    private var deployingOrMaintaining = false
     private val initLock = Any()
 
     /**
@@ -179,10 +185,13 @@ class RimeEngine {
     /** 当前会话已完整切过方案时返回它的代号；没有会话、或会话之后被换过时返回 null。 */
     internal fun liveSchemaGeneration(): Long? {
         val generation = sessionGeneration.get()
-        return generation.takeIf { isInitialized && nativeHasSession() && schemaAppliedGeneration == it }
+        return generation.takeIf { isInitialized && hasActiveNativeSession && schemaAppliedGeneration == it }
     }
 
-    private fun createSession(): Boolean = nativeCreateSession().also { if (it) sessionReplaced() }
+    private fun createSession(): Boolean = nativeCreateSession().also {
+        hasActiveNativeSession = it
+        if (it) sessionReplaced()
+    }
     @Volatile
     private var userDataDir: String = ""
     private var sharedDataDir: String = ""
@@ -395,21 +404,27 @@ class RimeEngine {
             synchronized(initLock) {
                 if (!isInitialized) {
                     try {
-                        candidateRevision.incrementAndGet()
-                        phraseReadings = null
-                        mergedEditReading = null
-                        this.userDataDir = userDataDir
-                        this.sharedDataDir = sharedDataDir
-                        nativeInstallSignalHandler(userDataDir)
-                        T9ModelCacheBridge.registerListener { changedPath ->
-                            invalidateT9ModelCache(changedPath)
-                        }
                         notifyDeploymentStatus(true, "正在加载输入法引擎...")
-                        nativeInitialize(userDataDir, sharedDataDir)
-                        mergedAlphabet = null
-                        appliedNeighborMap = null
-                        sessionReplaced()
-                        isInitialized = true
+                        locked {
+                            if (isInitialized) return@locked
+                            candidateRevision.incrementAndGet()
+                            phraseReadings = null
+                            mergedEditReading = null
+                            this.userDataDir = userDataDir
+                            this.sharedDataDir = sharedDataDir
+                            nativeInstallSignalHandler(userDataDir)
+                            T9ModelCacheBridge.registerListener { changedPath ->
+                                invalidateT9ModelCache(changedPath)
+                            }
+                            nativeInitialize(userDataDir, sharedDataDir)
+                            mergedAlphabet = null
+                            appliedNeighborMap = null
+                            auxCode = null
+                            hasActiveNativeSession = false
+                            deployingOrMaintaining = false
+                            sessionReplaced()
+                            isInitialized = true
+                        }
 
                         // 部署后主动触发：为已部署目录中所有 T9 方案打九键特有补丁
                         // （t9 四要素 + 个人词库 packs 兜底），保证第三方九键方案
@@ -432,61 +447,62 @@ class RimeEngine {
 
     fun ensureSession(timeoutMs: Long = 60000L): Boolean {
         if (!isInitialized) return false
-
-        // Quick check without lock — native calls are thread-safe reads
-        if (nativeHasSession() && getAvailableSchemas().isNotEmpty()) return true
-
-        // 等待编译完成（不持有 rimeLock，避免阻塞主线程 UI 操作）
-        var waited = 0L
-        while (nativeIsMaintaining() && waited < timeoutMs) {
+        val deadlineNs = System.nanoTime() + timeoutMs.coerceAtLeast(0L) * 1_000_000L
+        while (true) {
+            if (!isInitialized) return false
+            val state = locked {
+                if (!isInitialized) {
+                    -1
+                } else if (nativeIsMaintaining()) {
+                    deployingOrMaintaining = true
+                    0
+                } else {
+                    deployingOrMaintaining = false
+                    if (!nativeHasSession()) {
+                        createSession()
+                    }
+                    val hasSess = nativeHasSession()
+                    hasActiveNativeSession = hasSess
+                    if (hasSess && (nativeGetAvailableSchemas()?.isNotEmpty() == true)) 1 else 0
+                }
+            }
+            if (state == 1) return true
+            if (state == -1) return false
+            if (System.nanoTime() >= deadlineNs) break
             try {
-                Thread.sleep(1000)
+                Thread.sleep(50L)
             } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
                 return false
             }
-            waited += 1000
         }
-
-        locked {
-            waited = 0L
-            while (waited < timeoutMs) {
-                if (!nativeHasSession()) {
-                    createSession()
-                }
-                if (getAvailableSchemas().isNotEmpty()) {
-                    return true
-                }
-                try {
-                    Thread.sleep(1000)
-                } catch (_: InterruptedException) {
-                    return false
-                }
-                waited += 1000
-            }
-            FileLogger.w(TAG, "ensureSession: schemas not available after ${timeoutMs}ms, deployment may still be running")
-            return false
-        }
+        FileLogger.w(TAG, "ensureSession: schemas not available after ${timeoutMs}ms, deployment may still be running")
+        return false
     }
 
     fun isMaintaining(): Boolean {
-        return nativeIsMaintaining()
+        if (!isInitialized) return false
+        return tryLocked(deployingOrMaintaining) {
+            if (!isInitialized) false else nativeIsMaintaining().also { deployingOrMaintaining = it }
+        }
     }
 
     /** 引擎是否繁忙（维护中或 rimeLock 被占用）：非阻塞探测，供 UI 立即反馈使用。 */
     fun isEngineBusy(): Boolean {
-        return nativeIsMaintaining() || rimeLock.isLocked
+        return isInitialized && (deployingOrMaintaining || rimeLock.isLocked)
     }
 
     fun getCurrentSchema(): String {
-        if (!nativeHasSession()) return ""
+        if (!isInitialized) return ""
         return tryLocked("") {
-            nativeGetCurrentSchema() ?: ""
+            if (!isInitialized || !nativeHasSession()) "" else nativeGetCurrentSchema() ?: ""
         }
     }
 
     fun processKey(keycode: Int, mask: Int): Boolean {
         if (!isInitialized) return false
         return tryMutating(false) {
+            if (!isInitialized) return@tryMutating false
             if (!nativeHasSession() && !createSession()) return@tryMutating false
             enforceAsciiWidth()
             nativeProcessKey(keycode, mask)
@@ -496,6 +512,7 @@ class RimeEngine {
     fun processKeyAndGetResult(keycode: Int, mask: Int): RimeProcessResult {
         if (!isInitialized) return RimeProcessResult(false, "", "", "", emptyArray(), false, false, false)
         return tryMutating(RimeProcessResult(false, "", "", "", emptyArray(), false, false, false)) {
+            if (!isInitialized) return@tryMutating RimeProcessResult(false, "", "", "", emptyArray(), false, false, false)
             if (!nativeHasSession() && !createSession())
                 return@tryMutating RimeProcessResult(false, "", "", "", emptyArray(), false, false, false)
             enforceAsciiWidth()
@@ -548,20 +565,23 @@ class RimeEngine {
         // 释放旧 translations）并发会导致悬空 → ScriptTranslation::Peek 空指针崩溃。
         // 部署/编译持锁期间拿不到锁直接返回空结果（不进 native），避免阻塞调用线程。
         return tryLocked(RimeProcessResult(false, "", "", "", emptyArray(), false, false, false)) {
-            withDisplayPreedit(nativeGetProcessResult(processed))
+            if (!isInitialized || !nativeHasSession()) RimeProcessResult(false, "", "", "", emptyArray(), false, false, false)
+            else withDisplayPreedit(nativeGetProcessResult(processed))
         }
     }
 
     fun getCandidates(): Array<String> {
+        if (!isInitialized) return emptyArray()
         return tryLocked(emptyArray()) {
-            if (!nativeHasSession()) return@tryLocked emptyArray()
+            if (!isInitialized || !nativeHasSession()) return@tryLocked emptyArray()
             nativeGetCandidates() ?: emptyArray()
         }
     }
 
     fun getCandidatesWithComments(): Array<RimeCandidate> {
+        if (!isInitialized) return emptyArray()
         return tryLocked(emptyArray()) {
-            if (!nativeHasSession()) return@tryLocked emptyArray()
+            if (!isInitialized || !nativeHasSession()) return@tryLocked emptyArray()
             val rawCandidates = nativeGetCandidatesWithComments() ?: emptyArray()
             rawCandidates.map { pair ->
                 RimeCandidate(
@@ -577,8 +597,9 @@ class RimeEngine {
      * @param maxCount 收集上限，防御超大列表
      */
     fun getAllCandidates(maxCount: Int = 500): Array<RimeCandidate> {
+        if (!isInitialized) return emptyArray()
         return tryLocked(emptyArray()) {
-            if (!nativeHasSession()) return@tryLocked emptyArray()
+            if (!isInitialized || !nativeHasSession()) return@tryLocked emptyArray()
             val rawCandidates = nativeGetAllCandidates(maxCount) ?: emptyArray()
             rawCandidates.map { pair ->
                 RimeCandidate(
@@ -693,8 +714,9 @@ class RimeEngine {
     }
 
     fun getInput(): String {
+        if (!isInitialized) return ""
         return tryLocked("") {
-            nativeGetInput() ?: ""
+            if (!isInitialized || !nativeHasSession()) "" else (nativeGetInput() ?: "")
         }
     }
 
@@ -705,7 +727,9 @@ class RimeEngine {
      * 是 T9 路径 updateUI 的首选查询接口，可替代多次独立 JNI 调用。
      */
     fun getComposition(): RimeComposition {
+        if (!isInitialized) return RimeComposition("", "", "", emptyArray(), false, false, false)
         return tryLocked(RimeComposition("", "", "", emptyArray(), false, false, false)) {
+            if (!isInitialized || !nativeHasSession()) return@tryLocked RimeComposition("", "", "", emptyArray(), false, false, false)
             nativeGetComposition().let { result -> result.copy(preedit = displayPreedit(
                 result.input, result.preedit, result.candidates), engineRevision = candidateRevision.get()) }
                 .also { noteCommit(it.committedText) }
@@ -713,8 +737,9 @@ class RimeEngine {
     }
 
     fun selectCandidate(index: Int): Boolean {
+        if (!isInitialized) return false
         return tryMutating(false) {
-            if (!nativeHasSession()) return@tryMutating false
+            if (!isInitialized || !nativeHasSession()) return@tryMutating false
             nativeSelectCandidate(index)
         }
     }
@@ -724,8 +749,9 @@ class RimeEngine {
      * 候选展开页本地分页点选走此接口：本地页内索引 + 页偏移 = 全局索引。
      */
     fun selectCandidateByGlobalIndex(index: Int): Boolean {
+        if (!isInitialized) return false
         return tryMutating(false) {
-            if (!nativeHasSession()) return@tryMutating false
+            if (!isInitialized || !nativeHasSession()) return@tryMutating false
             nativeSelectCandidateByGlobalIndex(index)
         }
     }
@@ -737,8 +763,9 @@ class RimeEngine {
      * @param index 当前页内的候选索引
      */
     fun deleteCandidateOnCurrentPage(index: Int): Boolean {
+        if (!isInitialized) return false
         return tryMutating(false) {
-            if (!nativeHasSession()) return@tryMutating false
+            if (!isInitialized || !nativeHasSession()) return@tryMutating false
             nativeDeleteCandidateOnCurrentPage(index)
         }
     }
@@ -748,54 +775,61 @@ class RimeEngine {
      * 供候选展开页本地分页长按删除自造词。
      */
     fun deleteCandidateByGlobalIndex(index: Int): Boolean {
+        if (!isInitialized) return false
         return tryMutating(false) {
-            if (!nativeHasSession()) return@tryMutating false
+            if (!isInitialized || !nativeHasSession()) return@tryMutating false
             nativeDeleteCandidateByGlobalIndex(index)
         }
     }
 
     fun pageDown(): Boolean {
+        if (!isInitialized) return false
         return tryMutating(false) {
-            if (!nativeHasSession()) return@tryMutating false
+            if (!isInitialized || !nativeHasSession()) return@tryMutating false
             nativePageDown()
         }
     }
 
     fun pageUp(): Boolean {
+        if (!isInitialized) return false
         return tryMutating(false) {
-            if (!nativeHasSession()) return@tryMutating false
+            if (!isInitialized || !nativeHasSession()) return@tryMutating false
             nativePageUp()
         }
     }
 
     fun hasNextPage(): Boolean {
+        if (!isInitialized) return false
         return tryLocked(false) {
-            if (!nativeHasSession()) return@tryLocked false
+            if (!isInitialized || !nativeHasSession()) return@tryLocked false
             nativeHasNextPage()
         }
     }
 
     fun hasPrevPage(): Boolean {
+        if (!isInitialized) return false
         return tryLocked(false) {
-            if (!nativeHasSession()) return@tryLocked false
+            if (!isInitialized || !nativeHasSession()) return@tryLocked false
             nativeHasPrevPage()
         }
     }
 
     fun commit(): String {
+        if (!isInitialized) return ""
         return tryMutating("") {
-            (nativeCommit() ?: "").also(::noteCommit)
+            if (!isInitialized || !nativeHasSession()) "" else (nativeCommit() ?: "").also(::noteCommit)
         }
     }
 
     /** 用户取消输入从后台按键队列调用：等待引擎锁，不能把清空操作静默丢掉。 */
     internal fun clearQueuedComposition() = mutateLocked {
-        if (nativeHasSession()) nativeClearComposition()
+        if (isInitialized && nativeHasSession()) nativeClearComposition()
     }
 
     fun clearComposition() {
-        if (!nativeHasSession()) return
+        if (!isInitialized) return
         tryMutating(Unit) {
+            if (!isInitialized || !nativeHasSession()) return@tryMutating
             nativeClearComposition()
         }
     }
@@ -807,16 +841,17 @@ class RimeEngine {
      * zhishaoyao, Enter, then 64 showed zhi'qian'yao'ni). [t9] clears that state too.
      */
     internal fun endQueuedComposition(t9: Boolean) = mutateLocked {
-        if (!nativeHasSession()) return@mutateLocked
-        if (t9 && isInitialized) nativeT9ClearComposition(1)
+        if (!isInitialized || !nativeHasSession()) return@mutateLocked
+        if (t9) nativeT9ClearComposition(1)
         nativeClearComposition()
     }
 
     /** [endQueuedComposition] for Main-thread callers: skipped, like [clearComposition], while the engine is busy. */
     fun endComposition(t9: Boolean) {
-        if (!nativeHasSession()) return
+        if (!isInitialized) return
         tryMutating(Unit) {
-            if (t9 && isInitialized) nativeT9ClearComposition(1)
+            if (!isInitialized || !nativeHasSession()) return@tryMutating
+            if (t9) nativeT9ClearComposition(1)
             nativeClearComposition()
         }
     }
@@ -834,6 +869,7 @@ class RimeEngine {
     fun setInput(input: String): Boolean {
         if (!isInitialized) return false
         return tryMutating(false) {
+            if (!isInitialized) return@tryMutating false
             if (!nativeHasSession() && !createSession()) return@tryMutating false
             val japanese = !nativeIsAsciiMode() && com.kingzcheung.xime.settings.InputProfiles
                 .describe(nativeGetCurrentSchema().orEmpty()).capabilities.japaneseConversion
@@ -1126,8 +1162,10 @@ class RimeEngine {
     }
 
     fun getOption(option: String): Boolean {
-        if (!nativeHasSession()) return false
-        return nativeGetOption(option)
+        if (!isInitialized) return false
+        return tryLocked(false) {
+            if (!isInitialized || !nativeHasSession()) false else nativeGetOption(option)
+        }
     }
 
     fun setPageSize(schemaId: String, pageSize: Int) {
@@ -1206,20 +1244,35 @@ class RimeEngine {
 
     fun startMaintenance(full: Boolean): Boolean {
         if (!isInitialized) return false
-        mutateLocked {
-            sessionReplaced()
-            return nativeStartMaintenance(full)
+        return mutateLocked {
+            if (!isInitialized) return@mutateLocked false
+            deployingOrMaintaining = true
+            try {
+                nativeStartMaintenance(full)
+            } finally {
+                deployingOrMaintaining = isInitialized && nativeIsMaintaining()
+                hasActiveNativeSession = isInitialized && nativeHasSession()
+                sessionReplaced()
+            }
         }
     }
 
     fun deploy(): Boolean {
         if (!isInitialized) return false
-        mutateLocked {
+        return mutateLocked {
+            if (!isInitialized) return@mutateLocked false
+            deployingOrMaintaining = true
             // 部署前确保 T9 补丁（含个人词库 packs 确定性名）已写入，
             // 部署时 librime 才会编译对应的 user_<schemaId>.table.bin。
             // 幂等：补丁已就位时 native 侧直接 skip，开销极小。
             ensureT9SchemaPatchesForDeployedSchemas(userDataDir)
-            try { return nativeDeploy() } finally { sessionReplaced() }
+            try {
+                nativeDeploy()
+            } finally {
+                deployingOrMaintaining = false
+                hasActiveNativeSession = isInitialized && nativeHasSession()
+                sessionReplaced()
+            }
         }
     }
 
@@ -1231,22 +1284,29 @@ class RimeEngine {
      */
     fun deployIncremental(): Boolean {
         if (!isInitialized) return false
-        mutateLocked {
-            ensureT9SchemaPatchesForDeployedSchemas(userDataDir)
-            // 先关掉会话再维护：会话开着时 librime 按缓存里的旧方案列表编译，刚打开的方案这一遍编不进去（11-15 首道双拼）。
-            nativeReleaseSessionForMaintenance()
-            if (!nativeStartMaintenance(false)) {
-                FileLogger.w(TAG, "deployIncremental: startMaintenance returned false, falling back to full deploy")
-                try { nativeReloadSessionAfterMaintenance() } finally { sessionReplaced() }
-                return false
+        return mutateLocked {
+            if (!isInitialized) return@mutateLocked false
+            deployingOrMaintaining = true
+            try {
+                ensureT9SchemaPatchesForDeployedSchemas(userDataDir)
+                // 先关掉会话再维护：会话开着时 librime 按缓存里的旧方案列表编译，刚打开的方案这一遍编不进去（11-15 首道双拼）。
+                nativeReleaseSessionForMaintenance()
+                if (!nativeStartMaintenance(false)) {
+                    FileLogger.w(TAG, "deployIncremental: startMaintenance returned false, falling back to full deploy")
+                    return@mutateLocked nativeReloadSessionAfterMaintenance()
+                }
+                // A slow native worker still owns build/. Wait before reloading or falling back.
+                nativeJoinMaintenance()
+                // 维护完成后更新 last_build_time，避免下次启动增量检测误判需重编译
+                nativeUpdateLastBuildTime()
+                // Existing sessions retain compiled ConfigData through strong references.
+                // New files alone do not refresh their translators or candidate caches.
+                nativeReloadSessionAfterMaintenance()
+            } finally {
+                deployingOrMaintaining = false
+                hasActiveNativeSession = isInitialized && nativeHasSession()
+                sessionReplaced()
             }
-            // A slow native worker still owns build/. Wait before reloading or falling back.
-            nativeJoinMaintenance()
-            // 维护完成后更新 last_build_time，避免下次启动增量检测误判需重编译
-            nativeUpdateLastBuildTime()
-            // Existing sessions retain compiled ConfigData through strong references.
-            // New files alone do not refresh their translators or candidate caches.
-            try { return nativeReloadSessionAfterMaintenance() } finally { sessionReplaced() }
         }
     }
 
@@ -1257,13 +1317,19 @@ class RimeEngine {
      */
     fun deploySchemaListChange(added: List<String>): Boolean {
         if (!isInitialized) return false
-        mutateLocked {
+        return mutateLocked {
+            if (!isInitialized) return@mutateLocked false
+            deployingOrMaintaining = true
             ensureT9SchemaPatchesForDeployedSchemas(userDataDir)
             try {
                 val done = nativeDeploySchemaListChange(added.toTypedArray())
                 if (done) nativeUpdateLastBuildTime()
-                return done
-            } finally { sessionReplaced() }
+                done
+            } finally {
+                deployingOrMaintaining = false
+                hasActiveNativeSession = isInitialized && nativeHasSession()
+                sessionReplaced()
+            }
         }
     }
 
@@ -1311,19 +1377,26 @@ class RimeEngine {
     }
 
     fun getAvailableSchemas(): Array<String> {
-        return nativeGetAvailableSchemas() ?: emptyArray()
+        if (!isInitialized) return emptyArray()
+        return locked {
+            if (!isInitialized) emptyArray() else (nativeGetAvailableSchemas() ?: emptyArray())
+        }
     }
 
     /** 读取方案配置字符串项（librime 解析，含 custom.yaml patch 合并后的最终值）。 */
     fun getSchemaString(schemaId: String, key: String): String? {
         if (!isInitialized) return null
-        return nativeGetSchemaString(schemaId, key)
+        return locked {
+            if (!isInitialized) null else nativeGetSchemaString(schemaId, key)
+        }
     }
 
     /** 读取方案配置列表项（librime 解析，含 custom.yaml patch 合并后的最终值）。 */
     fun getSchemaList(schemaId: String, key: String): List<String> {
         if (!isInitialized) return emptyList()
-        return nativeGetSchemaList(schemaId, key)?.toList() ?: emptyList()
+        return locked {
+            if (!isInitialized) emptyList() else (nativeGetSchemaList(schemaId, key)?.toList() ?: emptyList())
+        }
     }
 
     /** 读取方案自带 translator.packs 中声明的个人词库名。 */
@@ -1401,25 +1474,25 @@ class RimeEngine {
     /** 读取 user.yaml 用户状态字符串（如 var/previously_selected_schema）。 */
     fun getUserConfigString(key: String): String? {
         if (!isInitialized) return null
-        return nativeGetUserConfigString(key)
+        return locked { if (!isInitialized) null else nativeGetUserConfigString(key) }
     }
 
     /** 读取 user.yaml 用户状态布尔值（如 var/option/ascii_mode）。 */
     fun getUserConfigBool(key: String): Boolean {
         if (!isInitialized) return false
-        return nativeGetUserConfigBool(key)
+        return locked { if (!isInitialized) false else nativeGetUserConfigBool(key) }
     }
 
     /** 写 user.yaml 用户状态字符串（auto_save，自动落盘）。 */
     fun setUserConfigString(key: String, value: String) {
         if (!isInitialized) return
-        nativeSetUserConfigString(key, value)
+        locked { if (isInitialized) nativeSetUserConfigString(key, value) }
     }
 
     /** 写 user.yaml 用户状态布尔值（auto_save，自动落盘）。 */
     fun setUserConfigBool(key: String, value: Boolean) {
         if (!isInitialized) return
-        nativeSetUserConfigBool(key, value)
+        locked { if (isInitialized) nativeSetUserConfigBool(key, value) }
     }
 
     /** 运行时切换 JNI verbose 日志（仅 Debug 构建生效，Release 为空操作）。 */
@@ -1430,33 +1503,51 @@ class RimeEngine {
     }
 
     fun destroy() {
-        if (isInitialized) {
+        notifyForegroundPreemptIfNeeded()
+        synchronized(initLock) {
             mutateLocked {
-                nativeDestroy()
-                appliedNeighborMap = null
-                sessionReplaced()
+                if (!isInitialized) return@mutateLocked
+                nativeXiaoheInvalidateWordSource()
                 isInitialized = false
+                hasActiveNativeSession = false
+                deployingOrMaintaining = false
+                appliedNeighborMap = null
+                mergedAlphabet = null
+                auxCode = null
+                xiaoheLexiconSize = 0
+                sessionReplaced()
+                nativeDestroy()
             }
         }
+        RimeConfigHelper.onEngineDestroyed()
     }
 
     /** Explicit restore only: never overwrite an open LevelDB or discard an active composition. */
-    internal fun restoreUserData(restore: () -> Result<Unit>): Result<Unit> = locked {
-        if (isInitialized && (nativeIsMaintaining() || nativeGetInput().orEmpty().isNotEmpty())) {
-            return@locked Result.failure(IllegalStateException("请先结束当前输入，等待词库准备完成后再恢复"))
-        }
-        val restart = isInitialized
-        if (restart) {
-            notifyDeploymentStatus(true, "正在恢复备份…")
-            nativeDestroy()
-            appliedNeighborMap = null
-            sessionReplaced()
-            isInitialized = false
-            candidateRevision.incrementAndGet()
-        }
-        try { restore() }
-        finally {
-            if (restart) initialize(userDataDir, sharedDataDir)
+    internal fun restoreUserData(restore: () -> Result<Unit>): Result<Unit> = synchronized(initLock) {
+        locked {
+            if (isInitialized && (nativeIsMaintaining() || nativeGetInput().orEmpty().isNotEmpty())) {
+                return@locked Result.failure(IllegalStateException("请先结束当前输入，等待词库准备完成后再恢复"))
+            }
+            val restart = isInitialized
+            if (restart) {
+                notifyDeploymentStatus(true, "正在恢复备份…")
+                nativeXiaoheInvalidateWordSource()
+                isInitialized = false
+                hasActiveNativeSession = false
+                deployingOrMaintaining = false
+                appliedNeighborMap = null
+                mergedAlphabet = null
+                auxCode = null
+                xiaoheLexiconSize = 0
+                sessionReplaced()
+                nativeDestroy()
+                candidateRevision.incrementAndGet()
+            }
+            try {
+                restore()
+            } finally {
+                if (restart) initialize(userDataDir, sharedDataDir)
+            }
         }
     }
 
@@ -2214,12 +2305,22 @@ class RimeEngine {
 
     fun deploySchema(schemaId: String): Boolean {
         if (!isInitialized) return false
-        try { return nativeDeploySchema(schemaId) } finally { sessionReplaced() }
+        return mutateLocked {
+            if (!isInitialized) return@mutateLocked false
+            deployingOrMaintaining = true
+            try {
+                nativeDeploySchema(schemaId)
+            } finally {
+                deployingOrMaintaining = false
+                hasActiveNativeSession = isInitialized && nativeHasSession()
+                sessionReplaced()
+            }
+        }
     }
 
     fun updateLastBuildTime() {
         if (!isInitialized) return
-        nativeUpdateLastBuildTime()
+        locked { if (isInitialized) nativeUpdateLastBuildTime() }
     }
 
     @Volatile
@@ -2311,17 +2412,19 @@ class RimeEngine {
     )
 
     internal fun isXiaoheReadyForDecode(): Boolean {
-        if (xiaoheLexiconSize > 0) return true
-        if (!isInitialized || !nativeHasSession()) return false
-        return locked { nativeXiaoheIsReady() }
+        if (xiaoheLexiconSize > 0 && isInitialized) return true
+        if (!isInitialized) return false
+        return locked { isInitialized && nativeHasSession() && nativeXiaoheIsReady() }
     }
 
     internal fun lookupXiaoheWordSource(
         pinyinKey: String,
         maxEntries: Int = 16,
     ): List<WordSourceEntryProjection> {
-        if (!isInitialized || !nativeHasSession() || pinyinKey.isEmpty()) return emptyList()
-        val raw = locked { nativeXiaoheLookupWordSource(pinyinKey, maxEntries) }
+        if (!isInitialized || pinyinKey.isEmpty()) return emptyList()
+        val raw = locked {
+            if (!isInitialized || !nativeHasSession()) "" else nativeXiaoheLookupWordSource(pinyinKey, maxEntries)
+        }
         if (raw.isBlank()) return emptyList()
         return raw.lineSequence()
             .filter { it.isNotBlank() }
@@ -2374,8 +2477,10 @@ class RimeEngine {
     }
 
     internal fun getXiaoheWordSourceStatsJson(): String {
-        if (!isInitialized || !nativeHasSession()) return "{}"
-        return locked { nativeXiaoheGetWordSourceStats() }
+        if (!isInitialized) return "{}"
+        return locked {
+            if (!isInitialized || !nativeHasSession()) "{}" else nativeXiaoheGetWordSourceStats()
+        }
     }
 
     internal fun resetXiaoheWordSourceStats() {
@@ -2477,6 +2582,10 @@ class RimeEngine {
         if (isInitialized && shadowDecodeInFlight.get()) {
             nativeXiaoheNotifyForegroundInput()
         }
+    }
+
+    internal fun notifyShadowPreempt() {
+        notifyForegroundPreemptIfNeeded()
     }
 
     internal fun configureXiaoheShadowV2(
