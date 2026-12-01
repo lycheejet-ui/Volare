@@ -316,6 +316,166 @@ void XiaoheScoreCalibrator::EvaluateWordNgram(
     if (out_next_h1) *out_next_h1 = next1;
 }
 
+bool XiaoheScoreCalibrator::EnsureProjectionNgramIds(
+    const T9NgramModel& model,
+    const WordEntryProjection& projection
+) {
+    const uint64_t inst = model.InstanceId();
+    if (inst != 0 && projection.ngram_model_instance_id == inst) {
+        return projection.ngram_parts_count > 0 &&
+               projection.ngram_parts_count <= WordEntryProjection::kMaxInlineNgramParts;
+    }
+    if (projection.text.empty()) {
+        projection.ngram_model_instance_id = inst;
+        projection.ngram_parts_count = 0;
+        projection.ngram_in_vocab = false;
+        return false;
+    }
+
+    const int32_t wid = model.Id(projection.text);
+    if (wid != T9NgramModel::kUnseen) {
+        projection.ngram_in_vocab = true;
+        projection.ngram_parts[0] = wid;
+        projection.ngram_parts_count = 1;
+        projection.ngram_model_instance_id = inst;
+        return true;
+    }
+
+    std::vector<int32_t> parts;
+    model.Decompose(projection.text, &parts);
+    projection.ngram_in_vocab = false;
+    projection.ngram_model_instance_id = inst;
+    if (parts.empty()) {
+        projection.ngram_parts_count = 0;
+        return false;
+    }
+    if (parts.size() > WordEntryProjection::kMaxInlineNgramParts) {
+        projection.ngram_parts_count = WordEntryProjection::kDecomposeOverflowSentinel;
+        return false;
+    }
+    projection.ngram_parts_count = static_cast<uint8_t>(parts.size());
+    for (size_t i = 0; i < parts.size(); ++i) {
+        projection.ngram_parts[i] = parts[i];
+    }
+    return true;
+}
+
+void XiaoheScoreCalibrator::EvaluateProjectionNgram(
+    const std::shared_ptr<const T9NgramModel>& model,
+    T9NgramModel::LoadState model_state,
+    int32_t h2,
+    int32_t h1,
+    bool sentence_start,
+    const WordEntryProjection& projection,
+    WordScoreComponents* out_components,
+    int32_t* out_next_h2,
+    int32_t* out_next_h1
+) {
+    if (out_next_h2) *out_next_h2 = h1;
+    if (out_next_h1) *out_next_h1 = T9NgramModel::kUnseen;
+    if (!out_components) return;
+
+    const bool ready = (model != nullptr && model_state == T9NgramModel::LoadState::kReady);
+    if (!ready || projection.text.empty()) {
+        out_components->ngram_model_ready = ready;
+        out_components->ngram_in_vocab = false;
+        out_components->ngram_bigram_hit = false;
+        out_components->ngram_trigram_hit = false;
+        out_components->ngram_unigram_score = 0.0;
+        out_components->ngram_bigram_score = 0.0;
+        out_components->ngram_trigram_score = 0.0;
+        return;
+    }
+
+    if (!EnsureProjectionNgramIds(*model, projection)) {
+        if (projection.ngram_parts_count == WordEntryProjection::kDecomposeOverflowSentinel) {
+            EvaluateWordNgram(model, model_state, h2, h1, sentence_start,
+                              projection.text, out_components, out_next_h2, out_next_h1);
+            return;
+        }
+        out_components->ngram_model_ready = true;
+        out_components->ngram_in_vocab = false;
+        out_components->ngram_bigram_hit = false;
+        out_components->ngram_trigram_hit = false;
+        out_components->ngram_unigram_score = 0.0;
+        out_components->ngram_bigram_score = 0.0;
+        out_components->ngram_trigram_score = 0.0;
+        return;
+    }
+
+    const int32_t* parts = projection.ngram_parts;
+    const size_t count = projection.ngram_parts_count;
+
+    out_components->ngram_model_ready = true;
+    out_components->ngram_in_vocab = projection.ngram_in_vocab;
+    out_components->ngram_bigram_hit = false;
+    out_components->ngram_trigram_hit = false;
+    out_components->ngram_unigram_score = 0.0;
+    out_components->ngram_bigram_score = 0.0;
+    out_components->ngram_trigram_score = 0.0;
+
+    int32_t next2 = T9NgramModel::kUnseen;
+    int32_t next1 = T9NgramModel::kUnseen;
+    const double uni = model->ChainSpan(
+        T9NgramModel::kUnseen,
+        T9NgramModel::kUnseen,
+        /*first=*/true,
+        /*sentence_start=*/false,
+        parts,
+        count,
+        &next2,
+        &next1
+    );
+    out_components->ngram_unigram_score = uni;
+
+    double bi_chain = uni;
+    if (h1 != T9NgramModel::kUnseen) {
+        bi_chain = model->ChainSpan(
+            T9NgramModel::kUnseen,
+            h1,
+            /*first=*/false,
+            /*sentence_start=*/false,
+            parts,
+            count,
+            &next2,
+            &next1
+        );
+        out_components->ngram_bigram_score = bi_chain - uni;
+        out_components->ngram_bigram_hit = (parts[0] != T9NgramModel::kUnseen) && model->HasBigram(h1, parts[0]);
+    } else if (sentence_start) {
+        bi_chain = model->ChainSpan(
+            T9NgramModel::kUnseen,
+            T9NgramModel::kUnseen,
+            /*first=*/true,
+            /*sentence_start=*/true,
+            parts,
+            count,
+            &next2,
+            &next1
+        );
+        out_components->ngram_bigram_score = bi_chain - uni;
+        out_components->ngram_bigram_hit = (parts[0] != T9NgramModel::kUnseen) && model->HasBigram(model->Bos(), parts[0]);
+    }
+
+    if (h2 != T9NgramModel::kUnseen && h1 != T9NgramModel::kUnseen) {
+        const double tri_chain = model->ChainSpan(
+            h2,
+            h1,
+            /*first=*/false,
+            /*sentence_start=*/false,
+            parts,
+            count,
+            &next2,
+            &next1
+        );
+        out_components->ngram_trigram_score = tri_chain - bi_chain;
+        out_components->ngram_trigram_hit = (parts[0] != T9NgramModel::kUnseen) && model->HasTrigram(h2, h1, parts[0]);
+    }
+
+    if (out_next_h2) *out_next_h2 = next2;
+    if (out_next_h1) *out_next_h1 = next1;
+}
+
 double XiaoheScoreCalibrator::CombineWordLmScore(
     const WordScoreComponents& c,
     const ScoreCalibrationConfig& cfg

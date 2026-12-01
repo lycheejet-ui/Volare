@@ -403,9 +403,17 @@ void T9NgramModel::Decompose(const std::string& text, std::vector<int32_t>* part
 double T9NgramModel::Chain(int32_t history2, int32_t history, bool first, bool sentence_start,
                            const std::vector<int32_t>& parts, int32_t* last2, int32_t* last,
                            const Pairs* typo_bigrams) const {
+  return ChainSpan(history2, history, first, sentence_start,
+                   parts.data(), parts.size(), last2, last, typo_bigrams);
+}
+
+double T9NgramModel::ChainSpan(int32_t history2, int32_t history, bool first, bool sentence_start,
+                               const int32_t* parts, size_t parts_count,
+                               int32_t* last2, int32_t* last,
+                               const Pairs* typo_bigrams) const {
   double total = 0;
   int32_t a = history2, b = history;
-  for (size_t k = 0; k < parts.size(); ++k) {
+  for (size_t k = 0; k < parts_count; ++k) {
     if (k == 0 && first) {
       total += Start(parts[k], sentence_start);
       a = sentence_start ? Bos() : kUnseen;

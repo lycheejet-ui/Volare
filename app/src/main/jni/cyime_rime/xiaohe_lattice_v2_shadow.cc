@@ -372,26 +372,6 @@ struct ProjectionSpanCache {
     }
 };
 
-struct NgramMemoKey {
-    int32_t h2 = T9NgramModel::kUnseen;
-    int32_t h1 = T9NgramModel::kUnseen;
-    bool bos = false;
-    std::string_view word;
-
-    bool operator==(const NgramMemoKey& o) const noexcept {
-        return h2 == o.h2 && h1 == o.h1 && bos == o.bos && word == o.word;
-    }
-};
-
-struct NgramMemoKeyHash {
-    size_t operator()(const NgramMemoKey& k) const noexcept {
-        uint64_t h = static_cast<uint64_t>(static_cast<uint32_t>(k.h2)) * 0x9e3779b97f4a7c15ULL;
-        h ^= static_cast<uint64_t>(static_cast<uint32_t>(k.h1)) * 0xc2b2ae3d27d4eb4fULL;
-        h ^= (k.bos ? 0x165667b19e3779f9ULL : 0ULL);
-        return static_cast<size_t>(h ^ std::hash<std::string_view>{}(k.word));
-    }
-};
-
 struct NgramMemoVal {
     bool ngram_model_ready = false;
     bool ngram_in_vocab = false;
@@ -404,7 +384,75 @@ struct NgramMemoVal {
     int32_t next_h1 = T9NgramModel::kUnseen;
 };
 
-using NgramTransitionCache = std::unordered_map<NgramMemoKey, NgramMemoVal, NgramMemoKeyHash>;
+// Bounded flat open-addressed integer-keyed transition cache (zero heap node allocations,
+// zero std::string_view hashing). Lives strictly for a single DecodeShadow() invocation.
+struct NgramTransitionCache {
+    static constexpr size_t kCap = 2048;
+    static constexpr size_t kMask = kCap - 1;
+    struct Slot {
+        uint64_t hi = 0;
+        uint64_t lo = 0;
+        bool used = false;
+        NgramMemoVal val;
+    };
+    std::vector<Slot> slots;
+
+    NgramTransitionCache() : slots(kCap) {}
+
+    static inline uint64_t Mix(uint64_t x) noexcept {
+        x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL;
+        x = (x ^ (x >> 27)) * 0x94d049bb133111ebULL;
+        return x ^ (x >> 31);
+    }
+
+    static bool MakeKey(
+        int32_t h2,
+        int32_t h1,
+        bool bos,
+        const WordEntryProjection& proj,
+        uint64_t* out_hi,
+        uint64_t* out_lo
+    ) noexcept {
+        if (proj.ngram_parts_count == 0 || proj.ngram_parts_count > 2) return false;
+        const int32_t p0 = proj.ngram_parts[0];
+        const int32_t p1 = (proj.ngram_parts_count == 2) ? proj.ngram_parts[1] : T9NgramModel::kUnseen;
+        if (p0 < -1 || p0 >= (1 << 24) || p1 < -1 || p1 >= (1 << 24)) return false;
+        *out_hi = (static_cast<uint64_t>(static_cast<uint32_t>(h2)) << 32) |
+                  static_cast<uint64_t>(static_cast<uint32_t>(h1));
+        *out_lo = (proj.ngram_in_vocab ? 1ULL : 0ULL) |
+                  ((bos ? 1ULL : 0ULL) << 1) |
+                  (static_cast<uint64_t>(proj.ngram_parts_count) << 2) |
+                  (static_cast<uint64_t>(static_cast<uint32_t>(p0 + 1)) << 6) |
+                  (static_cast<uint64_t>(static_cast<uint32_t>(p1 + 1)) << 32);
+        return true;
+    }
+
+    const NgramMemoVal* Find(uint64_t hi, uint64_t lo) const noexcept {
+        size_t idx = static_cast<size_t>(Mix(hi ^ Mix(lo))) & kMask;
+        for (size_t probe = 0; probe < 16; ++probe) {
+            const Slot& s = slots[idx];
+            if (!s.used) return nullptr;
+            if (s.hi == hi && s.lo == lo) return &s.val;
+            idx = (idx + 1) & kMask;
+        }
+        return nullptr;
+    }
+
+    void Insert(uint64_t hi, uint64_t lo, const NgramMemoVal& v) noexcept {
+        size_t idx = static_cast<size_t>(Mix(hi ^ Mix(lo))) & kMask;
+        for (size_t probe = 0; probe < 16; ++probe) {
+            Slot& s = slots[idx];
+            if (!s.used || (s.hi == hi && s.lo == lo)) {
+                s.hi = hi;
+                s.lo = lo;
+                s.used = true;
+                s.val = v;
+                return;
+            }
+            idx = (idx + 1) & kMask;
+        }
+    }
+};
 
 DPPathOutcome ScorePathV2(
     const V2PathState& path,
@@ -500,44 +548,48 @@ DPPathOutcome ScorePathV2(
                         int32_t next_h2 = prev_st.last_h1;
                         int32_t next_h1 = T9NgramModel::kUnseen;
                         if (ng_ready) {
-                            const NgramMemoKey nkey{prev_st.last_h2, prev_st.last_h1, seg_bos, std::string_view(proj.text)};
-                            auto ng_it = ngram_cache.find(nkey);
-                            if (ng_it == ngram_cache.end()) {
+                            XiaoheScoreCalibrator::EnsureProjectionNgramIds(*ngram_model, proj);
+                            uint64_t n_hi = 0, n_lo = 0;
+                            const bool cacheable = NgramTransitionCache::MakeKey(
+                                prev_st.last_h2, prev_st.last_h1, seg_bos, proj, &n_hi, &n_lo);
+                            const NgramMemoVal* cached = cacheable ? ngram_cache.Find(n_hi, n_lo) : nullptr;
+                            if (cached == nullptr) {
                                 const auto ng_t0 = std::chrono::steady_clock::now();
-                                XiaoheScoreCalibrator::EvaluateWordNgram(
+                                XiaoheScoreCalibrator::EvaluateProjectionNgram(
                                     ngram_model,
                                     ngram_state,
                                     prev_st.last_h2,
                                     prev_st.last_h1,
                                     seg_bos,
-                                    proj.text,
+                                    proj,
                                     &wsc,
                                     &next_h2,
                                     &next_h1
                                 );
                                 ng_us_path += MicrosSince(ng_t0);
-                                NgramMemoVal val;
-                                val.ngram_model_ready = wsc.ngram_model_ready;
-                                val.ngram_in_vocab = wsc.ngram_in_vocab;
-                                val.ngram_bigram_hit = wsc.ngram_bigram_hit;
-                                val.ngram_trigram_hit = wsc.ngram_trigram_hit;
-                                val.unigram = wsc.ngram_unigram_score;
-                                val.bigram = wsc.ngram_bigram_score;
-                                val.trigram = wsc.ngram_trigram_score;
-                                val.next_h2 = next_h2;
-                                val.next_h1 = next_h1;
-                                ngram_cache.emplace(nkey, val);
+                                if (cacheable) {
+                                    NgramMemoVal val;
+                                    val.ngram_model_ready = wsc.ngram_model_ready;
+                                    val.ngram_in_vocab = wsc.ngram_in_vocab;
+                                    val.ngram_bigram_hit = wsc.ngram_bigram_hit;
+                                    val.ngram_trigram_hit = wsc.ngram_trigram_hit;
+                                    val.unigram = wsc.ngram_unigram_score;
+                                    val.bigram = wsc.ngram_bigram_score;
+                                    val.trigram = wsc.ngram_trigram_score;
+                                    val.next_h2 = next_h2;
+                                    val.next_h1 = next_h1;
+                                    ngram_cache.Insert(n_hi, n_lo, val);
+                                }
                             } else {
-                                const auto& v = ng_it->second;
-                                wsc.ngram_model_ready = v.ngram_model_ready;
-                                wsc.ngram_in_vocab = v.ngram_in_vocab;
-                                wsc.ngram_bigram_hit = v.ngram_bigram_hit;
-                                wsc.ngram_trigram_hit = v.ngram_trigram_hit;
-                                wsc.ngram_unigram_score = v.unigram;
-                                wsc.ngram_bigram_score = v.bigram;
-                                wsc.ngram_trigram_score = v.trigram;
-                                next_h2 = v.next_h2;
-                                next_h1 = v.next_h1;
+                                wsc.ngram_model_ready = cached->ngram_model_ready;
+                                wsc.ngram_in_vocab = cached->ngram_in_vocab;
+                                wsc.ngram_bigram_hit = cached->ngram_bigram_hit;
+                                wsc.ngram_trigram_hit = cached->ngram_trigram_hit;
+                                wsc.ngram_unigram_score = cached->unigram;
+                                wsc.ngram_bigram_score = cached->bigram;
+                                wsc.ngram_trigram_score = cached->trigram;
+                                next_h2 = cached->next_h2;
+                                next_h1 = cached->next_h1;
                             }
                         } else {
                             wsc.ngram_model_ready = false;
@@ -724,7 +776,6 @@ ShadowDecodeOutputV2 ShuangpinLatticeV2ShadowDecoder::DecodeShadow(
     ProjectionSpanCache span_cache;
     span_cache.ptrs.reserve(64);
     NgramTransitionCache ngram_cache;
-    ngram_cache.reserve(128);
 
     double pair_prior_cache[26][26];
     bool pair_prior_computed[26][26];

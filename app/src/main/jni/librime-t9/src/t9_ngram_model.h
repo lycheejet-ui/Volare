@@ -46,6 +46,7 @@ class T9NgramModel {
   int32_t Eos() const { return eos_; }
   uint32_t Words() const { return words_count_; }
   uint32_t Version() const { return version_; }
+  uint64_t InstanceId() const { return instance_id_; }
   // First word of a composition: corpus frequency, or P(word | <s>) if sentence_start.
   double Start(int32_t word, bool sentence_start) const;
   // ln P(word | history). An unseen history backs off to the lower order.
@@ -69,6 +70,9 @@ class T9NgramModel {
   double Chain(int32_t history2, int32_t history, bool first, bool sentence_start,
                const std::vector<int32_t>& parts, int32_t* last2, int32_t* last,
                const Pairs* typo_bigrams = nullptr) const;
+  double ChainSpan(int32_t history2, int32_t history, bool first, bool sentence_start,
+                   const int32_t* parts, size_t parts_count, int32_t* last2, int32_t* last,
+                   const Pairs* typo_bigrams = nullptr) const;
 
  private:
   T9NgramModel() = default;

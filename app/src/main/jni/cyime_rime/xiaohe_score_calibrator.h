@@ -124,6 +124,27 @@ public:
         int32_t* out_next_h1 = nullptr
     );
 
+    // Ensures `projection` holds current model->InstanceId() word IDs (computing once
+    // per projection & model instance), returning true when inline IDs are usable.
+    static bool EnsureProjectionNgramIds(
+        const T9NgramModel& model,
+        const WordEntryProjection& projection
+    );
+
+    // Pre-indexed variant of EvaluateWordNgram avoiding repeated T9NgramModel::Id()
+    // hashing and Decompose() allocations while preserving identical scoring semantics.
+    static void EvaluateProjectionNgram(
+        const std::shared_ptr<const T9NgramModel>& model,
+        T9NgramModel::LoadState model_state,
+        int32_t h2,
+        int32_t h1,
+        bool sentence_start,
+        const WordEntryProjection& projection,
+        WordScoreComponents* out_components,
+        int32_t* out_next_h2 = nullptr,
+        int32_t* out_next_h1 = nullptr
+    );
+
     // Computes non-double-counting combined LM score for a single word entry.
     static double CombineWordLmScore(
         const WordScoreComponents& c,

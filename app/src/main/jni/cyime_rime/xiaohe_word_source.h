@@ -35,6 +35,15 @@ struct WordEntryProjection {
     bool is_user_entry = false;
     std::string source_tag;        // e.g., "rime_ice", "user_cyime_cells_...", "userdb", "host_lexicon"
     uint64_t dict_version_id = 0;
+
+    // Model-instance-scoped pre-indexed T9NgramModel word IDs (invalidated cleanly when
+    // model->InstanceId() changes or when parent WordEntryProjection is evicted/rebuilt).
+    static constexpr uint8_t kMaxInlineNgramParts = 8;
+    static constexpr uint8_t kDecomposeOverflowSentinel = 255;
+    mutable uint64_t ngram_model_instance_id = 0;
+    mutable int32_t ngram_parts[kMaxInlineNgramParts] = {};
+    mutable uint8_t ngram_parts_count = 0;
+    mutable bool ngram_in_vocab = false;
 };
 
 // Encodes a single full-pinyin syllable or space-separated syllable sequence into official
