@@ -35,6 +35,7 @@ data class CapturedSelection(
  * 线性化提交校验阶段的拒绝原因。
  */
 enum class CommitRejectReason {
+    SNAPSHOT_REVISION_PARITY_VIOLATION,
     SCHEMA_MISMATCH,
     CLIPBOARD_STATE_CHANGED,
     COMPOSITION_ENDED,
@@ -86,11 +87,16 @@ internal fun CandidateState.captureSelection(
     expandedCandidate: RimeCandidate? = null,
     activeSchemaId: String = "",
 ): CapturedSelection? {
-    val effectiveSchema = snapshot?.schemaId?.ifEmpty { activeSchemaId } ?: activeSchemaId
+    if (!hasSnapshotRevisionParity()) return null
+    val snap = snapshot
+    val authCompRev = snap?.compositionRevision ?: compositionRevision
+    val authCandRev = snap?.candidateRevision ?: candidateRevision
+    val authEngRev = snap?.engineRevision ?: engineRevision
+    val effectiveSchema = snap?.schemaId?.ifEmpty { activeSchemaId } ?: activeSchemaId
     val resolvedCandidate: UnifiedCandidate = if (expandedCandidate != null) {
         UnifiedCandidate(
             id = CandidateSnapshot.stableId(
-                compositionRevision = compositionRevision,
+                compositionRevision = authCompRev,
                 origin = CandidateOrigin.RIME,
                 type = CandidateType.CHINESE,
                 engineIndex = index,
@@ -104,7 +110,6 @@ internal fun CandidateState.captureSelection(
             engineIndex = index,
         )
     } else {
-        val snap = snapshot
         val fromSnapshot = if (snap != null) {
             if (trigger == SelectionTrigger.SPACE && index == 0) {
                 snap.primaryCandidate() ?: snap.items.firstOrNull()
@@ -121,7 +126,7 @@ internal fun CandidateState.captureSelection(
             val type = act?.type ?: CandidateType.CHINESE
             val engineIdx = act?.engineIndex ?: index
             UnifiedCandidate(
-                id = CandidateSnapshot.stableId(compositionRevision, origin, type, engineIdx, text),
+                id = CandidateSnapshot.stableId(authCompRev, origin, type, engineIdx, text),
                 displayText = text,
                 commitText = act?.commitText?.takeIf { it.isNotEmpty() } ?: text,
                 comment = candidateComments.getOrElse(index) { "" },
@@ -136,12 +141,12 @@ internal fun CandidateState.captureSelection(
     }
 
     return CapturedSelection(
-        snapshotId = snapshot?.snapshotId ?: 0L,
+        snapshotId = snap?.snapshotId ?: 0L,
         schemaId = effectiveSchema,
-        compositionRevision = compositionRevision,
-        candidateRevision = candidateRevision,
-        engineRevision = engineRevision,
-        shadowRevision = snapshot?.shadowRevision ?: 0L,
+        compositionRevision = authCompRev,
+        candidateRevision = authCandRev,
+        engineRevision = authEngRev,
+        shadowRevision = snap?.shadowRevision ?: 0L,
         inputText = inputText,
         slotIndex = index,
         trigger = trigger,
@@ -172,6 +177,19 @@ internal object CandidateCommitProtocol {
         currentSchemaId: String,
         isEngineRevisionCurrent: (Long) -> Boolean,
     ): CommitValidationResult {
+        if (!captured.capturedState.hasSnapshotRevisionParity() || !currentDisplayed.hasSnapshotRevisionParity()) {
+            return CommitValidationResult.Reject(CommitRejectReason.SNAPSHOT_REVISION_PARITY_VIOLATION)
+        }
+        val capSnap = captured.capturedState.snapshot
+        if (capSnap != null && (
+                captured.compositionRevision != capSnap.compositionRevision ||
+                    captured.candidateRevision != capSnap.candidateRevision ||
+                    captured.engineRevision != capSnap.engineRevision
+                )
+        ) {
+            return CommitValidationResult.Reject(CommitRejectReason.SNAPSHOT_REVISION_PARITY_VIOLATION)
+        }
+
         val liveSchema = currentDisplayed.snapshot?.schemaId?.ifEmpty { currentSchemaId } ?: currentSchemaId
         if (captured.schemaId.isNotEmpty() && liveSchema.isNotEmpty() && captured.schemaId != liveSchema) {
             return CommitValidationResult.Reject(CommitRejectReason.SCHEMA_MISMATCH)

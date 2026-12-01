@@ -71,6 +71,17 @@ internal val CandidateState.snapshotId: Long
 internal val CandidateState.schemaId: String
     get() = snapshot?.schemaId.orEmpty()
 
+/**
+ * Revision parity invariant: when [snapshot] is present, [CandidateState]'s top-level
+ * revision fields must match [snapshot]'s immutable revisions exactly.
+ */
+internal fun CandidateState.hasSnapshotRevisionParity(): Boolean {
+    val snap = snapshot ?: return true
+    return snap.compositionRevision == compositionRevision &&
+        snap.candidateRevision == candidateRevision &&
+        snap.engineRevision == engineRevision
+}
+
 /** 同一轮输入周期内，只要输入与会话/方案/轮次版本一致即视为可安全复用或增量追加，不再因异步引擎刷新而丢弃。 */
 internal fun CandidateState.isSameCompositionAs(current: CandidateState): Boolean {
     if (inputText != current.inputText || isShowingRecentClipboard != current.isShowingRecentClipboard) {

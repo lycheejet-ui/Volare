@@ -41,7 +41,53 @@ internal fun isUnicodeCodeInput(input: String) =
 /** 打了数字的 Unicode 码（U2、U26a）：只打字母的 Uber、Ubad 不算，照旧是英文。 */
 internal fun isUnicodeCodeWithDigit(input: String) = isUnicodeCodeInput(input) && input.any { it in '0'..'9' }
 
-internal class ImeKeyRouter(private val service: XimeInputMethodService) {
+internal interface RouterRimeGateway {
+    fun isCandidateRevisionCurrent(revision: Long): Boolean
+    fun selectCandidateMatchingText(
+        preferredIndex: Int,
+        expectedText: String,
+        expectedRevision: Long,
+        global: Boolean = false,
+    ): com.kingzcheung.xime.rime.RimeProcessResult?
+    fun getInput(): String
+    fun getCandidates(): Array<String>
+    fun clearQueuedComposition()
+    fun clearQueuedT9Composition()
+    fun t9MemorizeSelection(text: String): Boolean
+}
+
+private class ServiceRimeGateway(private val service: XimeInputMethodService) : RouterRimeGateway {
+    override fun isCandidateRevisionCurrent(revision: Long): Boolean =
+        service.rimeEngine.isCandidateRevisionCurrent(revision)
+
+    override fun selectCandidateMatchingText(
+        preferredIndex: Int,
+        expectedText: String,
+        expectedRevision: Long,
+        global: Boolean,
+    ): com.kingzcheung.xime.rime.RimeProcessResult? =
+        service.rimeEngine.selectCandidateMatchingText(preferredIndex, expectedText, expectedRevision, global)
+
+    override fun getInput(): String = service.rimeEngine.getInput()
+
+    override fun getCandidates(): Array<String> = service.rimeEngine.getCandidates()
+
+    override fun clearQueuedComposition() {
+        service.rimeEngine.clearQueuedComposition()
+    }
+
+    override fun clearQueuedT9Composition() {
+        service.rimeEngine.clearQueuedT9Composition()
+    }
+
+    override fun t9MemorizeSelection(text: String): Boolean =
+        service.rimeEngine.t9MemorizeSelection(text)
+}
+
+internal class ImeKeyRouter(
+    private val service: XimeInputMethodService,
+    private val rimeGateway: RouterRimeGateway = ServiceRimeGateway(service),
+) {
     private var lastLiteralSpaceAtMs: Long = 0L
     private var lastLiteralSpaceSessionId: Long = -1L
     @Volatile internal var letterNeighbors: Pair<String, String> = "" to ""
@@ -1873,13 +1919,13 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                                         needsUIUpdate = true
                                     }
                                 } else {
-                                    val candidateText = if (service.rimeEngine.selectCandidate(0)) {
-                                        service.rimeEngine.commit()
+                                    val candidateText = commitValidatedPrimaryTextForUnhandledKey(candState, state.currentSchemaId)
+                                    if (candidateText != null) {
+                                        committedText = candidateText + char
+                                        needsUIUpdate = true
                                     } else {
-                                        ""
+                                        return@command
                                     }
-                                    committedText = candidateText + char
-                                    needsUIUpdate = true
                                 }
                             }
                         }
@@ -2444,6 +2490,66 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         }
     }
 
+    /**
+     * Snapshot-validated primary commit helper for unhandled non-letter characters while composing.
+     * Replaces raw index-0 Rime selection: enforces snapshot parity, linearization validation, and
+     * isolates [CandidateOrigin.SHADOW_CORRECTION] from Rime Base index selection.
+     */
+    internal suspend fun commitValidatedPrimaryTextForUnhandledKey(
+        candState: CandidateState,
+        liveSchemaId: String = service.uiState.value.currentSchemaId,
+    ): String? {
+        val primaryIndex = candState.spaceCandidateIndex(service.uiState.value.inputProfile)
+        val captured = candState.captureSelection(
+            index = primaryIndex,
+            trigger = SelectionTrigger.SPACE,
+            activeSchemaId = liveSchemaId,
+        ) ?: return null
+        val validated = CandidateCommitProtocol.validateAtLinearization(
+            captured = captured,
+            currentDisplayed = service.candidateState.value,
+            currentSchemaId = liveSchemaId,
+            isEngineRevisionCurrent = { rev -> rimeGateway.isCandidateRevisionCurrent(rev) },
+        )
+        return when (validated) {
+            is CommitValidationResult.Reject -> {
+                FileLogger.w("InputLatency", "unhandled key primary commit rejected: ${validated.reason.name}")
+                null
+            }
+            is CommitValidationResult.CommitDirect -> {
+                if (validated.origin == CandidateOrigin.SHADOW_CORRECTION) {
+                    val engineHasComposition = rimeGateway.getInput().isNotEmpty() ||
+                        rimeGateway.getCandidates().isNotEmpty()
+                    if (!engineHasComposition) {
+                        FileLogger.w("InputLatency", "unhandled key shadow commit dropped: engine has no composition")
+                        return null
+                    }
+                    rimeGateway.clearQueuedComposition()
+                    com.kingzcheung.xime.keyboard.VolareTouchSession.clear()
+                    validated.candidate.commitText
+                } else {
+                    val engineHasComposition = rimeGateway.getInput().isNotEmpty() ||
+                        rimeGateway.getCandidates().isNotEmpty()
+                    if (engineHasComposition) {
+                        rimeGateway.clearQueuedComposition()
+                    }
+                    com.kingzcheung.xime.keyboard.VolareTouchSession.clear()
+                    validated.candidate.commitText
+                }
+            }
+            is CommitValidationResult.CommitRime -> {
+                val rimeIndex = validated.preferredEngineIndex.takeIf { it >= 0 } ?: primaryIndex
+                val matched = rimeGateway.selectCandidateMatchingText(
+                    preferredIndex = rimeIndex,
+                    expectedText = validated.candidate.commitText,
+                    expectedRevision = validated.expectedEngineRevision,
+                ) ?: return null
+                com.kingzcheung.xime.keyboard.VolareTouchSession.clear()
+                matched.committedText.ifEmpty { validated.candidate.commitText }
+            }
+        }
+    }
+
     suspend fun selectCandidateAsync(
         index: Int,
         expandedCandidate: RimeCandidate? = null,
@@ -2472,7 +2578,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             captured = captured,
             currentDisplayed = displayed,
             currentSchemaId = liveSchemaId,
-            isEngineRevisionCurrent = { rev -> service.rimeEngine.isCandidateRevisionCurrent(rev) },
+            isEngineRevisionCurrent = { rev -> rimeGateway.isCandidateRevisionCurrent(rev) },
         )
         if (validated is CommitValidationResult.Reject) {
             FileLogger.w("InputLatency", "candidate selection dropped: ${validated.reason.name}")
@@ -2504,8 +2610,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                     )
                 }
                 if (validated.origin == CandidateOrigin.SHADOW_CORRECTION) {
-                    val engineHasComposition = service.rimeEngine.getInput().isNotEmpty() ||
-                        service.rimeEngine.getCandidates().isNotEmpty()
+                    val engineHasComposition = rimeGateway.getInput().isNotEmpty() ||
+                        rimeGateway.getCandidates().isNotEmpty()
                     if (!engineHasComposition) {
                         FileLogger.w("InputLatency", "shadow selection dropped: engine has no active composition")
                         return
@@ -2530,8 +2636,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                     replaceComposition = validated.candidate.replaceComposition,
                     emojiRecord = if (validated.candidate.type == CandidateType.EMOJI) validated.candidate.commitText else null,
                 )
-                val engineHasComposition = service.rimeEngine.getInput().isNotEmpty() ||
-                    service.rimeEngine.getCandidates().isNotEmpty()
+                val engineHasComposition = rimeGateway.getInput().isNotEmpty() ||
+                    rimeGateway.getCandidates().isNotEmpty()
                 if (engineHasComposition) {
                     if (directAction.type == CandidateType.EMOJI ||
                         directAction.type == CandidateType.PUNCTUATION ||
@@ -2568,7 +2674,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                 selection = if (isT9) {
                     null
                 } else {
-                    service.rimeEngine.selectCandidateMatchingText(
+                    rimeGateway.selectCandidateMatchingText(
                         preferredIndex = effectiveIndex,
                         expectedText = selectedCandidate,
                         expectedRevision = captured.engineRevision,
@@ -2608,7 +2714,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                 selection = if (isT9) {
                     null
                 } else {
-                    val matched = service.rimeEngine.selectCandidateMatchingText(
+                    val matched = rimeGateway.selectCandidateMatchingText(
                         preferredIndex = validated.preferredEngineIndex.takeIf { it >= 0 } ?: effectiveIndex,
                         expectedText = selectedCandidate,
                         expectedRevision = validated.expectedEngineRevision,
@@ -2826,6 +2932,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                         candidateActions = emptyList(), expandedCandidates = emptyList(),
                         expandedCandidatesLoaded = false, isComposing = false,
                         hasNextPage = false, hasPrevPage = false, isShowingRecentClipboard = false,
+                        snapshot = null,
                     )
                     service.uiState.value = service.uiState.value.copy(
                         t9RightCandidateSelectedCount = 0, t9SelectedCandidatePinyin = ""
@@ -2843,10 +2950,10 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             } },
             accepted = {
                 // Learning failure is diagnostic; it must never undo accepted text.
-                if (it.t9 && it.learnSelection && !service.rimeEngine.t9MemorizeSelection(it.text)) {
+                if (it.t9 && it.learnSelection && !rimeGateway.t9MemorizeSelection(it.text)) {
                     FileLogger.w("ImeKeyRouter", "Selected T9 phrase was committed but learning failed (missing captured code or dictionary write failure)")
                 }
-                if (it.t9) service.rimeEngine.clearQueuedT9Composition() else service.rimeEngine.clearQueuedComposition()
+                if (it.t9) rimeGateway.clearQueuedT9Composition() else rimeGateway.clearQueuedComposition()
             },
         )
     }
@@ -3111,7 +3218,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         }
     }
 
-    private suspend fun selectExpandedEntryAsync(
+    internal suspend fun selectExpandedEntryAsync(
         entry: com.kingzcheung.xime.ui.keyboard.CandidateEntry,
         clickedState: CandidateState,
         t0: Long,
@@ -3128,16 +3235,21 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             return
         }
         if (unified != null && unified.origin == CandidateOrigin.SHADOW_CORRECTION) {
+            if (!clickedState.hasSnapshotRevisionParity()) {
+                CandidateLatencyTracker.recordExpandedClick(t0, false, clickedState.compositionRevision, type)
+                return
+            }
             val liveSchemaId = service.uiState.value.currentSchemaId
+            val authSnap = clickedState.snapshot
             val captured = CapturedSelection(
                 snapshotId = clickedState.snapshotId,
                 schemaId = clickedState.schemaId.ifEmpty { liveSchemaId },
-                compositionRevision = clickedState.compositionRevision,
-                candidateRevision = clickedState.candidateRevision,
-                engineRevision = clickedState.engineRevision,
-                shadowRevision = clickedState.snapshot?.shadowRevision ?: 0L,
+                compositionRevision = authSnap?.compositionRevision ?: clickedState.compositionRevision,
+                candidateRevision = authSnap?.candidateRevision ?: clickedState.candidateRevision,
+                engineRevision = authSnap?.engineRevision ?: clickedState.engineRevision,
+                shadowRevision = authSnap?.shadowRevision ?: 0L,
                 inputText = clickedState.inputText,
-                slotIndex = clickedState.snapshot?.items?.indexOfFirst { it.matchesIdentity(unified) }?.takeIf { it >= 0 } ?: 0,
+                slotIndex = authSnap?.items?.indexOfFirst { it.matchesIdentity(unified) }?.takeIf { it >= 0 } ?: 0,
                 trigger = SelectionTrigger.EXPANDED_TAP,
                 candidate = unified,
                 expandedCandidate = null,
@@ -3147,7 +3259,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                 captured = captured,
                 currentDisplayed = live,
                 currentSchemaId = liveSchemaId,
-                isEngineRevisionCurrent = { rev -> service.rimeEngine.isCandidateRevisionCurrent(rev) },
+                isEngineRevisionCurrent = { rev -> rimeGateway.isCandidateRevisionCurrent(rev) },
             )
             if (validated !is CommitValidationResult.CommitDirect ||
                 validated.origin != CandidateOrigin.SHADOW_CORRECTION
@@ -3155,8 +3267,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                 CandidateLatencyTracker.recordExpandedClick(t0, false, clickedState.compositionRevision, type)
                 return
             }
-            val engineHasComposition = service.rimeEngine.getInput().isNotEmpty() ||
-                service.rimeEngine.getCandidates().isNotEmpty()
+            val engineHasComposition = rimeGateway.getInput().isNotEmpty() ||
+                rimeGateway.getCandidates().isNotEmpty()
             if (!engineHasComposition) {
                 CandidateLatencyTracker.recordExpandedClick(t0, false, clickedState.compositionRevision, type)
                 return
@@ -3214,7 +3326,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             return
         }
         val useGlobal = entry.globalIndex >= clickedState.candidates.size || clickedState.expandedCandidatesLoaded
-        val selection = service.rimeEngine.selectCandidateMatchingText(
+        val selection = rimeGateway.selectCandidateMatchingText(
             preferredIndex = entry.globalIndex,
             expectedText = entry.text,
             expectedRevision = clickedState.engineRevision,

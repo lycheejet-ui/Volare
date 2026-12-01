@@ -227,6 +227,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         currentCandidateRevision = maxOf(currentCandidateRevision, mergedSnapshot.candidateRevision)
         service.candidateState.value = baseline.copy(
             engineRevision = newEngineRevision,
+            compositionRevision = mergedSnapshot.compositionRevision,
             candidateRevision = mergedSnapshot.candidateRevision,
             candidates = mergedSnapshot.items.map { it.displayText },
             candidateComments = mergedSnapshot.items.map { it.comment },
@@ -542,6 +543,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
                         currentCandidateRevision = maxOf(currentCandidateRevision, mergedSnapshot.candidateRevision)
                         service.candidateState.value = current.copy(
                             engineRevision = latestComp.engineRevision,
+                            compositionRevision = mergedSnapshot.compositionRevision,
                             candidateRevision = mergedSnapshot.candidateRevision,
                             candidates = mergedSnapshot.items.map { it.displayText },
                             candidateComments = mergedSnapshot.items.map { it.comment },
