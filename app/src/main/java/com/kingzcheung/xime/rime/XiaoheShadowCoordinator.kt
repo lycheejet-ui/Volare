@@ -1,6 +1,7 @@
 package com.kingzcheung.xime.rime
 
 import android.content.Context
+import com.kingzcheung.xime.association.TrieAssociationEngine
 import com.kingzcheung.xime.keyboard.TouchProbabilityModel
 import com.kingzcheung.xime.service.CandidateSnapshot
 import java.util.concurrent.Executors
@@ -167,6 +168,7 @@ internal class XiaoheShadowCoordinator(
                         continue
                     }
 
+                    val knownEnglish = TrieAssociationEngine.getInstance().containsExactWord(task.inputKeys)
                     val decision = ShadowCandidateReranker.rerank(
                         ShadowCandidateReranker.ShadowRerankInput(
                             inputKeys = task.inputKeys,
@@ -176,6 +178,7 @@ internal class XiaoheShadowCoordinator(
                             shadowV2 = shadowV2,
                             touchObservations = task.observations,
                             leftContext = task.leftContext,
+                            isKnownEnglishWord = knownEnglish,
                             compositionRevision = task.compositionRevision,
                             candidateRevision = task.candidateRevision,
                         )

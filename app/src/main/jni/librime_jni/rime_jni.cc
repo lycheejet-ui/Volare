@@ -1056,25 +1056,58 @@ public:
     }
 
     // Read-only introspection: checks whether Rime's active Top-1 candidate is a full-span
-    // single dictionary entry (Phrase or 1-component Sentence, never a multi-word sentence)
-    // and estimates its calibrated lexicon log-probability on the same scale as WordSource.
+    // single dictionary entry (Phrase or 1-component Sentence, never a multi-word sentence),
+    // estimates its calibrated lexicon log-probability on the same scale as WordSource,
+    // and reports segment span / full-span ASCII presence across the top menu items.
     void baseTop1SingleEntryMeta(
         const std::string& expected_text,
         bool* out_single_entry,
-        double* out_calibrated_lp
+        double* out_calibrated_lp,
+        int* out_top1_span_len = nullptr,
+        int* out_seg_len = nullptr,
+        bool* out_has_full_span_ascii = nullptr
     ) {
         if (out_single_entry) *out_single_entry = false;
         if (out_calibrated_lp) *out_calibrated_lp = -99.0;
-        if (!rime || !session_id_ || expected_text.empty()) return;
+        if (out_top1_span_len) *out_top1_span_len = 0;
+        if (out_seg_len) *out_seg_len = 0;
+        if (out_has_full_span_ascii) *out_has_full_span_ascii = false;
+        if (!rime || !session_id_) return;
         auto session = rime::Service::instance().GetSession(static_cast<rime::SessionId>(session_id_));
         if (!session || session->context()->composition().empty()) return;
         const auto& seg = session->context()->composition().back();
+        const int seg_len = (seg.end >= seg.start) ? static_cast<int>(seg.end - seg.start) : 0;
+        if (out_seg_len) *out_seg_len = seg_len;
         auto menu = seg.menu;
         if (!menu) return;
-        menu->Prepare(1);
-        if (menu->candidate_count() == 0) return;
+        menu->Prepare(12);
+        const size_t cand_count = menu->candidate_count();
+        if (cand_count == 0) return;
+
+        if (out_has_full_span_ascii) {
+            const size_t scan_lim = std::min<size_t>(cand_count, 12);
+            for (size_t i = 0; i < scan_lim; ++i) {
+                auto ci = menu->GetCandidateAt(i);
+                if (!ci) continue;
+                if (ci->start() == seg.start && ci->end() == seg.end) {
+                    const std::string& t = ci->text();
+                    for (unsigned char ch : t) {
+                        if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')) {
+                            *out_has_full_span_ascii = true;
+                            break;
+                        }
+                    }
+                    if (*out_has_full_span_ascii) break;
+                }
+            }
+        }
+
+        if (expected_text.empty()) return;
         auto c = menu->GetCandidateAt(0);
         if (!c || c->text() != expected_text) return;
+        if (out_top1_span_len && c->start() == seg.start && c->end() >= c->start()) {
+            *out_top1_span_len = static_cast<int>(c->end() - c->start());
+        }
         if (c->start() != seg.start || c->end() < seg.end) return;
 
         auto genuine = rime::Candidate::GetGenuineCandidate(c);
@@ -4620,8 +4653,17 @@ Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheDecodeShadowV2(
 
     bool base_top1_single_entry = false;
     double base_top1_lex_lp = -99.0;
+    int base_top1_span_len = 0;
+    int base_seg_len = 0;
+    bool base_has_full_span_ascii = false;
     if (!out.preempted) {
-        Rime::Instance().baseTop1SingleEntryMeta(rime_top1, &base_top1_single_entry, &base_top1_lex_lp);
+        Rime::Instance().baseTop1SingleEntryMeta(
+            rime_top1,
+            &base_top1_single_entry,
+            &base_top1_lex_lp,
+            &base_top1_span_len,
+            &base_seg_len,
+            &base_has_full_span_ascii);
     }
 
     std::ostringstream oss;
@@ -4636,7 +4678,10 @@ Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheDecodeShadowV2(
         << "\t" << out.word_source_lookups
         << "\t" << (base_top1_single_entry ? 1 : 0)
         << "\t" << base_top1_lex_lp
-        << "\t" << (out.preempted ? 1 : 0) << "\n";
+        << "\t" << (out.preempted ? 1 : 0)
+        << "\t" << base_top1_span_len
+        << "\t" << base_seg_len
+        << "\t" << (base_has_full_span_ascii ? 1 : 0) << "\n";
     oss << "PERFV2\t" << out.perf.total_us
         << "\t" << out.perf.word_source_lookup_us
         << "\t" << out.perf.lattice_expansion_us

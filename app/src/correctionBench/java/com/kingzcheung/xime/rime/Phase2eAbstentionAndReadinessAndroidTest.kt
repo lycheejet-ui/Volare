@@ -234,14 +234,8 @@ class Phase2eAbstentionAndReadinessAndroidTest {
         )
     }
 
-    private fun inferDecisionTypeName(decision: ShadowCandidateReranker.ShadowRerankDecision): String {
-        val reason = decision.decisionReason
-        return when {
-            reason.startsWith("ABSTAIN") -> "ABSTAIN"
-            !decision.preservedBaseTop1 -> "PROMOTE"
-            else -> "PRESERVE_BASE"
-        }
-    }
+    private fun inferDecisionTypeName(decision: ShadowCandidateReranker.ShadowRerankDecision): String =
+        decision.decisionType.name
 
     private fun aggregateRows(sub: List<EvalRow>): JSONObject {
         val n = sub.size.coerceAtLeast(1)
@@ -439,10 +433,15 @@ class Phase2eAbstentionAndReadinessAndroidTest {
             .put("base_non_empty", row.baseNonEmpty)
             .put("base_top1_single_entry", sv2?.baseTop1SingleDictEntry == true)
             .put("base_top1_lexicon_lp", sv2?.baseTop1LexiconLp ?: -99.0)
+            .put("base_top1_span_len", sv2?.baseTop1SpanLen ?: -1)
+            .put("base_seg_len", sv2?.baseSegLen ?: -1)
+            .put("base_has_full_span_ascii", sv2?.baseHasFullSpanAscii == true)
             .put("touch_max_alt_llr", maxAltLlr)
             .put("touch_overlap_or_fast_swap", hasOverlapOrFastSwap)
             .put("touch_rapid_bounce", hasRapidBounce)
             .put("base_exact_in_shadow", exactMatchInShadow != null)
+            .put("per_char_lexicon_lp", row.decision.gateEvaluation?.perCharLexiconLp ?: JSONObject.NULL)
+            .put("runner_up_margin", row.decision.gateEvaluation?.runnerUpMargin ?: JSONObject.NULL)
             .put("decision_reason", row.decisionReason)
             .put("decision_type", row.decisionTypeName)
 
@@ -591,6 +590,7 @@ class Phase2eAbstentionAndReadinessAndroidTest {
                     val corrMarks = baseRime.filter { CorrectionMarks.isValidMarks(it.correction) }
                         .associate { it.text to it.correction }
 
+                    val knownEnglish = englishTrie.containsExactWord(s.inputKeys)
                     val decision = ShadowCandidateReranker.rerank(
                         ShadowCandidateReranker.ShadowRerankInput(
                             inputKeys = s.inputKeys,
@@ -600,6 +600,7 @@ class Phase2eAbstentionAndReadinessAndroidTest {
                             shadowV2 = sv2,
                             touchObservations = obs,
                             leftContext = safeLeft,
+                            isKnownEnglishWord = knownEnglish,
                             compositionRevision = compSeq,
                             candidateRevision = comp.engineRevision,
                         )

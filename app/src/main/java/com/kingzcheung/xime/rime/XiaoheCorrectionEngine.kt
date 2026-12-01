@@ -119,6 +119,9 @@ object XiaoheCorrectionEngine {
         val baseTop1SingleDictEntry: Boolean = false,
         val baseTop1LexiconLp: Double = -99.0,
         val preempted: Boolean = false,
+        val baseTop1SpanLen: Int = -1,
+        val baseSegLen: Int = -1,
+        val baseHasFullSpanAscii: Boolean = false,
     )
 
     data class ShadowMetricsSnapshot(
@@ -497,6 +500,9 @@ object XiaoheCorrectionEngine {
         var baseSingleEntry = false
         var baseLexLp = -99.0
         var preempted = false
+        var baseTop1SpanLen = -1
+        var baseSegLen = -1
+        var baseHasFullSpanAscii = false
         var perf = ShadowPerfBreakdownV2(0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L)
         val cands = mutableListOf<ShadowCandidateV2Kt>()
         var hasMeta = false
@@ -522,6 +528,11 @@ object XiaoheCorrectionEngine {
                     }
                     if (cols.size >= 13) {
                         preempted = cols[12] == "1"
+                    }
+                    if (cols.size >= 16) {
+                        baseTop1SpanLen = cols[13].toIntOrNull() ?: -1
+                        baseSegLen = cols[14].toIntOrNull() ?: -1
+                        baseHasFullSpanAscii = cols[15] == "1"
                     }
                 }
                 "PERFV2" -> if (cols.size >= 9) {
@@ -588,6 +599,9 @@ object XiaoheCorrectionEngine {
             baseTop1SingleDictEntry = baseSingleEntry,
             baseTop1LexiconLp = baseLexLp,
             preempted = preempted,
+            baseTop1SpanLen = baseTop1SpanLen,
+            baseSegLen = baseSegLen,
+            baseHasFullSpanAscii = baseHasFullSpanAscii,
         )
     }
 

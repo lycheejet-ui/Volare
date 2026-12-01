@@ -217,7 +217,15 @@ class TrieAssociationEngine {
     }
     
     fun isInitialized(): Boolean = isInitialized
-    
+
+    /** Synchronous O(L) read-only check against preloaded English trie (no I/O or locks). */
+    internal fun containsExactWord(word: String): Boolean {
+        val table = nodes ?: return false
+        if (!isInitialized || word.isEmpty()) return false
+        val idx = findNode(word.lowercase())
+        return idx >= 0 && idx < table.size && table[idx].word != null
+    }
+
     fun release() {
         nodes = null
         isInitialized = false
