@@ -1,0 +1,723 @@
+{
+  "phase2b_baseline_commit": "1c6d81e84e01ff6d297164381640aa69ea141f01",
+  "phase2b_summary": {
+    "xml_files": 675,
+    "total": 3712,
+    "failed": 83,
+    "errors": 0,
+    "skipped": 64,
+    "passed": 3565
+  },
+  "phase2d_summary": {
+    "xml_files": 676,
+    "total": 3718,
+    "failed": 80,
+    "errors": 0,
+    "skipped": 64,
+    "passed": 3574
+  },
+  "phase2e_summary": {
+    "xml_files": 677,
+    "total": 3725,
+    "passed": 3582,
+    "failed": 79,
+    "errors": 0,
+    "skipped": 64
+  },
+  "delta_vs_phase2b": {
+    "total_delta": 13,
+    "passed_delta": 17,
+    "failed_delta": -4
+  },
+  "new_failures_vs_phase2b_count": 0,
+  "new_failures_vs_phase2b": [],
+  "historical_failures_count": 79,
+  "historical_failure_categories": {
+    "historical_service_or_version_manifest_drift": 5,
+    "other_historical": 1,
+    "historical_model_catalog_or_mirror_drift": 2,
+    "historical_bundled_asset_or_schema_path_migration": 12,
+    "historical_settings_or_schema_list_defaults_drift": 23,
+    "historical_ui_layout_or_compose_behavior_drift": 36
+  },
+  "resolved_vs_phase2d_audit_count": 0,
+  "phase2e_related_failures_count": 0,
+  "phase2_correction_jvm_suites": {
+    "com.kingzcheung.xime.model.T9NgramModelInvalidationNotificationTest": {
+      "total": 2,
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    "com.kingzcheung.xime.rime.Phase2aWordSourceBridgeJvmTest": {
+      "total": 3,
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    "com.kingzcheung.xime.rime.Phase2bShadowInvarianceJvmTest": {
+      "total": 3,
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    "com.kingzcheung.xime.rime.Phase2cShadowSafetyJvmTest": {
+      "total": 6,
+      "passed": 6,
+      "failed": 0,
+      "skipped": 0
+    },
+    "com.kingzcheung.xime.rime.Phase2eConservativeAbstentionJvmTest": {
+      "total": 7,
+      "passed": 7,
+      "failed": 0,
+      "skipped": 0
+    },
+    "com.kingzcheung.xime.rime.XiaoheCorrectionEngineTest": {
+      "total": 3,
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    "com.kingzcheung.xime.service.VolarePhase2MatrixTest": {
+      "total": 6,
+      "passed": 6,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "historical_failures": [
+    {
+      "classname": "com.kingzcheung.xime.VolareV141BugfixTest",
+      "name": "manifest declares ImageAccessActivity and least-privilege media permissions",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: expected:<10401> but was:<10604>",
+      "root_cause_category": "historical_service_or_version_manifest_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.keyboard.QuickActionLayoutTest",
+      "name": "existingToolbarIsKeptAndDefaultMenuSkipsItsEntries",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: expected:<[settings, float, sound, glass, incognito, full_shape, floating, traditional, arrange]> but was:<[float, sound, incognito, full_shape, floating, traditional, arrange, settings]>",
+      "root_cause_category": "other_historical"
+    },
+    {
+      "classname": "com.kingzcheung.xime.model.DownloadMirrorsTest",
+      "name": "voiceModelsStartFromModelScopeInChina",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: expected:<5> but was:<0>",
+      "root_cause_category": "historical_model_catalog_or_mirror_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.model.ModelAutoUpdaterTest",
+      "name": "catalogHandwritingAndNgramUpdatesAreFound",
+      "status": "FAILED",
+      "type": "java.util.NoSuchElementException",
+      "message": "java.util.NoSuchElementException: Collection contains no element matching the predicate.",
+      "root_cause_category": "historical_model_catalog_or_mirror_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.platform.PlatformApiGuardTest",
+      "name": "onlyAndroidPlatformReadsTheSystemVersion",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: 改用 AndroidPlatform 的能力判断：",
+      "root_cause_category": "historical_service_or_version_manifest_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.service.AssociationChainStopTest",
+      "name": "onlyAssociationPicksAreChained",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError",
+      "root_cause_category": "historical_service_or_version_manifest_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.service.ClipboardPastePredictionTest",
+      "name": "nextRealTypedCommitStillSchedulesPrediction",
+      "status": "FAILED",
+      "type": "java.lang.NullPointerException",
+      "message": "java.lang.NullPointerException: Parameter specified as non-null is null: method com.kingzcheung.xime.service.InputTextPolicyKt.canPredictAfter, parameter text",
+      "root_cause_category": "historical_service_or_version_manifest_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.service.ClipboardPastePredictionTest",
+      "name": "typedCommitReservesPredictionBeforeThePostAndReleasesItAfter",
+      "status": "FAILED",
+      "type": "org.mockito.exceptions.verification.WantedButNotInvoked",
+      "message": "org.mockito.exceptions.verification.WantedButNotInvoked: ",
+      "root_cause_category": "historical_service_or_version_manifest_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.settings.CandidateEmojiSchemaTest",
+      "name": "nineAndFourteenKeySchemasCarryTheEmojiFilterOffByDefault",
+      "status": "FAILED",
+      "type": "java.io.FileNotFoundException",
+      "message": "java.io.FileNotFoundException: src/main/assets/rime_chinese/t9_pinyin.schema.yaml (No such file or directory)",
+      "root_cause_category": "historical_bundled_asset_or_schema_path_migration"
+    },
+    {
+      "classname": "com.kingzcheung.xime.settings.ChineseSchemeDefaultsMigrationTest",
+      "name": "missingListOffersFlypyOnBothLayouts",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: [double_pinyin_flypy, rime_ice, double_pinyin_shoudao, double_pinyin_ziranma, double_pinyin_znabc, double_pinyin_jiajia, double_pinyin_microsoft]",
+      "root_cause_category": "historical_settings_or_schema_list_defaults_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.settings.ChineseSchemeDefaultsMigrationTest",
+      "name": "languageSettingsCanSelectACompanionWithoutGivingItAnIndependentSwitch",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: expected:<double_pinyin_flypy_14jian> but was:<null>",
+      "root_cause_category": "historical_settings_or_schema_list_defaults_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.settings.ChineseSchemeDefaultsMigrationTest",
+      "name": "bundledTemplateOffersFlypyOnBothLayouts",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: [rime_ice, double_pinyin_flypy, double_pinyin_shoudao, double_pinyin_ziranma, double_pinyin_znabc, double_pinyin_jiajia, double_pinyin_microsoft]",
+      "root_cause_category": "historical_settings_or_schema_list_defaults_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.settings.CyimeInputDefaultsTest",
+      "name": "freshInstallAlsoShowsFourteenKeysButUpgradesKeepTheirList",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: expected:<[rime_ice, double_pinyin_flypy, t9_pinyin, pinyin_14jian]> but was:<[double_pinyin_flypy, rime_ice]>",
+      "root_cause_category": "historical_settings_or_schema_list_defaults_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.settings.CyimeInputDefaultsTest",
+      "name": "defaultChineseModesShareOneOfflineDictionaryFamily",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: expected:<[rime_ice, t9_pinyin]> but was:<[double_pinyin_flypy, rime_ice]>",
+      "root_cause_category": "historical_settings_or_schema_list_defaults_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.settings.GreekLettersSchemaTest",
+      "name": "nineAndFourteenKeySchemasCarryTheFilter",
+      "status": "FAILED",
+      "type": "java.io.FileNotFoundException",
+      "message": "java.io.FileNotFoundException: src/main/assets/rime_chinese/t9_pinyin.schema.yaml (No such file or directory)",
+      "root_cause_category": "historical_bundled_asset_or_schema_path_migration"
+    },
+    {
+      "classname": "com.kingzcheung.xime.settings.JapanesePackCatalogTest",
+      "name": "downloadedDictionaryIsTheOneTheApkCarried",
+      "status": "FAILED",
+      "type": "java.io.FileNotFoundException",
+      "message": "java.io.FileNotFoundException: build-logic/tasks-japanese.gradle.kts (No such file or directory)",
+      "root_cause_category": "historical_bundled_asset_or_schema_path_migration"
+    },
+    {
+      "classname": "com.kingzcheung.xime.settings.JapanesePackCatalogTest",
+      "name": "everyEngineIsAPinnedAzooKeyLibrary",
+      "status": "FAILED",
+      "type": "java.io.FileNotFoundException",
+      "message": "java.io.FileNotFoundException: build-logic/tasks-japanese.gradle.kts (No such file or directory)",
+      "root_cause_category": "historical_bundled_asset_or_schema_path_migration"
+    },
+    {
+      "classname": "com.kingzcheung.xime.settings.JapaneseSchemasTest",
+      "name": "bundledSchemasUseAzooKeyAndNoJaroomajiDictionary",
+      "status": "FAILED",
+      "type": "java.util.NoSuchElementException",
+      "message": "java.util.NoSuchElementException: Collection contains no element matching the predicate.",
+      "root_cause_category": "historical_settings_or_schema_list_defaults_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.settings.JapaneseSchemasTest",
+      "name": "currentSchemaIsNotTreatedAsAnOldBuiltin",
+      "status": "FAILED",
+      "type": "java.util.NoSuchElementException",
+      "message": "java.util.NoSuchElementException: Collection contains no element matching the predicate.",
+      "root_cause_category": "historical_settings_or_schema_list_defaults_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.settings.KeyboardMergedLayoutTest",
+      "name": "14键点击分组与精确滑动使用不同编码",
+      "status": "FAILED",
+      "type": "java.lang.IllegalStateException",
+      "message": "java.lang.IllegalStateException: file not found: src/main/assets/rime_chinese/pinyin_14jian.schema.yaml",
+      "root_cause_category": "historical_bundled_asset_or_schema_path_migration"
+    },
+    {
+      "classname": "com.kingzcheung.xime.settings.LetterLanguagesTest",
+      "name": "schemas are bundled and only mark the language",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError",
+      "root_cause_category": "historical_settings_or_schema_list_defaults_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.settings.NineKeyFuzzySettingsTest",
+      "name": "digitsSwitchDerivesTheSelectedGroupsBeforeTheDigitMappingAndIsOffByDefault",
+      "status": "FAILED",
+      "type": "kotlin.io.NoSuchFileException",
+      "message": "kotlin.io.NoSuchFileException: src/main/assets/rime_chinese/t9_pinyin.schema.yaml: The source file doesn't exist.",
+      "root_cause_category": "historical_bundled_asset_or_schema_path_migration"
+    },
+    {
+      "classname": "com.kingzcheung.xime.settings.NineKeyFuzzySettingsTest",
+      "name": "fullAndDoubleNineKeyUseTheSelectedReadingsWithoutChangingOtherSchemes",
+      "status": "FAILED",
+      "type": "kotlin.io.NoSuchFileException",
+      "message": "kotlin.io.NoSuchFileException: src/main/assets/rime_chinese/t9_pinyin.schema.yaml: The source file doesn't exist.",
+      "root_cause_category": "historical_bundled_asset_or_schema_path_migration"
+    },
+    {
+      "classname": "com.kingzcheung.xime.settings.PerformanceProfileTest",
+      "name": "a preset is shown only when every value matches, otherwise custom",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: expected null, but was:<MEDIUM>",
+      "root_cause_category": "historical_settings_or_schema_list_defaults_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.settings.PerformanceProfileTest",
+      "name": "scoreRunsFromLowToFullAndTiersSitInOrder",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: expected:<45> but was:<50>",
+      "root_cause_category": "historical_settings_or_schema_list_defaults_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.settings.PerformanceProfileTest",
+      "name": "autoKeepsTheTierItAppliedUntilAMeasurementChangesIt",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError",
+      "root_cause_category": "historical_settings_or_schema_list_defaults_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.settings.RareCharacterDictionaryTest",
+      "name": "offByDefaultAndOutsideTheMainDictionary",
+      "status": "FAILED",
+      "type": "java.io.FileNotFoundException",
+      "message": "java.io.FileNotFoundException: src/main/assets/rime_chinese/t9_pinyin.schema.yaml (No such file or directory)",
+      "root_cause_category": "historical_bundled_asset_or_schema_path_migration"
+    },
+    {
+      "classname": "com.kingzcheung.xime.settings.SchemaListBlockTest",
+      "name": "老列表缺新内置方案时补到尾部",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: expected:<[wubi86, wubi86_pinyin, pinyin_simp, rime_ice, t9_pinyin]> but was:<[wubi86, wubi86_pinyin, pinyin_simp, double_pinyin_flypy, rime_ice]>",
+      "root_cause_category": "historical_settings_or_schema_list_defaults_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.settings.SchemaListBlockTest",
+      "name": "用户顺序与第三方方案保持不变",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: expected:<[my_custom_schema, pinyin_simp, wubi86, rime_ice, t9_pinyin]> but was:<[my_custom_schema, pinyin_simp, wubi86, double_pinyin_flypy, rime_ice]>",
+      "root_cause_category": "historical_settings_or_schema_list_defaults_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.settings.SchemaPickingTest",
+      "name": "schemeRowOnlyListsSchemesTypableOnTheCurrentLayout",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: [rime_ice, double_pinyin_flypy]",
+      "root_cause_category": "historical_settings_or_schema_list_defaults_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.settings.SchemaPickingTest",
+      "name": "onlyEnabledSchemesAreListed",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: expected:<[double_pinyin_flypy, rime_ice, t9_pinyin]> but was:<[double_pinyin_flypy, rime_ice]>",
+      "root_cause_category": "historical_settings_or_schema_list_defaults_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.settings.SpellingPatchesTest",
+      "name": "defaultStrengthMatchesTheShippedSchemes",
+      "status": "FAILED",
+      "type": "java.io.FileNotFoundException",
+      "message": "java.io.FileNotFoundException: src/main/assets/rime_chinese/t9_pinyin.schema.yaml (No such file or directory)",
+      "root_cause_category": "historical_bundled_asset_or_schema_path_migration"
+    },
+    {
+      "classname": "com.kingzcheung.xime.settings.SpellingPatchesTest",
+      "name": "builtinFourteenKeyPinyinGetsFuzzyRulesBeforeItsMergedKeyRules",
+      "status": "FAILED",
+      "type": "java.io.FileNotFoundException",
+      "message": "java.io.FileNotFoundException: src/main/assets/rime_chinese/pinyin_14jian.schema.yaml (No such file or directory)",
+      "root_cause_category": "historical_bundled_asset_or_schema_path_migration"
+    },
+    {
+      "classname": "com.kingzcheung.xime.settings.SymbolNameSchemaTest",
+      "name": "nineAndFourteenKeySchemasCarryTheSymbolFilter",
+      "status": "FAILED",
+      "type": "java.io.FileNotFoundException",
+      "message": "java.io.FileNotFoundException: src/main/assets/rime_chinese/t9_pinyin.schema.yaml (No such file or directory)",
+      "root_cause_category": "historical_bundled_asset_or_schema_path_migration"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.keyboard.CtrlSymbolKeyTest",
+      "name": "secondFingerTapSendsEveryShortcut",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: Failed: assertExists.",
+      "root_cause_category": "historical_ui_layout_or_compose_behavior_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.keyboard.CtrlSymbolKeyTest",
+      "name": "quickTapNeverShowsShortcutFaces",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: Failed to inject touch input.",
+      "root_cause_category": "historical_ui_layout_or_compose_behavior_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.keyboard.CtrlSymbolKeyTest",
+      "name": "fourteenKeyDragSendsEveryShortcut",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: Failed: assertExists.",
+      "root_cause_category": "historical_ui_layout_or_compose_behavior_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.keyboard.CtrlSymbolKeyTest",
+      "name": "fourteenKeyQuickSecondFingerTapSendsShortcutsBeforeFacesShow",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: Failed: assertExists.",
+      "root_cause_category": "historical_ui_layout_or_compose_behavior_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.keyboard.CtrlSymbolKeyTest",
+      "name": "quickSecondFingerTapSendsShortcutsBeforeFacesShow",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: Failed: assertExists.",
+      "root_cause_category": "historical_ui_layout_or_compose_behavior_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.keyboard.CtrlSymbolKeyTest",
+      "name": "dragToEnterSendsCtrlEnter",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: Failed: assertExists.",
+      "root_cause_category": "historical_ui_layout_or_compose_behavior_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.keyboard.CtrlSymbolKeyTest",
+      "name": "releaseWithinTheLimitOpensSymbols",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: Failed to inject touch input.",
+      "root_cause_category": "historical_ui_layout_or_compose_behavior_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.keyboard.CtrlSymbolKeyTest",
+      "name": "releasingOffTheLettersDoesNothing",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: Failed: assertExists.",
+      "root_cause_category": "historical_ui_layout_or_compose_behavior_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.keyboard.CtrlSymbolKeyTest",
+      "name": "tapOpensSymbols",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: Failed to inject touch input.",
+      "root_cause_category": "historical_ui_layout_or_compose_behavior_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.keyboard.CtrlSymbolKeyTest",
+      "name": "fourteenKeySecondFingerTapSendsEveryShortcut",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: Failed: assertExists.",
+      "root_cause_category": "historical_ui_layout_or_compose_behavior_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.keyboard.CtrlSymbolKeyTest",
+      "name": "immediateDragShowsFacesAndSends",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: Failed: assertExists.",
+      "root_cause_category": "historical_ui_layout_or_compose_behavior_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.keyboard.CtrlSymbolKeyTest",
+      "name": "holdShowsShortcutsAndDragSendsCtrlLetter",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: Failed: assertExists.",
+      "root_cause_category": "historical_ui_layout_or_compose_behavior_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.keyboard.CtrlSymbolKeyTest",
+      "name": "secondFingerTapOnEnterSendsCtrlEnter",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: Failed: assertExists.",
+      "root_cause_category": "historical_ui_layout_or_compose_behavior_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.keyboard.CtrlSymbolKeyTest",
+      "name": "heldSymbolKeyReadsCtrl",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: Failed: assertExists.",
+      "root_cause_category": "historical_ui_layout_or_compose_behavior_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.keyboard.CtrlSymbolKeyTest",
+      "name": "secondFingerTapOnDeleteSendsCtrlBackspace",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: Failed: assertExists.",
+      "root_cause_category": "historical_ui_layout_or_compose_behavior_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.keyboard.CtrlSymbolKeyTest",
+      "name": "releaseAfterTheLimitDoesNothing",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: Failed to inject touch input.",
+      "root_cause_category": "historical_ui_layout_or_compose_behavior_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.keyboard.KeyboardSurfaceConsistencyTest",
+      "name": "everyPanelPaintsItsBackgroundWithTheThemeAndGlass",
+      "status": "FAILED",
+      "type": "java.io.FileNotFoundException",
+      "message": "java.io.FileNotFoundException: src/main/java/com/kingzcheung/xime/ui/keyboard/InfoPanel.kt (No such file or directory)",
+      "root_cause_category": "historical_bundled_asset_or_schema_path_migration"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.keyboard.LayoutGestureMenuItemsTest",
+      "name": "arrangeableTogglesInDefaultMenuBeforeArrange",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError",
+      "root_cause_category": "historical_ui_layout_or_compose_behavior_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.keyboard.TouchStatsGestureTest",
+      "name": "farDragOnGlideKeyIsLostAsDrift",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: expected:<{10=1}> but was:<{8=1}>",
+      "root_cause_category": "historical_ui_layout_or_compose_behavior_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.render.AssociationHideButtonTest",
+      "name": "keyboardOpensPredictionsAndCommitsTheTappedWordWithoutPagingTheEngine",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: Failed: assertDoesNotExist.",
+      "root_cause_category": "historical_ui_layout_or_compose_behavior_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.render.CandidateBarFeedbackTest",
+      "name": "wideSpacingIsOffByDefaultAndWidensBothRows",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: expected:<77.1> but was:<64.0>",
+      "root_cause_category": "historical_ui_layout_or_compose_behavior_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.render.CandidateCloseRightTest",
+      "name": "samePlaceClosesPredictionThenHidesKeyboard",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: Failed: assertExists.",
+      "root_cause_category": "historical_ui_layout_or_compose_behavior_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.render.CandidateCloseRightTest",
+      "name": "closeModeIgnoresTheCancelSwitch",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: Failed: assertExists.",
+      "root_cause_category": "historical_ui_layout_or_compose_behavior_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.render.CandidateModeMatrixTest",
+      "name": "everyModeStateAndAction",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: 27 格不对：",
+      "root_cause_category": "historical_ui_layout_or_compose_behavior_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.render.CandidatePullExpandTest",
+      "name": "swipeExpandIsOffByDefault",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: expected:<1> but was:<0>",
+      "root_cause_category": "historical_ui_layout_or_compose_behavior_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.render.CandidatePullExpandTest",
+      "name": "rightCloseModeHasNoArrow",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: Failed: assertDoesNotExist.",
+      "root_cause_category": "historical_ui_layout_or_compose_behavior_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.render.CandidateRightKeySettingTest",
+      "name": "hideCardSitsBetweenAndRestoresSwipe",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: expected:<CLOSE> but was:<EXPAND>",
+      "root_cause_category": "historical_ui_layout_or_compose_behavior_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.render.CandidateRightKeySettingTest",
+      "name": "swipeComesBackToWhatItWas",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: expected:<true> but was:<false>",
+      "root_cause_category": "historical_ui_layout_or_compose_behavior_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.render.CandidateRightKeySettingTest",
+      "name": "defaultIsExpandAndCloseTurnsSwipeOn",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: Failed to assert the following: (Selected = 'true')",
+      "root_cause_category": "historical_ui_layout_or_compose_behavior_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.render.ClipboardGroupRenderTest",
+      "name": "dragGroupAheadOfTextThenRenameAndDeleteByButton",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: expected:<gmx4n4lth> but was:<null>",
+      "root_cause_category": "historical_ui_layout_or_compose_behavior_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.render.InlineQuickActionRenderTest",
+      "name": "visibilityButtonsHideAndAppendWithoutSavingUntilConfirmed",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: Assert failed: The component with ContentDescription = '添加拍照识别' (ignoreCase: false) is not displayed!",
+      "root_cause_category": "historical_ui_layout_or_compose_behavior_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.render.KeyReleaseFeedbackTest",
+      "name": "qwertyShiftAndModeKeysGiveReleaseFeedbackLikeLetters",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: Failed to inject touch input.",
+      "root_cause_category": "historical_ui_layout_or_compose_behavior_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.render.MenuSwipeBackTest",
+      "name": "deliberateLeftSwipeReturnsFromSettingsButVerticalPagingStaysOnThePage",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: Assert failed: The component with Text + InputText + EditableText contains 'Volare Settings' (ignoreCase: false) is not displayed!",
+      "root_cause_category": "historical_ui_layout_or_compose_behavior_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.render.PreeditTabTest",
+      "name": "tabSitsOnTopOfTheBarAndTheBarStaysPut",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: 联想态候选也在栏正中 expected:<666.0> but was:<638.5>",
+      "root_cause_category": "historical_ui_layout_or_compose_behavior_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.render.RotatedShiftDragTest",
+      "name": "oneLineFollowsShiftToTheTouchedLetterAndCandidate",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: only the letter area paints here expected:<-6176809> but was:<-6506290>",
+      "root_cause_category": "historical_ui_layout_or_compose_behavior_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.render.SettingsHomeRequestTest",
+      "name": "homeRequestReplacesAShortcutStartPage",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: Assert failed: The component with Text + InputText + EditableText contains 'Volare 设置' (ignoreCase: false) is not displayed!",
+      "root_cause_category": "historical_ui_layout_or_compose_behavior_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.render.SettingsHomeRequestTest",
+      "name": "homeRequestLeavesAPageOpenedFromHome",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: Assert failed: The component with Text + InputText + EditableText contains 'Volare 设置' (ignoreCase: false) is not displayed!",
+      "root_cause_category": "historical_ui_layout_or_compose_behavior_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.settings.LanguageRowsTest",
+      "name": "noMoreLanguagesRowWhenEveryLanguageIsOn",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: expected:<[zh, en, ja, es, de, fr, it, ru, ko, vi, ms]> but was:<[zh, en]>",
+      "root_cause_category": "historical_settings_or_schema_list_defaults_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.settings.LanguageRowsTest",
+      "name": "unusedLetterLanguagesFoldUnderMoreLanguages",
+      "status": "FAILED",
+      "type": "org.junit.ComparisonFailure",
+      "message": "org.junit.ComparisonFailure: expected:<[more-languages]> but was:<[en]>",
+      "root_cause_category": "historical_settings_or_schema_list_defaults_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.settings.SettingsJumpsTest",
+      "name": "resolvesRowsGroupsAndPages",
+      "status": "FAILED",
+      "type": "java.lang.NullPointerException",
+      "message": "java.lang.NullPointerException",
+      "root_cause_category": "historical_settings_or_schema_list_defaults_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.settings.SettingsJumpsTest",
+      "name": "everyListedJumpResolves",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: 没找到任何指路，扫描写法变了？",
+      "root_cause_category": "historical_settings_or_schema_list_defaults_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.settings.SettingsSearchTest",
+      "name": "descriptionsSynonymsAndVoiceTypos",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError",
+      "root_cause_category": "historical_settings_or_schema_list_defaults_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.settings.SettingsSearchTest",
+      "name": "everyAnchorExistsOnItsPage",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError: 页面上找不到：[上滑取消, 验证码发到其他设备]",
+      "root_cause_category": "historical_settings_or_schema_list_defaults_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.settings.SettingsSearchTest",
+      "name": "newFeaturesAndEverydayWordsAreSearchable",
+      "status": "FAILED",
+      "type": "java.lang.AssertionError",
+      "message": "java.lang.AssertionError",
+      "root_cause_category": "historical_settings_or_schema_list_defaults_drift"
+    },
+    {
+      "classname": "com.kingzcheung.xime.ui.settings.SettingsSearchTest",
+      "name": "englishWordsFindTheGlossSetting",
+      "status": "FAILED",
+      "type": "java.util.NoSuchElementException",
+      "message": "java.util.NoSuchElementException: List is empty.",
+      "root_cause_category": "historical_settings_or_schema_list_defaults_drift"
+    }
+  ]
+}
