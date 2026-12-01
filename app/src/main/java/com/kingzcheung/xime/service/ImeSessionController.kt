@@ -70,6 +70,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         val input: String,
         val hasPrevPage: Boolean,
         val t9SelectedCount: Long,
+        val confirmedPrefix: String,
     )
 
     private var lastCompositionKey: CompositionKey? = null
@@ -80,6 +81,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         effectiveInput: String,
         isAsciiMode: Boolean,
         hasPrevPage: Boolean,
+        confirmedPrefix: String = "",
     ): Long {
         val ui = service.uiState.value
         val key = CompositionKey(
@@ -89,6 +91,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             input = effectiveInput,
             hasPrevPage = hasPrevPage,
             t9SelectedCount = ui.t9RightCandidateSelectedCount,
+            confirmedPrefix = confirmedPrefix,
         )
         if (lastCompositionKey != key || currentCompositionRevision == 0L) {
             lastCompositionKey = key
@@ -697,7 +700,12 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         val prevState = service.candidateState.value
         val effectiveInput = if (isT9Schema) displayText else inputText
         val decoratedRows = decorateWithContextPlugins(isAsciiMode, isT9Schema, isComposing, effectiveInput, rerankedRows)
-        val compRev = advanceCompositionRevision(effectiveInput, isAsciiMode, hasPrevPage)
+        val compRev = advanceCompositionRevision(
+            effectiveInput = effectiveInput,
+            isAsciiMode = isAsciiMode,
+            hasPrevPage = hasPrevPage,
+            confirmedPrefix = PartialSelectionContinuation.confirmedPrefixOf(preeditText),
+        )
         val rawSnapshot = buildUnifiedSnapshot(
             compositionRevision = compRev,
             engineRevision = composition.engineRevision,
@@ -1019,7 +1027,12 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         val prevSnapshot = service.candidateState.value
         val effectiveInput = if (isT9Schema) displayText else result.inputText
         val decoratedRows = decorateWithContextPlugins(isAsciiMode, isT9Schema, isComposing, effectiveInput, rerankedRows)
-        val compRev = advanceCompositionRevision(effectiveInput, isAsciiMode, result.hasPrevPage)
+        val compRev = advanceCompositionRevision(
+            effectiveInput = effectiveInput,
+            isAsciiMode = isAsciiMode,
+            hasPrevPage = result.hasPrevPage,
+            confirmedPrefix = PartialSelectionContinuation.confirmedPrefixOf(preeditText),
+        )
         val rawSnapshot = buildUnifiedSnapshot(
             compositionRevision = compRev,
             engineRevision = result.engineRevision,

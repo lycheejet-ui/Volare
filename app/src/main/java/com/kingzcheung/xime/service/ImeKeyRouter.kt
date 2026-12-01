@@ -62,6 +62,10 @@ internal interface RouterRimeGateway {
     fun selectCandidateAtRevision(index: Int, revision: Long, global: Boolean = false): com.kingzcheung.xime.rime.RimeProcessResult?
     fun setNeighborMap(map: String)
     fun discardClearUndo()
+    fun readPinyinEditSnapshot(): Array<String> = emptyArray()
+    fun setInputAndGetComposition(input: String): com.kingzcheung.xime.rime.RimeComposition? = null
+    fun compositionActiveForDeletion(): Boolean? = null
+    fun deleteCompositionAndGetResult(): com.kingzcheung.xime.rime.RimeProcessResult? = null
 }
 
 private class ServiceRimeGateway(private val service: XimeInputMethodService) : RouterRimeGateway {
@@ -116,6 +120,18 @@ private class ServiceRimeGateway(private val service: XimeInputMethodService) : 
     override fun discardClearUndo() {
         service.rimeEngine.discardClearUndo()
     }
+
+    override fun readPinyinEditSnapshot(): Array<String> =
+        service.rimeEngine.readPinyinEditSnapshot()
+
+    override fun setInputAndGetComposition(input: String): com.kingzcheung.xime.rime.RimeComposition? =
+        service.rimeEngine.setInputAndGetComposition(input)
+
+    override fun compositionActiveForDeletion(): Boolean? =
+        service.rimeEngine.compositionActiveForDeletion()
+
+    override fun deleteCompositionAndGetResult(): com.kingzcheung.xime.rime.RimeProcessResult =
+        service.rimeEngine.deleteCompositionAndGetResult()
 }
 
 internal class ImeKeyRouter(
@@ -2347,7 +2363,7 @@ internal class ImeKeyRouter(
         val predictionWasPending = service.predictionManager.invalidatePendingPredictions()
         val candState = service.candidateState.value
         val target = deletionTarget(
-            engineComposing = service.rimeEngine.compositionActiveForDeletion(),
+            engineComposing = rimeGateway.compositionActiveForDeletion(),
             uiComposing = candState.isComposing || candState.inputText.isNotEmpty() || candState.preeditText.isNotEmpty(),
             partialSegments = service.t9PartialSegments.isNotEmpty(),
             pendingEnglish = candState.pendingEnglishText.isNotEmpty(),
@@ -2422,7 +2438,7 @@ internal class ImeKeyRouter(
 
             // 2. Rime 编码中：让 Rime 处理退格，更新候选
             target == DeletionTarget.COMPOSITION -> {
-                val result = service.rimeEngine.deleteCompositionAndGetResult()
+                val result = rimeGateway.deleteCompositionAndGetResult() ?: return
                 if (result.inputText.isEmpty()) com.kingzcheung.xime.keyboard.VolareTouchSession.clear()
                 else com.kingzcheung.xime.keyboard.VolareTouchSession.popLast()
                 if (owner != service.uiState.value.inputSessionId) return
@@ -2864,10 +2880,23 @@ internal class ImeKeyRouter(
                 textToMerge
             }
             // 英文单词方案开着「选词后自动加空格」：点候选或按空格上屏的词后面跟一个空格，接着的键按 [EnglishAutoSpace] 处理（#311）。
-            val autoSpace = !isT9 && wordsAutoSpaceAfter(fullCommitText)
-            val delivered = deliverCandidateCommit(PendingCandidateCommit(
-                InputCommandOwner.requireOwner(), if (autoSpace) "$fullCommitText " else fullCommitText, isT9
-            ))
+            val hasRemainingInput = !isT9 && selection != null && selection.inputText.isNotEmpty()
+            val autoSpace = !isT9 && !hasRemainingInput && wordsAutoSpaceAfter(fullCommitText)
+            val pendingCommit = if (hasRemainingInput) {
+                PendingCandidateCommit(
+                    owner = InputCommandOwner.requireOwner(),
+                    text = fullCommitText,
+                    t9 = false,
+                    clearRimeOnAccept = false,
+                    clearCandidateStateOnAccept = false,
+                    postAcceptResult = selection!!.copy(committedText = ""),
+                )
+            } else {
+                PendingCandidateCommit(
+                    InputCommandOwner.requireOwner(), if (autoSpace) "$fullCommitText " else fullCommitText, isT9
+                )
+            }
+            val delivered = deliverCandidateCommit(pendingCommit)
             if (autoSpace && delivered.accepted) englishAutoSpace.arm(fullCommitText)
             if (delivered.accepted) {
                 val corrTag = snapshot.correctedCandidates[selectedCandidate]
@@ -2879,24 +2908,22 @@ internal class ImeKeyRouter(
                 )
                 com.kingzcheung.xime.keyboard.VolareTouchSession.clear()
             }
-        } else {
+        } else if (isT9) {
             withEditor {
-                if (isT9) {
-                    // partial commit：累积候选文本与拼音，供合并显示与 full commit 调频拼接。
-                    if (selectedCandidate.isNotEmpty()) {
-                        service.t9PartialSegments.add(T9PartialSegment(selectedCandidate, candidatePinyin ?: ""))
-                    }
-                    // 保留状态字段，供 UI 层感知右侧选词事件
-                    service.uiState.value = service.uiState.value.copy(
-                        t9RightCandidateSelectedCount = service.uiState.value.t9RightCandidateSelectedCount + 1,
-                        t9SelectedCandidatePinyin = candidatePinyin ?: ""
-                    )
-                } else {
-                    service.updateUI()
+                // partial commit：累积候选文本与拼音，供合并显示与 full commit 调频拼接。
+                if (selectedCandidate.isNotEmpty()) {
+                    service.t9PartialSegments.add(T9PartialSegment(selectedCandidate, candidatePinyin ?: ""))
                 }
+                // 保留状态字段，供 UI 层感知右侧选词事件
+                service.uiState.value = service.uiState.value.copy(
+                    t9RightCandidateSelectedCount = service.uiState.value.t9RightCandidateSelectedCount + 1,
+                    t9SelectedCandidatePinyin = candidatePinyin ?: ""
+                )
             }
             // Rebuild remaining code on the worker, within this selection's FIFO slot.
-            if (isT9) service.keyboardCallbacks?.onT9ForceSendToRime?.invoke()
+            service.keyboardCallbacks?.onT9ForceSendToRime?.invoke()
+        } else {
+            handleNonT9PartialSelection(selectedCandidate, snapshot, sessionSamples)
         }
     }
 
@@ -3449,22 +3476,36 @@ internal class ImeKeyRouter(
         )
         val committedText = selection.committedText
         if (committedText.isNotEmpty()) {
-            val autoSpace = wordsAutoSpaceAfter(committedText)
-            val delivered = deliverCandidateCommit(
+            val hasRemainingInput = selection.inputText.isNotEmpty()
+            val autoSpace = !hasRemainingInput && wordsAutoSpaceAfter(committedText)
+            val pendingCommit = if (hasRemainingInput) {
+                PendingCandidateCommit(
+                    owner = InputCommandOwner.requireOwner(),
+                    text = committedText,
+                    t9 = false,
+                    clearRimeOnAccept = false,
+                    clearCandidateStateOnAccept = false,
+                    postAcceptResult = selection.copy(committedText = ""),
+                )
+            } else {
                 PendingCandidateCommit(
                     InputCommandOwner.requireOwner(),
                     if (autoSpace) "$committedText " else committedText,
                     false,
                 )
-            )
+            }
+            val delivered = deliverCandidateCommit(pendingCommit)
             if (autoSpace && delivered.accepted) englishAutoSpace.arm(committedText)
             withEditor {
                 service.keyboardViewModel.setCandidatePageExpanded(false)
             }
             CandidateLatencyTracker.recordExpandedClick(t0, delivered.accepted, clickedState.compositionRevision, type)
         } else {
-            withEditor {
-                service.updateUI()
+            val handledPartial = handleNonT9PartialSelection(entry.text, clickedState, emptyList())
+            if (handledPartial) {
+                withEditor {
+                    service.keyboardViewModel.setCandidatePageExpanded(false)
+                }
             }
             CandidateLatencyTracker.recordExpandedClick(t0, true, clickedState.compositionRevision, type)
         }
@@ -3515,17 +3556,119 @@ internal class ImeKeyRouter(
                 snapshot.correctedCandidates[expandedCandidate.text].orEmpty())
             val committedText = selection.committedText
             if (committedText.isNotEmpty()) {
-                val autoSpace = wordsAutoSpaceAfter(committedText)
-                val delivered = deliverCandidateCommit(PendingCandidateCommit(
-                    InputCommandOwner.requireOwner(), if (autoSpace) "$committedText " else committedText, false
-                ))
+                val hasRemainingInput = selection.inputText.isNotEmpty()
+                val autoSpace = !hasRemainingInput && wordsAutoSpaceAfter(committedText)
+                val pendingCommit = if (hasRemainingInput) {
+                    PendingCandidateCommit(
+                        owner = InputCommandOwner.requireOwner(),
+                        text = committedText,
+                        t9 = false,
+                        clearRimeOnAccept = false,
+                        clearCandidateStateOnAccept = false,
+                        postAcceptResult = selection.copy(committedText = ""),
+                    )
+                } else {
+                    PendingCandidateCommit(
+                        InputCommandOwner.requireOwner(), if (autoSpace) "$committedText " else committedText, false
+                    )
+                }
+                val delivered = deliverCandidateCommit(pendingCommit)
                 if (autoSpace && delivered.accepted) englishAutoSpace.arm(committedText)
             } else {
-                // 引擎未产生 commit（选中后继续组句的多段场景）：刷新组合态
-                withEditor {
-                    service.updateUI()
+                val handledPartial = handleNonT9PartialSelection(expandedCandidate.text, snapshot, emptyList())
+                if (handledPartial) {
+                    withEditor {
+                        service.keyboardViewModel.setCandidatePageExpanded(false)
+                    }
                 }
             }
+    }
+
+    /**
+     * 非 T9 方案（双拼/全拼）点选部分候选词后：
+     * librime 在内部确认前缀并返回空 committedText，但 inputText 仍保留整串未拆分的输入。
+     * 按引擎真实段消费边界（confirmedLength）将已确认前缀提交到宿主编辑器，
+     * 并用剩余原始输入重算候选，防止已选词条与旧混合前缀再次出现。
+     */
+    private suspend fun handleNonT9PartialSelection(
+        selectedCandidate: String,
+        snapshot: CandidateState,
+        sessionSamples: List<com.kingzcheung.xime.keyboard.VolareTouchSession.RawTouchSample>,
+    ): Boolean {
+        val editSnapshot = rimeGateway.readPinyinEditSnapshot()
+        return when (val resolution = PartialSelectionContinuation.resolve(editSnapshot, selectedCandidate)) {
+            is PartialSelectionContinuation.Resolution.PartialCommit -> {
+                val delivered = deliverCandidateCommit(
+                    PendingCandidateCommit(
+                        owner = InputCommandOwner.requireOwner(),
+                        text = resolution.commitText,
+                        t9 = false,
+                        clearRimeOnAccept = false,
+                        clearCandidateStateOnAccept = false,
+                    )
+                )
+                if (!delivered.accepted) {
+                    withEditor { service.updateUI() }
+                    return false
+                }
+                val corrTag = snapshot.correctedCandidates[selectedCandidate]
+                recordPositivePersonalFeedback(
+                    selectedCandidate = resolution.commitText,
+                    wasCorrected = corrTag != null,
+                    samples = sessionSamples,
+                    correctedTag = corrTag,
+                )
+                com.kingzcheung.xime.keyboard.VolareTouchSession.clear()
+
+                val nextComp = rimeGateway.setInputAndGetComposition(resolution.remainingInput)
+                if (nextComp != null && nextComp.input.isNotEmpty()) {
+                    sendTransformedResult(
+                        com.kingzcheung.xime.rime.RimeProcessResult(
+                            processed = true,
+                            committedText = "",
+                            inputText = nextComp.input,
+                            preeditText = nextComp.preedit,
+                            candidates = nextComp.candidates,
+                            isAsciiMode = nextComp.isAsciiMode,
+                            hasNextPage = nextComp.hasNextPage,
+                            hasPrevPage = nextComp.hasPrevPage,
+                            engineRevision = nextComp.engineRevision,
+                        ),
+                        clearPreviousAssociation = true,
+                    )
+                } else {
+                    rimeGateway.clearQueuedComposition()
+                    clearInputStateForKeys()
+                }
+                true
+            }
+            is PartialSelectionContinuation.Resolution.FullCommit -> {
+                val autoSpace = wordsAutoSpaceAfter(resolution.commitText)
+                val delivered = deliverCandidateCommit(
+                    PendingCandidateCommit(
+                        owner = InputCommandOwner.requireOwner(),
+                        text = if (autoSpace) "${resolution.commitText} " else resolution.commitText,
+                        t9 = false,
+                    )
+                )
+                if (autoSpace && delivered.accepted) englishAutoSpace.arm(resolution.commitText)
+                if (delivered.accepted) {
+                    val corrTag = snapshot.correctedCandidates[selectedCandidate]
+                    recordPositivePersonalFeedback(
+                        selectedCandidate = resolution.commitText,
+                        wasCorrected = corrTag != null,
+                        samples = sessionSamples,
+                        correctedTag = corrTag,
+                    )
+                    com.kingzcheung.xime.keyboard.VolareTouchSession.clear()
+                }
+                delivered.accepted
+            }
+            PartialSelectionContinuation.Resolution.None -> {
+                withEditor { service.updateUI() }
+                false
+            }
+        }
     }
 
     /**

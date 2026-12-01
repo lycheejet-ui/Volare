@@ -35,6 +35,8 @@ class FeedbackManager(private val context: Context) {
 
     @Volatile
     private var soundPool: SoundPool? = null
+    @Volatile
+    private var soundInitializing = false
 
     /**
      * 按键音在自己的线程上放。#529（华为 CDY-AN00，Android 10）日志里主线程卡在 SoundPool.play 上 1 秒，
@@ -48,7 +50,8 @@ class FeedbackManager(private val context: Context) {
             android.os.HandlerThread("key-sound", android.os.Process.THREAD_PRIORITY_AUDIO).apply { start() }.looper
         ).also { soundHandler = it }
     }
-    private val soundIds = mutableMapOf<String, Int>()
+    private val soundIds = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    private val loadedSoundIds = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
 
     private val vibrator: Vibrator by lazy {
         if (AndroidPlatform.vibratorManager) {
@@ -177,7 +180,33 @@ class FeedbackManager(private val context: Context) {
         /** 声音线程卡住后才轮到的按键音不再补放：迟到一大截的一串声音比没有更乱。 */
         const val STALE_SOUND_MS = 150L
 
+        /** SoundPool 并发声道数上限：足够覆盖快速连打与多音色尾音，避免丢声/破音。 */
+        const val MAX_SOUND_STREAMS = 8
+
+        /** 非删除键最多保留的叠加尾音流数量，超过时先停最老的一路。 */
+        const val MAX_ACTIVE_STANDARD_STREAMS = 4
+
+        /** 同类按键在极短窗口内的重复触发去抖，防止 down + click 双重触发叠加爆音。 */
+        const val DUPLICATE_SOUND_WINDOW_MS = 12L
+
+        /** 可录屏模式下静音/勿扰状态缓存时长，避免每次按键反复跨进程 Binder IPC。 */
+        const val MUTE_CACHE_TTL_MS = 250L
+
         fun soundIsStale(postedAt: Long, now: Long): Boolean = now - postedAt > STALE_SOUND_MS
+
+        fun shouldSkipDuplicateSound(
+            lastKeyType: String?,
+            lastPostedAtMs: Long,
+            keyType: String,
+            postedAtMs: Long,
+        ): Boolean =
+            lastKeyType == keyType &&
+                lastPostedAtMs > 0L &&
+                postedAtMs >= lastPostedAtMs &&
+                (postedAtMs - lastPostedAtMs) < DUPLICATE_SOUND_WINDOW_MS
+
+        fun isMuteCacheFresh(cachedAtMs: Long, nowMs: Long): Boolean =
+            cachedAtMs > 0L && nowMs >= cachedAtMs && (nowMs - cachedAtMs) < MUTE_CACHE_TTL_MS
 
         /** 删除音连发时只保留最新一层；其他按键音照常可以重叠。 */
         fun chokesPrevious(keyType: String): Boolean = keyType == "delete"
@@ -269,51 +298,81 @@ class FeedbackManager(private val context: Context) {
         refreshSystemHapticEnabled()
         registerHapticObserver()
         soundCapturable = SettingsPreferences.getPrefsPublic(context).getBoolean(KEY_SOUND_CAPTURABLE, false)
-        initSoundPool()
+        soundInitializing = true
+        soundHandler().post { initSoundPool() }
         loadSettings()
         registerPrefsListener()
     }
 
     fun release() {
+        soundInitializing = false
         hapticObserver?.let {
             runCatching { context.contentResolver.unregisterContentObserver(it) }
             hapticObserver = null
         }
         prefsListener?.let {
-            SettingsPreferences.getPrefsPublic(context).unregisterOnSharedPreferenceChangeListener(it)
+            runCatching { SettingsPreferences.getPrefsPublic(context).unregisterOnSharedPreferenceChangeListener(it) }
+            prefsListener = null
         }
-        val handler = soundHandler
+        val handler: android.os.Handler?
+        synchronized(this) {
+            handler = soundHandler
+            soundHandler = null
+        }
+        lastSoundKeyType = null
+        lastSoundAtMs = 0L
+        lastMuteCheckAtMs = 0L
+        lastMutedResult = false
+        lastDeleteStream = 0
+        activeStandardStreams.fill(0)
+        activeStandardStreamCursor = 0
         if (handler == null) {
             soundPool?.release()
             soundPool = null
+            soundIds.clear()
+            loadedSoundIds.clear()
         } else {
-            handler.post { soundPool?.release(); soundPool = null }
+            handler.post {
+                soundPool?.release()
+                soundPool = null
+                soundIds.clear()
+                loadedSoundIds.clear()
+            }
             handler.looper.quitSafely()
         }
         feedbackScope.cancel()
     }
 
     private fun initSoundPool() {
+        soundPool?.release()
+        soundPool = null
+        soundIds.clear()
+        loadedSoundIds.clear()
         val attrs = AudioAttributes.Builder()
             .setUsage(soundUsage(soundCapturable))
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
-        soundPool = SoundPool.Builder()
-            .setMaxStreams(4)
+        val pool = SoundPool.Builder()
+            .setMaxStreams(MAX_SOUND_STREAMS)
             .setAudioAttributes(attrs)
             .build()
-
-        soundPool?.let { pool ->
-            soundIds["standard"] = pool.load(context, R.raw.kb_key_standard, 1)
-            soundIds["delete"] = pool.load(context, R.raw.kb_key_delete, 1)
-            soundIds["space"] = pool.load(context, R.raw.kb_key_space, 1)
-            soundIds["enter"] = pool.load(context, R.raw.kb_key_enter, 1)
-            // Rain75 音色预加载（每个仅十几 KB），切换和实体键盘首键都不用等解码。
-            soundIds["mahjong:standard"] = pool.load(context, R.raw.kb_rec_normal, 1)
-            soundIds["mahjong:delete"] = pool.load(context, R.raw.kb_rec_backspace, 1)
-            soundIds["mahjong:space"] = pool.load(context, R.raw.kb_rec_space, 1)
-            soundIds["mahjong:enter"] = pool.load(context, R.raw.kb_rec_enter, 1)
+        pool.setOnLoadCompleteListener { loadedPool, sampleId, status ->
+            if (loadedPool === soundPool && status == 0 && sampleId > 0) {
+                loadedSoundIds.add(sampleId)
+            }
         }
+        soundPool = pool
+        soundInitializing = false
+
+        soundIds["standard"] = pool.load(context, R.raw.kb_key_standard, 1)
+        soundIds["delete"] = pool.load(context, R.raw.kb_key_delete, 1)
+        soundIds["space"] = pool.load(context, R.raw.kb_key_space, 1)
+        soundIds["enter"] = pool.load(context, R.raw.kb_key_enter, 1)
+        // Rain75 音色预加载（每个仅十几 KB），切换和实体键盘首键都不用等解码。
+        soundIds["mahjong:standard"] = pool.load(context, R.raw.kb_rec_normal, 1)
+        soundIds["mahjong:delete"] = pool.load(context, R.raw.kb_rec_backspace, 1)
+        soundIds["mahjong:space"] = pool.load(context, R.raw.kb_rec_space, 1)
+        soundIds["mahjong:enter"] = pool.load(context, R.raw.kb_rec_enter, 1)
     }
 
     private fun loadSettings() {
@@ -355,9 +414,8 @@ class FeedbackManager(private val context: Context) {
                         // 音频用途在 SoundPool 建立时固定，切换时重建（十几个小文件，重新加载很快）。
                         // 在声音线程上换，免得正在放的那一下用到已释放的 SoundPool。
                         soundCapturable = capturable
+                        lastMuteCheckAtMs = 0L
                         soundHandler().post {
-                            soundPool?.release()
-                            soundIds.clear()
                             initSoundPool()
                         }
                     }
@@ -376,27 +434,60 @@ class FeedbackManager(private val context: Context) {
     }
 
     fun playKeySound(keyType: String = "standard", hardware: Boolean = false) {
-        if (!soundEnabled) return
-        if (soundPool == null) return
+        if (!soundEnabled || soundVolume <= 0) return
+        if (soundPool == null && !soundInitializing) return
         val style = resolveKeySoundStyle(keySoundStyle, hardware)
         val volume = soundVolume / 100f
         val capturable = soundCapturable
         val postedAt = android.os.SystemClock.uptimeMillis()
         // 查勿扰 / 静音模式也是跨进程调用，一起放到声音线程。
         soundHandler().post {
-            if (soundIsStale(postedAt, android.os.SystemClock.uptimeMillis())) return@post
-            if (capturable && runCatching { mutedForCapture(context, true) }.getOrDefault(false)) return@post
+            val now = android.os.SystemClock.uptimeMillis()
+            if (soundIsStale(postedAt, now)) return@post
+            if (shouldSkipDuplicateSound(lastSoundKeyType, lastSoundAtMs, keyType, postedAt)) return@post
+            val isMuted = if (!capturable) {
+                false
+            } else if (isMuteCacheFresh(lastMuteCheckAtMs, now)) {
+                lastMutedResult
+            } else {
+                runCatching { mutedForCapture(context, true) }.getOrDefault(false).also {
+                    lastMuteCheckAtMs = now
+                    lastMutedResult = it
+                }
+            }
+            if (isMuted) return@post
             val pool = soundPool ?: return@post
             val soundId = soundIds["$style:$keyType"] ?: soundIds[keyType] ?: soundIds["standard"] ?: return@post
+            if (loadedSoundIds.isNotEmpty() && !loadedSoundIds.contains(soundId)) return@post
+            lastSoundKeyType = keyType
+            lastSoundAtMs = postedAt
             // 长按删除每 30 ms 连发一次：新的一下切断上一下删除音，避免多层叠成刺耳的嗡声。
-            if (chokesPrevious(keyType)) lastDeleteStream.takeIf { it != 0 }?.let { pool.stop(it) }
+            if (chokesPrevious(keyType)) {
+                lastDeleteStream.takeIf { it != 0 }?.let { pool.stop(it) }
+            } else {
+                val oldest = activeStandardStreams[activeStandardStreamCursor]
+                if (oldest != 0) pool.stop(oldest)
+            }
             val stream = pool.play(soundId, volume, volume, 1, 0, 1.0f)
-            if (chokesPrevious(keyType)) lastDeleteStream = stream
+            if (stream != 0) {
+                if (chokesPrevious(keyType)) {
+                    lastDeleteStream = stream
+                } else {
+                    activeStandardStreams[activeStandardStreamCursor] = stream
+                    activeStandardStreamCursor = (activeStandardStreamCursor + 1) % MAX_ACTIVE_STANDARD_STREAMS
+                }
+            }
         }
     }
 
-    /** 只在声音线程上读写。 */
+    /** 以下状态均只在声音线程上读写。 */
     private var lastDeleteStream = 0
+    private var lastSoundKeyType: String? = null
+    private var lastSoundAtMs = 0L
+    private var lastMuteCheckAtMs = 0L
+    private var lastMutedResult = false
+    private val activeStandardStreams = IntArray(MAX_ACTIVE_STANDARD_STREAMS)
+    private var activeStandardStreamCursor = 0
 
     /** When a physical key last went down (uptime ms), sounding or not. */
     @Volatile var lastHardwareKeyUptime = 0L

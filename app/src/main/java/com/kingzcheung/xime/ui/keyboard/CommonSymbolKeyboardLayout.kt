@@ -102,6 +102,7 @@ internal object UnifiedSymbolPages {
 
     val bottomCommaKey = SymbolKey("，", ",")
     val bottomPeriodKey = SymbolKey("。", ".")
+    const val symbol1BottomLeftKey = "."
 }
 
 /** 当前模式下的显示/输出字符 */
@@ -368,14 +369,18 @@ fun CommonSymbolKeyboardLayout(
                         shadowShapeRadius = shadowShapeRadius,
                         fontSize = 15.sp,
                     )
-                    val comma = UnifiedSymbolPages.bottomCommaKey.resolve(localAsciiMode)
+                    val leftBottomKey = if (extendedPage) {
+                        UnifiedSymbolPages.bottomCommaKey.resolve(localAsciiMode)
+                    } else {
+                        UnifiedSymbolPages.symbol1BottomLeftKey
+                    }
                     KeyButton(
-                        text = comma,
-                        onClick = { commitExactSymbol(comma) },
+                        text = leftBottomKey,
+                        onClick = { commitExactSymbol(leftBottomKey) },
                         backgroundColor = keyBackgroundColor,
                         textColor = keyTextColor,
                         modifier = Modifier.weight(1f),
-                        onPress = { onKeyPressDown?.invoke(comma) },
+                        onPress = { onKeyPressDown?.invoke(leftBottomKey) },
                         shadowEnabled = shadowEnabled,
                         shadowElevation = shadowElevation,
                         shadowShapeRadius = shadowShapeRadius,
@@ -386,26 +391,28 @@ fun CommonSymbolKeyboardLayout(
                         onClick = { onKeyPress("space") },
                         backgroundColor = keyBackgroundColor,
                         textColor = keyTextColor,
-                        modifier = Modifier.weight(3.8f),
+                        modifier = Modifier.weight(if (extendedPage) 3.8f else 4.8f),
                         onPress = { onKeyPressDown?.invoke("space") },
                         shadowEnabled = shadowEnabled,
                         shadowElevation = shadowElevation,
                         shadowShapeRadius = shadowShapeRadius,
                         fontSize = 14.sp,
                     )
-                    val period = UnifiedSymbolPages.bottomPeriodKey.resolve(localAsciiMode)
-                    KeyButton(
-                        text = period,
-                        onClick = { commitExactSymbol(period) },
-                        backgroundColor = keyBackgroundColor,
-                        textColor = keyTextColor,
-                        modifier = Modifier.weight(1f),
-                        onPress = { onKeyPressDown?.invoke(period) },
-                        shadowEnabled = shadowEnabled,
-                        shadowElevation = shadowElevation,
-                        shadowShapeRadius = shadowShapeRadius,
-                        fontSize = KeyboardKeyMetrics.LabelSize,
-                    )
+                    if (extendedPage) {
+                        val period = UnifiedSymbolPages.bottomPeriodKey.resolve(localAsciiMode)
+                        KeyButton(
+                            text = period,
+                            onClick = { commitExactSymbol(period) },
+                            backgroundColor = keyBackgroundColor,
+                            textColor = keyTextColor,
+                            modifier = Modifier.weight(1f),
+                            onPress = { onKeyPressDown?.invoke(period) },
+                            shadowEnabled = shadowEnabled,
+                            shadowElevation = shadowElevation,
+                            shadowShapeRadius = shadowShapeRadius,
+                            fontSize = KeyboardKeyMetrics.LabelSize,
+                        )
+                    }
                     LanguageKeyButton(
                         text = if (localAsciiMode) "中" else "En",
                         onClick = {
@@ -472,7 +479,11 @@ internal fun CommonSymbolLandscapeContent(
     val row1 = if (!extendedPage) UnifiedSymbolPages.digitsRow else UnifiedSymbolPages.page3Row1Keys.map { it.resolve(isAsciiMode) }
     val row2 = (if (!extendedPage) UnifiedSymbolPages.page2Row2Keys else UnifiedSymbolPages.page3Row2Keys).map { it.resolve(isAsciiMode) }
     val row3 = (if (!extendedPage) UnifiedSymbolPages.page2Row3Keys else UnifiedSymbolPages.page3Row3Keys).map { it.resolve(isAsciiMode) }
-    val comma = UnifiedSymbolPages.bottomCommaKey.resolve(isAsciiMode)
+    val leftBottomKey = if (extendedPage) {
+        UnifiedSymbolPages.bottomCommaKey.resolve(isAsciiMode)
+    } else {
+        UnifiedSymbolPages.symbol1BottomLeftKey
+    }
     val period = UnifiedSymbolPages.bottomPeriodKey.resolve(isAsciiMode)
 
     Row(
@@ -560,12 +571,12 @@ internal fun CommonSymbolLandscapeContent(
                         fontSize = 12.sp,
                     )
                     KeyButton(
-                        text = comma,
-                        onClick = { onCommitSymbol(comma) },
+                        text = leftBottomKey,
+                        onClick = { onCommitSymbol(leftBottomKey) },
                         backgroundColor = keyBackgroundColor,
                         textColor = keyTextColor,
                         modifier = Modifier.weight(1f),
-                        onPress = { onKeyPressDown?.invoke(comma) },
+                        onPress = { onKeyPressDown?.invoke(leftBottomKey) },
                         shadowEnabled = shadowEnabled,
                         shadowElevation = shadowElevation,
                         shadowShapeRadius = shadowShapeRadius,
@@ -672,25 +683,27 @@ internal fun CommonSymbolLandscapeContent(
                         onClick = { onKeyPress("space") },
                         backgroundColor = keyBackgroundColor,
                         textColor = keyTextColor,
-                        modifier = Modifier.weight(1.25f),
+                        modifier = Modifier.weight(if (extendedPage) 1.25f else 2.05f),
                         onPress = { onKeyPressDown?.invoke("space") },
                         shadowEnabled = shadowEnabled,
                         shadowElevation = shadowElevation,
                         shadowShapeRadius = shadowShapeRadius,
                         fontSize = 12.sp,
                     )
-                    KeyButton(
-                        text = period,
-                        onClick = { onCommitSymbol(period) },
-                        backgroundColor = keyBackgroundColor,
-                        textColor = keyTextColor,
-                        modifier = Modifier.weight(0.8f),
-                        onPress = { onKeyPressDown?.invoke(period) },
-                        shadowEnabled = shadowEnabled,
-                        shadowElevation = shadowElevation,
-                        shadowShapeRadius = shadowShapeRadius,
-                        fontSize = 16.sp,
-                    )
+                    if (extendedPage) {
+                        KeyButton(
+                            text = period,
+                            onClick = { onCommitSymbol(period) },
+                            backgroundColor = keyBackgroundColor,
+                            textColor = keyTextColor,
+                            modifier = Modifier.weight(0.8f),
+                            onPress = { onKeyPressDown?.invoke(period) },
+                            shadowEnabled = shadowEnabled,
+                            shadowElevation = shadowElevation,
+                            shadowShapeRadius = shadowShapeRadius,
+                            fontSize = 16.sp,
+                        )
+                    }
                     LanguageKeyButton(
                         text = if (isAsciiMode) "中" else "En",
                         onClick = { onToggleAsciiMode?.invoke() },
