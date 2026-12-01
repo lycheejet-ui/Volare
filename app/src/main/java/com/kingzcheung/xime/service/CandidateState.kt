@@ -65,9 +65,18 @@ internal val CandidateState.isDeletionRecovery: Boolean
 internal val CandidateState.isDigitPhraseList: Boolean
     get() = digitPhrases.isNotEmpty() && digitPhraseText.isNotEmpty() && associationCandidates == digitPhrases
 
-/** 同一轮输入周期内，只要输入与会话/轮次版本一致即视为可安全复用或增量追加，不再因异步引擎刷新而丢弃。 */
+internal val CandidateState.snapshotId: Long
+    get() = snapshot?.snapshotId ?: 0L
+
+internal val CandidateState.schemaId: String
+    get() = snapshot?.schemaId.orEmpty()
+
+/** 同一轮输入周期内，只要输入与会话/方案/轮次版本一致即视为可安全复用或增量追加，不再因异步引擎刷新而丢弃。 */
 internal fun CandidateState.isSameCompositionAs(current: CandidateState): Boolean {
     if (inputText != current.inputText || isShowingRecentClipboard != current.isShowingRecentClipboard) {
+        return false
+    }
+    if (schemaId.isNotEmpty() && current.schemaId.isNotEmpty() && schemaId != current.schemaId) {
         return false
     }
     return if (compositionRevision != 0L && current.compositionRevision != 0L) {
@@ -78,20 +87,42 @@ internal fun CandidateState.isSameCompositionAs(current: CandidateState): Boolea
 }
 
 /** Appending expanded pages or updating suggestions does not change existing candidate identities. */
-internal fun CandidateState.hasSameSelectionSource(current: CandidateState): Boolean =
-    engineRevision == current.engineRevision && inputText == current.inputText &&
-        isShowingRecentClipboard == current.isShowingRecentClipboard &&
-        candidates == current.candidates && candidateComments == current.candidateComments &&
-        candidateActions == current.candidateActions &&
-        expandedCandidates.size <= current.expandedCandidates.size &&
-        expandedCandidates.indices.all { expandedCandidates[it] == current.expandedCandidates[it] }
+internal fun CandidateState.hasSameSelectionSource(current: CandidateState): Boolean {
+    if (engineRevision != current.engineRevision || inputText != current.inputText ||
+        isShowingRecentClipboard != current.isShowingRecentClipboard ||
+        candidates != current.candidates || candidateComments != current.candidateComments ||
+        candidateActions != current.candidateActions ||
+        expandedCandidates.size > current.expandedCandidates.size ||
+        !expandedCandidates.indices.all { expandedCandidates[it] == current.expandedCandidates[it] }
+    ) {
+        return false
+    }
+    if (schemaId.isNotEmpty() && current.schemaId.isNotEmpty() && schemaId != current.schemaId) {
+        return false
+    }
+    val snap = snapshot
+    val curSnap = current.snapshot
+    if (snap != null && curSnap != null && snap.items != curSnap.items) {
+        return false
+    }
+    return true
+}
 
 /** A refreshed row elsewhere in the bar does not invalidate the actual item under the finger. */
 internal fun CandidateState.stillOffers(current: CandidateState, index: Int, expanded: RimeCandidate?): Boolean {
     if (engineRevision != current.engineRevision || inputText != current.inputText ||
         isShowingRecentClipboard != current.isShowingRecentClipboard) return false
+    if (schemaId.isNotEmpty() && current.schemaId.isNotEmpty() && schemaId != current.schemaId) {
+        return false
+    }
     if (expanded != null) return expandedCandidates.getOrNull(index) == expanded && current.expandedCandidates.getOrNull(index) == expanded
-    return index in candidates.indices && candidates[index] == current.candidates.getOrNull(index) &&
-        candidateComments.getOrNull(index) == current.candidateComments.getOrNull(index) &&
-        candidateActions.getOrNull(index) == current.candidateActions.getOrNull(index)
+    if (index !in candidates.indices || candidates[index] != current.candidates.getOrNull(index) ||
+        candidateComments.getOrNull(index) != current.candidateComments.getOrNull(index) ||
+        candidateActions.getOrNull(index) != current.candidateActions.getOrNull(index)
+    ) {
+        return false
+    }
+    val snapItem = snapshot?.items?.getOrNull(index)
+    val curItem = current.snapshot?.items?.getOrNull(index)
+    return snapItem == null || curItem == null || snapItem.matchesIdentity(curItem)
 }

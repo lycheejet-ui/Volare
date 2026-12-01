@@ -17,6 +17,7 @@ enum class CandidateType {
  */
 enum class CandidateOrigin {
     RIME,
+    SHADOW_CORRECTION,
     ASSOCIATION,
     ENGLISH_COMPLETION,
     PLUGIN,
@@ -25,6 +26,28 @@ enum class CandidateOrigin {
     OMISSION_APPEND,
     DEEPSEEK_APPEND,
 }
+
+/**
+ * 候选快照对应的决策来源状态。
+ * 区分纯 Base 快照、显式弃权（ABSTAIN）、保护 Base 首选（PRESERVE_BASE）和 Shadow 促选（PROMOTE）。
+ */
+enum class SnapshotDecisionType {
+    BASE_ONLY,
+    ABSTAIN,
+    PRESERVE_BASE,
+    PROMOTE,
+}
+
+/**
+ * Shadow 纠错候选的不可变提交元数据：
+ * 非 Rime 候选严禁用伪造 `engineIndex` 占位，必须显式携带此元数据以绑定溯源与修订号。
+ */
+data class ShadowCommitMetadata(
+    val shadowRevision: Long,
+    val source: String,
+    val primaryEditType: String,
+    val baseTop1Text: String = "",
+)
 
 /**
  * 统一候选条目：带稳定身份与提交动作元信息，避免下标错位导致点错或点击失效。
@@ -42,15 +65,38 @@ data class UnifiedCandidate(
     val anchorText: String = "",
     val replaceComposition: Boolean = true,
     val isPrivate: Boolean = false,
-)
+    val shadowMetadata: ShadowCommitMetadata? = null,
+) {
+    init {
+        if (origin == CandidateOrigin.SHADOW_CORRECTION) {
+            require(engineIndex == -1) {
+                "SHADOW_CORRECTION candidate must have engineIndex == -1 (was $engineIndex)"
+            }
+            require(shadowMetadata != null) {
+                "SHADOW_CORRECTION candidate must carry explicit ShadowCommitMetadata"
+            }
+        }
+    }
+
+    /** Exact candidate identity check (never collapses differing origins or Shadow revisions by text). */
+    fun matchesIdentity(other: UnifiedCandidate): Boolean =
+        id == other.id &&
+            origin == other.origin &&
+            type == other.type &&
+            commitText == other.commitText &&
+            engineIndex == other.engineIndex &&
+            shadowMetadata == other.shadowMetadata
+}
 
 /**
- * 同一轮输入周期内的候选快照。
+ * 同一轮输入周期内的不可变候选快照。
  *
- * - [compositionRevision] 仅在输入会话、方案或有效编码发生变化时递增。
+ * - [snapshotId] 每次快照发布全局单调递增，绑定用户实际看到的可见列表与首选。
+ * - [compositionRevision] 仅在输入会话、方案、中英态或有效编码发生变化时递增。
  * - [candidateRevision] 在每次候选变化（含尾部仅追加）时单调递增。
  * - [primaryCandidateId] 锁定用户已看到的首选候选（index = 0）；同一 [compositionRevision] 下，
- *   后续异步修正仅允许通过 [mergeAppendOnly] 追加新候选到尾部，绝不替换首位或打乱既有顺序。
+ *   后续异步修正仅允许通过 [mergeAppendOnly] 追加新候选到尾部，或仅在视觉冻结/交互锁定前通过
+ *   [tryApplyShadowPromotion] 晋升一次，绝不允许在视觉冻结或交互开始后跳变首位。
  */
 data class CandidateSnapshot(
     val compositionRevision: Long = 0L,
@@ -61,35 +107,114 @@ data class CandidateSnapshot(
     val expandedItems: List<UnifiedCandidate> = emptyList(),
     val primaryCandidateId: String? = items.firstOrNull()?.id,
     val allowReorder: Boolean = true,
+    val snapshotId: Long = nextSnapshotId(),
+    val schemaId: String = "",
+    val shadowRevision: Long = 0L,
+    val decisionType: SnapshotDecisionType = SnapshotDecisionType.BASE_ONLY,
+    val visualFreezeDeadlineMs: Long = Long.MAX_VALUE,
+    val interactionLocked: Boolean = false,
 ) {
     data class StabilizeResult(
         val snapshot: CandidateSnapshot,
         val reorderBlocked: Boolean,
     )
 
+    data class ShadowApplyResult(
+        val snapshot: CandidateSnapshot,
+        val applied: Boolean,
+        val rejectReason: String? = null,
+    )
+
     fun primaryCandidate(): UnifiedCandidate? =
         items.firstOrNull { it.id == primaryCandidateId } ?: items.firstOrNull()
+
+    fun isPrimaryFrozen(nowUptimeMs: Long): Boolean =
+        interactionLocked || !allowReorder || nowUptimeMs > visualFreezeDeadlineMs
+
+    /**
+     * Marks this snapshot as interaction-locked while keeping the same [snapshotId]
+     * because visible items and candidate identities are unchanged.
+     */
+    fun lockForInteraction(): CandidateSnapshot =
+        if (interactionLocked && !allowReorder) this
+        else copy(interactionLocked = true, allowReorder = false)
+
+    /**
+     * Bounded promotion transition for Shadow results under T8 primary-lock:
+     * enforces single promotion per composition, monotonic [shadowRevision],
+     * interaction lock, visual freeze window, and valid [CandidateOrigin.SHADOW_CORRECTION] metadata.
+     */
+    fun tryApplyShadowPromotion(
+        incomingItems: List<UnifiedCandidate>,
+        incomingShadowRevision: Long,
+        incomingDecisionType: SnapshotDecisionType,
+        nowUptimeMs: Long,
+    ): ShadowApplyResult {
+        if (incomingDecisionType != SnapshotDecisionType.PROMOTE) {
+            return ShadowApplyResult(this, applied = false, rejectReason = incomingDecisionType.name)
+        }
+        if (incomingShadowRevision <= shadowRevision) {
+            return ShadowApplyResult(this, applied = false, rejectReason = "STALE_SHADOW_REVISION")
+        }
+        if (interactionLocked) {
+            return ShadowApplyResult(this, applied = false, rejectReason = "INTERACTION_LOCKED")
+        }
+        if (!allowReorder || nowUptimeMs > visualFreezeDeadlineMs) {
+            return ShadowApplyResult(this, applied = false, rejectReason = "PRIMARY_FROZEN")
+        }
+        val promotedHead = incomingItems.firstOrNull()
+        if (promotedHead == null ||
+            promotedHead.origin != CandidateOrigin.SHADOW_CORRECTION ||
+            promotedHead.engineIndex != -1 ||
+            promotedHead.shadowMetadata == null
+        ) {
+            return ShadowApplyResult(this, applied = false, rejectReason = "INVALID_SHADOW_CANDIDATE")
+        }
+        val next = copy(
+            snapshotId = nextSnapshotId(),
+            candidateRevision = candidateRevision + 1L,
+            items = incomingItems.toList(),
+            primaryCandidateId = promotedHead.id,
+            allowReorder = false,
+            shadowRevision = incomingShadowRevision,
+            decisionType = SnapshotDecisionType.PROMOTE,
+            interactionLocked = true,
+        )
+        return ShadowApplyResult(next, applied = true)
+    }
 
     /**
      * 同轮输入刷新保护（T8）：
      * 若新快照与 [previous] 处于相同的 [compositionRevision] 且已有展示候选，
      * 严禁替换或重排 [previous] 既有的首位与前缀候选，仅按 append-only 追加新候选，
-     * 同时依据最新引擎候选表同步修正 `engineIndex`（找不到的置 -1 交由上屏文本兜底）。
+     * 同时依据最新引擎候选表同步修正 `engineIndex`（找不到的置 -1 交由上屏文本兜底；
+     * [CandidateOrigin.SHADOW_CORRECTION] 始终保持 `engineIndex == -1`）。
      */
     fun stabilizeAgainst(previous: CandidateSnapshot?): StabilizeResult {
         if (previous == null ||
             previous.compositionRevision != compositionRevision ||
             previous.items.isEmpty() ||
-            previous.inputText != inputText
+            previous.inputText != inputText ||
+            (previous.schemaId.isNotEmpty() && schemaId.isNotEmpty() && previous.schemaId != schemaId)
         ) {
-            return StabilizeResult(this, reorderBlocked = false)
+            return StabilizeResult(
+                snapshot = copy(
+                    items = items.toList(),
+                    expandedItems = expandedItems.toList(),
+                ),
+                reorderBlocked = false,
+            )
         }
         val latestRimeByText = HashMap<String, UnifiedCandidate>(items.size)
         for (item in items) {
-            if (item.engineIndex >= 0) latestRimeByText.putIfAbsent(item.displayText, item)
+            if (item.engineIndex >= 0 && item.origin != CandidateOrigin.SHADOW_CORRECTION) {
+                latestRimeByText.putIfAbsent(item.displayText, item)
+            }
         }
         val remappedExisting = previous.items.map { existing ->
-            if (existing.engineIndex >= 0 || existing.origin == CandidateOrigin.OMISSION_APPEND) {
+            if (existing.origin == CandidateOrigin.SHADOW_CORRECTION) {
+                existing
+            } else if (existing.engineIndex >= 0 || existing.origin == CandidateOrigin.OMISSION_APPEND) {
                 val matched = latestRimeByText[existing.displayText]
                 existing.copy(engineIndex = matched?.engineIndex ?: -1)
             } else {
@@ -112,10 +237,17 @@ data class CandidateSnapshot(
             }
         }
         val stable = copy(
+            snapshotId = nextSnapshotId(),
             candidateRevision = maxOf(candidateRevision, previous.candidateRevision + 1L),
-            items = merged,
+            items = merged.toList(),
+            expandedItems = expandedItems.toList(),
             primaryCandidateId = previous.primaryCandidateId ?: merged.firstOrNull()?.id,
             allowReorder = false,
+            schemaId = schemaId.ifEmpty { previous.schemaId },
+            shadowRevision = maxOf(shadowRevision, previous.shadowRevision),
+            decisionType = if (previous.decisionType != SnapshotDecisionType.BASE_ONLY) previous.decisionType else decisionType,
+            visualFreezeDeadlineMs = minOf(visualFreezeDeadlineMs, previous.visualFreezeDeadlineMs),
+            interactionLocked = interactionLocked || previous.interactionLocked,
         )
         return StabilizeResult(stable, reorderBlocked = blocked)
     }
@@ -137,9 +269,10 @@ data class CandidateSnapshot(
                 }
             }
             return copy(
+                snapshotId = nextSnapshotId(),
                 candidateRevision = candidateRevision + 1L,
                 engineRevision = newEngineRevision,
-                items = distinct,
+                items = distinct.toList(),
                 primaryCandidateId = distinct.firstOrNull()?.id,
                 allowReorder = false,
             )
@@ -153,7 +286,9 @@ data class CandidateSnapshot(
         val merged = ArrayList<UnifiedCandidate>(items.size + incoming.size)
         val seen = HashSet<Pair<String, CandidateType>>(items.size + incoming.size)
         for (existing in items) {
-            val refreshed = if (incomingEngineByText.isNotEmpty() &&
+            val refreshed = if (existing.origin == CandidateOrigin.SHADOW_CORRECTION) {
+                existing
+            } else if (incomingEngineByText.isNotEmpty() &&
                 (existing.engineIndex >= 0 || existing.origin == CandidateOrigin.OMISSION_APPEND)) {
                 existing.copy(engineIndex = incomingEngineByText[existing.displayText] ?: -1)
             } else {
@@ -181,12 +316,13 @@ data class CandidateSnapshot(
                     expMerged.add(cand)
                 }
             }
-            expMerged
+            expMerged.toList()
         }
         return copy(
+            snapshotId = nextSnapshotId(),
             candidateRevision = candidateRevision + 1L,
             engineRevision = newEngineRevision,
-            items = merged,
+            items = merged.toList(),
             expandedItems = nextExpanded,
             primaryCandidateId = primaryCandidateId ?: merged.firstOrNull()?.id,
             allowReorder = false,
@@ -194,6 +330,10 @@ data class CandidateSnapshot(
     }
 
     companion object {
+        private val snapshotIdSeq = java.util.concurrent.atomic.AtomicLong(0L)
+
+        fun nextSnapshotId(): Long = snapshotIdSeq.incrementAndGet()
+
         fun stableId(
             compositionRevision: Long,
             origin: CandidateOrigin,
@@ -201,5 +341,12 @@ data class CandidateSnapshot(
             engineIndex: Int,
             commitText: String,
         ): String = "$compositionRevision:${origin.name}:${type.name}:$engineIndex:$commitText"
+
+        fun stableShadowId(
+            compositionRevision: Long,
+            shadowRevision: Long,
+            type: CandidateType,
+            commitText: String,
+        ): String = "$compositionRevision:${CandidateOrigin.SHADOW_CORRECTION.name}:${type.name}:-1:sr=$shadowRevision:$commitText"
     }
 }
