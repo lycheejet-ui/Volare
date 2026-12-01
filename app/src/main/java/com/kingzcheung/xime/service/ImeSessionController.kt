@@ -107,6 +107,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         isAsciiMode: Boolean,
     ): CandidateSnapshot {
         currentCandidateRevision++
+        val activeSchemaId = service.uiState.value.currentSchemaId
         val items = texts.mapIndexed { idx, txt ->
             val act = actions.getOrNull(idx)
             val type = when {
@@ -119,20 +120,18 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
                 else -> CandidateOrigin.RIME
             }
             val engineIdx = act?.engineIndex ?: idx
-            CandidateSnapshot(items = emptyList()).let {
-                UnifiedCandidate(
-                    id = CandidateSnapshot.stableId(compositionRevision, origin, type, engineIdx, txt),
-                    displayText = txt,
-                    commitText = act?.commitText?.takeIf { it.isNotEmpty() } ?: txt,
-                    comment = comments.getOrElse(idx) { "" },
-                    type = type,
-                    origin = origin,
-                    engineIndex = engineIdx,
-                    anchorText = act?.anchorText.orEmpty(),
-                    replaceComposition = act?.replaceComposition ?: true,
-                    isPrivate = act?.isPrivate ?: false,
-                )
-            }
+            UnifiedCandidate(
+                id = CandidateSnapshot.stableId(compositionRevision, origin, type, engineIdx, txt),
+                displayText = txt,
+                commitText = act?.commitText?.takeIf { it.isNotEmpty() } ?: txt,
+                comment = comments.getOrElse(idx) { "" },
+                type = type,
+                origin = origin,
+                engineIndex = engineIdx,
+                anchorText = act?.anchorText.orEmpty(),
+                replaceComposition = act?.replaceComposition ?: true,
+                isPrivate = act?.isPrivate ?: false,
+            )
         }
         return CandidateSnapshot(
             compositionRevision = compositionRevision,
@@ -142,6 +141,71 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             items = items,
             primaryCandidateId = items.firstOrNull()?.id,
             allowReorder = true,
+            schemaId = activeSchemaId,
+            decisionType = SnapshotDecisionType.BASE_ONLY,
+            visualFreezeDeadlineMs = android.os.SystemClock.uptimeMillis() + DEFAULT_VISUAL_FREEZE_WINDOW_MS,
+            interactionLocked = false,
+        )
+    }
+
+    /**
+     * Marks the active [CandidateSnapshot] as interaction-locked synchronously on user interaction
+     * (Space, tap, numeric selection, backspace) so slot #0 cannot jump afterward.
+     */
+    internal fun lockCurrentSnapshotForInteraction() {
+        val current = service.candidateState.value
+        val snap = current.snapshot ?: return
+        if (snap.interactionLocked && !snap.allowReorder) return
+        service.candidateState.value = current.copy(snapshot = snap.lockForInteraction())
+    }
+
+    /**
+     * Immediately invalidates any live [CandidateSnapshot] on schema switch / hard composition reset
+     * so delayed selections or late Shadow results from the prior schema cannot cross over.
+     */
+    internal fun invalidateActiveSnapshot(
+        reason: String,
+        newSchemaId: String = service.uiState.value.currentSchemaId,
+    ) {
+        lastCompositionKey = null
+        currentCompositionRevision++
+        currentCandidateRevision++
+        val current = service.candidateState.value
+        val invalidated = CandidateSnapshot(
+            compositionRevision = currentCompositionRevision,
+            candidateRevision = currentCandidateRevision,
+            engineRevision = current.engineRevision,
+            inputText = "",
+            items = emptyList(),
+            primaryCandidateId = null,
+            allowReorder = false,
+            schemaId = newSchemaId,
+            decisionType = SnapshotDecisionType.BASE_ONLY,
+            visualFreezeDeadlineMs = 0L,
+            interactionLocked = true,
+        )
+        service.candidateState.value = current.copy(
+            compositionRevision = currentCompositionRevision,
+            candidateRevision = currentCandidateRevision,
+            snapshot = invalidated,
+            inputText = "",
+            preeditText = "",
+            pendingEnglishText = "",
+            candidates = emptyList(),
+            candidateComments = emptyList(),
+            associationCandidates = emptyList(),
+            candidateActions = emptyList(),
+            expandedCandidates = emptyList(),
+            expandedCandidatesLoaded = false,
+            isComposing = false,
+            hasNextPage = false,
+            hasPrevPage = false,
+            isShowingRecentClipboard = false,
+        )
+        shadowCoordinator.onActiveRevisionChanged(currentCompositionRevision, currentCandidateRevision)
+        FileLogger.d(
+            XimeInputMethodService.TAG,
+            "Snapshot invalidated: reason=$reason schema=$newSchemaId compRev=$currentCompositionRevision",
         )
     }
 
@@ -1097,6 +1161,10 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
     }
 
     private val schemaRefreshRevision = java.util.concurrent.atomic.AtomicLong()
+
+    private companion object {
+        private const val DEFAULT_VISUAL_FREEZE_WINDOW_MS = 25L
+    }
 
     internal fun updateSchemaName() {
         val revision = schemaRefreshRevision.incrementAndGet()

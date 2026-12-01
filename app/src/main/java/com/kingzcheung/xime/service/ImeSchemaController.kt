@@ -680,6 +680,7 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
                     }
                     service.uiState.value = service.uiState.value.copy(isAsciiMode = false, currentSchemaId = schemaId,
                         schemaName = switchedName)
+                    service.sessionController.invalidateActiveSnapshot("schema_switch", newSchemaId = schemaId)
                     model.switchMain(com.kingzcheung.xime.keyboard.MainType.FULL)
                     model.dispatch(com.kingzcheung.xime.ui.keyboard.KeyboardDispatchAction.AsciiModeChanged(false, schemaId))
                     service.sessionController.updateSchemaName()
