@@ -3576,6 +3576,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     }
 
     override fun onDestroy() {
+        sessionController.shadowCoordinator.close()
         deepSeekCoordinator.cancelAll()
         ImeServiceLiveness.alive = false
         if (EnterProbe.service?.get() === this) EnterProbe.service = null

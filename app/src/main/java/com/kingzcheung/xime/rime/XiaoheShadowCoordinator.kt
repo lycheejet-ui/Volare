@@ -35,6 +35,8 @@ internal class XiaoheShadowCoordinator(
                 leftContext = task.leftContext,
                 requestRevision = task.engineRevision,
                 maxResults = 8,
+                nonBlockingLock = true,
+                budgetMicros = DEFAULT_BUDGET_MICROS,
             )
             res?.copy(candidateRevision = task.candidateRevision) to diag.staleRejected
         }
@@ -87,6 +89,7 @@ internal class XiaoheShadowCoordinator(
 
     private val ringLock = Any()
     private val decisionRing = ArrayDeque<ShadowCandidateReranker.ShadowRerankDecision>(MAX_RING_SIZE)
+    private val recentTaskDurationsUs = ArrayDeque<Long>(MAX_LATENCY_RING_SIZE)
 
     private val executor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, workerThreadName).apply {
@@ -156,8 +159,8 @@ internal class XiaoheShadowCoordinator(
 
                 val conc = activeWorkers.incrementAndGet()
                 updateMaxConcurrency(conc)
+                val taskT0 = System.nanoTime()
                 try {
-                    task.engine?.configureXiaoheShadowV2(budgetMicros = budgetMicros)
                     val (shadowV2, nativeStale) = decoderRunner(task)
                     if (nativeStale || !isStillCurrent(task)) {
                         staleRejectedCount.incrementAndGet()
@@ -181,9 +184,12 @@ internal class XiaoheShadowCoordinator(
                         staleRejectedCount.incrementAndGet()
                         continue
                     }
+                    val elapsedUs = ((System.nanoTime() - taskT0) / 1000L).coerceAtLeast(0L)
                     synchronized(ringLock) {
                         if (decisionRing.size >= MAX_RING_SIZE) decisionRing.removeFirst()
                         decisionRing.addLast(decision)
+                        if (recentTaskDurationsUs.size >= MAX_LATENCY_RING_SIZE) recentTaskDurationsUs.removeFirst()
+                        recentTaskDurationsUs.addLast(elapsedUs)
                     }
                     completedCount.incrementAndGet()
                 } finally {
@@ -226,13 +232,20 @@ internal class XiaoheShadowCoordinator(
         decisionRing.toList()
     }
 
+    fun taskLatencySamplesUs(): List<Long> = synchronized(ringLock) {
+        recentTaskDurationsUs.toList()
+    }
+
     fun resetMetricsForTest() {
         submittedCount.set(0L)
         completedCount.set(0L)
         overloadSkippedCount.set(0L)
         staleRejectedCount.set(0L)
         maxObservedConcurrency.set(0)
-        synchronized(ringLock) { decisionRing.clear() }
+        synchronized(ringLock) {
+            decisionRing.clear()
+            recentTaskDurationsUs.clear()
+        }
     }
 
     override fun close() {
@@ -245,6 +258,7 @@ internal class XiaoheShadowCoordinator(
         const val MAX_CONCURRENCY = 1
         const val DEFAULT_BUDGET_MICROS = 8_000L
         private const val MAX_RING_SIZE = 64
+        private const val MAX_LATENCY_RING_SIZE = 512
 
         /**
          * 允许只读 Shadow 后台观测开关（默认严格 OFF，绝不影响生产模式与 CandidateSnapshot）。

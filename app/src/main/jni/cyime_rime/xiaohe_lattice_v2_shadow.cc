@@ -741,7 +741,9 @@ ShadowDecodeOutputV2 ShuangpinLatticeV2ShadowDecoder::DecodeShadow(
     uint32_t fuzzy_flags,
     const std::string& left_context,
     const std::string& raw_typed_with_case,
-    const std::string& rime_top1_text
+    const std::string& rime_top1_text,
+    const std::atomic<uint64_t>* preempt_seq,
+    uint64_t expected_preempt_seq
 ) const {
     const auto t_start = std::chrono::steady_clock::now();
     ShadowDecodeOutputV2 out;
@@ -888,6 +890,12 @@ ShadowDecodeOutputV2 ShuangpinLatticeV2ShadowDecoder::DecodeShadow(
 
     const auto lat_t0 = std::chrono::steady_clock::now();
     for (size_t pos = 0; pos < len; ++pos) {
+        if (preempt_seq != nullptr &&
+            preempt_seq->load(std::memory_order_relaxed) != expected_preempt_seq) {
+            out.preempted = true;
+            out.budget_exceeded = true;
+            break;
+        }
         if (config_.budget_micros > 0 && MicrosSince(t_start) >= config_.budget_micros) {
             out.budget_exceeded = true;
             break;
@@ -1218,6 +1226,12 @@ ShadowDecodeOutputV2 ShuangpinLatticeV2ShadowDecoder::DecodeShadow(
     bool exact_fragmented = false;
 
     for (const auto& st : top_paths) {
+        if (preempt_seq != nullptr &&
+            preempt_seq->load(std::memory_order_relaxed) != expected_preempt_seq) {
+            out.preempted = true;
+            out.budget_exceeded = true;
+            break;
+        }
         if (config_.budget_micros > 0 && MicrosSince(t_start) >= config_.budget_micros) {
             out.budget_exceeded = true;
             break;

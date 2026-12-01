@@ -1,0 +1,654 @@
+{
+  "version": "1.8.0",
+  "version_code": 10604,
+  "device": "sdk_gphone64_arm64",
+  "abi": "arm64-v8a",
+  "sdk_int": 37,
+  "release": "17",
+  "execution_env": "Emulator (Android 17 \/ API 37 arm64-v8a)",
+  "android_16_emulator_status": "NOT TESTED",
+  "android_16_physical_device_status": "NOT TESTED",
+  "production_defaults_preserved": {
+    "doublePinyinCorrection": false,
+    "PersonalizationMode": "SHADOW_ONLY",
+    "XiaoheCorrectionEngine_mode": "SHADOW_ONLY",
+    "shadowObserverEnabledForDiagnostics": false
+  },
+  "foreground_candidate_invariance_pct": 100,
+  "foreground_candidate_observations_checked": 1089,
+  "spacebar_commit_invariance_pct": 100,
+  "spacebar_commits_checked": 234,
+  "cooperative_preempt_race_probe": {
+    "stale_or_lock_busy_rejected": true,
+    "foreground_space_commit_nonempty": true,
+    "foreground_wait_us": 1247
+  },
+  "coordinator_off": {
+    "pass": "coordinator_off",
+    "coordinator_on": false,
+    "wall_duration_sec": 9.986,
+    "cpu_ticks_delta": 272,
+    "cpu_percent_avg": 27.24,
+    "memory_start": {
+      "vm_rss_kb": 302372,
+      "vm_hwm_kb": 377848,
+      "native_heap_allocated_kb": 8816
+    },
+    "memory_end": {
+      "vm_rss_kb": 317748,
+      "vm_hwm_kb": 377848,
+      "native_heap_allocated_kb": 10669
+    },
+    "vm_rss_delta_kb": 15376,
+    "native_heap_delta_kb": 1853,
+    "thermal_status_start": 0,
+    "thermal_status_end": 0,
+    "s03_w1_to_w5_p95_drift_ms": 0.296,
+    "s03_five_window_trend": [
+      {
+        "window": "W1",
+        "e2e": {
+          "count": 104,
+          "p50_ms": 1.191,
+          "p95_ms": 2.525,
+          "p99_ms": 2.866,
+          "max_ms": 3.093
+        },
+        "memory": {
+          "vm_rss_kb": 319216,
+          "vm_hwm_kb": 377848,
+          "native_heap_allocated_kb": 10553,
+          "window": "W1",
+          "op_index": 25
+        }
+      },
+      {
+        "window": "W2",
+        "e2e": {
+          "count": 104,
+          "p50_ms": 1.238,
+          "p95_ms": 3.196,
+          "p99_ms": 3.572,
+          "max_ms": 3.603
+        },
+        "memory": {
+          "vm_rss_kb": 318604,
+          "vm_hwm_kb": 377848,
+          "native_heap_allocated_kb": 10648,
+          "window": "W2",
+          "op_index": 50
+        }
+      },
+      {
+        "window": "W3",
+        "e2e": {
+          "count": 100,
+          "p50_ms": 1.625,
+          "p95_ms": 3.646,
+          "p99_ms": 6.026,
+          "max_ms": 7.586
+        },
+        "memory": {
+          "vm_rss_kb": 319840,
+          "vm_hwm_kb": 377848,
+          "native_heap_allocated_kb": 10464,
+          "window": "W3",
+          "op_index": 75
+        }
+      },
+      {
+        "window": "W4",
+        "e2e": {
+          "count": 104,
+          "p50_ms": 1.498,
+          "p95_ms": 3.532,
+          "p99_ms": 4.806,
+          "max_ms": 5.252
+        },
+        "memory": {
+          "vm_rss_kb": 319724,
+          "vm_hwm_kb": 377848,
+          "native_heap_allocated_kb": 10656,
+          "window": "W4",
+          "op_index": 100
+        }
+      },
+      {
+        "window": "W5",
+        "e2e": {
+          "count": 100,
+          "p50_ms": 1.284,
+          "p95_ms": 2.821,
+          "p99_ms": 4.955,
+          "max_ms": 7.47
+        },
+        "memory": {
+          "vm_rss_kb": 319128,
+          "vm_hwm_kb": 377848,
+          "native_heap_allocated_kb": 10667,
+          "window": "W5",
+          "op_index": 125
+        }
+      }
+    ],
+    "ui_frames": {
+      "total_frames": 598,
+      "duration_ms": 9966.67,
+      "approx_fps": 60,
+      "jank_over_16ms_count": 0,
+      "severe_jank_over_33ms_count": 0,
+      "max_frame_interval_ms": 16.67
+    },
+    "e2e_aggregate": {
+      "count": 1299,
+      "p50_ms": 1.189,
+      "p95_ms": 4.327,
+      "p99_ms": 8.829,
+      "max_ms": 16.773
+    },
+    "rime_lock_wait_aggregate": {
+      "count": 1299,
+      "p50_ms": 0.003,
+      "p95_ms": 0.025,
+      "p99_ms": 0.048,
+      "max_ms": 0.111
+    },
+    "shadow_task_wall_time": {
+      "count": 0,
+      "p50_ms": 0,
+      "p95_ms": 0,
+      "p99_ms": 0,
+      "max_ms": 0
+    },
+    "scenarios": {
+      "S01_normal_continuous_cn": {
+        "label": "正常连续中文输入",
+        "e2e": {
+          "count": 82,
+          "p50_ms": 2.062,
+          "p95_ms": 7.319,
+          "p99_ms": 8.829,
+          "max_ms": 16.773
+        },
+        "rime_lock_wait": {
+          "count": 82,
+          "p50_ms": 0.007,
+          "p95_ms": 0.048,
+          "p99_ms": 0.059,
+          "max_ms": 0.108
+        }
+      },
+      "S02_rapid_burst_typing": {
+        "label": "快速连续按键（触发高并发过载跳过与抢占）",
+        "e2e": {
+          "count": 80,
+          "p50_ms": 0.62,
+          "p95_ms": 1.649,
+          "p99_ms": 2.768,
+          "max_ms": 2.926
+        },
+        "rime_lock_wait": {
+          "count": 80,
+          "p50_ms": 0,
+          "p95_ms": 0.001,
+          "p99_ms": 0.001,
+          "max_ms": 0.003
+        }
+      },
+      "S03_sustained_long_run": {
+        "label": "长时间连续输入（600+ 键，5 阶段长稳漂移与内存趋势）",
+        "e2e": {
+          "count": 640,
+          "p50_ms": 1.142,
+          "p95_ms": 3.093,
+          "p99_ms": 4.436,
+          "max_ms": 7.586
+        },
+        "rime_lock_wait": {
+          "count": 640,
+          "p50_ms": 0.003,
+          "p95_ms": 0.01,
+          "p99_ms": 0.031,
+          "max_ms": 0.099
+        }
+      },
+      "S04_frequent_backspace_retype": {
+        "label": "频繁删除、修改和重新输入",
+        "e2e": {
+          "count": 96,
+          "p50_ms": 0.824,
+          "p95_ms": 1.687,
+          "p99_ms": 1.937,
+          "max_ms": 5.813
+        },
+        "rime_lock_wait": {
+          "count": 96,
+          "p50_ms": 0,
+          "p95_ms": 0.001,
+          "p99_ms": 0.001,
+          "max_ms": 0.002
+        }
+      },
+      "S05_five_plus_jianpin": {
+        "label": "5+ 键简拼（长声母串）",
+        "e2e": {
+          "count": 60,
+          "p50_ms": 1.265,
+          "p95_ms": 3.299,
+          "p99_ms": 3.348,
+          "max_ms": 3.508
+        },
+        "rime_lock_wait": {
+          "count": 60,
+          "p50_ms": 0.004,
+          "p95_ms": 0.013,
+          "p99_ms": 0.032,
+          "max_ms": 0.035
+        }
+      },
+      "S06_long_multi_syllable": {
+        "label": "长词和多音节输入（8–12 键）",
+        "e2e": {
+          "count": 88,
+          "p50_ms": 2.122,
+          "p95_ms": 5.853,
+          "p99_ms": 6.684,
+          "max_ms": 7.469
+        },
+        "rime_lock_wait": {
+          "count": 88,
+          "p50_ms": 0.005,
+          "p95_ms": 0.048,
+          "p99_ms": 0.096,
+          "max_ms": 0.111
+        }
+      },
+      "S07_english_and_mixed": {
+        "label": "英文与中英文混输",
+        "e2e": {
+          "count": 77,
+          "p50_ms": 1.705,
+          "p95_ms": 3.563,
+          "p99_ms": 4.915,
+          "max_ms": 8.829
+        },
+        "rime_lock_wait": {
+          "count": 77,
+          "p50_ms": 0.004,
+          "p95_ms": 0.01,
+          "p99_ms": 0.045,
+          "max_ms": 0.084
+        }
+      },
+      "S08_userdb_high_freq_churn": {
+        "label": "用户词库与 UserDB 高频更新切换",
+        "e2e": {
+          "count": 48,
+          "p50_ms": 1.065,
+          "p95_ms": 2.403,
+          "p99_ms": 2.834,
+          "max_ms": 2.834
+        },
+        "rime_lock_wait": {
+          "count": 48,
+          "p50_ms": 0,
+          "p95_ms": 0.001,
+          "p99_ms": 0.004,
+          "max_ms": 0.004
+        }
+      },
+      "S09_rapid_session_switching": {
+        "label": "快速切换输入法 Session 与 Schema",
+        "e2e": {
+          "count": 48,
+          "p50_ms": 1.108,
+          "p95_ms": 13.673,
+          "p99_ms": 15.121,
+          "max_ms": 15.121
+        },
+        "rime_lock_wait": {
+          "count": 48,
+          "p50_ms": 0,
+          "p95_ms": 0.001,
+          "p99_ms": 0.002,
+          "max_ms": 0.002
+        }
+      },
+      "S10_continuous_space_commits": {
+        "label": "连续空格上屏提交验证",
+        "e2e": {
+          "count": 80,
+          "p50_ms": 1.707,
+          "p95_ms": 5.569,
+          "p99_ms": 6.832,
+          "max_ms": 13.967
+        },
+        "rime_lock_wait": {
+          "count": 80,
+          "p50_ms": 0.004,
+          "p95_ms": 0.04,
+          "p99_ms": 0.046,
+          "max_ms": 0.06
+        }
+      }
+    }
+  },
+  "coordinator_on_budget8ms": {
+    "pass": "coordinator_on_budget8ms",
+    "coordinator_on": true,
+    "wall_duration_sec": 9.53,
+    "cpu_ticks_delta": 400,
+    "cpu_percent_avg": 41.97,
+    "memory_start": {
+      "vm_rss_kb": 303668,
+      "vm_hwm_kb": 377848,
+      "native_heap_allocated_kb": 8944
+    },
+    "memory_end": {
+      "vm_rss_kb": 363700,
+      "vm_hwm_kb": 377848,
+      "native_heap_allocated_kb": 13116
+    },
+    "vm_rss_delta_kb": 60032,
+    "native_heap_delta_kb": 4172,
+    "thermal_status_start": 0,
+    "thermal_status_end": 0,
+    "s03_w1_to_w5_p95_drift_ms": -0.526,
+    "s03_five_window_trend": [
+      {
+        "window": "W1",
+        "e2e": {
+          "count": 104,
+          "p50_ms": 1.413,
+          "p95_ms": 4.155,
+          "p99_ms": 4.49,
+          "max_ms": 4.514
+        },
+        "memory": {
+          "vm_rss_kb": 362536,
+          "vm_hwm_kb": 377848,
+          "native_heap_allocated_kb": 12572,
+          "window": "W1",
+          "op_index": 25
+        }
+      },
+      {
+        "window": "W2",
+        "e2e": {
+          "count": 104,
+          "p50_ms": 1.359,
+          "p95_ms": 4.157,
+          "p99_ms": 4.978,
+          "max_ms": 5.762
+        },
+        "memory": {
+          "vm_rss_kb": 362968,
+          "vm_hwm_kb": 377848,
+          "native_heap_allocated_kb": 12648,
+          "window": "W2",
+          "op_index": 50
+        }
+      },
+      {
+        "window": "W3",
+        "e2e": {
+          "count": 100,
+          "p50_ms": 1.481,
+          "p95_ms": 3.738,
+          "p99_ms": 5.077,
+          "max_ms": 6.329
+        },
+        "memory": {
+          "vm_rss_kb": 363492,
+          "vm_hwm_kb": 377848,
+          "native_heap_allocated_kb": 12825,
+          "window": "W3",
+          "op_index": 75
+        }
+      },
+      {
+        "window": "W4",
+        "e2e": {
+          "count": 104,
+          "p50_ms": 1.271,
+          "p95_ms": 3.256,
+          "p99_ms": 4.346,
+          "max_ms": 5.43
+        },
+        "memory": {
+          "vm_rss_kb": 362444,
+          "vm_hwm_kb": 377848,
+          "native_heap_allocated_kb": 12640,
+          "window": "W4",
+          "op_index": 100
+        }
+      },
+      {
+        "window": "W5",
+        "e2e": {
+          "count": 100,
+          "p50_ms": 1.164,
+          "p95_ms": 3.629,
+          "p99_ms": 4.186,
+          "max_ms": 4.888
+        },
+        "memory": {
+          "vm_rss_kb": 362300,
+          "vm_hwm_kb": 377848,
+          "native_heap_allocated_kb": 12988,
+          "window": "W5",
+          "op_index": 125
+        }
+      }
+    ],
+    "ui_frames": {
+      "total_frames": 570,
+      "duration_ms": 9516.67,
+      "approx_fps": 59.89,
+      "jank_over_16ms_count": 1,
+      "severe_jank_over_33ms_count": 1,
+      "max_frame_interval_ms": 33.33
+    },
+    "e2e_aggregate": {
+      "count": 1299,
+      "p50_ms": 1.151,
+      "p95_ms": 4.211,
+      "p99_ms": 7.284,
+      "max_ms": 15.299
+    },
+    "rime_lock_wait_aggregate": {
+      "count": 1299,
+      "p50_ms": 0.002,
+      "p95_ms": 0.006,
+      "p99_ms": 0.666,
+      "max_ms": 3.915
+    },
+    "shadow_task_wall_time": {
+      "count": 512,
+      "p50_ms": 2.551,
+      "p95_ms": 4.638,
+      "p99_ms": 6.897,
+      "max_ms": 8.747
+    },
+    "scenarios": {
+      "S01_normal_continuous_cn": {
+        "label": "正常连续中文输入",
+        "e2e": {
+          "count": 82,
+          "p50_ms": 2.675,
+          "p95_ms": 6.1,
+          "p99_ms": 7.284,
+          "max_ms": 15.299
+        },
+        "rime_lock_wait": {
+          "count": 82,
+          "p50_ms": 0.003,
+          "p95_ms": 0.008,
+          "p99_ms": 0.008,
+          "max_ms": 0.01
+        }
+      },
+      "S02_rapid_burst_typing": {
+        "label": "快速连续按键（触发高并发过载跳过与抢占）",
+        "e2e": {
+          "count": 80,
+          "p50_ms": 0.944,
+          "p95_ms": 2.055,
+          "p99_ms": 2.176,
+          "max_ms": 4.639
+        },
+        "rime_lock_wait": {
+          "count": 80,
+          "p50_ms": 0,
+          "p95_ms": 0.001,
+          "p99_ms": 0.001,
+          "max_ms": 0.577
+        }
+      },
+      "S03_sustained_long_run": {
+        "label": "长时间连续输入（600+ 键，5 阶段长稳漂移与内存趋势）",
+        "e2e": {
+          "count": 640,
+          "p50_ms": 1.142,
+          "p95_ms": 3.643,
+          "p99_ms": 4.774,
+          "max_ms": 6.329
+        },
+        "rime_lock_wait": {
+          "count": 640,
+          "p50_ms": 0.002,
+          "p95_ms": 0.006,
+          "p99_ms": 0.975,
+          "max_ms": 3.432
+        }
+      },
+      "S04_frequent_backspace_retype": {
+        "label": "频繁删除、修改和重新输入",
+        "e2e": {
+          "count": 96,
+          "p50_ms": 0.849,
+          "p95_ms": 2.34,
+          "p99_ms": 3.469,
+          "max_ms": 3.697
+        },
+        "rime_lock_wait": {
+          "count": 96,
+          "p50_ms": 0,
+          "p95_ms": 0.001,
+          "p99_ms": 0.265,
+          "max_ms": 0.512
+        }
+      },
+      "S05_five_plus_jianpin": {
+        "label": "5+ 键简拼（长声母串）",
+        "e2e": {
+          "count": 60,
+          "p50_ms": 1.214,
+          "p95_ms": 3.549,
+          "p99_ms": 4.246,
+          "max_ms": 4.702
+        },
+        "rime_lock_wait": {
+          "count": 60,
+          "p50_ms": 0.002,
+          "p95_ms": 0.006,
+          "p99_ms": 0.007,
+          "max_ms": 0.007
+        }
+      },
+      "S06_long_multi_syllable": {
+        "label": "长词和多音节输入（8–12 键）",
+        "e2e": {
+          "count": 88,
+          "p50_ms": 1.255,
+          "p95_ms": 3.698,
+          "p99_ms": 5.175,
+          "max_ms": 5.316
+        },
+        "rime_lock_wait": {
+          "count": 88,
+          "p50_ms": 0.002,
+          "p95_ms": 0.005,
+          "p99_ms": 2.586,
+          "max_ms": 3.915
+        }
+      },
+      "S07_english_and_mixed": {
+        "label": "英文与中英文混输",
+        "e2e": {
+          "count": 77,
+          "p50_ms": 1.256,
+          "p95_ms": 3.484,
+          "p99_ms": 4.887,
+          "max_ms": 5.708
+        },
+        "rime_lock_wait": {
+          "count": 77,
+          "p50_ms": 0.002,
+          "p95_ms": 0.003,
+          "p99_ms": 0.027,
+          "max_ms": 0.645
+        }
+      },
+      "S08_userdb_high_freq_churn": {
+        "label": "用户词库与 UserDB 高频更新切换",
+        "e2e": {
+          "count": 48,
+          "p50_ms": 1.046,
+          "p95_ms": 3.319,
+          "p99_ms": 5.746,
+          "max_ms": 5.746
+        },
+        "rime_lock_wait": {
+          "count": 48,
+          "p50_ms": 0,
+          "p95_ms": 0.011,
+          "p99_ms": 0.396,
+          "max_ms": 0.396
+        }
+      },
+      "S09_rapid_session_switching": {
+        "label": "快速切换输入法 Session 与 Schema",
+        "e2e": {
+          "count": 48,
+          "p50_ms": 1.313,
+          "p95_ms": 13.142,
+          "p99_ms": 14.698,
+          "max_ms": 14.698
+        },
+        "rime_lock_wait": {
+          "count": 48,
+          "p50_ms": 0,
+          "p95_ms": 0.001,
+          "p99_ms": 0.197,
+          "max_ms": 0.197
+        }
+      },
+      "S10_continuous_space_commits": {
+        "label": "连续空格上屏提交验证",
+        "e2e": {
+          "count": 80,
+          "p50_ms": 1.326,
+          "p95_ms": 4.549,
+          "p99_ms": 6.269,
+          "max_ms": 12.834
+        },
+        "rime_lock_wait": {
+          "count": 80,
+          "p50_ms": 0.002,
+          "p95_ms": 0.006,
+          "p99_ms": 0.007,
+          "max_ms": 0.01
+        }
+      }
+    },
+    "coordinator_metrics": {
+      "submitted_count": 819,
+      "completed_count": 616,
+      "overload_skipped_count": 139,
+      "stale_rejected_count": 88,
+      "max_observed_concurrency": 1,
+      "active_concurrency": 0
+    }
+  }
+}

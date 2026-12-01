@@ -1,6 +1,7 @@
 #ifndef VOLARE_XIAOHE_LATTICE_V2_SHADOW_H_
 #define VOLARE_XIAOHE_LATTICE_V2_SHADOW_H_
 
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -135,6 +136,7 @@ struct ShadowDecodeOutputV2 {
     bool top1_is_correction = false;
     bool english_guard_triggered = false;
     bool budget_exceeded = false;
+    bool preempted = false;
 };
 
 class ShuangpinLatticeV2ShadowDecoder {
@@ -159,7 +161,9 @@ public:
         uint32_t fuzzy_flags = kFuzzyNone,
         const std::string& left_context = "",
         const std::string& raw_typed_with_case = "",
-        const std::string& rime_top1_text = ""
+        const std::string& rime_top1_text = "",
+        const std::atomic<uint64_t>* preempt_seq = nullptr,
+        uint64_t expected_preempt_seq = 0
     ) const;
 
     ShadowDecodeOutputV2 DecodeShadowKeys(

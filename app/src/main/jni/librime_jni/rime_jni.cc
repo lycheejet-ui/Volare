@@ -38,6 +38,7 @@ void T9InvalidateScriptResolvedResources();
 }
 #include <android/log.h>
 #include <algorithm>
+#include <atomic>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -4155,6 +4156,7 @@ std::string g_xiaohe_loaded_paths;
 volare::AndroidRimeWordSource g_android_rime_word_source;
 bool g_xiaohe_force_host_lexicon = false;
 std::string g_xiaohe_ngram_override_path;
+std::atomic<uint64_t> g_xiaohe_foreground_preempt_seq{0};
 
 std::string EscapeTsvField(const std::string& s) {
     std::string out;
@@ -4517,6 +4519,13 @@ Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheInvalidateWordSource(
 }
 
 JNIEXPORT void JNICALL
+Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheNotifyForegroundInput(
+    JNIEnv* /*env*/, jobject /*thiz*/
+) {
+    g_xiaohe_foreground_preempt_seq.fetch_add(1, std::memory_order_release);
+}
+
+JNIEXPORT void JNICALL
 Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheConfigureShadowV2(
     JNIEnv* /*env*/, jobject /*thiz*/,
     jint beam_width, jint max_edits, jlong budget_micros, jint enabled_mask
@@ -4572,6 +4581,8 @@ Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheDecodeShadowV2(
     }
 
     volare::ShadowDecodeOutputV2 out;
+    const uint64_t entry_preempt_seq =
+        g_xiaohe_foreground_preempt_seq.load(std::memory_order_acquire);
     std::unique_ptr<volare::AndroidRimeWordSource::SessionBindGuard> bind_guard;
     if (!g_xiaohe_force_host_lexicon) {
         bind_guard = std::make_unique<volare::AndroidRimeWordSource::SessionBindGuard>(
@@ -4588,7 +4599,9 @@ Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheDecodeShadowV2(
             static_cast<uint32_t>(fuzzy_mask),
             left,
             raw_case,
-            rime_top1);
+            rime_top1,
+            &g_xiaohe_foreground_preempt_seq,
+            entry_preempt_seq);
     } else if (g_xiaohe_lexicon.Size() > 0) {
         volare::HostWordSource host_src(g_xiaohe_lexicon);
         out = g_xiaohe_v2_shadow_decoder.DecodeShadow(
@@ -4600,12 +4613,16 @@ Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheDecodeShadowV2(
             static_cast<uint32_t>(fuzzy_mask),
             left,
             raw_case,
-            rime_top1);
+            rime_top1,
+            &g_xiaohe_foreground_preempt_seq,
+            entry_preempt_seq);
     }
 
     bool base_top1_single_entry = false;
     double base_top1_lex_lp = -99.0;
-    Rime::Instance().baseTop1SingleEntryMeta(rime_top1, &base_top1_single_entry, &base_top1_lex_lp);
+    if (!out.preempted) {
+        Rime::Instance().baseTop1SingleEntryMeta(rime_top1, &base_top1_single_entry, &base_top1_lex_lp);
+    }
 
     std::ostringstream oss;
     oss << "METAV2\t" << (out.exact_path_valid ? 1 : 0)
@@ -4618,7 +4635,8 @@ Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheDecodeShadowV2(
         << "\t" << out.dedup_dropped_candidates
         << "\t" << out.word_source_lookups
         << "\t" << (base_top1_single_entry ? 1 : 0)
-        << "\t" << base_top1_lex_lp << "\n";
+        << "\t" << base_top1_lex_lp
+        << "\t" << (out.preempted ? 1 : 0) << "\n";
     oss << "PERFV2\t" << out.perf.total_us
         << "\t" << out.perf.word_source_lookup_us
         << "\t" << out.perf.lattice_expansion_us

@@ -118,6 +118,7 @@ object XiaoheCorrectionEngine {
         val candidates: List<ShadowCandidateV2Kt>,
         val baseTop1SingleDictEntry: Boolean = false,
         val baseTop1LexiconLp: Double = -99.0,
+        val preempted: Boolean = false,
     )
 
     data class ShadowMetricsSnapshot(
@@ -495,6 +496,7 @@ object XiaoheCorrectionEngine {
         var wsLookups = 0
         var baseSingleEntry = false
         var baseLexLp = -99.0
+        var preempted = false
         var perf = ShadowPerfBreakdownV2(0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L)
         val cands = mutableListOf<ShadowCandidateV2Kt>()
         var hasMeta = false
@@ -517,6 +519,9 @@ object XiaoheCorrectionEngine {
                     if (cols.size >= 12) {
                         baseSingleEntry = cols[10] == "1"
                         baseLexLp = cols[11].toDoubleOrNull() ?: -99.0
+                    }
+                    if (cols.size >= 13) {
+                        preempted = cols[12] == "1"
                     }
                 }
                 "PERFV2" -> if (cols.size >= 9) {
@@ -582,6 +587,7 @@ object XiaoheCorrectionEngine {
             candidates = cands,
             baseTop1SingleDictEntry = baseSingleEntry,
             baseTop1LexiconLp = baseLexLp,
+            preempted = preempted,
         )
     }
 
@@ -595,6 +601,8 @@ object XiaoheCorrectionEngine {
         leftContext: String,
         requestRevision: Long,
         maxResults: Int = 8,
+        nonBlockingLock: Boolean = false,
+        budgetMicros: Long = -1L,
     ): Pair<XiaoheShadowV2Result?, RimeEngine.XiaoheNativeCallDiag> {
         if (mode == CorrectionMode.OFF || observations.isEmpty() || !engine.isXiaoheReadyForDecode()) {
             return null to RimeEngine.XiaoheNativeCallDiag(
@@ -618,6 +626,8 @@ object XiaoheCorrectionEngine {
             fuzzyMask = fuzzyMask,
             leftContext = CorrectionLeftContext.sanitizeCodePointSuffix(leftContext, 16),
             maxResults = maxResults,
+            nonBlockingLock = nonBlockingLock,
+            budgetMicros = budgetMicros,
         )
         val parsed = diag.rawTsv?.let { parseShadowV2Output(requestRevision, rawKeys, it) }
         return parsed to diag
