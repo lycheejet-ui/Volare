@@ -61,7 +61,43 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         currentRevisionProvider = {
             currentCompositionRevision to service.candidateState.value.candidateRevision
         },
+        currentIdentityProvider = { currentRevisionToken() },
     )
+
+    internal fun currentRevisionToken(): com.kingzcheung.xime.rime.RimeRevisionToken {
+        val state = service.candidateState.value
+        val activeSchema = state.schemaId.ifEmpty { service.uiState.value.currentSchemaId }
+        val engineGen = runCatching { service.rimeEngine.liveSchemaGeneration() }.getOrNull() ?: 0L
+        return com.kingzcheung.xime.rime.RimeRevisionToken(
+            engineGeneration = engineGen,
+            engineRevision = state.engineRevision,
+            schemaId = activeSchema,
+            compositionRevision = maxOf(state.compositionRevision, currentCompositionRevision),
+            candidateRevision = maxOf(state.candidateRevision, currentCandidateRevision),
+            snapshotId = state.snapshotId,
+        )
+    }
+
+    internal fun cancelPendingOmission() {
+        omissionJob?.cancel()
+        omissionJob = null
+    }
+
+    /** 剪贴板胶囊激活时推进组词/候选轮次并取消在途异步补算，防止过期回调覆盖剪贴板栏。 */
+    internal fun onClipboardBarActivated(): Pair<Long, Long> {
+        cancelPendingOmission()
+        lastCompositionKey = null
+        currentCompositionRevision++
+        currentCandidateRevision++
+        shadowCoordinator.onActiveRevisionChanged(
+            compositionRevision = currentCompositionRevision,
+            candidateRevision = currentCandidateRevision,
+            engineRevision = service.candidateState.value.engineRevision,
+            schemaId = service.uiState.value.currentSchemaId,
+            snapshotId = 0L,
+        )
+        return currentCompositionRevision to currentCandidateRevision
+    }
 
     private data class CompositionKey(
         val sessionId: Long,
@@ -170,6 +206,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         reason: String,
         newSchemaId: String = service.uiState.value.currentSchemaId,
     ) {
+        cancelPendingOmission()
         lastCompositionKey = null
         currentCompositionRevision++
         currentCandidateRevision++
@@ -205,7 +242,13 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             hasPrevPage = false,
             isShowingRecentClipboard = false,
         )
-        shadowCoordinator.onActiveRevisionChanged(currentCompositionRevision, currentCandidateRevision)
+        shadowCoordinator.onActiveRevisionChanged(
+            compositionRevision = currentCompositionRevision,
+            candidateRevision = currentCandidateRevision,
+            engineRevision = current.engineRevision,
+            schemaId = newSchemaId,
+            snapshotId = invalidated.snapshotId,
+        )
         FileLogger.d(
             XimeInputMethodService.TAG,
             "Snapshot invalidated: reason=$reason schema=$newSchemaId compRev=$currentCompositionRevision",
@@ -489,33 +532,53 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
                 com.kingzcheung.xime.settings.SpellingPatches.typo(service, it)
             }) return
         val length = state.inputText.length
+        val capturedToken = state.revisionToken(activeSchemaId = ui.currentSchemaId)
+        val capturedSessionId = ui.inputSessionId
         omissionJob = service.serviceScope.launch(Dispatchers.Main.immediate) {
             val scheduleStartNanos = CandidateLatencyTracker.nowNanos()
             // 停顿按自己的打字节奏算，打字途中不补算；补算占着引擎时退格和下一键都得等（见 OmissionPause）。
             kotlinx.coroutines.delay(omissionPause.delayMs())
-            if (service.uiState.value.inputSessionId != ui.inputSessionId ||
-                !state.hasSameSelectionSource(service.candidateState.value) || service.inputCommands.hasPendingCommands ||
-                !omissionPause.withinBudget(length, android.os.SystemClock.uptimeMillis()))
+            val preRefineCur = service.candidateState.value
+            if (service.uiState.value.inputSessionId != capturedSessionId ||
+                service.uiState.value.currentSchemaId != capturedToken.schemaId ||
+                !preRefineCur.hasSnapshotRevisionParity() ||
+                !state.hasSameSelectionSource(preRefineCur) ||
+                preRefineCur.compositionRevision != capturedToken.compositionRevision ||
+                preRefineCur.candidateRevision != capturedToken.candidateRevision ||
+                preRefineCur.snapshotId != capturedToken.snapshotId ||
+                service.inputCommands.hasPendingCommands ||
+                !omissionPause.withinBudget(length, android.os.SystemClock.uptimeMillis())
+            ) {
                 return@launch
+            }
             var elapsedMs = -1L
-            var refinedComp: com.kingzcheung.xime.rime.RimeComposition? = null
-            val changed = withContext(service.keyProcessingDispatcher) {
+            val refinedComp = withContext(service.keyProcessingDispatcher) {
                 val started = android.os.SystemClock.uptimeMillis()
-                service.rimeEngine.refineOmission(state.engineRevision).also { didRefine ->
+                service.rimeEngine.refineOmissionAndReadComposition(
+                    expectedRevision = capturedToken.engineRevision,
+                    expectedSchemaId = capturedToken.schemaId,
+                ).also {
                     elapsedMs = android.os.SystemClock.uptimeMillis() - started
-                    if (didRefine) {
-                        refinedComp = service.rimeEngine.readQueuedComposition()
-                    }
                 }
             }
+            val changed = refinedComp != null
             if (elapsedMs >= 0) {
                 omissionPause.onRefined(length, elapsedMs, android.os.SystemClock.uptimeMillis())
                 if (KeyLatencyProbe.enabled) android.util.Log.d(KeyLatencyProbe.TAG, "refine len=$length ms=$elapsedMs changed=$changed")
             }
             val current = service.candidateState.value
             val latestComp = refinedComp
-            if (changed && latestComp != null && service.uiState.value.inputSessionId == ui.inputSessionId &&
-                current.isSameCompositionAs(state) && !service.inputCommands.hasPendingCommands) {
+            if (latestComp != null &&
+                service.uiState.value.inputSessionId == capturedSessionId &&
+                service.uiState.value.currentSchemaId == capturedToken.schemaId &&
+                current.hasSnapshotRevisionParity() &&
+                current.isSameCompositionAs(state) &&
+                current.compositionRevision == capturedToken.compositionRevision &&
+                current.candidateRevision == capturedToken.candidateRevision &&
+                current.snapshotId == capturedToken.snapshotId &&
+                latestComp.input == state.inputText &&
+                !service.inputCommands.hasPendingCommands
+            ) {
                 omissionRevision = latestComp.engineRevision
                 if (current.candidates.isEmpty()) {
                     service.updateUI()
@@ -588,6 +651,8 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         keyTrace: CandidateLatencyTracker.KeyTrace? = null,
     ) {
         if (suppressFieldComposition()) return
+        val liveSchema = service.uiState.value.currentSchemaId
+        if (composition.schemaId.isNotEmpty() && liveSchema.isNotEmpty() && composition.schemaId != liveSchema) return
         val applyStartNanos = CandidateLatencyTracker.nowNanos()
         val inputText = composition.input
         val codeInInputBox = TerminalEditor.inputTextLocation(service) == SettingsPreferences.INPUT_TEXT_INPUT_BOX
@@ -795,15 +860,19 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
 
         if (pendingEnglish.isNotEmpty() && !service.isSecretEditor() && service.supportsEnglishCandidateReplace() &&
             !EmailSuffixes.isSuggestionList(service.candidateState.value.associationCandidates)) {
+            val ownerSession = service.uiState.value.inputSessionId
+            val ownerSchema = service.uiState.value.currentSchemaId
             service.serviceScope.launch {
                 val candidates = service.predictionManager.getEnglishAssociations(pendingEnglish, PredictionManager.MAX_ASSOCIATION_COUNT)
                 val tailEmojis = com.kingzcheung.xime.data.EmojiCandidateLexicon.matchPostCommit(pendingEnglish)
                 val mergedAssoc = if (tailEmojis.isEmpty()) candidates else (candidates + tailEmojis).distinct().take(PredictionManager.MAX_ASSOCIATION_COUNT)
                 withContext(Dispatchers.Main) {
                     val current = service.candidateState.value
-                    // 在途联想过期校验：pendingEnglish 已变/已清（如点击候选栏"清空"）→
-                    // 丢弃迟到回填，防止"清了又冒出来"与旧联想覆盖新联想的竞态
-                    if (current.pendingEnglishText == pendingEnglish) {
+                    // 在途联想过期校验：pendingEnglish/会话/方案已变 → 丢弃迟到回填
+                    if (service.uiState.value.inputSessionId == ownerSession &&
+                        service.uiState.value.currentSchemaId == ownerSchema &&
+                        current.pendingEnglishText == pendingEnglish
+                    ) {
                         service.candidateState.value = current.copy(associationCandidates = mergedAssoc)
                     }
                 }
@@ -832,6 +901,9 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             return
         }
         if (!isAsciiMode && isComposing && displayCandidates.isNotEmpty() && !service.isSecretEditor() && !com.kingzcheung.xime.settings.IncognitoState.active) {
+            val capturedState = service.candidateState.value
+            val capturedSchema = service.uiState.value.currentSchemaId
+            val capturedSession = service.uiState.value.inputSessionId
             val leftCtx = runCatching {
                 service.currentInputConnection?.getTextBeforeCursor(com.kingzcheung.xime.ai.DeepSeekConfig.MAX_LEFT_CONTEXT_CHARS, 0)
                     ?.toString().orEmpty()
@@ -839,14 +911,22 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             service.deepSeekCoordinator.onComposingUpdated(
                 context = service,
                 editorInfo = service.currentInputEditorInfo,
-                snapshot = service.candidateState.value,
-                schemaId = service.uiState.value.currentSchemaId,
+                snapshot = capturedState,
+                schemaId = capturedSchema,
                 layoutName = "qwerty",
                 leftContext = leftCtx,
                 verifySuggestedText = { text -> service.rimeEngine.lookupText(text).isNotEmpty() },
                 isStillCurrent = { rev, input ->
                     val cur = service.candidateState.value
-                    cur.isComposing && cur.engineRevision == rev && cur.inputText == input
+                    service.uiState.value.inputSessionId == capturedSession &&
+                        service.uiState.value.currentSchemaId == capturedSchema &&
+                        cur.isComposing &&
+                        cur.hasSnapshotRevisionParity() &&
+                        cur.engineRevision == rev &&
+                        cur.compositionRevision == capturedState.compositionRevision &&
+                        cur.candidateRevision == capturedState.candidateRevision &&
+                        cur.snapshotId == capturedState.snapshotId &&
+                        cur.inputText == input
                 },
                 onReordered = { updated -> applyDeepSeekReorderResult(updated) },
             )
@@ -857,11 +937,17 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
 
     internal fun applyDeepSeekReorderResult(updated: CandidateState): Boolean {
         val cur = service.candidateState.value
+        val curSchema = cur.schemaId.ifEmpty { service.uiState.value.currentSchemaId }
+        val updSchema = updated.schemaId.ifEmpty { curSchema }
         if (!cur.isComposing ||
             !cur.hasSnapshotRevisionParity() ||
             !updated.hasSnapshotRevisionParity() ||
             !cur.isSameCompositionAs(updated) ||
             cur.engineRevision != updated.engineRevision ||
+            cur.compositionRevision != updated.compositionRevision ||
+            cur.candidateRevision != updated.candidateRevision ||
+            cur.snapshotId != updated.snapshotId ||
+            curSchema != updSchema ||
             cur.candidates.isEmpty() ||
             updated.candidates.isEmpty()
         ) {
@@ -946,6 +1032,8 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         keyTrace: CandidateLatencyTracker.KeyTrace? = null,
     ) {
         if (suppressFieldComposition()) return
+        val liveSchema = service.uiState.value.currentSchemaId
+        if (result.schemaId.isNotEmpty() && liveSchema.isNotEmpty() && result.schemaId != liveSchema) return
         val updateStartNanos = CandidateLatencyTracker.nowNanos()
         val isAsciiMode = result.isAsciiMode
         val candidatesWithComments = result.candidates
@@ -1111,14 +1199,21 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
                 scheme = service.uiState.value.currentSchemaId,
             )
         }
-        shadowCoordinator.onActiveRevisionChanged(compRev, finalSnapshot.candidateRevision)
+        val activeSchemaId = service.uiState.value.currentSchemaId
+        shadowCoordinator.onActiveRevisionChanged(
+            compositionRevision = compRev,
+            candidateRevision = finalSnapshot.candidateRevision,
+            engineRevision = result.engineRevision,
+            schemaId = activeSchemaId,
+            snapshotId = finalSnapshot.snapshotId,
+        )
         if (com.kingzcheung.xime.rime.XiaoheShadowCoordinator.shadowObserverEnabledForDiagnostics &&
             !isT9Schema &&
             !isAsciiMode &&
             isComposing &&
             effectiveInput.length >= 2 &&
             finalTexts.isNotEmpty() &&
-            service.uiState.value.currentSchemaId == "double_pinyin_flypy" &&
+            activeSchemaId == "double_pinyin_flypy" &&
             !service.isSecretEditor() &&
             !com.kingzcheung.xime.settings.IncognitoState.active
         ) {
@@ -1145,6 +1240,9 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
                     compositionRevision = compRev,
                     candidateRevision = finalSnapshot.candidateRevision,
                     engineRevision = result.engineRevision,
+                    schemaId = activeSchemaId,
+                    snapshotId = finalSnapshot.snapshotId,
+                    engineGeneration = result.engineGeneration,
                 )
             )
         }
@@ -1159,6 +1257,8 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
 
         if (pendingEnglish.isNotEmpty() && !service.isSecretEditor() && service.supportsEnglishCandidateReplace() &&
             !EmailSuffixes.isSuggestionList(service.candidateState.value.associationCandidates)) {
+            val ownerSession = service.uiState.value.inputSessionId
+            val ownerSchema = service.uiState.value.currentSchemaId
             service.serviceScope.launch {
                 val candidates = service.predictionManager.getEnglishAssociations(pendingEnglish, PredictionManager.MAX_ASSOCIATION_COUNT)
                 val tailEmojis = com.kingzcheung.xime.data.EmojiCandidateLexicon.matchPostCommit(pendingEnglish)
@@ -1166,7 +1266,10 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
                 withContext(Dispatchers.Main) {
                     val current = service.candidateState.value
                     // 在途联想过期校验：pendingEnglish 已变/已清 → 丢弃迟到回填
-                    if (current.pendingEnglishText == pendingEnglish) {
+                    if (service.uiState.value.inputSessionId == ownerSession &&
+                        service.uiState.value.currentSchemaId == ownerSchema &&
+                        current.pendingEnglishText == pendingEnglish
+                    ) {
                         service.candidateState.value = current.copy(associationCandidates = mergedAssoc)
                     }
                 }

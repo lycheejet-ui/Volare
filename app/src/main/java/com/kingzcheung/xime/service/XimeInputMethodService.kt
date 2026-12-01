@@ -765,15 +765,26 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     private fun loadExpandedCandidates(initial: List<com.kingzcheung.xime.rime.RimeCandidate> = emptyList()) {
         val snapshot = candidateState.value
         val session = uiState.value.inputSessionId
+        val schemaId = uiState.value.currentSchemaId
+        val compRev = snapshot.compositionRevision
+        val candRev = snapshot.candidateRevision
+        val snapId = snapshot.snapshotId
         val admission = inputReadiness.ticket() ?: return
         japaneseInputController.displayCandidates(snapshot.inputText)?.let {
             candidateState.value = snapshot.copy(expandedCandidates = it, expandedCandidatesLoaded = true)
             return
         }
         expandedCandidateLoader.load(snapshot.engineRevision, isCurrent = {
-            inputReadiness.accepts(admission) && uiState.value.inputSessionId == session &&
+            val cur = candidateState.value
+            inputReadiness.accepts(admission) &&
+                uiState.value.inputSessionId == session &&
+                uiState.value.currentSchemaId == schemaId &&
                 (keyboardViewModel.candidatePageExpanded.value || keyboardViewModel.candidateStripExtended.value) &&
-                candidateState.value.engineRevision == snapshot.engineRevision
+                cur.engineRevision == snapshot.engineRevision &&
+                cur.compositionRevision == compRev &&
+                cur.candidateRevision == candRev &&
+                cur.snapshotId == snapId &&
+                cur.hasSnapshotRevisionParity()
         }, singleCharacters = { keyboardViewModel.singleCharFilter.value }, initial = initial) { candidates ->
             candidateState.value = candidateState.value.copy(expandedCandidates = candidates, expandedCandidatesLoaded = true)
         }
@@ -2697,9 +2708,13 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 recentClipboardItemsState.value = items
                 val image = clipboardManager.images.preview.value?.takeIf { showCopied && it.timestamp >= (items.maxOfOrNull { item -> item.timestamp } ?: 0) }
                 if (items.isNotEmpty() || image != null) {
-                    // 清空Rime联想词等
-                    rimeEngine.clearComposition()
+                    // 先在主线程取消异步回调与更新状态，再将 Rime 清理串行提交到 InputCommandQueue。
+                    deepSeekCoordinator.cancelAll()
+                    expandedCandidateLoader.cancel()
+                    val (clipCompRev, clipCandRev) = sessionController.onClipboardBarActivated()
                     candidateState.value = candidateState.value.copy(
+                        compositionRevision = clipCompRev,
+                        candidateRevision = clipCandRev,
                         candidates = clipboardBarTexts(items),
                         clipboardExtractedCount = com.kingzcheung.xime.clipboard.ClipboardLinkChoices.extractedCount(items),
                         clipboardImage = image,
@@ -2716,6 +2731,12 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                         expandedCandidatesLoaded = false,
                         snapshot = null,
                     )
+                    inputCommands.submit(kind = "clipboard_clear") {
+                        val cur = candidateState.value
+                        if (!cur.isComposing && cur.pendingEnglishText.isEmpty()) {
+                            rimeEngine.clearQueuedComposition()
+                        }
+                    }
                 } else if (candidateState.value.isShowingRecentClipboard) {
                     // 如果没有recent items，清空候选栏
                     candidateState.value = candidateState.value.copy(

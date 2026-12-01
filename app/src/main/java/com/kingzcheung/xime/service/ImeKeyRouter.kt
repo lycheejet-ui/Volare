@@ -60,6 +60,54 @@ internal interface RouterRimeGateway {
     fun takeLastLockWaitUs(): Long
     fun readQueuedComposition(): com.kingzcheung.xime.rime.RimeComposition?
     fun selectCandidateAtRevision(index: Int, revision: Long, global: Boolean = false): com.kingzcheung.xime.rime.RimeProcessResult?
+    fun selectCandidateAtomically(
+        preferredIndex: Int,
+        expectedText: String,
+        expectedRevision: Long,
+        expectedSchemaId: String = "",
+        expectedGeneration: Long = 0L,
+        global: Boolean = false,
+        preferAtRevision: Boolean = false,
+    ): com.kingzcheung.xime.rime.RimeSelectionOutcome {
+        if (expectedRevision > 0L && !isCandidateRevisionCurrent(expectedRevision)) {
+            return com.kingzcheung.xime.rime.RimeSelectionOutcome.StaleRevision(
+                expectedRevision = expectedRevision,
+                actualRevision = -1L,
+                expectedSchemaId = expectedSchemaId,
+                expectedGeneration = expectedGeneration,
+            )
+        }
+        val result = if (preferAtRevision) {
+            selectCandidateAtRevision(preferredIndex, expectedRevision, global = global)
+        } else {
+            selectCandidateMatchingText(preferredIndex, expectedText, expectedRevision, global = global)
+        }
+        return if (result == null) {
+            if (expectedRevision > 0L && !isCandidateRevisionCurrent(expectedRevision)) {
+                com.kingzcheung.xime.rime.RimeSelectionOutcome.StaleRevision(
+                    expectedRevision = expectedRevision,
+                    actualRevision = -1L,
+                    expectedSchemaId = expectedSchemaId,
+                    expectedGeneration = expectedGeneration,
+                )
+            } else {
+                com.kingzcheung.xime.rime.RimeSelectionOutcome.NotFound(
+                    expectedRevision = expectedRevision,
+                    actualRevision = expectedRevision,
+                    reason = "legacy_gateway_returned_null",
+                )
+            }
+        } else {
+            com.kingzcheung.xime.rime.RimeSelectionOutcome.Selected(
+                result = result,
+                selectedIndex = preferredIndex,
+                expectedRevision = expectedRevision,
+                resultingRevision = result.engineRevision,
+                schemaId = result.schemaId,
+                engineGeneration = result.engineGeneration,
+            )
+        }
+    }
     fun setNeighborMap(map: String)
     fun discardClearUndo()
     fun readPinyinEditSnapshot(): Array<String> = emptyArray()
@@ -112,6 +160,24 @@ private class ServiceRimeGateway(private val service: XimeInputMethodService) : 
 
     override fun selectCandidateAtRevision(index: Int, revision: Long, global: Boolean): com.kingzcheung.xime.rime.RimeProcessResult? =
         service.rimeEngine.selectCandidateAtRevision(index, revision, global)
+
+    override fun selectCandidateAtomically(
+        preferredIndex: Int,
+        expectedText: String,
+        expectedRevision: Long,
+        expectedSchemaId: String,
+        expectedGeneration: Long,
+        global: Boolean,
+        preferAtRevision: Boolean,
+    ): com.kingzcheung.xime.rime.RimeSelectionOutcome =
+        service.rimeEngine.selectCandidateAtomically(
+            preferredIndex = preferredIndex,
+            expectedText = expectedText,
+            expectedRevision = expectedRevision,
+            expectedSchemaId = expectedSchemaId,
+            expectedGeneration = expectedGeneration,
+            global = global,
+        )
 
     override fun setNeighborMap(map: String) {
         service.rimeEngine.setNeighborMap(map)
@@ -1548,7 +1614,7 @@ internal class ImeKeyRouter(
                         withEditor { service.endComposingInputBox() }
                         needsUIUpdate = true
                     } else {
-                        service.rimeEngine.clearComposition()
+                        rimeGateway.clearQueuedComposition()
                         withEditor {
                             if (state.showQuickSendForm) service.submitText("\n") else performIdleEnter()
                         }
@@ -1926,7 +1992,7 @@ internal class ImeKeyRouter(
                             val keyTrace = baseTrace.copy(rimeLockWaitUs = lockWaitUs, rimeDecodeUs = decodeUs)
                             if (result.processed) {
                                 if (isShiftedChinese && !capitalsInRime && result.committedText != char) {
-                                    service.rimeEngine.clearComposition()
+                                    rimeGateway.clearQueuedComposition()
                                     committedText = char
                                     needsUIUpdate = true
                                 } else {
@@ -2774,11 +2840,23 @@ internal class ImeKeyRouter(
                 selection = if (isT9) {
                     null
                 } else {
-                    rimeGateway.selectCandidateMatchingText(
-                        preferredIndex = effectiveIndex,
-                        expectedText = selectedCandidate,
-                        expectedRevision = captured.engineRevision,
-                    ) ?: return
+                    when (
+                        val outcome = rimeGateway.selectCandidateAtomically(
+                            preferredIndex = effectiveIndex,
+                            expectedText = selectedCandidate,
+                            expectedRevision = captured.engineRevision,
+                            expectedSchemaId = liveSchemaId,
+                        )
+                    ) {
+                        is com.kingzcheung.xime.rime.RimeSelectionOutcome.Selected -> outcome.result
+                        is com.kingzcheung.xime.rime.RimeSelectionOutcome.StaleRevision -> {
+                            FileLogger.w("InputLatency", "atomic selection rejected (stale): expectedRev=${outcome.expectedRevision} actualRev=${outcome.actualRevision}")
+                            return
+                        }
+                        is com.kingzcheung.xime.rime.RimeSelectionOutcome.NotFound,
+                        is com.kingzcheung.xime.rime.RimeSelectionOutcome.Unavailable,
+                        -> return
+                    }
                 }
             }
 
@@ -2814,20 +2892,29 @@ internal class ImeKeyRouter(
                 selection = if (isT9) {
                     null
                 } else {
-                    val matched = rimeGateway.selectCandidateMatchingText(
-                        preferredIndex = validated.preferredEngineIndex.takeIf { it >= 0 } ?: effectiveIndex,
-                        expectedText = selectedCandidate,
-                        expectedRevision = validated.expectedEngineRevision,
-                    )
-                    if (matched != null) {
-                        matched
-                    } else if (selectedCandidate.isNotEmpty() && (fromSpace || (pendingAction != null && pendingAction.engineIndex < 0))) {
-                        // 停顿纠错（refineOmission）原地重写菜单后，用户眼里看到的首选若已脱离 Rime 当前页，
-                        // 仍按用户触发时捕获的权威文本上屏并清空组合，绝不静默替换为其他候选。
-                        fallbackCommitted = true
-                        null
-                    } else {
-                        return
+                    when (
+                        val outcome = rimeGateway.selectCandidateAtomically(
+                            preferredIndex = validated.preferredEngineIndex.takeIf { it >= 0 } ?: effectiveIndex,
+                            expectedText = selectedCandidate,
+                            expectedRevision = validated.expectedEngineRevision,
+                            expectedSchemaId = liveSchemaId,
+                        )
+                    ) {
+                        is com.kingzcheung.xime.rime.RimeSelectionOutcome.Selected -> outcome.result
+                        is com.kingzcheung.xime.rime.RimeSelectionOutcome.NotFound -> {
+                            if (selectedCandidate.isNotEmpty() && (fromSpace || (pendingAction != null && pendingAction.engineIndex < 0))) {
+                                // 同一有效版本下因 refineOmission 重写菜单或插件合成项脱离页索引时，按已锁定的权威文本上屏。
+                                fallbackCommitted = true
+                                null
+                            } else {
+                                return
+                            }
+                        }
+                        is com.kingzcheung.xime.rime.RimeSelectionOutcome.StaleRevision -> {
+                            FileLogger.w("InputLatency", "atomic selection rejected (stale): expectedRev=${outcome.expectedRevision} actualRev=${outcome.actualRevision}")
+                            return
+                        }
+                        is com.kingzcheung.xime.rime.RimeSelectionOutcome.Unavailable -> return
                     }
                 }
             }
@@ -3460,15 +3547,23 @@ internal class ImeKeyRouter(
             return
         }
         val useGlobal = entry.globalIndex >= clickedState.candidates.size || clickedState.expandedCandidatesLoaded
-        val selection = rimeGateway.selectCandidateMatchingText(
-            preferredIndex = entry.globalIndex,
-            expectedText = entry.text,
-            expectedRevision = authEngRev,
-            global = useGlobal,
-        )
-        if (selection == null) {
-            CandidateLatencyTracker.recordExpandedClick(t0, false, clickedState.compositionRevision, type)
-            return
+        val selection = when (
+            val outcome = rimeGateway.selectCandidateAtomically(
+                preferredIndex = entry.globalIndex,
+                expectedText = entry.text,
+                expectedRevision = authEngRev,
+                expectedSchemaId = liveSchemaId,
+                global = useGlobal,
+            )
+        ) {
+            is com.kingzcheung.xime.rime.RimeSelectionOutcome.Selected -> outcome.result
+            is com.kingzcheung.xime.rime.RimeSelectionOutcome.StaleRevision,
+            is com.kingzcheung.xime.rime.RimeSelectionOutcome.NotFound,
+            is com.kingzcheung.xime.rime.RimeSelectionOutcome.Unavailable,
+            -> {
+                CandidateLatencyTracker.recordExpandedClick(t0, false, clickedState.compositionRevision, type)
+                return
+            }
         }
         com.kingzcheung.xime.stats.TypingStats.onCandidatePicked(
             entry.globalIndex,
@@ -3551,7 +3646,22 @@ internal class ImeKeyRouter(
                 selectCandidateAsync(globalIndex, expandedCandidate, snapshot)
                 return
             }
-            val selection = rimeGateway.selectCandidateAtRevision(globalIndex, authEngRev, global = true) ?: return
+            val selection = when (
+                val outcome = rimeGateway.selectCandidateAtomically(
+                    preferredIndex = globalIndex,
+                    expectedText = expandedCandidate.text,
+                    expectedRevision = authEngRev,
+                    expectedSchemaId = liveSchemaId,
+                    global = true,
+                    preferAtRevision = true,
+                )
+            ) {
+                is com.kingzcheung.xime.rime.RimeSelectionOutcome.Selected -> outcome.result
+                is com.kingzcheung.xime.rime.RimeSelectionOutcome.StaleRevision,
+                is com.kingzcheung.xime.rime.RimeSelectionOutcome.NotFound,
+                is com.kingzcheung.xime.rime.RimeSelectionOutcome.Unavailable,
+                -> return
+            }
             com.kingzcheung.xime.stats.TypingStats.onCandidatePicked(globalIndex,
                 snapshot.correctedCandidates[expandedCandidate.text].orEmpty())
             val committedText = selection.committedText
@@ -3804,9 +3914,15 @@ internal class ImeKeyRouter(
         if (!typesEnglishCapitals(service.uiState.value.currentSchemaId)) return false
         val rimeDir = com.kingzcheung.xime.settings.SchemaManager.getRimeDir(service)
         if (!com.kingzcheung.xime.settings.EnglishWordMemory.forget(rimeDir, text)) return false
-        // Translate the same input again so the forgotten word leaves the menu.
-        service.rimeEngine.setInput(service.rimeEngine.getInput())
-        withEditor { service.updateUI() }
+        // Translate the same input again inside one lock so the forgotten word leaves the menu atomically.
+        val refreshed = service.rimeEngine.refreshCurrentInputComposition()
+        withEditor {
+            if (refreshed != null && refreshed.input.isNotEmpty()) {
+                service.sessionController.applyComposition(refreshed)
+            } else {
+                service.updateUI()
+            }
+        }
         showForgetResult(text, 3)
         return true
     }
@@ -3820,8 +3936,14 @@ internal class ImeKeyRouter(
         if (!isRimeIceCapitalSchema(service.uiState.value.currentSchemaId)) return false
         val rimeDir = com.kingzcheung.xime.settings.SchemaManager.getRimeDir(service)
         if (!com.kingzcheung.xime.settings.EnglishWordMemory.demote(rimeDir, text)) return false
-        service.rimeEngine.setInput(service.rimeEngine.getInput())
-        withEditor { service.updateUI() }
+        val refreshed = service.rimeEngine.refreshCurrentInputComposition()
+        withEditor {
+            if (refreshed != null && refreshed.input.isNotEmpty()) {
+                service.sessionController.applyComposition(refreshed)
+            } else {
+                service.updateUI()
+            }
+        }
         showForgetResult(text, 4)
         return true
     }

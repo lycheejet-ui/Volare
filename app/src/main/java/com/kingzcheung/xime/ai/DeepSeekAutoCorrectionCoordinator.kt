@@ -38,6 +38,9 @@ class DeepSeekAutoCorrectionCoordinator(
     private var activeJob: Job? = null
     private var lastSubmittedKey: Pair<Long, String>? = null
     @Volatile private var hasInFlightWork: Boolean = false
+    private val staleDroppedCount = AtomicLong(0L)
+
+    fun staleDroppedCount(): Long = staleDroppedCount.get()
 
     fun cancelAll() {
         if (!hasInFlightWork) return
@@ -140,6 +143,7 @@ class DeepSeekAutoCorrectionCoordinator(
 
             // 二次闸门：防抖结束后再次确认未过期且仍符合隐私要求
             if (!isStillCurrent(targetRev, targetInput)) {
+                staleDroppedCount.incrementAndGet()
                 return@launch
             }
             val currentCheck = AiPrivacyGuard.check(context, editorInfo, requireAutoCorrect = true)
@@ -168,17 +172,17 @@ class DeepSeekAutoCorrectionCoordinator(
             val aiResp = result.data ?: return@launch
             if (result.status != AiCallStatus.OK) return@launch
 
-            // 主线程严格复检 composition revision & 未上屏状态 & 隐私状态（必须在 Rime/UI 更新前校验）
+            // 在 IO 线程预先验证建议词与构建重排结果，避免在主线程竞争 rimeLock；
+            // 切回主线程后再严格复检身份与修订号后原子发布。
+            val reordered = applyAiReorder(snapshot, aiResp, verifySuggestedText) ?: return@launch
             withContext(mainDispatcher) {
                 val postPrivacy = AiPrivacyGuard.check(context, editorInfo, requireAutoCorrect = true)
                 if (!postPrivacy.allowed || !isStillCurrent(targetRev, targetInput)) {
+                    staleDroppedCount.incrementAndGet()
                     AiUsageMetricsStore.recordStaleDropped(context)
                     return@withContext
                 }
-                val reordered = applyAiReorder(snapshot, aiResp, verifySuggestedText)
-                if (reordered != null) {
-                    onReordered(reordered)
-                }
+                onReordered(reordered)
             }
         }
         launched.invokeOnCompletion {

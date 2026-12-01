@@ -30,6 +30,8 @@ data class RimeComposition @JvmOverloads constructor(
     val isAsciiMode: Boolean,
     /** Engine composition revision; zero denotes no valid snapshot. */
     val engineRevision: Long = 0L,
+    val schemaId: String = "",
+    val engineGeneration: Long = 0L,
 ) {
     internal var traceEventId: Int = 0
     override fun equals(other: Any?): Boolean {
@@ -42,7 +44,9 @@ data class RimeComposition @JvmOverloads constructor(
                 hasNextPage == other.hasNextPage &&
                 hasPrevPage == other.hasPrevPage &&
                 engineRevision == other.engineRevision &&
-                isAsciiMode == other.isAsciiMode
+                isAsciiMode == other.isAsciiMode &&
+                schemaId == other.schemaId &&
+                engineGeneration == other.engineGeneration
     }
 
     override fun hashCode(): Int {
@@ -53,7 +57,9 @@ data class RimeComposition @JvmOverloads constructor(
         result = 31 * result + hasNextPage.hashCode()
         result = 31 * result + hasPrevPage.hashCode()
         result = 31 * result + isAsciiMode.hashCode()
-        return 31 * result + engineRevision.hashCode()
+        result = 31 * result + engineRevision.hashCode()
+        result = 31 * result + schemaId.hashCode()
+        return 31 * result + engineGeneration.hashCode()
     }
 }
 
@@ -77,6 +83,8 @@ data class RimeProcessResult @JvmOverloads constructor(
      */
     val t9SyllableOptions: String = "",
     val engineRevision: Long = 0L,
+    val schemaId: String = "",
+    val engineGeneration: Long = 0L,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -90,7 +98,10 @@ data class RimeProcessResult @JvmOverloads constructor(
                 hasNextPage == other.hasNextPage &&
                 hasPrevPage == other.hasPrevPage &&
                 t9PanelState == other.t9PanelState &&
-                t9SyllableOptions == other.t9SyllableOptions && engineRevision == other.engineRevision
+                t9SyllableOptions == other.t9SyllableOptions &&
+                engineRevision == other.engineRevision &&
+                schemaId == other.schemaId &&
+                engineGeneration == other.engineGeneration
     }
 
     override fun hashCode(): Int {
@@ -104,7 +115,9 @@ data class RimeProcessResult @JvmOverloads constructor(
         result = 31 * result + hasPrevPage.hashCode()
         result = 31 * result + t9PanelState.hashCode()
         result = 31 * result + t9SyllableOptions.hashCode()
-        return 31 * result + engineRevision.hashCode()
+        result = 31 * result + engineRevision.hashCode()
+        result = 31 * result + schemaId.hashCode()
+        return 31 * result + engineGeneration.hashCode()
     }
 }
 
@@ -119,6 +132,8 @@ fun RimeProcessResult.toComposition(): RimeComposition {
         hasPrevPage = hasPrevPage,
         isAsciiMode = isAsciiMode,
         engineRevision = engineRevision,
+        schemaId = schemaId,
+        engineGeneration = engineGeneration,
     )
 }
 
@@ -176,7 +191,7 @@ class RimeEngine {
     private val sessionGeneration = java.util.concurrent.atomic.AtomicLong(0L)
     @Volatile private var schemaAppliedGeneration = -1L
     private fun sessionReplaced() {
-        sessionGeneration.incrementAndGet()
+        atomicCoordinator.onSessionReplaced()
         if (isInitialized) {
             nativeXiaoheInvalidateWordSource()
         }
@@ -253,7 +268,8 @@ class RimeEngine {
         val requested = System.nanoTime()
         rimeLock.lock()
         val acquired = System.nanoTime()
-        lastLockWaitUs.set(((acquired - requested) / 1000L).coerceAtLeast(0L))
+        val waitUs = ((acquired - requested) / 1000L).coerceAtLeast(0L)
+        lastLockWaitUs.set(waitUs)
         try {
             RimeCommandContext.check()
             return block()
@@ -261,8 +277,11 @@ class RimeEngine {
             // 可重入锁嵌套时只记最外层，避免同一段原生时间重复计入。
             val outermost = rimeLock.holdCount == 1
             rimeLock.unlock()
-            val heldNanos = System.nanoTime() - acquired
-            if (outermost) EngineTimeMeter.add(heldNanos)
+            val heldNanos = (System.nanoTime() - acquired).coerceAtLeast(0L)
+            if (outermost) {
+                EngineTimeMeter.add(heldNanos)
+                lockTelemetry.record(waitUs = waitUs, holdUs = heldNanos / 1000L)
+            }
             val waitMs = (acquired - requested) / 1_000_000
             val heldMs = heldNanos / 1_000_000
             if (waitMs >= 100 || heldMs >= 100) {
@@ -291,6 +310,13 @@ class RimeEngine {
     }
 
     private val candidateRevision = java.util.concurrent.atomic.AtomicLong(1L)
+    internal val lockTelemetry = RimeLockTelemetry()
+    private val atomicCoordinator = RimeAtomicSelectionCoordinator(
+        lock = rimeLock,
+        candidateRevision = candidateRevision,
+        sessionGeneration = sessionGeneration,
+        telemetry = lockTelemetry,
+    )
 
     /**
      * 长按整句点词重选时挪到词后面的光标位置和当时的编码；没在重选时为 -1。
@@ -299,6 +325,19 @@ class RimeEngine {
     private var reselectCaret = -1
     private var reselectInput = ""
     internal fun currentCandidateRevision(): Long = candidateRevision.get()
+
+    internal fun currentRevisionToken(
+        compositionRevision: Long = 0L,
+        candidateRevision: Long = 0L,
+        snapshotId: Long = 0L,
+    ): RimeRevisionToken = RimeRevisionToken(
+        engineGeneration = sessionGeneration.get(),
+        engineRevision = this.candidateRevision.get(),
+        schemaId = getCurrentSchema(),
+        compositionRevision = compositionRevision,
+        candidateRevision = candidateRevision,
+        snapshotId = snapshotId,
+    )
 
     data class SentenceEditSnapshot(
         val input: String, val sentence: String, val boundaries: List<Int>, val revision: Long,
@@ -701,7 +740,10 @@ class RimeEngine {
 
     private fun withDisplayPreedit(result: RimeProcessResult): RimeProcessResult = result.copy(
         preeditText = displayPreedit(result.inputText, result.preeditText, result.candidates),
-        engineRevision = candidateRevision.get()).also { noteCommit(it.committedText) }
+        engineRevision = candidateRevision.get(),
+        schemaId = if (nativeHasSession()) nativeGetCurrentSchema().orEmpty() else "",
+        engineGeneration = sessionGeneration.get(),
+    ).also { noteCommit(it.committedText) }
 
     /** For destructive routing: null means busy/unavailable, never an empty composition. */
     internal fun compositionActiveForDeletion(): Boolean? {
@@ -730,9 +772,14 @@ class RimeEngine {
         if (!isInitialized) return RimeComposition("", "", "", emptyArray(), false, false, false)
         return tryLocked(RimeComposition("", "", "", emptyArray(), false, false, false)) {
             if (!isInitialized || !nativeHasSession()) return@tryLocked RimeComposition("", "", "", emptyArray(), false, false, false)
-            nativeGetComposition().let { result -> result.copy(preedit = displayPreedit(
-                result.input, result.preedit, result.candidates), engineRevision = candidateRevision.get()) }
-                .also { noteCommit(it.committedText) }
+            nativeGetComposition().let { result ->
+                result.copy(
+                    preedit = displayPreedit(result.input, result.preedit, result.candidates),
+                    engineRevision = candidateRevision.get(),
+                    schemaId = nativeGetCurrentSchema().orEmpty(),
+                    engineGeneration = sessionGeneration.get(),
+                )
+            }.also { noteCommit(it.committedText) }
         }
     }
 
@@ -846,6 +893,36 @@ class RimeEngine {
         nativeClearComposition()
     }
 
+    /** 在单次 rimeLock 事务内清空组合态并返回清空后的原子快照（不额外递增无效版本号）。 */
+    internal fun clearAndReadQueuedComposition(t9: Boolean): RimeComposition? = mutateLocked {
+        if (!isInitialized || !nativeHasSession()) return@mutateLocked null
+        if (t9) nativeT9ClearComposition(1)
+        nativeClearComposition()
+        nativeGetComposition().let { result ->
+            result.copy(
+                preedit = displayPreedit(result.input, result.preedit, result.candidates),
+                engineRevision = candidateRevision.get(),
+                schemaId = nativeGetCurrentSchema().orEmpty(),
+                engineGeneration = sessionGeneration.get(),
+            )
+        }
+    }
+
+    /** 在单次 rimeLock 事务内用当前输入重算候选并返回最新原子快照，消除 getInput+setInput 跨锁窗口。 */
+    internal fun refreshCurrentInputComposition(): RimeComposition? = mutateLocked {
+        if (!isInitialized || !nativeHasSession()) return@mutateLocked null
+        val currentInput = nativeGetInput().orEmpty()
+        nativeSetInput(currentInput)
+        nativeGetComposition().let { result ->
+            result.copy(
+                preedit = displayPreedit(result.input, result.preedit, result.candidates),
+                engineRevision = candidateRevision.get(),
+                schemaId = nativeGetCurrentSchema().orEmpty(),
+                engineGeneration = sessionGeneration.get(),
+            )
+        }.also { noteCommit(it.committedText) }
+    }
+
     /** [endQueuedComposition] for Main-thread callers: skipped, like [clearComposition], while the engine is busy. */
     fun endComposition(t9: Boolean) {
         if (!isInitialized) return
@@ -890,6 +967,8 @@ class RimeEngine {
             result.copy(
                 preedit = displayPreedit(result.input, result.preedit, result.candidates),
                 engineRevision = candidateRevision.get(),
+                schemaId = nativeGetCurrentSchema().orEmpty(),
+                engineGeneration = sessionGeneration.get(),
             )
         }.also { noteCommit(it.committedText) }
     }
@@ -1841,9 +1920,19 @@ class RimeEngine {
     }
 
     @androidx.annotation.WorkerThread
-    internal fun selectQueuedT9Candidate(pinyin: String, text: String?, length: Int, revision: Long): Pair<Boolean, RimeProcessResult>? = locked {
-        if (!isCandidateRevisionCurrent(revision) || !isInitialized || !nativeHasSession() || nativeIsMaintaining()) return@locked null
-        candidateRevision.incrementAndGet()
+    internal fun selectQueuedT9Candidate(
+        pinyin: String,
+        text: String?,
+        length: Int,
+        revision: Long,
+        expectedSchemaId: String = "",
+    ): Pair<Boolean, RimeProcessResult>? = atomicCoordinator.selectT9CandidateAtomically(
+        expectedRevision = revision,
+        expectedSchemaId = expectedSchemaId,
+        isReady = { isInitialized && nativeHasSession() && !nativeIsMaintaining() },
+        readCurrentSchema = { nativeGetCurrentSchema().orEmpty() },
+    ) { _, _, _ ->
+        RimeCommandContext.check()
         // A partial choice becomes history for the remaining digits (ignored after a full commit).
         if (text != null) t9LeftContext?.let { t9LeftContext = it + text; nativeSetT9LeftContext(it + text) }
         val before = nativeGetInput().orEmpty()
@@ -1861,24 +1950,64 @@ class RimeEngine {
         full to withDisplayPreedit(nativeGetProcessResult(true))
     }
 
-    /** Validate identity and consume this selection's commit while holding the same lock. */
+    /**
+     * 原子化版本校验选词入口：在单次 [rimeLock] 事务内校验版本、解析候选并完成原生选中，
+     * 修订号不一致或方案变化时立即 fail-closed 返回 [RimeSelectionOutcome.StaleRevision]，
+     * 严禁触发跨版本文本回退或修改当前组合态。
+     */
     @androidx.annotation.WorkerThread
-    internal fun selectCandidateAtRevision(index: Int, revision: Long, global: Boolean = false): RimeProcessResult? {
+    internal fun selectCandidateAtomically(
+        preferredIndex: Int,
+        expectedText: String,
+        expectedRevision: Long,
+        expectedSchemaId: String = "",
+        expectedGeneration: Long = 0L,
+        global: Boolean = false,
+    ): RimeSelectionOutcome {
         notifyForegroundPreemptIfNeeded()
-        return locked {
-            if (!isCandidateRevisionCurrent(revision) || !isInitialized || !nativeHasSession() || nativeIsMaintaining()) return@locked null
-            candidateRevision.incrementAndGet()
-            val caret = reselectCaret.also { reselectCaret = -1 }
-            val selected = if (global) nativeSelectCandidateByGlobalIndex(index) else nativeSelectCandidate(index)
-            if (!selected) return@locked null
-            if (caret > 0) resumeCaretAfterPartialReselect(caret, reselectInput)
-            withDisplayPreedit(nativeGetProcessResult(true))
-        }
+        var pendingCaret = -1
+        return atomicCoordinator.selectCandidateAtomically(
+            preferredIndex = preferredIndex,
+            expectedText = expectedText,
+            expectedRevision = expectedRevision,
+            expectedSchemaId = expectedSchemaId,
+            expectedGeneration = expectedGeneration,
+            global = global,
+            isReady = { isInitialized && nativeHasSession() && !nativeIsMaintaining() },
+            readCurrentSchema = { nativeGetCurrentSchema().orEmpty() },
+            getPageCandidates = { nativeGetCandidates() ?: emptyArray() },
+            getBatchCandidates = { offset, count -> nativeGetCandidateBatch(offset, count) },
+            onBeforeSelect = {
+                pendingCaret = reselectCaret
+                reselectCaret = -1
+            },
+            selectNative = { idx, useGlobal ->
+                if (useGlobal) nativeSelectCandidateByGlobalIndex(idx) else nativeSelectCandidate(idx)
+            },
+            onAfterSelect = {
+                if (pendingCaret > 0) resumeCaretAfterPartialReselect(pendingCaret, reselectInput)
+            },
+            readPostResult = { _, _, _ ->
+                withDisplayPreedit(nativeGetProcessResult(true))
+            },
+            onLockEntered = { RimeCommandContext.check() },
+        )
     }
 
+    /** Validate identity and consume this selection's commit while holding the same lock. */
+    @androidx.annotation.WorkerThread
+    internal fun selectCandidateAtRevision(index: Int, revision: Long, global: Boolean = false): RimeProcessResult? =
+        (selectCandidateAtomically(
+            preferredIndex = index,
+            expectedText = "",
+            expectedRevision = revision,
+            global = global,
+        ) as? RimeSelectionOutcome.Selected)?.result
+
     /**
-     * 当同一轮输入因后台补算（omission refine）递增了 revision，或全量列表仍在流式加载时，
-     * 按期望文本在实时候选列表里定位并提交，确保所见即所选。
+     * Strictly revision-checked candidate selection by expected text:
+     * validates [expectedRevision] inside the same [rimeLock] transaction as native selection
+     * and fails closed without any text fallback when the revision is stale.
      */
     @androidx.annotation.WorkerThread
     internal fun selectCandidateMatchingText(
@@ -1886,50 +2015,13 @@ class RimeEngine {
         expectedText: String,
         expectedRevision: Long,
         global: Boolean = false,
-    ): RimeProcessResult? = locked {
-        if (!isInitialized || !nativeHasSession() || nativeIsMaintaining()) return@locked null
-        if (candidateRevision.get() == expectedRevision && preferredIndex >= 0) {
-            val fastPage = if (!global) nativeGetCandidates() else null
-            if (fastPage == null || expectedText.isEmpty() || fastPage.getOrNull(preferredIndex) == expectedText) {
-                candidateRevision.incrementAndGet()
-                val caret = reselectCaret.also { reselectCaret = -1 }
-                val selected = if (global) nativeSelectCandidateByGlobalIndex(preferredIndex)
-                else nativeSelectCandidate(preferredIndex)
-                if (selected) {
-                    if (caret > 0) resumeCaretAfterPartialReselect(caret, reselectInput)
-                    return@locked withDisplayPreedit(nativeGetProcessResult(true))
-                }
-            }
-        }
-        if (expectedText.isEmpty()) return@locked null
-        val pageCands = nativeGetCandidates().orEmpty()
-        val pageMatch = pageCands.indexOfFirst { it == expectedText }
-        val resolvedGlobalIdx = if (pageMatch >= 0 && !global) {
-            -1
-        } else {
-            val batch = runCatching { nativeGetCandidateBatch(0, 128) }.getOrNull().orEmpty()
-            batch.indexOfFirst { it.getOrNull(0) == expectedText }
-        }
-        val selected = when {
-            pageMatch >= 0 && !global -> {
-                candidateRevision.incrementAndGet()
-                nativeSelectCandidate(pageMatch)
-            }
-            resolvedGlobalIdx >= 0 -> {
-                candidateRevision.incrementAndGet()
-                nativeSelectCandidateByGlobalIndex(resolvedGlobalIdx)
-            }
-            pageMatch >= 0 -> {
-                candidateRevision.incrementAndGet()
-                nativeSelectCandidate(pageMatch)
-            }
-            else -> false
-        }
-        if (!selected) return@locked null
-        val caret = reselectCaret.also { reselectCaret = -1 }
-        if (caret > 0) resumeCaretAfterPartialReselect(caret, reselectInput)
-        withDisplayPreedit(nativeGetProcessResult(true))
-    }
+    ): RimeProcessResult? =
+        (selectCandidateAtomically(
+            preferredIndex = preferredIndex,
+            expectedText = expectedText,
+            expectedRevision = expectedRevision,
+            global = global,
+        ) as? RimeSelectionOutcome.Selected)?.result
 
     @androidx.annotation.WorkerThread
     internal fun deleteCandidateAtRevision(index: Int, revision: Long, global: Boolean = false): Boolean = locked {
@@ -2260,6 +2352,43 @@ class RimeEngine {
         true
     }
 
+    /** 单锁原子执行 omission refine 并返回最新 [RimeComposition]，消除与后续 readQueuedComposition 的交错窗口。 */
+    internal fun refineOmissionAndReadComposition(
+        expectedRevision: Long,
+        expectedSchemaId: String = "",
+    ): RimeComposition? = atomicCoordinator.refineOmissionAtomically(
+        expectedRevision = expectedRevision,
+        expectedSchemaId = expectedSchemaId,
+        isReady = { isInitialized && nativeHasSession() && !nativeIsMaintaining() },
+        readCurrentSchema = { nativeGetCurrentSchema().orEmpty() },
+        refineNative = { nativeRefineOmission() },
+        readAfter = { rev, schema, gen ->
+            val result = nativeGetComposition()
+            noteCommit(result.committedText)
+            result.copy(
+                preedit = displayPreedit(result.input, result.preedit, result.candidates),
+                engineRevision = rev,
+                schemaId = schema,
+                engineGeneration = gen,
+            )
+        },
+    )
+
+    /** 单锁原子执行 T9 omission refine 并返回最新 [RimeProcessResult]。 */
+    internal fun refineOmissionAndReadResult(
+        expectedRevision: Long,
+        expectedSchemaId: String = "",
+    ): RimeProcessResult? = atomicCoordinator.refineOmissionAtomically(
+        expectedRevision = expectedRevision,
+        expectedSchemaId = expectedSchemaId,
+        isReady = { isInitialized && nativeHasSession() && !nativeIsMaintaining() },
+        readCurrentSchema = { nativeGetCurrentSchema().orEmpty() },
+        refineNative = { nativeRefineOmission() },
+        readAfter = { _, _, _ ->
+            withDisplayPreedit(nativeGetProcessResult(true))
+        },
+    )
+
     @androidx.annotation.WorkerThread
     internal fun readQueuedResult(): RimeProcessResult? = locked {
         if (!isInitialized || !nativeHasSession() || nativeIsMaintaining()) null
@@ -2267,23 +2396,39 @@ class RimeEngine {
     }
 
     @androidx.annotation.WorkerThread
-    internal fun readQueuedComposition(): RimeComposition? = locked {
-        if (!isInitialized || !nativeHasSession() || nativeIsMaintaining()) return@locked null
-        val result = nativeGetComposition()
-        noteCommit(result.committedText)
-        result.copy(preedit = displayPreedit(result.input, result.preedit, result.candidates),
-            engineRevision = candidateRevision.get())
-    }
+    internal fun readQueuedComposition(): RimeComposition? = atomicCoordinator.readCompositionAtomically(
+        isReady = { isInitialized && nativeHasSession() && !nativeIsMaintaining() },
+        read = { rev, gen ->
+            RimeCommandContext.check()
+            val result = nativeGetComposition()
+            noteCommit(result.committedText)
+            result.copy(
+                preedit = displayPreedit(result.input, result.preedit, result.candidates),
+                engineRevision = rev,
+                schemaId = nativeGetCurrentSchema().orEmpty(),
+                engineGeneration = gen,
+            )
+        },
+    )
 
     internal fun isCandidateRevisionCurrent(revision: Long): Boolean =
         revision != 0L && revision == candidateRevision.get()
 
     /** Null means stale/unavailable; an empty list means this valid snapshot has no more candidates. */
     @androidx.annotation.WorkerThread
-    internal fun readCandidateBatch(revision: Long, offset: Int, count: Int): List<RimeCandidate>? = locked {
+    internal fun readCandidateBatch(
+        revision: Long,
+        offset: Int,
+        count: Int,
+        expectedSchemaId: String = "",
+    ): List<RimeCandidate>? = locked {
         require(offset >= 0 && count in 1..64)
         if (revision == 0L || revision != candidateRevision.get() || !isInitialized ||
             !nativeHasSession() || nativeIsMaintaining()) return@locked null
+        if (expectedSchemaId.isNotEmpty()) {
+            val actualSchema = nativeGetCurrentSchema().orEmpty()
+            if (actualSchema.isNotEmpty() && actualSchema != expectedSchemaId) return@locked null
+        }
         nativeGetCandidateBatch(offset, count).map { pair -> RimeCandidate(pair[0], pair[1]) }
     }
 

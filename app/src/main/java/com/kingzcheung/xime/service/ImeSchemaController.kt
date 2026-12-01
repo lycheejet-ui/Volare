@@ -155,19 +155,24 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
         }
         service.editorInputPolicy.choose(service.rimeEngine.isAsciiMode(), targetSchema)
         service.sessionController.persistSchemaOption("ascii_mode", service.rimeEngine.isAsciiMode())
+        val workerAscii = service.rimeEngine.isAsciiMode()
+        val workerSchema = service.rimeEngine.getCurrentSchema()
         // 换了方案就在这里先取好新方案名，和退出英文同一帧换上：以前名字要等 updateSchemaName 在后台读完，
         // 从英文切到意大利语时空格先闪一下旧的「中文26键」（11-09）。
-        val switchedName = if (changesSchema) service.rimeEngine.getCurrentSchema().let { id ->
+        val switchedName = if (changesSchema) workerSchema.let { id ->
             SchemaManager.getSchemaDisplayName(service, id) ?: id } else null
         withContext(Dispatchers.Main) {
-            // 显式同步 uiState.isAsciiMode（权威源 = rime 引擎状态），
+            // 显式同步 uiState.isAsciiMode（权威源 = 引擎线程采集的状态），
             // 不依赖 updateUI 链路异步回写，避免键盘 UI 与 rime 状态脱钩。
-            val ascii = service.rimeEngine.isAsciiMode()
+            val ascii = workerAscii
+            val schemaId = workerSchema
             FileLogger.i(XimeInputMethodService.TAG, "switchInputMethod: rime ascii=$ascii, ui before=${service.uiState.value.isAsciiMode}")
             service.uiState.value = service.uiState.value.copy(isAsciiMode = ascii,
-                currentSchemaId = service.rimeEngine.getCurrentSchema(),
+                currentSchemaId = schemaId,
                 schemaName = switchedName ?: service.uiState.value.schemaName)
             if (changesSchema) {
+                service.deepSeekCoordinator.cancelAll()
+                service.sessionController.invalidateActiveSnapshot("language_switch", newSchemaId = schemaId)
                 val model = service.keyboardViewModel
                 model.asciiStateMachine.reset()
                 model.switchMain(com.kingzcheung.xime.keyboard.MainType.FULL)
@@ -179,12 +184,11 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
                     t9RightCandidateSelectedCount = 0, t9SelectedCandidatePinyin = "")
                 service.sessionController.updateSchemaName()
             }
-            if (!service.editorInputPolicy.scoped) SettingsPreferences.setCurrentSchema(service, service.rimeEngine.getCurrentSchema(),
-                com.kingzcheung.xime.settings.InputModes.languageOf(service.rimeEngine.getCurrentSchema(), service.uiState.value.schemas))
+            if (!service.editorInputPolicy.scoped) SettingsPreferences.setCurrentSchema(service, schemaId,
+                com.kingzcheung.xime.settings.InputModes.languageOf(schemaId, service.uiState.value.schemas))
             service.updateUI()
             // 主线程直接权威下发键盘布局切换（与 rime 状态一致），
             // 不依赖 Compose LaunchedEffect 侦测 uiState 后再异步 dispatch（部分机型调度延迟导致 UI 不更新）。
-            val schemaId = service.rimeEngine.getCurrentSchema()
             service.keyboardViewModel.dispatch(
                 com.kingzcheung.xime.ui.keyboard.KeyboardDispatchAction.AsciiModeChanged(ascii, schemaId)
             )

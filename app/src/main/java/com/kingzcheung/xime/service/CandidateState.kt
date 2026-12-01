@@ -1,6 +1,7 @@
 package com.kingzcheung.xime.service
 
 import com.kingzcheung.xime.rime.RimeCandidate
+import com.kingzcheung.xime.rime.RimeRevisionToken
 
 data class CandidateState(
     val candidates: List<String> = emptyList(),
@@ -70,6 +71,18 @@ internal val CandidateState.snapshotId: Long
 
 internal val CandidateState.schemaId: String
     get() = snapshot?.schemaId.orEmpty()
+
+internal fun CandidateState.revisionToken(
+    activeSchemaId: String = schemaId,
+    engineGeneration: Long = 0L,
+): RimeRevisionToken = RimeRevisionToken(
+    engineGeneration = engineGeneration,
+    engineRevision = engineRevision,
+    schemaId = activeSchemaId.ifEmpty { schemaId },
+    compositionRevision = compositionRevision,
+    candidateRevision = candidateRevision,
+    snapshotId = snapshotId,
+)
 
 /**
  * Revision parity invariant: when [snapshot] is present, [CandidateState]'s top-level

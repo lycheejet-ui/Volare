@@ -502,25 +502,22 @@ internal fun rememberImeKeyboardCallbacks(
                 }
             },
             onT9ReplaceFullPinyin = { pinyin ->
-                service.serviceScope.launch(service.keyProcessingDispatcher) {
-                    when {
-                        pinyin == T9InputController.CLEAR_COMPOSITION_ONLY -> {
-                            service.rimeEngine.clearComposition()
-                        }
+                service.inputCommands.submit(kind = "t9_replace") {
+                    val composition = when {
+                        pinyin == T9InputController.CLEAR_COMPOSITION_ONLY ->
+                            service.rimeEngine.clearAndReadQueuedComposition(t9 = false)
                         pinyin == T9InputController.CLEAR_ALL -> {
                             service.t9PartialSegments.clear()
-                            service.rimeEngine.endQueuedComposition(t9 = true)
+                            service.rimeEngine.clearAndReadQueuedComposition(t9 = true)
                         }
-                        pinyin.isEmpty() -> {
-                            service.rimeEngine.clearComposition()
-                        }
-                        else -> {
-                            service.rimeEngine.setInput(pinyin)
-                        }
-                    }
-                    val composition = service.rimeEngine.getComposition()
+                        pinyin.isEmpty() ->
+                            service.rimeEngine.clearAndReadQueuedComposition(t9 = false)
+                        else ->
+                            service.rimeEngine.setInputAndGetComposition(pinyin)
+                    } ?: return@submit
                     withContext(Dispatchers.Main) {
-                        service.mainHandler.post { service.sessionController.applyComposition(composition) }
+                        if (!service.rimeEngine.isCandidateRevisionCurrent(composition.engineRevision)) return@withContext
+                        service.sessionController.applyComposition(composition)
                     }
                 }
             },

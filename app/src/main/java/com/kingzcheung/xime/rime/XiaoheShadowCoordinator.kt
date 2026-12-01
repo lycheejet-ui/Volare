@@ -21,6 +21,7 @@ import java.util.concurrent.atomic.AtomicReference
 internal class XiaoheShadowCoordinator(
     private val hasPendingUserInput: () -> Boolean = { false },
     private val currentRevisionProvider: () -> Pair<Long, Long> = { 0L to 0L },
+    private val currentIdentityProvider: (() -> RimeRevisionToken)? = null,
     private val budgetMicros: Long = DEFAULT_BUDGET_MICROS,
     private val decoderRunner: (ShadowTask) -> Pair<XiaoheCorrectionEngine.XiaoheShadowV2Result?, Boolean> = { task ->
         val engine = task.engine
@@ -58,6 +59,9 @@ internal class XiaoheShadowCoordinator(
         val compositionRevision: Long,
         val candidateRevision: Long,
         val engineRevision: Long,
+        val schemaId: String = "",
+        val snapshotId: Long = 0L,
+        val engineGeneration: Long = 0L,
     )
 
     data class CoordinatorMetrics(
@@ -75,6 +79,15 @@ internal class XiaoheShadowCoordinator(
 
     @Volatile
     private var latestExpectedCandidateRev: Long = 0L
+
+    @Volatile
+    private var latestExpectedEngineRev: Long = 0L
+
+    @Volatile
+    private var latestExpectedSchemaId: String = ""
+
+    @Volatile
+    private var latestExpectedSnapshotId: Long = 0L
 
     @Volatile
     private var closed: Boolean = false
@@ -103,9 +116,18 @@ internal class XiaoheShadowCoordinator(
         }
     }
 
-    fun onActiveRevisionChanged(compositionRevision: Long, candidateRevision: Long) {
+    fun onActiveRevisionChanged(
+        compositionRevision: Long,
+        candidateRevision: Long,
+        engineRevision: Long = 0L,
+        schemaId: String = "",
+        snapshotId: Long = 0L,
+    ) {
         latestExpectedCompositionRev = compositionRevision
         latestExpectedCandidateRev = candidateRevision
+        if (engineRevision > 0L) latestExpectedEngineRev = engineRevision
+        if (schemaId.isNotEmpty()) latestExpectedSchemaId = schemaId
+        if (snapshotId > 0L) latestExpectedSnapshotId = snapshotId
     }
 
     fun submit(task: ShadowTask): Boolean {
@@ -116,6 +138,9 @@ internal class XiaoheShadowCoordinator(
         submittedCount.incrementAndGet()
         latestExpectedCompositionRev = task.compositionRevision
         latestExpectedCandidateRev = task.candidateRevision
+        if (task.engineRevision > 0L) latestExpectedEngineRev = task.engineRevision
+        if (task.schemaId.isNotEmpty()) latestExpectedSchemaId = task.schemaId
+        if (task.snapshotId > 0L) latestExpectedSnapshotId = task.snapshotId
 
         // Preempt immediately if user already has another keystroke pending in InputCommandQueue.
         if (hasPendingUserInput()) {
@@ -147,9 +172,36 @@ internal class XiaoheShadowCoordinator(
         ) {
             return false
         }
+        if (task.engineRevision > 0L && latestExpectedEngineRev > 0L &&
+            task.engineRevision != latestExpectedEngineRev
+        ) {
+            return false
+        }
+        if (task.schemaId.isNotEmpty() && latestExpectedSchemaId.isNotEmpty() &&
+            task.schemaId != latestExpectedSchemaId
+        ) {
+            return false
+        }
+        if (task.snapshotId > 0L && latestExpectedSnapshotId > 0L &&
+            task.snapshotId != latestExpectedSnapshotId
+        ) {
+            return false
+        }
         val (curComp, curCand) = currentRevisionProvider()
         if (curComp > 0L && curComp != task.compositionRevision) return false
         if (curCand > 0L && curCand != task.candidateRevision) return false
+        val identity = currentIdentityProvider?.invoke()
+        if (identity != null) {
+            val taskToken = RimeRevisionToken(
+                engineGeneration = task.engineGeneration,
+                engineRevision = task.engineRevision,
+                schemaId = task.schemaId,
+                compositionRevision = task.compositionRevision,
+                candidateRevision = task.candidateRevision,
+                snapshotId = task.snapshotId,
+            )
+            if (!taskToken.matchesPublication(identity)) return false
+        }
         return !hasPendingUserInput()
     }
 

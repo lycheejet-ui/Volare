@@ -277,10 +277,13 @@ class T9InputController(
                         return@withContext
                     }
                     val ranked = if (state == 2) rimeEngine.refineQueuedT9Result(revision) else null
-                    val edited = rawDigitsForSpelling(data.result.inputText, data.panel) &&
-                        rimeEngine.refineOmission(ranked?.engineRevision ?: revision)
-                    if (edited || ranked != null) {
-                        refreshOnBackground(result = if (edited) null else ranked, admission = admission,
+                    val targetRev = ranked?.engineRevision ?: revision
+                    val omitted = if (rawDigitsForSpelling(data.result.inputText, data.panel)) {
+                        rimeEngine.refineOmissionAndReadResult(targetRev)
+                    } else null
+                    val finalSnap = omitted ?: ranked
+                    if (finalSnap != null) {
+                        refreshOnBackground(result = finalSnap, admission = admission,
                             epoch = epoch, refineWhenIdle = false)
                     }
                 }
