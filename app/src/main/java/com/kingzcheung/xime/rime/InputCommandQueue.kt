@@ -26,10 +26,14 @@ class InputCommandQueue(
 ) : AutoCloseable {
     private val lifetime = SupervisorJob(parent.coroutineContext[Job])
     private val scope = CoroutineScope(parent.coroutineContext + lifetime + dispatcher)
-    private data class Entry(val turn: CompletableDeferred<Unit>, val job: Job)
+    private data class Entry(val seq: Long, val turn: CompletableDeferred<Unit>, val job: Job)
     private val jobs = Channel<Entry>(Channel.UNLIMITED)
     private val pending = java.util.concurrent.atomic.AtomicInteger()
+    private val enqueuedSequence = java.util.concurrent.atomic.AtomicLong(0L)
+    @Volatile private var startedSequence: Long = 0L
     val hasPendingCommands: Boolean get() = pending.get() != 0
+    val latestSequence: Long get() = enqueuedSequence.get()
+    val hasQueuedCommandsBehindCurrent: Boolean get() = enqueuedSequence.get() > startedSequence
 
     private suspend fun <T> measured(enqueued: Long, kind: String, meter: LongArray, block: suspend () -> T): T {
         val started = nanoTime()
@@ -46,6 +50,7 @@ class InputCommandQueue(
     init {
         scope.launch {
             for (entry in jobs) {
+                startedSequence = entry.seq
                 entry.turn.complete(Unit)
                 entry.job.join()
             }
@@ -89,9 +94,10 @@ class InputCommandQueue(
     }
 
     private fun enqueue(turn: CompletableDeferred<Unit>, job: Job) {
+        val seq = enqueuedSequence.incrementAndGet()
         pending.incrementAndGet()
         job.invokeOnCompletion { pending.decrementAndGet() }
-        if (!jobs.trySend(Entry(turn, job)).isSuccess) job.cancel()
+        if (!jobs.trySend(Entry(seq, turn, job)).isSuccess) job.cancel()
     }
 
     override fun close() {

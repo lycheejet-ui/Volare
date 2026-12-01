@@ -57,11 +57,24 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
     @Volatile private var lastCandidateOptionsScheme: InputScheme? = null
 
     internal val shadowCoordinator = com.kingzcheung.xime.rime.XiaoheShadowCoordinator(
-        hasPendingUserInput = { service.inputCommands.hasPendingCommands },
+        hasPendingUserInput = {
+            runCatching { service.inputCommands.hasQueuedCommandsBehindCurrent }.getOrNull() ?: false
+        },
         currentRevisionProvider = {
             currentCompositionRevision to service.candidateState.value.candidateRevision
         },
         currentIdentityProvider = { currentRevisionToken() },
+        isCompositionActive = {
+            val st = service.candidateState.value
+            st.isComposing && st.inputText.isNotEmpty() && !st.isShowingRecentClipboard
+        },
+        hasPendingCommandAfter = { seq ->
+            runCatching {
+                val cmds = service.inputCommands
+                cmds.hasQueuedCommandsBehindCurrent ||
+                    (seq >= 0L && cmds.hasPendingCommands && cmds.latestSequence > seq)
+            }.getOrNull() ?: false
+        },
     )
 
     internal fun currentRevisionToken(): com.kingzcheung.xime.rime.RimeRevisionToken {
@@ -290,6 +303,82 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             snapshot = mergedSnapshot,
             expandedCandidates = emptyList(),
             expandedCandidatesLoaded = false,
+        )
+        shadowCoordinator.onActiveRevisionChanged(
+            compositionRevision = mergedSnapshot.compositionRevision,
+            candidateRevision = mergedSnapshot.candidateRevision,
+            engineRevision = newEngineRevision,
+            schemaId = mergedSnapshot.schemaId.ifEmpty { service.uiState.value.currentSchemaId },
+            snapshotId = mergedSnapshot.snapshotId,
+            engineGeneration = runCatching { service.rimeEngine.liveSchemaGeneration() }.getOrNull() ?: 0L,
+        )
+    }
+
+    private fun notifyAndSubmitShadowIfAuthorized(
+        compRev: Long,
+        finalSnapshot: CandidateSnapshot,
+        engineRevision: Long,
+        engineGeneration: Long,
+        effectiveInput: String,
+        isT9Schema: Boolean,
+        isAsciiMode: Boolean,
+        isComposing: Boolean,
+        hasCandidates: Boolean,
+        correctedMap: Map<String, String>,
+    ) {
+        val activeSchemaId = service.uiState.value.currentSchemaId
+        shadowCoordinator.onActiveRevisionChanged(
+            compositionRevision = compRev,
+            candidateRevision = finalSnapshot.candidateRevision,
+            engineRevision = engineRevision,
+            schemaId = activeSchemaId,
+            snapshotId = finalSnapshot.snapshotId,
+            engineGeneration = engineGeneration,
+        )
+        if (!com.kingzcheung.xime.rime.XiaoheShadowCoordinator.shadowObserverEnabledForDiagnostics ||
+            isT9Schema ||
+            isAsciiMode ||
+            !isComposing ||
+            effectiveInput.length < 2 ||
+            !hasCandidates ||
+            activeSchemaId != "double_pinyin_flypy" ||
+            service.isSecretEditor() ||
+            com.kingzcheung.xime.settings.IncognitoState.active
+        ) {
+            return
+        }
+        val safeLeft = com.kingzcheung.xime.rime.CorrectionLeftContext.sanitizeCodePointSuffix(
+            service.predictionManager.lastCommittedText,
+            16,
+        )
+        val obs = com.kingzcheung.xime.keyboard.VolareTouchSession.snapshotObservations(
+            effectiveInput,
+            com.kingzcheung.xime.keyboard.InputPosture.PORTRAIT_TWO_HAND,
+            com.kingzcheung.xime.rime.PersonalizationMode.SHADOW_ONLY,
+        )
+        val learnedSnapshot = service.candidateState.value.learnedCandidates.toSet()
+        shadowCoordinator.submit(
+            com.kingzcheung.xime.rime.XiaoheShadowCoordinator.ShadowTask(
+                appContext = service.applicationContext,
+                engine = runCatching { service.rimeEngine }.getOrNull(),
+                inputKeys = effectiveInput,
+                baseSnapshot = finalSnapshot,
+                learnedTexts = learnedSnapshot,
+                rimeCorrectionMarks = correctedMap.toMap(),
+                observations = obs,
+                leftContext = safeLeft,
+                compositionRevision = compRev,
+                candidateRevision = finalSnapshot.candidateRevision,
+                engineRevision = engineRevision,
+                schemaId = activeSchemaId,
+                snapshotId = finalSnapshot.snapshotId,
+                engineGeneration = engineGeneration,
+                isComposing = isComposing,
+                isAsciiMode = isAsciiMode,
+                isT9Schema = isT9Schema,
+                isSecretOrIncognito = false,
+                commandSequence = runCatching { service.inputCommands.latestSequence }.getOrNull() ?: -1L,
+            )
         )
     }
 
@@ -851,6 +940,18 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
                 scheme = service.uiState.value.currentSchemaId,
             )
         }
+        notifyAndSubmitShadowIfAuthorized(
+            compRev = compRev,
+            finalSnapshot = finalSnapshot,
+            engineRevision = composition.engineRevision,
+            engineGeneration = composition.engineGeneration,
+            effectiveInput = effectiveInput,
+            isT9Schema = isT9Schema,
+            isAsciiMode = isAsciiMode,
+            isComposing = isComposing,
+            hasCandidates = finalTexts.isNotEmpty(),
+            correctedMap = correctedMap,
+        )
         if (isAsciiMode != service.uiState.value.isAsciiMode) {
             FileLogger.i(XimeInputMethodService.TAG, "applyComposition: ascii ${service.uiState.value.isAsciiMode}->$isAsciiMode")
         }
@@ -1199,53 +1300,18 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
                 scheme = service.uiState.value.currentSchemaId,
             )
         }
-        val activeSchemaId = service.uiState.value.currentSchemaId
-        shadowCoordinator.onActiveRevisionChanged(
-            compositionRevision = compRev,
-            candidateRevision = finalSnapshot.candidateRevision,
+        notifyAndSubmitShadowIfAuthorized(
+            compRev = compRev,
+            finalSnapshot = finalSnapshot,
             engineRevision = result.engineRevision,
-            schemaId = activeSchemaId,
-            snapshotId = finalSnapshot.snapshotId,
+            engineGeneration = result.engineGeneration,
+            effectiveInput = effectiveInput,
+            isT9Schema = isT9Schema,
+            isAsciiMode = isAsciiMode,
+            isComposing = isComposing,
+            hasCandidates = finalTexts.isNotEmpty(),
+            correctedMap = correctedMap,
         )
-        if (com.kingzcheung.xime.rime.XiaoheShadowCoordinator.shadowObserverEnabledForDiagnostics &&
-            !isT9Schema &&
-            !isAsciiMode &&
-            isComposing &&
-            effectiveInput.length >= 2 &&
-            finalTexts.isNotEmpty() &&
-            activeSchemaId == "double_pinyin_flypy" &&
-            !service.isSecretEditor() &&
-            !com.kingzcheung.xime.settings.IncognitoState.active
-        ) {
-            val safeLeft = com.kingzcheung.xime.rime.CorrectionLeftContext.sanitizeCodePointSuffix(
-                service.predictionManager.lastCommittedText,
-                16,
-            )
-            val obs = com.kingzcheung.xime.keyboard.VolareTouchSession.snapshotObservations(
-                effectiveInput,
-                com.kingzcheung.xime.keyboard.InputPosture.PORTRAIT_TWO_HAND,
-                com.kingzcheung.xime.rime.PersonalizationMode.SHADOW_ONLY,
-            )
-            val learnedSnapshot = service.candidateState.value.learnedCandidates
-            shadowCoordinator.submit(
-                com.kingzcheung.xime.rime.XiaoheShadowCoordinator.ShadowTask(
-                    appContext = service.applicationContext,
-                    engine = service.rimeEngine,
-                    inputKeys = effectiveInput,
-                    baseSnapshot = finalSnapshot,
-                    learnedTexts = learnedSnapshot,
-                    rimeCorrectionMarks = correctedMap,
-                    observations = obs,
-                    leftContext = safeLeft,
-                    compositionRevision = compRev,
-                    candidateRevision = finalSnapshot.candidateRevision,
-                    engineRevision = result.engineRevision,
-                    schemaId = activeSchemaId,
-                    snapshotId = finalSnapshot.snapshotId,
-                    engineGeneration = result.engineGeneration,
-                )
-            )
-        }
         if (service.uiState.value.isAsciiMode != isAsciiMode) {
             service.uiState.value = service.uiState.value.copy(isAsciiMode = isAsciiMode)
         }
