@@ -2707,9 +2707,14 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                             ?: clipboardManager.verificationCode.value?.text,
                         candidateComments = emptyList(),
                         inputText = "",
+                        preeditText = "",
                         isComposing = false,
                         associationCandidates = emptyList(),
-                        isShowingRecentClipboard = true
+                        isShowingRecentClipboard = true,
+                        candidateActions = emptyList(),
+                        expandedCandidates = emptyList(),
+                        expandedCandidatesLoaded = false,
+                        snapshot = null,
                     )
                 } else if (candidateState.value.isShowingRecentClipboard) {
                     // 如果没有recent items，清空候选栏
@@ -2718,7 +2723,10 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                         clipboardImage = null,
                         candidateComments = emptyList(),
                         isShowingRecentClipboard = false,
-                        candidateActions = emptyList()
+                        candidateActions = emptyList(),
+                        expandedCandidates = emptyList(),
+                        expandedCandidatesLoaded = false,
+                        snapshot = null,
                     )
                 }
             }
@@ -3299,7 +3307,10 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             hasNextPage = false,
             hasPrevPage = false,
             englishReplaceSupported = true,
-            candidateActions = emptyList()
+            candidateActions = emptyList(),
+            expandedCandidates = emptyList(),
+            expandedCandidatesLoaded = false,
+            snapshot = null,
         )
         if (!lockCompositionSuspended) endComposingInputBox()
     }

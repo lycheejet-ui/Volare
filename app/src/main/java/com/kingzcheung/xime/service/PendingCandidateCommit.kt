@@ -11,6 +11,9 @@ internal data class PendingCandidateCommit(
     val isPrivate: Boolean = false,
     val createdAtUptimeMs: Long = 0L,
     val retryCount: Int = 0,
+    val clearRimeOnAccept: Boolean = true,
+    val clearCandidateStateOnAccept: Boolean = true,
+    val postAcceptResult: com.kingzcheung.xime.rime.RimeProcessResult? = null,
 ) {
     fun isExpiredFor(currentSessionId: Long, nowUptimeMs: Long, maxAgeMs: Long = MAX_AGE_MS): Boolean =
         owner.editor != currentSessionId || (createdAtUptimeMs > 0L && nowUptimeMs - createdAtUptimeMs > maxAgeMs)

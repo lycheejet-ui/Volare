@@ -840,33 +840,46 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
                     val cur = service.candidateState.value
                     cur.isComposing && cur.engineRevision == rev && cur.inputText == input
                 },
-                onReordered = { updated ->
-                    val cur = service.candidateState.value
-                    if (cur.isComposing && cur.isSameCompositionAs(updated) && cur.candidates.isNotEmpty()) {
-                        val nextFirst = updated.candidates.firstOrNull()
-                        if (nextFirst != null && nextFirst != cur.candidates.firstOrNull()) {
-                            CandidateLatencyTracker.recordReorderBlocked(cur.compositionRevision, cur.candidateRevision)
-                        }
-                        val incoming = updated.candidates.mapIndexed { idx, txt ->
-                            UnifiedCandidate(
-                                id = CandidateSnapshot.stableId(cur.compositionRevision, CandidateOrigin.DEEPSEEK_APPEND, CandidateType.CHINESE, idx, txt),
-                                displayText = txt,
-                                commitText = txt,
-                                comment = updated.candidateComments.getOrElse(idx) { "" },
-                                type = CandidateType.CHINESE,
-                                origin = CandidateOrigin.DEEPSEEK_APPEND,
-                                engineIndex = updated.candidateActions.getOrNull(idx)?.engineIndex ?: -1,
-                            )
-                        }
-                        applyAppendOnlyUpdate(cur, incoming, updated.engineRevision)
-                    } else {
-                        service.candidateState.value = updated
-                    }
-                },
+                onReordered = { updated -> applyDeepSeekReorderResult(updated) },
             )
         } else {
             service.deepSeekCoordinator.cancelAll()
         }
+    }
+
+    internal fun applyDeepSeekReorderResult(updated: CandidateState): Boolean {
+        val cur = service.candidateState.value
+        if (!cur.isComposing ||
+            !cur.hasSnapshotRevisionParity() ||
+            !updated.hasSnapshotRevisionParity() ||
+            !cur.isSameCompositionAs(updated) ||
+            cur.engineRevision != updated.engineRevision ||
+            cur.candidates.isEmpty() ||
+            updated.candidates.isEmpty()
+        ) {
+            FileLogger.w(
+                XimeInputMethodService.TAG,
+                "DeepSeek reorder dropped (fail-closed): composing=${cur.isComposing} sameComp=${cur.isSameCompositionAs(updated)} curRev=${cur.engineRevision} updRev=${updated.engineRevision}",
+            )
+            return false
+        }
+        val nextFirst = updated.candidates.firstOrNull()
+        if (nextFirst != null && nextFirst != cur.candidates.firstOrNull()) {
+            CandidateLatencyTracker.recordReorderBlocked(cur.compositionRevision, cur.candidateRevision)
+        }
+        val incoming = updated.candidates.mapIndexed { idx, txt ->
+            UnifiedCandidate(
+                id = CandidateSnapshot.stableId(cur.compositionRevision, CandidateOrigin.DEEPSEEK_APPEND, CandidateType.CHINESE, idx, txt),
+                displayText = txt,
+                commitText = txt,
+                comment = updated.candidateComments.getOrElse(idx) { "" },
+                type = CandidateType.CHINESE,
+                origin = CandidateOrigin.DEEPSEEK_APPEND,
+                engineIndex = updated.candidateActions.getOrNull(idx)?.engineIndex ?: -1,
+            )
+        }
+        applyAppendOnlyUpdate(cur, incoming, updated.engineRevision)
+        return true
     }
 
     /** 九键「下一项」换了高亮：输入框模式里的编码跟着换成高亮候选的拼音。 */
