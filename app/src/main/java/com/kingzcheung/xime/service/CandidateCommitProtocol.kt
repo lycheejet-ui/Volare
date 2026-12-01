@@ -40,6 +40,7 @@ enum class CommitRejectReason {
     COMPOSITION_ENDED,
     INPUT_TEXT_CHANGED,
     COMPOSITION_REVISION_CHANGED,
+    CANDIDATE_REVISION_MISMATCH,
     SHADOW_SUPERSEDED_BY_NEW_COMPOSITION,
     ENGINE_REVISION_STALE,
     EXPANDED_CANDIDATE_MISMATCH,
@@ -206,6 +207,13 @@ internal object CandidateCommitProtocol {
             )
         }
 
+        if (captured.candidateRevision > 0L &&
+            currentDisplayed.candidateRevision > 0L &&
+            captured.candidateRevision > currentDisplayed.candidateRevision
+        ) {
+            return CommitValidationResult.Reject(CommitRejectReason.CANDIDATE_REVISION_MISMATCH)
+        }
+
         if (captured.expandedCandidate != null) {
             if (!captured.capturedState.stillOffers(currentDisplayed, captured.slotIndex, captured.expandedCandidate)) {
                 return CommitValidationResult.Reject(CommitRejectReason.EXPANDED_CANDIDATE_MISMATCH)
@@ -222,15 +230,20 @@ internal object CandidateCommitProtocol {
         }
 
         val currentSnap = currentDisplayed.snapshot
-        val exactSnapshot = currentSnap != null && captured.snapshotId > 0L && currentSnap.snapshotId == captured.snapshotId
-        val legacyExact = currentSnap == null && captured.snapshotId == 0L && captured.capturedState.hasSameSelectionSource(currentDisplayed)
+        val candidateRevMatches = captured.candidateRevision == 0L ||
+            currentDisplayed.candidateRevision == 0L ||
+            captured.candidateRevision == currentDisplayed.candidateRevision
+        val exactSnapshot = currentSnap != null && captured.snapshotId > 0L &&
+            currentSnap.snapshotId == captured.snapshotId && candidateRevMatches
+        val legacyExact = currentSnap == null && captured.snapshotId == 0L &&
+            captured.capturedState.hasSameSelectionSource(currentDisplayed)
 
         if (exactSnapshot || legacyExact) {
             val slotStillMatches = if (exactSnapshot) {
                 val atSlot = if (captured.trigger == SelectionTrigger.SPACE && captured.slotIndex == 0) {
-                    currentSnap!!.primaryCandidate() ?: currentSnap.items.firstOrNull()
+                    currentSnap.primaryCandidate() ?: currentSnap.items.firstOrNull()
                 } else {
-                    currentSnap!!.items.getOrNull(captured.slotIndex)
+                    currentSnap.items.getOrNull(captured.slotIndex)
                 }
                 atSlot != null && atSlot.matchesIdentity(captured.candidate)
             } else {
@@ -289,13 +302,19 @@ internal object CandidateCommitProtocol {
                 }
             }
             isDirectOrigin(liveMatch) -> {
-                CommitValidationResult.CommitDirect(
-                    candidate = liveMatch,
-                    origin = liveMatch.origin,
-                    shadowMetadata = null,
-                    matchedExactSnapshot = false,
-                    fallbackReason = "SAME_COMP_DIRECT_IDENTITY_VERIFIED",
-                )
+                val requiresEngineCheck = liveMatch.origin == CandidateOrigin.RIME ||
+                    liveMatch.origin == CandidateOrigin.OMISSION_APPEND
+                if (requiresEngineCheck && !isEngineRevisionCurrent(currentDisplayed.engineRevision)) {
+                    CommitValidationResult.Reject(CommitRejectReason.ENGINE_REVISION_STALE)
+                } else {
+                    CommitValidationResult.CommitDirect(
+                        candidate = liveMatch,
+                        origin = liveMatch.origin,
+                        shadowMetadata = null,
+                        matchedExactSnapshot = false,
+                        fallbackReason = "SAME_COMP_DIRECT_IDENTITY_VERIFIED",
+                    )
+                }
             }
             else -> {
                 val liveEngineRev = currentDisplayed.engineRevision

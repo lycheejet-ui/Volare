@@ -2956,9 +2956,11 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         val current = service.candidateState.value
         if (!snapshot.hasSameSelectionSource(current) || snapshot.associationCandidates != current.associationCandidates ||
             (snapshot.isComposing && !service.rimeEngine.isCandidateRevisionCurrent(snapshot.engineRevision))) return
+        if (current.isComposing) service.sessionController.lockCurrentSnapshotForInteraction()
+        val lockedCurrent = service.candidateState.value
         val profile = service.uiState.value.inputProfile
-        service.candidateState.value = if (forward) current.advanceT9Candidate(profile)
-            else current.retreatT9Candidate(profile)
+        service.candidateState.value = if (forward) lockedCurrent.advanceT9Candidate(profile)
+            else lockedCurrent.retreatT9Candidate(profile)
         service.sessionController.refreshInputBoxComposition()
     }
 
@@ -3024,6 +3026,9 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
     }
     
     internal fun pageDown() {
+        if (service.candidateState.value.isComposing) {
+            service.sessionController.lockCurrentSnapshotForInteraction()
+        }
         postRimeJob {
             service.rimeEngine.pageDown()
             withEditor {
@@ -3033,6 +3038,9 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
     }
     
     internal fun pageUp() {
+        if (service.candidateState.value.isComposing) {
+            service.sessionController.lockCurrentSnapshotForInteraction()
+        }
         postRimeJob {
             service.rimeEngine.pageUp()
             withEditor {
@@ -3055,6 +3063,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
     ) {
         val t0 = CandidateLatencyTracker.nowNanos()
         service.composeViewRef?.let { service.feedbackManager.performKeyPressEffect(view = it) }
+        service.sessionController.lockCurrentSnapshotForInteraction()
         postRimeJob("select_expanded") {
             selectExpandedEntryAsync(entry, clickedState, t0)
         }
@@ -3116,6 +3125,57 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         val type = unified?.type ?: CandidateType.CHINESE
         if (!clickedState.isSameCompositionAs(live)) {
             CandidateLatencyTracker.recordExpandedClick(t0, false, clickedState.compositionRevision, type)
+            return
+        }
+        if (unified != null && unified.origin == CandidateOrigin.SHADOW_CORRECTION) {
+            val liveSchemaId = service.uiState.value.currentSchemaId
+            val captured = CapturedSelection(
+                snapshotId = clickedState.snapshotId,
+                schemaId = clickedState.schemaId.ifEmpty { liveSchemaId },
+                compositionRevision = clickedState.compositionRevision,
+                candidateRevision = clickedState.candidateRevision,
+                engineRevision = clickedState.engineRevision,
+                shadowRevision = clickedState.snapshot?.shadowRevision ?: 0L,
+                inputText = clickedState.inputText,
+                slotIndex = clickedState.snapshot?.items?.indexOfFirst { it.matchesIdentity(unified) }?.takeIf { it >= 0 } ?: 0,
+                trigger = SelectionTrigger.EXPANDED_TAP,
+                candidate = unified,
+                expandedCandidate = null,
+                capturedState = clickedState,
+            )
+            val validated = CandidateCommitProtocol.validateAtLinearization(
+                captured = captured,
+                currentDisplayed = live,
+                currentSchemaId = liveSchemaId,
+                isEngineRevisionCurrent = { rev -> service.rimeEngine.isCandidateRevisionCurrent(rev) },
+            )
+            if (validated !is CommitValidationResult.CommitDirect ||
+                validated.origin != CandidateOrigin.SHADOW_CORRECTION
+            ) {
+                CandidateLatencyTracker.recordExpandedClick(t0, false, clickedState.compositionRevision, type)
+                return
+            }
+            val engineHasComposition = service.rimeEngine.getInput().isNotEmpty() ||
+                service.rimeEngine.getCandidates().isNotEmpty()
+            if (!engineHasComposition) {
+                CandidateLatencyTracker.recordExpandedClick(t0, false, clickedState.compositionRevision, type)
+                return
+            }
+            val delivered = deliverCandidateCommit(
+                PendingCandidateCommit(
+                    owner = InputCommandOwner.requireOwner(),
+                    text = validated.candidate.commitText,
+                    t9 = false,
+                    learnSelection = false,
+                )
+            )
+            if (delivered.accepted) {
+                com.kingzcheung.xime.keyboard.VolareTouchSession.clear()
+                withEditor {
+                    service.keyboardViewModel.setCandidatePageExpanded(false)
+                }
+            }
+            CandidateLatencyTracker.recordExpandedClick(t0, delivered.accepted, clickedState.compositionRevision, type)
             return
         }
         if (unified != null && entry.globalIndex < 0) {
@@ -3196,6 +3256,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         service.composeViewRef?.let { service.feedbackManager.performKeyPressEffect(view = it) }
         // 入队前先按全局索引取全量候选：调用线程读到的 expandedCandidates 正是
         // UI 渲染的同一份列表；入队后再取可能被编码刷新清空/重建而扑空
+        service.sessionController.lockCurrentSnapshotForInteraction()
         val snapshot = service.candidateState.value
         postRimeJob("select") {
             selectCandidateGlobalAsync(globalIndex, snapshot)

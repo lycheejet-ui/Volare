@@ -19,17 +19,76 @@ import org.junit.Assert.fail
 import org.junit.Test
 import java.io.File
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Deterministic Phase 3B-0 concurrency and commit-binding test suite covering Blocker U2 & Blocker U3:
  * - Tests A–H using real [InputCommandQueue] + [CompletableDeferred] barriers (zero arbitrary sleeps).
+ * - Uses [FakeRimeCommitHarness] to verify committed text, zero silent substitution, zero stale Rime
+ *   composition mutation, and zero mutation of Rime's internal candidate array by Shadow candidates.
  * - Verifies immutable [CandidateSnapshot], [CandidateOrigin.SHADOW_CORRECTION] metadata invariants,
- *   T8 primary-lock freeze/interaction guarantees, deterministic stale-snapshot policy, and unchanged defaults.
+ *   T8 primary-lock freeze/interaction guarantees, legitimate tail-append preservation, and defaults.
  */
 class Phase3b0SnapshotCommitRaceTest {
+
+    /**
+     * Deterministic commit sink + Rime session model mirroring [ImeKeyRouter.selectCandidateAsync]:
+     * - [CommitRime] validates [engineRevision] and selects from [internalCandidates].
+     * - [CommitDirect] with [CandidateOrigin.SHADOW_CORRECTION] commits direct text, clears
+     *   [activeComposition] without calling Rime index selection or learning, and leaves
+     *   [internalCandidates] strictly untouched.
+     * - [Reject] performs zero commits and zero Rime composition mutations.
+     */
+    private class FakeRimeCommitHarness(
+        var activeSchemaId: String = "double_pinyin_flypy",
+        var activeComposition: String,
+        var engineRevision: Long,
+        val internalCandidates: List<String>,
+    ) {
+        val committedTexts = mutableListOf<String>()
+        val learnedSelections = mutableListOf<String>()
+        var selectCalls: Int = 0
+            private set
+        var clearCalls: Int = 0
+            private set
+
+        fun isRevisionCurrent(rev: Long): Boolean = rev == engineRevision
+
+        fun executeValidated(result: CommitValidationResult) {
+            when (result) {
+                is CommitValidationResult.CommitRime -> {
+                    assertEquals(engineRevision, result.expectedEngineRevision)
+                    assertTrue(
+                        "Fake Rime expected candidate ${result.candidate.commitText} at index ${result.preferredEngineIndex} in $internalCandidates",
+                        internalCandidates.getOrNull(result.preferredEngineIndex) == result.candidate.commitText ||
+                            result.candidate.commitText in internalCandidates,
+                    )
+                    selectCalls++
+                    committedTexts.add(result.candidate.commitText)
+                    learnedSelections.add(result.candidate.commitText)
+                    activeComposition = ""
+                    engineRevision++
+                }
+                is CommitValidationResult.CommitDirect -> {
+                    if (result.origin == CandidateOrigin.SHADOW_CORRECTION) {
+                        assertTrue("Shadow commit requires active engine composition", activeComposition.isNotEmpty())
+                        committedTexts.add(result.candidate.commitText)
+                        clearCalls++
+                        activeComposition = ""
+                        engineRevision++
+                    } else {
+                        committedTexts.add(result.candidate.commitText)
+                        clearCalls++
+                        activeComposition = ""
+                        engineRevision++
+                    }
+                }
+                is CommitValidationResult.Reject -> {
+                    // Reject MUST NOT commit text or mutate Rime composition.
+                }
+            }
+        }
+    }
 
     private fun baseCandidate(
         compRev: Long,
@@ -122,18 +181,20 @@ class Phase3b0SnapshotCommitRaceTest {
     }
 
     /**
-     * Test A — Space on visible Base candidate:
-     * 1. User sees Base candidate A ("你好").
-     * 2. User presses Space -> snapshot captured on UI before queued commit executes.
-     * 3. Shadow result B ("泥嚎") arrives concurrently and updates displayed state (if unlocked).
-     * 4. Queued Space commits A ("你好") via Rime, never silently substituting B.
-     * Also verifies lockForInteraction() rejects concurrent Shadow slot-0 overwrite directly.
+     * Test A — Base candidate displayed, then Space pressed, then concurrent Shadow B arrives:
+     * Space commits the exact Base candidate A ("你好") and NEVER commits Shadow B ("泥嚎").
      */
     @Test
     fun `Test A - Space on visible Base candidate commits A even when Shadow B arrives concurrently`() = runBlocking {
         withDeterministicQueue { queue ->
             val compRev = 10L
             val engRev = 100L
+            val rimeMenu = listOf("你好", "拟好")
+            val harness = FakeRimeCommitHarness(
+                activeComposition = "nihk",
+                engineRevision = engRev,
+                internalCandidates = rimeMenu,
+            )
             val s1 = snapshotState(
                 inputText = "nihk",
                 compRev = compRev,
@@ -145,7 +206,6 @@ class Phase3b0SnapshotCommitRaceTest {
                 ),
             )
             val displayed = AtomicReference(s1)
-            val engineRev = AtomicLong(engRev)
             val barrierStarted = CompletableDeferred<Unit>()
             val releaseBarrier = CompletableDeferred<Unit>()
 
@@ -159,10 +219,10 @@ class Phase3b0SnapshotCommitRaceTest {
             val captured = displayed.get().captureSelection(
                 index = 0,
                 trigger = SelectionTrigger.SPACE,
-                activeSchemaId = "double_pinyin_flypy",
+                activeSchemaId = harness.activeSchemaId,
             )!!
 
-            // Simulate concurrent unlocked Shadow publication changing slot #0 to "泥嚎" (preserving "你好" as Base #1).
+            // Simulate concurrent unlocked Shadow publication putting "泥嚎" in slot #0 while retaining Base "你好".
             val s2ShadowItems = listOf(
                 shadowCandidate(compRev, 1L, "泥嚎", baseTop1Text = "你好"),
                 baseCandidate(compRev, "你好", 0),
@@ -189,9 +249,10 @@ class Phase3b0SnapshotCommitRaceTest {
                 val res = CandidateCommitProtocol.validateAtLinearization(
                     captured = captured,
                     currentDisplayed = displayed.get(),
-                    currentSchemaId = "double_pinyin_flypy",
-                    isEngineRevisionCurrent = { it == engineRev.get() },
+                    currentSchemaId = harness.activeSchemaId,
+                    isEngineRevisionCurrent = harness::isRevisionCurrent,
                 )
+                harness.executeValidated(res)
                 validationOutcome.complete(res)
             }
 
@@ -203,8 +264,11 @@ class Phase3b0SnapshotCommitRaceTest {
             assertEquals(CandidateOrigin.RIME, result.candidate.origin)
             assertEquals(0, result.preferredEngineIndex)
             assertFalse(result.matchedExactSnapshot)
+            assertEquals(listOf("你好"), harness.committedTexts)
+            assertEquals(1, harness.selectCalls)
+            assertEquals(listOf("你好", "拟好"), harness.internalCandidates)
 
-            // And when UI locks snapshot synchronously at Space press, concurrent Shadow is rejected cleanly.
+            // When UI locks snapshot synchronously at Space press, concurrent Shadow slot-0 overwrite is rejected.
             val lockedS1 = s1.snapshot!!.lockForInteraction()
             val afterLockAttempt = lockedS1.tryApplyShadowPromotion(
                 incomingItems = s2ShadowItems,
@@ -219,15 +283,17 @@ class Phase3b0SnapshotCommitRaceTest {
     }
 
     /**
-     * Test B — Space on visible Shadow candidate when a new composition revision begins:
-     * 1. User sees Shadow candidate B ("那个") in slot #0.
-     * 2. User presses Space -> captured against compRev = 20.
-     * 3. Before execution, new composition revision (compRev = 21, inputText = "naagei") begins.
-     * 4. Old Space event MUST NOT silently commit a different candidate (Reject).
+     * Test B — Shadow candidate displayed, newer composition revision arrives before Space finishes:
+     * Old Space event is rejected with zero commit and zero Rime composition mutation.
      */
     @Test
     fun `Test B - Space on visible Shadow candidate rejects when new compositionRevision begins`() = runBlocking {
         withDeterministicQueue { queue ->
+            val harness = FakeRimeCommitHarness(
+                activeComposition = "naage",
+                engineRevision = 200L,
+                internalCandidates = listOf("那昂嗯"),
+            )
             val sShadow = snapshotState(
                 inputText = "naage",
                 compRev = 20L,
@@ -243,7 +309,6 @@ class Phase3b0SnapshotCommitRaceTest {
                 ),
             )
             val displayed = AtomicReference(sShadow)
-            val engineRev = AtomicLong(200L)
             val barrierStarted = CompletableDeferred<Unit>()
             val releaseBarrier = CompletableDeferred<Unit>()
 
@@ -256,13 +321,14 @@ class Phase3b0SnapshotCommitRaceTest {
             val captured = displayed.get().captureSelection(
                 index = 0,
                 trigger = SelectionTrigger.SPACE,
-                activeSchemaId = "double_pinyin_flypy",
+                activeSchemaId = harness.activeSchemaId,
             )!!
             assertEquals(CandidateOrigin.SHADOW_CORRECTION, captured.candidate.origin)
             assertEquals(-1, captured.candidate.engineIndex)
 
-            // New composition begins (next keystroke arrived)
-            engineRev.set(201L)
+            // New composition revision begins before Space command reaches linearization.
+            harness.activeComposition = "naagei"
+            harness.engineRevision = 201L
             displayed.set(
                 snapshotState(
                     inputText = "naagei",
@@ -275,31 +341,33 @@ class Phase3b0SnapshotCommitRaceTest {
 
             val outcome = CompletableDeferred<CommitValidationResult>()
             queue.submit(kind = "space") {
-                outcome.complete(
-                    CandidateCommitProtocol.validateAtLinearization(
-                        captured = captured,
-                        currentDisplayed = displayed.get(),
-                        currentSchemaId = "double_pinyin_flypy",
-                        isEngineRevisionCurrent = { it == engineRev.get() },
-                    )
+                val res = CandidateCommitProtocol.validateAtLinearization(
+                    captured = captured,
+                    currentDisplayed = displayed.get(),
+                    currentSchemaId = harness.activeSchemaId,
+                    isEngineRevisionCurrent = harness::isRevisionCurrent,
                 )
+                harness.executeValidated(res)
+                outcome.complete(res)
             }
 
             releaseBarrier.complete(Unit)
-            val result = outcome.await()
             assertEquals(
                 CommitValidationResult.Reject(CommitRejectReason.SHADOW_SUPERSEDED_BY_NEW_COMPOSITION),
-                result,
+                outcome.await(),
             )
+            assertEquals(emptyList<String>(), harness.committedTexts)
+            assertEquals(0, harness.selectCalls)
+            assertEquals(0, harness.clearCalls)
+            assertEquals("naagei", harness.activeComposition)
+            assertEquals(201L, harness.engineRevision)
         }
     }
 
     /**
      * Test C — Candidate tap during snapshot replacement:
-     * 1. User taps candidate B in S1.
-     * 2. S2 is published before queued tap executes.
-     * 3. Same composition + same identity preserved -> commits B; if identity disappeared OR
-     *    a Shadow candidate was replaced by Base Top-1 -> Reject (zero silent substitution).
+     * Same composition + preserved identity commits intended candidate; dropped identity OR
+     * Shadow replaced by Base Top-1 rejects with zero silent substitution and zero Rime mutation.
      */
     @Test
     fun `Test C - Candidate tap during snapshot replacement obeys deterministic stale-snapshot policy`() = runBlocking {
@@ -317,9 +385,18 @@ class Phase3b0SnapshotCommitRaceTest {
                     baseCandidate(compRev, "拟好", 2),
                 ),
             )
-            val tapOnSlot1 = s1.captureSelection(1, SelectionTrigger.CANDIDATE_TAP, activeSchemaId = "double_pinyin_flypy")!!
+            val tapOnSlot1 = s1.captureSelection(
+                index = 1,
+                trigger = SelectionTrigger.CANDIDATE_TAP,
+                activeSchemaId = "double_pinyin_flypy",
+            )!!
 
-            // Case C1: Same composition refresh shifts "泥猴" to another slot and updates its engineIndex to 2.
+            // C1: Same composition refresh moves "泥猴" to index 2 with updated engineIndex 2.
+            val harnessC1 = FakeRimeCommitHarness(
+                activeComposition = "niho",
+                engineRevision = 301L,
+                internalCandidates = listOf("你好", "拟好", "泥猴"),
+            )
             val s2Moved = snapshotState(
                 inputText = "niho",
                 compRev = compRev,
@@ -329,7 +406,7 @@ class Phase3b0SnapshotCommitRaceTest {
                     baseCandidate(compRev, "你好", 0),
                     baseCandidate(compRev, "拟好", 1),
                     UnifiedCandidate(
-                        id = tapOnSlot1.candidate.id, // preserved identity across same-composition remapping
+                        id = tapOnSlot1.candidate.id,
                         displayText = "泥猴",
                         commitText = "泥猴",
                         engineIndex = 2,
@@ -339,20 +416,26 @@ class Phase3b0SnapshotCommitRaceTest {
             )
             val c1Deferred = CompletableDeferred<CommitValidationResult>()
             queue.submit(kind = "tap_c1") {
-                c1Deferred.complete(
-                    CandidateCommitProtocol.validateAtLinearization(
-                        captured = tapOnSlot1,
-                        currentDisplayed = s2Moved,
-                        currentSchemaId = "double_pinyin_flypy",
-                        isEngineRevisionCurrent = { it == 301L },
-                    )
+                val res = CandidateCommitProtocol.validateAtLinearization(
+                    captured = tapOnSlot1,
+                    currentDisplayed = s2Moved,
+                    currentSchemaId = harnessC1.activeSchemaId,
+                    isEngineRevisionCurrent = harnessC1::isRevisionCurrent,
                 )
+                harnessC1.executeValidated(res)
+                c1Deferred.complete(res)
             }
             val c1Res = c1Deferred.await() as CommitValidationResult.CommitRime
             assertEquals("泥猴", c1Res.candidate.commitText)
             assertEquals(2, c1Res.preferredEngineIndex)
+            assertEquals(listOf("泥猴"), harnessC1.committedTexts)
 
-            // Case C2: Replacement drops "泥猴" entirely -> MUST reject, never commit slot 1 ("拟好")!
+            // C2: Replacement drops "泥猴" -> Reject without substituting "拟好".
+            val harnessC2 = FakeRimeCommitHarness(
+                activeComposition = "niho",
+                engineRevision = 301L,
+                internalCandidates = listOf("你好", "拟好"),
+            )
             val s2Dropped = snapshotState(
                 inputText = "niho",
                 compRev = compRev,
@@ -365,21 +448,28 @@ class Phase3b0SnapshotCommitRaceTest {
             )
             val c2Deferred = CompletableDeferred<CommitValidationResult>()
             queue.submit(kind = "tap_c2") {
-                c2Deferred.complete(
-                    CandidateCommitProtocol.validateAtLinearization(
-                        captured = tapOnSlot1,
-                        currentDisplayed = s2Dropped,
-                        currentSchemaId = "double_pinyin_flypy",
-                        isEngineRevisionCurrent = { it == 301L },
-                    )
+                val res = CandidateCommitProtocol.validateAtLinearization(
+                    captured = tapOnSlot1,
+                    currentDisplayed = s2Dropped,
+                    currentSchemaId = harnessC2.activeSchemaId,
+                    isEngineRevisionCurrent = harnessC2::isRevisionCurrent,
                 )
+                harnessC2.executeValidated(res)
+                c2Deferred.complete(res)
             }
             assertEquals(
                 CommitValidationResult.Reject(CommitRejectReason.SNAPSHOT_SUPERSEDED_IDENTITY_MISSING),
                 c2Deferred.await(),
             )
+            assertEquals(emptyList<String>(), harnessC2.committedTexts)
+            assertEquals("niho", harnessC2.activeComposition)
 
-            // Case C3: Tapped Shadow("那个") replaced by Base("那昂嗯") -> MUST reject, never commit Base Top-1!
+            // C3: Tapped Shadow("那个") replaced by Base("那昂嗯") -> Reject without substituting Base Top-1.
+            val harnessC3 = FakeRimeCommitHarness(
+                activeComposition = "naage",
+                engineRevision = 310L,
+                internalCandidates = listOf("那昂嗯"),
+            )
             val sShadow = snapshotState(
                 inputText = "naage",
                 compRev = 31L,
@@ -392,7 +482,11 @@ class Phase3b0SnapshotCommitRaceTest {
                     baseCandidate(31L, "那昂嗯", 0),
                 ),
             )
-            val tapOnShadow = sShadow.captureSelection(0, SelectionTrigger.CANDIDATE_TAP, activeSchemaId = "double_pinyin_flypy")!!
+            val tapOnShadow = sShadow.captureSelection(
+                index = 0,
+                trigger = SelectionTrigger.CANDIDATE_TAP,
+                activeSchemaId = harnessC3.activeSchemaId,
+            )!!
             val sBaseReplaced = snapshotState(
                 inputText = "naage",
                 compRev = 31L,
@@ -402,30 +496,37 @@ class Phase3b0SnapshotCommitRaceTest {
             )
             val c3Deferred = CompletableDeferred<CommitValidationResult>()
             queue.submit(kind = "tap_c3") {
-                c3Deferred.complete(
-                    CandidateCommitProtocol.validateAtLinearization(
-                        captured = tapOnShadow,
-                        currentDisplayed = sBaseReplaced,
-                        currentSchemaId = "double_pinyin_flypy",
-                        isEngineRevisionCurrent = { it == 310L },
-                    )
+                val res = CandidateCommitProtocol.validateAtLinearization(
+                    captured = tapOnShadow,
+                    currentDisplayed = sBaseReplaced,
+                    currentSchemaId = harnessC3.activeSchemaId,
+                    isEngineRevisionCurrent = harnessC3::isRevisionCurrent,
                 )
+                harnessC3.executeValidated(res)
+                c3Deferred.complete(res)
             }
             assertEquals(
                 CommitValidationResult.Reject(CommitRejectReason.SNAPSHOT_SUPERSEDED_IDENTITY_MISSING),
                 c3Deferred.await(),
             )
+            assertEquals(emptyList<String>(), harnessC3.committedTexts)
+            assertEquals("naage", harnessC3.activeComposition)
         }
     }
 
     /**
-     * Test D — Numeric candidate selection preserves selected candidate identity under Shadow reorder.
+     * Test D — Numeric candidate selection preserves selected identity despite concurrent Shadow reorder.
      */
     @Test
     fun `Test D - Numeric candidate selection preserves identity despite concurrent Shadow reorder`() = runBlocking {
         withDeterministicQueue { queue ->
             val compRev = 40L
             val engRev = 400L
+            val harness = FakeRimeCommitHarness(
+                activeComposition = "test",
+                engineRevision = engRev,
+                internalCandidates = listOf("甲", "乙", "丙"),
+            )
             val s1 = snapshotState(
                 inputText = "test",
                 compRev = compRev,
@@ -446,14 +547,13 @@ class Phase3b0SnapshotCommitRaceTest {
             }
             barrierStarted.await()
 
-            // User presses digit '2' (index 1 -> "乙").
             val capturedDigit2 = displayed.get().captureSelection(
                 index = 1,
                 trigger = SelectionTrigger.NUMERIC_KEY,
-                activeSchemaId = "double_pinyin_flypy",
+                activeSchemaId = harness.activeSchemaId,
             )!!
 
-            // Shadow concurrently inserts "丁" at slot 0, pushing "甲" -> slot 1 and "乙" -> slot 2!
+            // Concurrent Shadow promotion shifts visible slot #1 from "乙" to "甲".
             val s2Items = listOf(
                 shadowCandidate(compRev, 1L, "丁", baseTop1Text = "甲"),
                 baseCandidate(compRev, "甲", 0),
@@ -474,33 +574,34 @@ class Phase3b0SnapshotCommitRaceTest {
                     snapshot = promoted.snapshot,
                 )
             )
-            // Verify slot #1 visually changed to "甲", while slot #2 holds "乙".
             assertEquals("甲", displayed.get().candidates[1])
             assertEquals("乙", displayed.get().candidates[2])
 
             val outcome = CompletableDeferred<CommitValidationResult>()
             queue.submit(kind = "digit_2") {
-                outcome.complete(
-                    CandidateCommitProtocol.validateAtLinearization(
-                        captured = capturedDigit2,
-                        currentDisplayed = displayed.get(),
-                        currentSchemaId = "double_pinyin_flypy",
-                        isEngineRevisionCurrent = { it == engRev },
-                    )
+                val res = CandidateCommitProtocol.validateAtLinearization(
+                    captured = capturedDigit2,
+                    currentDisplayed = displayed.get(),
+                    currentSchemaId = harness.activeSchemaId,
+                    isEngineRevisionCurrent = harness::isRevisionCurrent,
                 )
+                harness.executeValidated(res)
+                outcome.complete(res)
             }
             releaseBarrier.complete(Unit)
             val res = outcome.await() as CommitValidationResult.CommitRime
             assertEquals("乙", res.candidate.commitText)
             assertEquals(1, res.preferredEngineIndex)
+            assertEquals(listOf("乙"), harness.committedTexts)
         }
     }
 
     /**
-     * Test E — Primary lock prevents slot #0 jump after visual freeze, interaction lock, or stale Shadow revision.
+     * Test E — Primary-lock prevents slot #0 jump after visual freeze, interaction lock, or stale Shadow revision,
+     * while preserving legitimate append-only tail additions ([mergeAppendOnly]).
      */
     @Test
-    fun `Test E - Primary lock prevents slot 0 jump after visual freeze or interaction`() {
+    fun `Test E - Primary lock prevents slot 0 jump while preserving legitimate tail appends`() {
         val compRev = 50L
         val baseItems = listOf(baseCandidate(compRev, "原本", 0), baseCandidate(compRev, "备选", 1))
         val shadowItems = listOf(
@@ -531,7 +632,7 @@ class Phase3b0SnapshotCommitRaceTest {
         assertEquals("PRIMARY_FROZEN", lateResult.rejectReason)
         assertEquals("原本", lateResult.snapshot.primaryCandidate()?.commitText)
 
-        // E2: User interaction began before deadline
+        // E2: User interaction lock before deadline rejects slot-0 jump while still permitting append-only tail additions
         val lockedSnap = frozenSnap.lockForInteraction()
         assertEquals(frozenSnap.snapshotId, lockedSnap.snapshotId)
         val afterInteractResult = lockedSnap.tryApplyShadowPromotion(
@@ -543,6 +644,15 @@ class Phase3b0SnapshotCommitRaceTest {
         assertFalse(afterInteractResult.applied)
         assertEquals("INTERACTION_LOCKED", afterInteractResult.rejectReason)
         assertEquals("原本", afterInteractResult.snapshot.primaryCandidate()?.commitText)
+
+        val appendedTail = lockedSnap.mergeAppendOnly(
+            incoming = listOf(baseCandidate(compRev, "尾部补充", 2, CandidateOrigin.OMISSION_APPEND)),
+            newEngineRevision = 501L,
+        )
+        assertNotEquals(lockedSnap.snapshotId, appendedTail.snapshotId)
+        assertEquals(listOf("原本", "备选", "尾部补充"), appendedTail.items.map { it.displayText })
+        assertEquals(lockedSnap.primaryCandidateId, appendedTail.primaryCandidateId)
+        assertTrue(appendedTail.interactionLocked)
 
         // E3: Stale shadow revision cannot replace a newer snapshot
         val appliedFirst = frozenSnap.tryApplyShadowPromotion(
@@ -563,7 +673,8 @@ class Phase3b0SnapshotCommitRaceTest {
     }
 
     /**
-     * Test F — Backspace and composition reset discard old Shadow and selection events safely.
+     * Test F — Backspace and composition reset discard old Shadow and selection events safely
+     * without mutating the newer Rime composition.
      */
     @Test
     fun `Test F - Backspace and composition reset discard stale Shadow and selection events`() = runBlocking {
@@ -575,9 +686,18 @@ class Phase3b0SnapshotCommitRaceTest {
                 engRev = 600L,
                 items = listOf(baseCandidate(60L, "那昂嗯", 0)),
             )
-            val capturedOld = sBeforeDelete.captureSelection(0, SelectionTrigger.CANDIDATE_TAP, activeSchemaId = "double_pinyin_flypy")!!
+            val capturedOld = sBeforeDelete.captureSelection(
+                index = 0,
+                trigger = SelectionTrigger.CANDIDATE_TAP,
+                activeSchemaId = "double_pinyin_flypy",
+            )!!
 
-            // Backspace produces shorter inputText + compRev = 61
+            // Backspace produces shorter inputText + new Rime state
+            val harnessAfterBackspace = FakeRimeCommitHarness(
+                activeComposition = "naag",
+                engineRevision = 601L,
+                internalCandidates = listOf("那昂"),
+            )
             val sAfterBackspace = snapshotState(
                 inputText = "naag",
                 compRev = 61L,
@@ -587,21 +707,29 @@ class Phase3b0SnapshotCommitRaceTest {
             )
             val backspaceReject = CompletableDeferred<CommitValidationResult>()
             queue.submit(kind = "stale_after_backspace") {
-                backspaceReject.complete(
-                    CandidateCommitProtocol.validateAtLinearization(
-                        captured = capturedOld,
-                        currentDisplayed = sAfterBackspace,
-                        currentSchemaId = "double_pinyin_flypy",
-                        isEngineRevisionCurrent = { it == 601L },
-                    )
+                val res = CandidateCommitProtocol.validateAtLinearization(
+                    captured = capturedOld,
+                    currentDisplayed = sAfterBackspace,
+                    currentSchemaId = harnessAfterBackspace.activeSchemaId,
+                    isEngineRevisionCurrent = harnessAfterBackspace::isRevisionCurrent,
                 )
+                harnessAfterBackspace.executeValidated(res)
+                backspaceReject.complete(res)
             }
             assertEquals(
                 CommitValidationResult.Reject(CommitRejectReason.INPUT_TEXT_CHANGED),
                 backspaceReject.await(),
             )
+            assertEquals(emptyList<String>(), harnessAfterBackspace.committedTexts)
+            assertEquals("naag", harnessAfterBackspace.activeComposition)
+            assertEquals(0, harnessAfterBackspace.selectCalls)
 
             // Hard composition reset sets isComposing = false, empty items
+            val harnessAfterReset = FakeRimeCommitHarness(
+                activeComposition = "",
+                engineRevision = 602L,
+                internalCandidates = emptyList(),
+            )
             val sReset = CandidateState(
                 candidates = emptyList(),
                 inputText = "",
@@ -613,21 +741,23 @@ class Phase3b0SnapshotCommitRaceTest {
             )
             val resetReject = CompletableDeferred<CommitValidationResult>()
             queue.submit(kind = "stale_after_reset") {
-                resetReject.complete(
-                    CandidateCommitProtocol.validateAtLinearization(
-                        captured = capturedOld,
-                        currentDisplayed = sReset,
-                        currentSchemaId = "double_pinyin_flypy",
-                        isEngineRevisionCurrent = { it == 602L },
-                    )
+                val res = CandidateCommitProtocol.validateAtLinearization(
+                    captured = capturedOld,
+                    currentDisplayed = sReset,
+                    currentSchemaId = harnessAfterReset.activeSchemaId,
+                    isEngineRevisionCurrent = harnessAfterReset::isRevisionCurrent,
                 )
+                harnessAfterReset.executeValidated(res)
+                resetReject.complete(res)
             }
             assertEquals(
                 CommitValidationResult.Reject(CommitRejectReason.COMPOSITION_ENDED),
                 resetReject.await(),
             )
+            assertEquals(emptyList<String>(), harnessAfterReset.committedTexts)
+            assertEquals(0, harnessAfterReset.selectCalls)
 
-            // Same-compRev late Shadow on empty/reset composition cannot sneak through stabilizeAgainst
+            // Late Shadow arriving after backspace interaction lock cannot overwrite locked snapshot
             val sLateShadow = CandidateSnapshot(
                 compositionRevision = 60L,
                 candidateRevision = 9L,
@@ -649,11 +779,17 @@ class Phase3b0SnapshotCommitRaceTest {
     }
 
     /**
-     * Test G — Schema switch rejects delayed selection from Schema A before it can commit into Schema B.
+     * Test G — Schema switch rejects delayed selection from Schema A without committing into Schema B.
      */
     @Test
     fun `Test G - Schema switch rejects delayed selection from schema A`() = runBlocking {
         withDeterministicQueue { queue ->
+            val harnessSchemaB = FakeRimeCommitHarness(
+                activeSchemaId = "rime_ice",
+                activeComposition = "nihk",
+                engineRevision = 700L,
+                internalCandidates = listOf("你好"),
+            )
             val sSchemaA = snapshotState(
                 inputText = "nihk",
                 compRev = 70L,
@@ -668,7 +804,6 @@ class Phase3b0SnapshotCommitRaceTest {
                 activeSchemaId = "double_pinyin_flypy",
             )!!
 
-            // Switch to schema B ("rime_ice"), even if by edge case engineRevision/inputText were similar
             val sSchemaB = snapshotState(
                 inputText = "nihk",
                 compRev = 70L,
@@ -680,29 +815,31 @@ class Phase3b0SnapshotCommitRaceTest {
 
             val outcome = CompletableDeferred<CommitValidationResult>()
             queue.submit(kind = "delayed_schema_a_space") {
-                outcome.complete(
-                    CandidateCommitProtocol.validateAtLinearization(
-                        captured = capturedSchemaA,
-                        currentDisplayed = sSchemaB,
-                        currentSchemaId = "rime_ice",
-                        isEngineRevisionCurrent = { true },
-                    )
+                val res = CandidateCommitProtocol.validateAtLinearization(
+                    captured = capturedSchemaA,
+                    currentDisplayed = sSchemaB,
+                    currentSchemaId = harnessSchemaB.activeSchemaId,
+                    isEngineRevisionCurrent = harnessSchemaB::isRevisionCurrent,
                 )
+                harnessSchemaB.executeValidated(res)
+                outcome.complete(res)
             }
             assertEquals(
                 CommitValidationResult.Reject(CommitRejectReason.SCHEMA_MISMATCH),
                 outcome.await(),
             )
+            assertEquals(emptyList<String>(), harnessSchemaB.committedTexts)
+            assertEquals("nihk", harnessSchemaB.activeComposition)
+            assertEquals(0, harnessSchemaB.selectCalls)
         }
     }
 
     /**
-     * Test H — Non-Rime Shadow candidate tap uses Shadow metadata with zero fake Rime index,
-     * and distinguishes identical commit text across origins.
+     * Test H — Non-Rime Shadow candidate tap commits via explicit Shadow metadata with no fake Rime index,
+     * does not mutate Rime's internal candidate array, and distinguishes identical text across origins.
      */
     @Test
     fun `Test H - Non-Rime Shadow candidate uses explicit metadata with no fake Rime index`() = runBlocking {
-        // H1: Invariant enforcement — Shadow candidate cannot masquerade with a valid Rime index >= 0
         try {
             UnifiedCandidate(
                 id = "invalid",
@@ -731,14 +868,18 @@ class Phase3b0SnapshotCommitRaceTest {
             // Expected invariant violation
         }
 
-        // H2: Identical commit text across Base vs Shadow has distinct identity
         val compRev = 80L
         val baseSameText = baseCandidate(compRev, "那个", engineIdx = 0)
         val shadowSameText = shadowCandidate(compRev, shadowRev = 3L, text = "那个", baseTop1Text = "那昂嗯")
         assertNotEquals(baseSameText.id, shadowSameText.id)
         assertFalse(baseSameText.matchesIdentity(shadowSameText))
 
-        // H3: Tapping visible Shadow candidate resolves to CommitDirect(SHADOW_CORRECTION) and NEVER calls Rime index selection
+        val rimeMenu = listOf("那昂嗯", "那")
+        val harness = FakeRimeCommitHarness(
+            activeComposition = "naage",
+            engineRevision = 800L,
+            internalCandidates = rimeMenu,
+        )
         val sShadow = snapshotState(
             inputText = "naage",
             compRev = compRev,
@@ -753,9 +894,8 @@ class Phase3b0SnapshotCommitRaceTest {
         val capturedTap = sShadow.captureSelection(
             index = 0,
             trigger = SelectionTrigger.CANDIDATE_TAP,
-            activeSchemaId = "double_pinyin_flypy",
+            activeSchemaId = harness.activeSchemaId,
         )!!
-        val rimeIndexCallCount = AtomicInteger(0)
 
         withDeterministicQueue { queue ->
             val outcome = CompletableDeferred<CommitValidationResult>()
@@ -763,16 +903,13 @@ class Phase3b0SnapshotCommitRaceTest {
                 val res = CandidateCommitProtocol.validateAtLinearization(
                     captured = capturedTap,
                     currentDisplayed = sShadow,
-                    currentSchemaId = "double_pinyin_flypy",
-                    isEngineRevisionCurrent = { it == 800L },
+                    currentSchemaId = harness.activeSchemaId,
+                    isEngineRevisionCurrent = harness::isRevisionCurrent,
                 )
-                if (res is CommitValidationResult.CommitRime) {
-                    rimeIndexCallCount.incrementAndGet()
-                }
+                harness.executeValidated(res)
                 outcome.complete(res)
             }
             val result = outcome.await()
-            assertEquals(0, rimeIndexCallCount.get())
             assertTrue("Expected CommitDirect for SHADOW_CORRECTION, got $result", result is CommitValidationResult.CommitDirect)
             result as CommitValidationResult.CommitDirect
             assertEquals(CandidateOrigin.SHADOW_CORRECTION, result.origin)
@@ -783,9 +920,15 @@ class Phase3b0SnapshotCommitRaceTest {
             assertEquals("那昂嗯", result.shadowMetadata?.baseTop1Text)
             assertEquals(3L, result.shadowMetadata?.shadowRevision)
             assertTrue(result.matchedExactSnapshot)
+
+            assertEquals(0, harness.selectCalls)
+            assertEquals(1, harness.clearCalls)
+            assertEquals(listOf("那个"), harness.committedTexts)
+            assertTrue("Shadow commit must not write unverified UserDB/learning", harness.learnedSelections.isEmpty())
+            assertEquals(listOf("那昂嗯", "那"), harness.internalCandidates)
         }
 
-        // H4: Expanded tap remains identity-bound too
+        // Expanded candidate identity capture preserves global index
         val expanded = RimeCandidate("拟好", "ni hao")
         val expandedCap = sShadow.captureSelection(
             index = 2,
@@ -795,6 +938,36 @@ class Phase3b0SnapshotCommitRaceTest {
         )!!
         assertEquals("拟好", expandedCap.candidate.commitText)
         assertEquals(2, expandedCap.candidate.engineIndex)
+    }
+
+    /**
+     * Explicit guard verifying [CommitRejectReason.CANDIDATE_REVISION_MISMATCH] when a stale
+     * candidateRevision ahead of live state attempts to linearize.
+     */
+    @Test
+    fun `candidateRevision ahead of live state is rejected`() {
+        val captured = snapshotState(
+            inputText = "ni",
+            compRev = 90L,
+            candRev = 5L,
+            engRev = 900L,
+            items = listOf(baseCandidate(90L, "你", 0)),
+        ).captureSelection(0, SelectionTrigger.SPACE, activeSchemaId = "double_pinyin_flypy")!!
+
+        val liveEarlier = snapshotState(
+            inputText = "ni",
+            compRev = 90L,
+            candRev = 4L,
+            engRev = 900L,
+            items = listOf(baseCandidate(90L, "你", 0)),
+        )
+        val res = CandidateCommitProtocol.validateAtLinearization(
+            captured = captured,
+            currentDisplayed = liveEarlier,
+            currentSchemaId = "double_pinyin_flypy",
+            isEngineRevisionCurrent = { it == 900L },
+        )
+        assertEquals(CommitValidationResult.Reject(CommitRejectReason.CANDIDATE_REVISION_MISMATCH), res)
     }
 
     /**
