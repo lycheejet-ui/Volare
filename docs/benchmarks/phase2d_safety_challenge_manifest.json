@@ -1,0 +1,26 @@
+{
+  "name": "phase2d_safety_challenge_v1",
+  "total_samples": 160,
+  "sha256": "95b0904c5073e86d2080938dedf56ee1b32610ba41ad112880fe834b0e216b51",
+  "disjoint_from_benchmark_v1_1_pairs": true,
+  "categories": {
+    "C1_FIVE_PLUS_JIANPIN": 20,
+    "C2_ODD_JIANPIN_PREFIX": 20,
+    "C3_DUPLICATE_AND_BOUNCE_KEY": 20,
+    "C4_LONG_VS_SHORT_SHRINKAGE": 20,
+    "C5_CORRECT_BASE_VS_WRONG_SHADOW": 20,
+    "C6_SINGLE_MULTI_LONG_TRANSITIONS": 20,
+    "C7_EXACT_DICT_VS_EDIT_COMPETITION": 20,
+    "C8_ENGLISH_MIXED_AND_USER_DICT": 20
+  },
+  "construction_notes": {
+    "C1_FIVE_PLUS_JIANPIN": "5-7 key initial-only Jianpin of high-weight rime_ice dictionary entries",
+    "C2_ODD_JIANPIN_PREFIX": "5/7 key odd-length prefix (omitted last final) of 3-4 char rime_ice words",
+    "C3_DUPLICATE_AND_BOUNCE_KEY": "10 rapid-bounce extra-key typos (dt 25-48ms) + 10 legitimate doubled-key clean words",
+    "C4_LONG_VS_SHORT_SHRINKAGE": "5-key odd 3-char words whose trailing key is QWERTY-adjacent to preceding key and competes with high-freq 2-char prefix",
+    "C5_CORRECT_BASE_VS_WRONG_SHADOW": "Center-tapped exact words sitting 1 neighbor key away from a >=4x higher-frequency competitor",
+    "C6_SINGLE_MULTI_LONG_TRANSITIONS": "2-key 1-char, 4-key 2-char, 6-key 3-char, and 8-key 4-char exact words",
+    "C7_EXACT_DICT_VS_EDIT_COMPETITION": "10 clean mid-frequency exact words + 10 true intra-syllable swap typos with key overlap",
+    "C8_ENGLISH_MIXED_AND_USER_DICT": "English terms, mixed CN-EN terms, and injected custom UserDB/cell-pack words"
+  }
+}
