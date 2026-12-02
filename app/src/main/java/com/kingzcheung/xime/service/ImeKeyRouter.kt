@@ -1403,6 +1403,7 @@ internal class ImeKeyRouter(
                 "clear_composition" -> {
                     // 只清输入态（预编辑/候选/联想/partial 累积/计算器/左栏），不动已上屏文本。
                     // 清理逻辑见 clearInputStateForKeys()（与 clear_all 输入态分支共用）。
+                    com.kingzcheung.xime.learning.PersonalInputRecorder.onCompositionResetOrEnded(abandoned = true)
                     clearInputStateForKeys()
                     needsUIUpdate = true
                 }
@@ -1597,8 +1598,21 @@ internal class ImeKeyRouter(
                         val input = rawCompositionCommitText(engineInput, candState.shownPreedit(state.inputProfile), isT9,
                             usesMergedLetterKeys(state.inputProfile.layout))
                         if (input.isNotEmpty()) {
-                            val accepted = withEditor { service.submitText(input).accepted }
-                            if (!accepted) return@command
+                            val learningCapture = buildLearningCapture(
+                                capturedSelection = null,
+                                preCommitState = candState,
+                                commitType = com.kingzcheung.xime.learning.RecordedCommitType.RAW_CODE_ENTER,
+                                continuationType = com.kingzcheung.xime.learning.CommitContinuationType.RAW_MANUAL_COMMIT,
+                            )
+                            val outcome = withEditor { service.submitText(input) }
+                            val accepted = outcome.accepted
+                            if (!accepted) {
+                                if (learningCapture != null) com.kingzcheung.xime.learning.PersonalInputRecorder.onRejectedCommitAttempt()
+                                return@command
+                            }
+                            if (learningCapture != null) {
+                                withEditor { notifyAcceptedLearningCommit(input, outcome, learningCapture) }
+                            }
                             // English typed by hand (Obsidian) is offered again next time, dictionary or not.
                             if (!isT9 && typesEnglishCapitals(state.currentSchemaId) &&
                                 !com.kingzcheung.xime.settings.IncognitoState.active) {
@@ -1696,8 +1710,23 @@ internal class ImeKeyRouter(
                         } else {
                             val input = candState.inputText
                             if (input.isNotEmpty()) {
+                                val learningCapture = buildLearningCapture(
+                                    capturedSelection = null,
+                                    preCommitState = candState,
+                                    commitType = com.kingzcheung.xime.learning.RecordedCommitType.RAW_CODE_SPACE,
+                                    continuationType = com.kingzcheung.xime.learning.CommitContinuationType.RAW_MANUAL_COMMIT,
+                                )
                                 withEditor {
-                                    service.commitText(input)
+                                    if (learningCapture != null) {
+                                        val res = service.commitTextAndPredict(input, isPaste = false)
+                                        if (res.accepted) {
+                                            notifyAcceptedLearningCommit(input, res, learningCapture)
+                                        } else {
+                                            com.kingzcheung.xime.learning.PersonalInputRecorder.onRejectedCommitAttempt()
+                                        }
+                                    } else {
+                                        service.commitText(input)
+                                    }
                                     service.candidateState.value = service.candidateState.value.copy(
                                         inputText = "",
                                         preeditText = "",
@@ -2009,7 +2038,45 @@ internal class ImeKeyRouter(
                                         sendTransformedResult(result, trace = keyTrace)
                                     } else {
                                         if (committed.isNotEmpty()) {
-                                            withEditor { service.commitText(committed) }
+                                            val nativeDigitLearningCapture = if (!state.isAsciiMode &&
+                                                !mergedKey &&
+                                                key.length == 1 &&
+                                                key[0] in '1'..'9' &&
+                                                candState.isComposing
+                                            ) {
+                                                val digitIdx = key[0] - '1'
+                                                val digitCap = candState.captureSelection(
+                                                    index = digitIdx,
+                                                    trigger = SelectionTrigger.NUMERIC_KEY,
+                                                    activeSchemaId = state.currentSchemaId,
+                                                )
+                                                val remaining = result.inputText
+                                                val isPart = remaining.isNotEmpty() || result.candidates.isNotEmpty()
+                                                buildLearningCapture(
+                                                    capturedSelection = digitCap,
+                                                    preCommitState = candState,
+                                                    commitType = if (isPart) com.kingzcheung.xime.learning.RecordedCommitType.PARTIAL_CANDIDATE_SELECTION
+                                                    else com.kingzcheung.xime.learning.RecordedCommitType.NUMERIC_SELECTION,
+                                                    continuationType = if (isPart) com.kingzcheung.xime.learning.CommitContinuationType.PARTIAL_COMMIT
+                                                    else com.kingzcheung.xime.learning.CommitContinuationType.FULL_COMMIT,
+                                                    confirmedLength = (candState.inputText.length - remaining.length).coerceAtLeast(0),
+                                                    remainingCode = remaining,
+                                                )
+                                            } else {
+                                                null
+                                            }
+                                            if (nativeDigitLearningCapture != null) {
+                                                withEditor {
+                                                    val res = service.commitTextAndPredict(committed, isPaste = false)
+                                                    if (res.accepted) {
+                                                        notifyAcceptedLearningCommit(committed, res, nativeDigitLearningCapture)
+                                                    } else {
+                                                        com.kingzcheung.xime.learning.PersonalInputRecorder.onRejectedCommitAttempt()
+                                                    }
+                                                }
+                                            } else {
+                                                withEditor { service.commitText(committed) }
+                                            }
                                         }
                                         sendTransformedResult(result, clearPreviousAssociation = deferAssociationClear, trace = keyTrace)
                                     }
@@ -2661,6 +2728,13 @@ internal class ImeKeyRouter(
                         isPrivate = validated.candidate.isPrivate,
                         clearRimeOnAccept = (validated.origin == CandidateOrigin.SHADOW_CORRECTION) || engineHasComposition,
                         clearCandidateStateOnAccept = true,
+                        learningCapture = buildLearningCapture(
+                            capturedSelection = captured,
+                            preCommitState = candState,
+                            commitType = com.kingzcheung.xime.learning.RecordedCommitType.UNHANDLED_KEY_PRIMARY,
+                            continuationType = com.kingzcheung.xime.learning.CommitContinuationType.FULL_COMMIT,
+                            isPrivateCandidate = validated.candidate.isPrivate,
+                        ),
                     )
                 )
                 if (outcome.accepted) {
@@ -2686,6 +2760,12 @@ internal class ImeKeyRouter(
                             learnSelection = false,
                             clearRimeOnAccept = true,
                             clearCandidateStateOnAccept = true,
+                            learningCapture = buildLearningCapture(
+                                capturedSelection = captured,
+                                preCommitState = candState,
+                                commitType = com.kingzcheung.xime.learning.RecordedCommitType.UNHANDLED_KEY_PRIMARY,
+                                continuationType = com.kingzcheung.xime.learning.CommitContinuationType.FULL_COMMIT,
+                            ),
                         )
                     )
                     if (outcome.accepted) {
@@ -2702,6 +2782,14 @@ internal class ImeKeyRouter(
                             clearRimeOnAccept = false,
                             clearCandidateStateOnAccept = false,
                             postAcceptResult = matched,
+                            learningCapture = buildLearningCapture(
+                                capturedSelection = captured,
+                                preCommitState = candState,
+                                commitType = com.kingzcheung.xime.learning.RecordedCommitType.PARTIAL_CANDIDATE_SELECTION,
+                                continuationType = com.kingzcheung.xime.learning.CommitContinuationType.PARTIAL_COMMIT,
+                                confirmedLength = (candState.inputText.length - matched.inputText.length).coerceAtLeast(0),
+                                remainingCode = matched.inputText,
+                            ),
                         )
                     )
                     if (outcome.accepted) {
@@ -2813,7 +2901,15 @@ internal class ImeKeyRouter(
                     } else if (directAction.isPrivate) {
                         commitPrivateText(directAction.commitText, isT9)
                     } else {
-                        commitSelectedText(directAction.commitText)
+                        commitSelectedText(
+                            directAction.commitText,
+                            learningCapture = buildLearningCapture(
+                                capturedSelection = captured,
+                                preCommitState = snapshot,
+                                commitType = commitTypeForTrigger(captured.trigger),
+                                continuationType = com.kingzcheung.xime.learning.CommitContinuationType.FULL_COMMIT,
+                            ),
+                        )
                         val corrTag = snapshot.correctedCandidates[directAction.commitText]
                         recordPositivePersonalFeedback(
                             selectedCandidate = directAction.commitText,
@@ -2922,7 +3018,15 @@ internal class ImeKeyRouter(
             is CommitValidationResult.Reject -> return
         }
         if (fallbackCommitted && selectedCandidate.isNotEmpty()) {
-            commitSelectedText(selectedCandidate)
+            commitSelectedText(
+                selectedCandidate,
+                learningCapture = buildLearningCapture(
+                    capturedSelection = captured,
+                    preCommitState = snapshot,
+                    commitType = commitTypeForTrigger(captured.trigger),
+                    continuationType = com.kingzcheung.xime.learning.CommitContinuationType.FULL_COMMIT,
+                ),
+            )
             com.kingzcheung.xime.keyboard.VolareTouchSession.clear()
             return
         }
@@ -2970,17 +3074,34 @@ internal class ImeKeyRouter(
             val hasRemainingInput = !isT9 && selection != null && selection.inputText.isNotEmpty()
             val autoSpace = !isT9 && !hasRemainingInput && wordsAutoSpaceAfter(fullCommitText)
             val pendingCommit = if (hasRemainingInput) {
+                val remInput = selection!!.inputText
                 PendingCandidateCommit(
                     owner = InputCommandOwner.requireOwner(),
                     text = fullCommitText,
                     t9 = false,
                     clearRimeOnAccept = false,
                     clearCandidateStateOnAccept = false,
-                    postAcceptResult = selection!!.copy(committedText = ""),
+                    postAcceptResult = selection.copy(committedText = ""),
+                    learningCapture = buildLearningCapture(
+                        capturedSelection = captured,
+                        preCommitState = snapshot,
+                        commitType = com.kingzcheung.xime.learning.RecordedCommitType.PARTIAL_CANDIDATE_SELECTION,
+                        continuationType = com.kingzcheung.xime.learning.CommitContinuationType.PARTIAL_COMMIT,
+                        confirmedLength = (snapshot.inputText.length - remInput.length).coerceAtLeast(0),
+                        remainingCode = remInput,
+                    ),
                 )
             } else {
                 PendingCandidateCommit(
-                    InputCommandOwner.requireOwner(), if (autoSpace) "$fullCommitText " else fullCommitText, isT9
+                    owner = InputCommandOwner.requireOwner(),
+                    text = if (autoSpace) "$fullCommitText " else fullCommitText,
+                    t9 = isT9,
+                    learningCapture = buildLearningCapture(
+                        capturedSelection = captured,
+                        preCommitState = snapshot,
+                        commitType = commitTypeForTrigger(captured.trigger),
+                        continuationType = com.kingzcheung.xime.learning.CommitContinuationType.FULL_COMMIT,
+                    ),
                 )
             }
             val delivered = deliverCandidateCommit(pendingCommit)
@@ -3010,7 +3131,7 @@ internal class ImeKeyRouter(
             // Rebuild remaining code on the worker, within this selection's FIFO slot.
             service.keyboardCallbacks?.onT9ForceSendToRime?.invoke()
         } else {
-            handleNonT9PartialSelection(selectedCandidate, snapshot, sessionSamples)
+            handleNonT9PartialSelection(selectedCandidate, snapshot, sessionSamples, capturedSelection = captured)
         }
     }
 
@@ -3079,9 +3200,12 @@ internal class ImeKeyRouter(
      * 插件候选直接上屏（所见即所得）：不经引擎 select/commit。
      * 先上屏并清空候选状态（与 enter 提交分支同序），再清引擎组合态。
      */
-    internal suspend fun commitSelectedText(text: String) {
+    internal suspend fun commitSelectedText(
+        text: String,
+        learningCapture: com.kingzcheung.xime.learning.PendingLearningCommitCapture? = null,
+    ) {
         deliverCandidateCommit(PendingCandidateCommit(
-            InputCommandOwner.requireOwner(), text, false
+            InputCommandOwner.requireOwner(), text, false, learningCapture = learningCapture
         ))
     }
 
@@ -3100,6 +3224,66 @@ internal class ImeKeyRouter(
         deliverCandidateCommit(PendingCandidateCommit(InputCommandOwner.requireOwner(), text, t9, learnSelection = false,
             caret = caret, isPrivate = isPrivate))
 
+    private fun commitTypeForTrigger(trigger: SelectionTrigger): com.kingzcheung.xime.learning.RecordedCommitType = when (trigger) {
+        SelectionTrigger.SPACE -> com.kingzcheung.xime.learning.RecordedCommitType.SPACE_PRIMARY
+        SelectionTrigger.NUMERIC_KEY -> com.kingzcheung.xime.learning.RecordedCommitType.NUMERIC_SELECTION
+        SelectionTrigger.EXPANDED_TAP -> com.kingzcheung.xime.learning.RecordedCommitType.EXPANDED_CANDIDATE_SELECTION
+        SelectionTrigger.CANDIDATE_TAP -> com.kingzcheung.xime.learning.RecordedCommitType.CANDIDATE_SELECTION
+    }
+
+    private fun buildLearningCapture(
+        capturedSelection: CapturedSelection?,
+        preCommitState: CandidateState,
+        commitType: com.kingzcheung.xime.learning.RecordedCommitType,
+        continuationType: com.kingzcheung.xime.learning.CommitContinuationType,
+        confirmedLength: Int = 0,
+        remainingCode: String = "",
+        isPrivateCandidate: Boolean = false,
+    ): com.kingzcheung.xime.learning.PendingLearningCommitCapture? {
+        if (!com.kingzcheung.xime.learning.PersonalInputRecorder.isRecordingActive()) return null
+        val ui = service.uiState.value
+        val schemaId = capturedSelection?.schemaId?.ifEmpty { ui.currentSchemaId } ?: ui.currentSchemaId
+        if (schemaId != com.kingzcheung.xime.learning.PersonalInputPrivacyGate.SUPPORTED_SCHEMA_ID || ui.isAsciiMode) {
+            return null
+        }
+        val gen = (runCatching { service.rimeEngine.liveSchemaGeneration() }.getOrNull() ?: 0L)
+            .takeIf { it > 0L }
+            ?: (runCatching { service.sessionController.latestObservedEngineGeneration }.getOrNull() ?: 0L)
+        val seq = runCatching { service.inputCommands.latestSequence }.getOrNull() ?: -1L
+        return com.kingzcheung.xime.learning.PendingLearningCommitCapture(
+            capturedSelection = capturedSelection,
+            preCommitState = preCommitState,
+            schemaId = schemaId,
+            engineGeneration = gen,
+            commitType = commitType,
+            continuationType = continuationType,
+            confirmedLength = confirmedLength,
+            remainingCode = remainingCode,
+            commandSequence = seq,
+            isPrivateCandidate = isPrivateCandidate,
+        )
+    }
+
+    private fun notifyAcceptedLearningCommit(
+        committedText: String,
+        outcome: TextCommitResult,
+        capture: com.kingzcheung.xime.learning.PendingLearningCommitCapture,
+    ) {
+        if (!outcome.accepted) return
+        val ui = service.uiState.value
+        com.kingzcheung.xime.learning.PersonalInputRecorder.onAcceptedCommit(
+            context = service.applicationContext ?: service,
+            committedText = committedText,
+            commitResultName = outcome.name,
+            capture = capture,
+            isSecretEditor = runCatching { service.isSecretEditor() }.getOrDefault(false),
+            editorInfo = service.currentInputEditorInfo,
+            isAsciiMode = ui.isAsciiMode,
+            isInternalTarget = ui.inputTarget.isInternal,
+            isToolPanelFocused = ui.toolPanelInputFocused,
+        )
+    }
+
     private suspend fun deliverCandidateCommit(pending: PendingCandidateCommit): TextCommitResult {
         val stamped = if (pending.createdAtUptimeMs == 0L) pending.copy(createdAtUptimeMs = android.os.SystemClock.uptimeMillis()) else pending
         return stamped.deliver(
@@ -3116,6 +3300,10 @@ internal class ImeKeyRouter(
                     firstOutcome
                 }
                 if (outcome.accepted) {
+                    val capture = stamped.learningCapture
+                    if (capture != null) {
+                        notifyAcceptedLearningCommit(text, outcome, capture)
+                    }
                     if (!stamped.isPrivate && stamped.learnSelection && previousText.isNotEmpty() && service.isChineseMode &&
                         SettingsPreferences.isSmartPredictionEnabled(service) && AssociationManager.isInitialized()) {
                         service.predictionManager.recordInputPair(previousText.last().toString(), text)
@@ -3141,6 +3329,9 @@ internal class ImeKeyRouter(
                 outcome
             } },
             rejected = { withEditor {
+                if (it.learningCapture != null) {
+                    com.kingzcheung.xime.learning.PersonalInputRecorder.onRejectedCommitAttempt()
+                }
                 pendingCandidateCommit = it.copy(
                     createdAtUptimeMs = android.os.SystemClock.uptimeMillis(),
                     retryCount = it.retryCount + 1,
@@ -3570,6 +3761,12 @@ internal class ImeKeyRouter(
             clickedState.correctedCandidates[entry.text].orEmpty(),
         )
         val committedText = selection.committedText
+        val expCaptured = clickedState.captureSelection(
+            index = entry.globalIndex,
+            trigger = SelectionTrigger.EXPANDED_TAP,
+            expandedCandidate = RimeCandidate(entry.text, entry.comment),
+            activeSchemaId = liveSchemaId,
+        )
         if (committedText.isNotEmpty()) {
             val hasRemainingInput = selection.inputText.isNotEmpty()
             val autoSpace = !hasRemainingInput && wordsAutoSpaceAfter(committedText)
@@ -3581,12 +3778,26 @@ internal class ImeKeyRouter(
                     clearRimeOnAccept = false,
                     clearCandidateStateOnAccept = false,
                     postAcceptResult = selection.copy(committedText = ""),
+                    learningCapture = buildLearningCapture(
+                        capturedSelection = expCaptured,
+                        preCommitState = clickedState,
+                        commitType = com.kingzcheung.xime.learning.RecordedCommitType.PARTIAL_CANDIDATE_SELECTION,
+                        continuationType = com.kingzcheung.xime.learning.CommitContinuationType.PARTIAL_COMMIT,
+                        confirmedLength = (clickedState.inputText.length - selection.inputText.length).coerceAtLeast(0),
+                        remainingCode = selection.inputText,
+                    ),
                 )
             } else {
                 PendingCandidateCommit(
-                    InputCommandOwner.requireOwner(),
-                    if (autoSpace) "$committedText " else committedText,
-                    false,
+                    owner = InputCommandOwner.requireOwner(),
+                    text = if (autoSpace) "$committedText " else committedText,
+                    t9 = false,
+                    learningCapture = buildLearningCapture(
+                        capturedSelection = expCaptured,
+                        preCommitState = clickedState,
+                        commitType = com.kingzcheung.xime.learning.RecordedCommitType.EXPANDED_CANDIDATE_SELECTION,
+                        continuationType = com.kingzcheung.xime.learning.CommitContinuationType.FULL_COMMIT,
+                    ),
                 )
             }
             val delivered = deliverCandidateCommit(pendingCommit)
@@ -3596,7 +3807,7 @@ internal class ImeKeyRouter(
             }
             CandidateLatencyTracker.recordExpandedClick(t0, delivered.accepted, clickedState.compositionRevision, type)
         } else {
-            val handledPartial = handleNonT9PartialSelection(entry.text, clickedState, emptyList())
+            val handledPartial = handleNonT9PartialSelection(entry.text, clickedState, emptyList(), capturedSelection = expCaptured)
             if (handledPartial) {
                 withEditor {
                     service.keyboardViewModel.setCandidatePageExpanded(false)
@@ -3665,6 +3876,12 @@ internal class ImeKeyRouter(
             com.kingzcheung.xime.stats.TypingStats.onCandidatePicked(globalIndex,
                 snapshot.correctedCandidates[expandedCandidate.text].orEmpty())
             val committedText = selection.committedText
+            val globalCaptured = snapshot.captureSelection(
+                index = globalIndex,
+                trigger = SelectionTrigger.EXPANDED_TAP,
+                expandedCandidate = expandedCandidate,
+                activeSchemaId = liveSchemaId,
+            )
             if (committedText.isNotEmpty()) {
                 val hasRemainingInput = selection.inputText.isNotEmpty()
                 val autoSpace = !hasRemainingInput && wordsAutoSpaceAfter(committedText)
@@ -3676,16 +3893,32 @@ internal class ImeKeyRouter(
                         clearRimeOnAccept = false,
                         clearCandidateStateOnAccept = false,
                         postAcceptResult = selection.copy(committedText = ""),
+                        learningCapture = buildLearningCapture(
+                            capturedSelection = globalCaptured,
+                            preCommitState = snapshot,
+                            commitType = com.kingzcheung.xime.learning.RecordedCommitType.PARTIAL_CANDIDATE_SELECTION,
+                            continuationType = com.kingzcheung.xime.learning.CommitContinuationType.PARTIAL_COMMIT,
+                            confirmedLength = (snapshot.inputText.length - selection.inputText.length).coerceAtLeast(0),
+                            remainingCode = selection.inputText,
+                        ),
                     )
                 } else {
                     PendingCandidateCommit(
-                        InputCommandOwner.requireOwner(), if (autoSpace) "$committedText " else committedText, false
+                        owner = InputCommandOwner.requireOwner(),
+                        text = if (autoSpace) "$committedText " else committedText,
+                        t9 = false,
+                        learningCapture = buildLearningCapture(
+                            capturedSelection = globalCaptured,
+                            preCommitState = snapshot,
+                            commitType = com.kingzcheung.xime.learning.RecordedCommitType.EXPANDED_CANDIDATE_SELECTION,
+                            continuationType = com.kingzcheung.xime.learning.CommitContinuationType.FULL_COMMIT,
+                        ),
                     )
                 }
                 val delivered = deliverCandidateCommit(pendingCommit)
                 if (autoSpace && delivered.accepted) englishAutoSpace.arm(committedText)
             } else {
-                val handledPartial = handleNonT9PartialSelection(expandedCandidate.text, snapshot, emptyList())
+                val handledPartial = handleNonT9PartialSelection(expandedCandidate.text, snapshot, emptyList(), capturedSelection = globalCaptured)
                 if (handledPartial) {
                     withEditor {
                         service.keyboardViewModel.setCandidatePageExpanded(false)
@@ -3704,6 +3937,7 @@ internal class ImeKeyRouter(
         selectedCandidate: String,
         snapshot: CandidateState,
         sessionSamples: List<com.kingzcheung.xime.keyboard.VolareTouchSession.RawTouchSample>,
+        capturedSelection: CapturedSelection? = null,
     ): Boolean {
         val editSnapshot = rimeGateway.readPinyinEditSnapshot()
         return when (val resolution = PartialSelectionContinuation.resolve(editSnapshot, selectedCandidate)) {
@@ -3715,6 +3949,14 @@ internal class ImeKeyRouter(
                         t9 = false,
                         clearRimeOnAccept = false,
                         clearCandidateStateOnAccept = false,
+                        learningCapture = buildLearningCapture(
+                            capturedSelection = capturedSelection,
+                            preCommitState = snapshot,
+                            commitType = com.kingzcheung.xime.learning.RecordedCommitType.PARTIAL_CANDIDATE_SELECTION,
+                            continuationType = com.kingzcheung.xime.learning.CommitContinuationType.PARTIAL_COMMIT,
+                            confirmedLength = resolution.confirmedLength,
+                            remainingCode = resolution.remainingInput,
+                        ),
                     )
                 )
                 if (!delivered.accepted) {
@@ -3759,6 +4001,12 @@ internal class ImeKeyRouter(
                         owner = InputCommandOwner.requireOwner(),
                         text = if (autoSpace) "${resolution.commitText} " else resolution.commitText,
                         t9 = false,
+                        learningCapture = buildLearningCapture(
+                            capturedSelection = capturedSelection,
+                            preCommitState = snapshot,
+                            commitType = commitTypeForTrigger(capturedSelection?.trigger ?: SelectionTrigger.CANDIDATE_TAP),
+                            continuationType = com.kingzcheung.xime.learning.CommitContinuationType.FULL_COMMIT,
+                        ),
                     )
                 )
                 if (autoSpace && delivered.accepted) englishAutoSpace.arm(resolution.commitText)

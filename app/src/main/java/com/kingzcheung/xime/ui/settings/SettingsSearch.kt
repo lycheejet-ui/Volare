@@ -128,6 +128,7 @@ internal val SettingsSearchIndex: List<SettingsSearchEntry> = run {
         page("词库", smart, SettingsRoutes.Dictionary, "我的短语 导入的词库 分类词库 删掉的候选 查词 个人词库 用户词 自定义短语 方案词库 词典 词库管理 导入词库"),
         page("智能联想", smart, SettingsRoutes.SmartPrediction, "联想 预测 个人学习 模型增强 下一个词"),
         page("DeepSeek AI 助手", smart, SettingsRoutes.AiAssistant, "AI DeepSeek 纠错 语法 润色 续写 API Key deepseek-flash"),
+        page("个人输入学习", smart, SettingsRoutes.PersonalInputLearning, "个人输入学习 本地学习 7天记录 偏好画像 导出 JSON Shadow"),
         page("剪贴板", system, SettingsRoutes.ClipboardPanel, "剪贴板 剪贴板面板 剪贴板与同步 菜单 更多 设置 面板 验证码 短信 复制"),
         page("其他设置", system, SettingsRoutes.Other, "其他 更多 备份 性能 省电 界面语言 显示语言 Language"),
         page("备份与恢复", other, SettingsRoutes.Backup, "备份 恢复 导出 导入 本地备份 换机 迁移"),

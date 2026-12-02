@@ -55,6 +55,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
     private val personalizationLoaded = java.util.concurrent.atomic.AtomicBoolean(false)
     @Volatile internal var candidateOptionsDirty: Boolean = true
     @Volatile private var lastCandidateOptionsScheme: InputScheme? = null
+    @Volatile internal var latestObservedEngineGeneration: Long = 0L
 
     internal val shadowCoordinator = com.kingzcheung.xime.rime.XiaoheShadowCoordinator(
         hasPendingUserInput = {
@@ -75,12 +76,58 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
                     (seq >= 0L && cmds.hasPendingCommands && cmds.latestSequence > seq)
             }.getOrNull() ?: false
         },
+        isObserverEnabled = {
+            com.kingzcheung.xime.rime.XiaoheShadowCoordinator.shadowObserverEnabledForDiagnostics ||
+                com.kingzcheung.xime.learning.PersonalInputRecorder.isRecordingActive()
+        },
+        shouldCompleteHistoricalForToken = { tok ->
+            com.kingzcheung.xime.learning.PersonalInputRecorder.isAwaitingHistoricalU5(tok)
+        },
+        onU5LifecycleCallback = { token, reqId, state, result, profileId ->
+            when (state) {
+                com.kingzcheung.xime.rime.u5.U5EvalLifecycleState.COMPLETED -> {
+                    if (reqId != null && result != null) {
+                        com.kingzcheung.xime.learning.PersonalInputRecorder.onU5Completed(
+                            token = token,
+                            requestId = reqId,
+                            result = result,
+                            profileId = profileId ?: com.kingzcheung.xime.rime.u5.U5DecisionProfile.DEFAULT.profileId,
+                        )
+                    }
+                }
+                com.kingzcheung.xime.rime.u5.U5EvalLifecycleState.STALE ->
+                    com.kingzcheung.xime.learning.PersonalInputRecorder.onU5NonCompleted(
+                        token = token,
+                        requestId = reqId,
+                        status = com.kingzcheung.xime.learning.U5ObservationStatus.STALE,
+                    )
+                com.kingzcheung.xime.rime.u5.U5EvalLifecycleState.CANCELLED ->
+                    com.kingzcheung.xime.learning.PersonalInputRecorder.onU5NonCompleted(
+                        token = token,
+                        requestId = reqId,
+                        status = com.kingzcheung.xime.learning.U5ObservationStatus.CANCELLED,
+                    )
+                com.kingzcheung.xime.rime.u5.U5EvalLifecycleState.ERROR ->
+                    com.kingzcheung.xime.learning.PersonalInputRecorder.onU5NonCompleted(
+                        token = token,
+                        requestId = reqId,
+                        status = com.kingzcheung.xime.learning.U5ObservationStatus.ERROR,
+                    )
+                com.kingzcheung.xime.rime.u5.U5EvalLifecycleState.NOT_AVAILABLE ->
+                    com.kingzcheung.xime.learning.PersonalInputRecorder.onU5NonCompleted(
+                        token = token,
+                        requestId = reqId,
+                        status = com.kingzcheung.xime.learning.U5ObservationStatus.NOT_AVAILABLE,
+                    )
+            }
+        },
     )
 
     internal fun currentRevisionToken(): com.kingzcheung.xime.rime.RimeRevisionToken {
         val state = service.candidateState.value
         val activeSchema = state.schemaId.ifEmpty { service.uiState.value.currentSchemaId }
-        val engineGen = runCatching { service.rimeEngine.liveSchemaGeneration() }.getOrNull() ?: 0L
+        val engineGen = (runCatching { service.rimeEngine.liveSchemaGeneration() }.getOrNull() ?: 0L)
+            .takeIf { it > 0L } ?: latestObservedEngineGeneration
         return com.kingzcheung.xime.rime.RimeRevisionToken(
             engineGeneration = engineGen,
             engineRevision = state.engineRevision,
@@ -99,6 +146,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
     /** 剪贴板胶囊激活时推进组词/候选轮次并取消在途异步补算，防止过期回调覆盖剪贴板栏。 */
     internal fun onClipboardBarActivated(): Pair<Long, Long> {
         cancelPendingOmission()
+        com.kingzcheung.xime.learning.PersonalInputRecorder.onCompositionResetOrEnded(abandoned = false)
         lastCompositionKey = null
         currentCompositionRevision++
         currentCandidateRevision++
@@ -220,6 +268,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         newSchemaId: String = service.uiState.value.currentSchemaId,
     ) {
         cancelPendingOmission()
+        com.kingzcheung.xime.learning.PersonalInputRecorder.onCompositionResetOrEnded(abandoned = true)
         lastCompositionKey = null
         currentCompositionRevision++
         currentCandidateRevision++
@@ -310,7 +359,8 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             engineRevision = newEngineRevision,
             schemaId = mergedSnapshot.schemaId.ifEmpty { service.uiState.value.currentSchemaId },
             snapshotId = mergedSnapshot.snapshotId,
-            engineGeneration = runCatching { service.rimeEngine.liveSchemaGeneration() }.getOrNull() ?: 0L,
+            engineGeneration = (runCatching { service.rimeEngine.liveSchemaGeneration() }.getOrNull() ?: 0L)
+                .takeIf { it > 0L } ?: latestObservedEngineGeneration,
         )
     }
 
@@ -326,6 +376,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         hasCandidates: Boolean,
         correctedMap: Map<String, String>,
     ) {
+        if (engineGeneration > 0L) latestObservedEngineGeneration = engineGeneration
         val activeSchemaId = service.uiState.value.currentSchemaId
         shadowCoordinator.onActiveRevisionChanged(
             compositionRevision = compRev,
@@ -335,16 +386,50 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             snapshotId = finalSnapshot.snapshotId,
             engineGeneration = engineGeneration,
         )
-        if (!com.kingzcheung.xime.rime.XiaoheShadowCoordinator.shadowObserverEnabledForDiagnostics ||
-            isT9Schema ||
+        val diagActive = com.kingzcheung.xime.rime.XiaoheShadowCoordinator.shadowObserverEnabledForDiagnostics
+        val learningActive = com.kingzcheung.xime.learning.PersonalInputRecorder.isRecordingActive()
+        if (!diagActive && !learningActive) {
+            return
+        }
+        val secretEditor = runCatching { service.isSecretEditor() }.getOrDefault(false)
+        val sensitiveOrIncognito = com.kingzcheung.xime.settings.IncognitoState.active ||
+            com.kingzcheung.xime.rime.PersonalizationGuard.isOtpOrSensitiveEditor(service.currentInputEditorInfo)
+        val internalTarget = service.uiState.value.inputTarget.isInternal ||
+            service.uiState.value.toolPanelInputFocused
+        if (isT9Schema ||
             isAsciiMode ||
             !isComposing ||
-            effectiveInput.length < 2 ||
             !hasCandidates ||
             activeSchemaId != "double_pinyin_flypy" ||
-            service.isSecretEditor() ||
-            com.kingzcheung.xime.settings.IncognitoState.active
+            secretEditor ||
+            sensitiveOrIncognito ||
+            internalTarget
         ) {
+            return
+        }
+        val learnedSnapshot = service.candidateState.value.learnedCandidates.toSet()
+        val latestCmdSeq = runCatching { service.inputCommands.latestSequence }.getOrNull() ?: -1L
+        val token = com.kingzcheung.xime.rime.RimeRevisionToken(
+            engineGeneration = engineGeneration,
+            engineRevision = engineRevision,
+            schemaId = activeSchemaId,
+            compositionRevision = compRev,
+            candidateRevision = finalSnapshot.candidateRevision,
+            snapshotId = finalSnapshot.snapshotId,
+        )
+        if (learningActive) {
+            com.kingzcheung.xime.learning.PersonalInputRecorder.onEligibleSnapshotPublished(
+                context = service.applicationContext ?: service,
+                token = token,
+                rawCode = effectiveInput,
+                preedit = service.candidateState.value.preeditText,
+                snapshot = finalSnapshot,
+                learnedTexts = learnedSnapshot,
+                correctedMarks = correctedMap,
+                commandSequence = latestCmdSeq,
+            )
+        }
+        if (effectiveInput.length < 2) {
             return
         }
         val safeLeft = com.kingzcheung.xime.rime.CorrectionLeftContext.sanitizeCodePointSuffix(
@@ -356,7 +441,6 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             com.kingzcheung.xime.keyboard.InputPosture.PORTRAIT_TWO_HAND,
             com.kingzcheung.xime.rime.PersonalizationMode.SHADOW_ONLY,
         )
-        val learnedSnapshot = service.candidateState.value.learnedCandidates.toSet()
         shadowCoordinator.submit(
             com.kingzcheung.xime.rime.XiaoheShadowCoordinator.ShadowTask(
                 appContext = service.applicationContext,
@@ -377,7 +461,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
                 isAsciiMode = isAsciiMode,
                 isT9Schema = isT9Schema,
                 isSecretOrIncognito = false,
-                commandSequence = runCatching { service.inputCommands.latestSequence }.getOrNull() ?: -1L,
+                commandSequence = latestCmdSeq,
             )
         )
     }
@@ -387,6 +471,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             service.serviceScope.launch(Dispatchers.IO) {
                 com.kingzcheung.xime.keyboard.TouchAdaptationStore.load(service)
                 com.kingzcheung.xime.rime.PersonalEntityStore.defaultInstance.load(service)
+                com.kingzcheung.xime.learning.PersonalInputRecorder.ensureInitialized(service.applicationContext ?: service)
             }
         }
     }

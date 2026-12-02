@@ -385,6 +385,18 @@ fun SettingsMainContent(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                     )
                     TypingStatsSmartRow { onNavigateToRoute(SettingsRoutes.TypingStats) }
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 56.dp),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+                    SettingsItem(
+                        icon = Icons.TwoTone.QueryStats,
+                        title = "个人输入学习", searchKey = "个人输入学习",
+                        subtitle = "默认关闭 · 本机加密记录 7 天并生成个人偏好画像（Shadow 模式）",
+                        onClick = { onNavigateToRoute(SettingsRoutes.PersonalInputLearning) },
+                        showArrow = true
+                    )
                 })
             }
 

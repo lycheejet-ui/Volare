@@ -95,6 +95,14 @@ internal enum class U5MarginBucket {
     }
 }
 
+internal enum class U5EvalLifecycleState {
+    COMPLETED,
+    STALE,
+    CANCELLED,
+    ERROR,
+    NOT_AVAILABLE,
+}
+
 internal enum class U5StaleRejectReason {
     COMPOSITION_INACTIVE,
     PENDING_USER_INPUT,
@@ -334,6 +342,8 @@ internal class U5ShadowEvaluator(
         XiaoheU5CorrectionEngine.evaluate(req, lex)
     },
     private val hasPendingCommandAfterProvider: (Long) -> Boolean = { hasPendingUserInputProvider() },
+    private val allowHistoricalPostCommitCompletion: (RimeRevisionToken) -> Boolean = { false },
+    private val onEvaluationLifecycle: ((RimeRevisionToken, Long?, U5EvalLifecycleState, U5CorrectionResult?, String?) -> Unit)? = null,
 ) {
     private val requestIdGenerator = AtomicLong(0L)
     private val publishLock = Any()
@@ -396,6 +406,7 @@ internal class U5ShadowEvaluator(
                 appendSample(requestBuildSamples, converted.buildLatencyUs)
                 incrementEnumCount(conversionRejectReasonCounts, converted.reason)
             }
+            onEvaluationLifecycle?.invoke(state.token, null, U5EvalLifecycleState.NOT_AVAILABLE, null, null)
             return null
         }
 
@@ -417,11 +428,46 @@ internal class U5ShadowEvaluator(
             engineEvaluator(shadowRequest.u5Request, lexicon)
         } catch (_: Throwable) {
             exceptionCount.incrementAndGet()
+            onEvaluationLifecycle?.invoke(shadowRequest.token, shadowRequest.requestId, U5EvalLifecycleState.ERROR, null, null)
             return null
         }
         val execUs = ((System.nanoTime() - execT0) / 1_000L).coerceAtLeast(0L)
 
         return validateAndRecord(shadowRequest, u5Result, execUs)
+    }
+
+    /**
+     * Completes a U5 evaluation strictly for historical observation correlation after commit,
+     * never touching visible observation rings or live counters for publication.
+     */
+    fun evaluateHistoricalOnly(
+        appContext: Context?,
+        state: U5ObservedInputState,
+    ) {
+        val converted = U5ShadowAdapter.convert(state, requestIdGenerator)
+        if (converted !is U5ConversionOutcome.Converted) {
+            onEvaluationLifecycle?.invoke(state.token, null, U5EvalLifecycleState.NOT_AVAILABLE, null, null)
+            return
+        }
+        val shadowRequest = converted.request
+        val lexicon = try {
+            lexiconResolver(appContext)
+        } catch (_: Throwable) {
+            null
+        }
+        val u5Result = try {
+            engineEvaluator(shadowRequest.u5Request, lexicon)
+        } catch (_: Throwable) {
+            onEvaluationLifecycle?.invoke(shadowRequest.token, shadowRequest.requestId, U5EvalLifecycleState.ERROR, null, null)
+            return
+        }
+        onEvaluationLifecycle?.invoke(
+            shadowRequest.token,
+            shadowRequest.requestId,
+            U5EvalLifecycleState.COMPLETED,
+            u5Result,
+            shadowRequest.u5Request.profile.profileId,
+        )
     }
 
     private fun validateAndRecord(
@@ -430,6 +476,8 @@ internal class U5ShadowEvaluator(
         execUs: Long,
     ): U5ShadowObservationRecord? {
         val valT0 = System.nanoTime()
+        var publishLifecycleState: U5EvalLifecycleState? = null
+        var recordResult: U5ShadowObservationRecord? = null
         synchronized(publishLock) {
             appendSample(u5ExecSamples, execUs)
             val rejectReason = detectStaleReasonLocked(shadowRequest)
@@ -438,7 +486,14 @@ internal class U5ShadowEvaluator(
                 appendSample(validationSamples, valUs)
                 staleRejectedCount.incrementAndGet()
                 incrementEnumCount(staleReasonCounts, rejectReason)
-                return null
+                publishLifecycleState = if (rejectReason != U5StaleRejectReason.OUT_OF_ORDER_COMPLETION &&
+                    allowHistoricalPostCommitCompletion(shadowRequest.token)
+                ) {
+                    U5EvalLifecycleState.COMPLETED
+                } else {
+                    U5EvalLifecycleState.STALE
+                }
+                return@synchronized
             }
 
             val nowNanos = System.nanoTime()
@@ -496,8 +551,28 @@ internal class U5ShadowEvaluator(
             incrementEnumCount(reasonCounts, record.decisionReason)
             incrementEnumCount(confidenceCounts, record.confidenceBucket)
             completedRequests.incrementAndGet()
-            return record
+            recordResult = record
+            publishLifecycleState = U5EvalLifecycleState.COMPLETED
         }
+        val stateToEmit = publishLifecycleState
+        if (stateToEmit == U5EvalLifecycleState.COMPLETED) {
+            onEvaluationLifecycle?.invoke(
+                shadowRequest.token,
+                shadowRequest.requestId,
+                U5EvalLifecycleState.COMPLETED,
+                u5Result,
+                shadowRequest.u5Request.profile.profileId,
+            )
+        } else if (stateToEmit == U5EvalLifecycleState.STALE) {
+            onEvaluationLifecycle?.invoke(
+                shadowRequest.token,
+                shadowRequest.requestId,
+                U5EvalLifecycleState.STALE,
+                null,
+                null,
+            )
+        }
+        return recordResult
     }
 
     private fun detectStaleReasonLocked(shadowRequest: U5ShadowRequest): U5StaleRejectReason? {

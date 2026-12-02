@@ -3608,6 +3608,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     }
 
     override fun onDestroy() {
+        com.kingzcheung.xime.learning.PersonalInputRecorder.flushAsync()
         sessionController.shadowCoordinator.close()
         deepSeekCoordinator.cancelAll()
         ImeServiceLiveness.alive = false
