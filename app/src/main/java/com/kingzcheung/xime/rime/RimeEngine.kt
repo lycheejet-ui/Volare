@@ -407,6 +407,12 @@ class RimeEngine {
     private external fun nativeSentenceEditCandidates(code: String, selected: IntArray, originalBegin: Int, originalEnd: Int): Array<String>
     private external fun nativeApplySentenceEdit(input: String, sentence: String, start: Int, end: Int,
                                                   code: String, replacement: String, lengths: IntArray, choices: IntArray): Boolean
+    private external fun nativeQuerySyllableSingleCharacters(
+        expectedInput: String,
+        spanStart: Int,
+        spanEnd: Int,
+        syllableId: Int,
+    ): Array<String>?
 
     internal fun glidePreviewRevision(): Long = candidateRevision.get()
 
@@ -2022,6 +2028,126 @@ class RimeEngine {
             expectedRevision = expectedRevision,
             global = global,
         ) as? RimeSelectionOutcome.Selected)?.result
+
+    /**
+     * Independent dictionary/Rime query for all valid single-character candidates of
+     * the target syllable span (either [spanStart]..[spanEnd] or the first active syllable),
+     * protected by the U4 lock & revision token so multi-syllable completions cannot bury single characters.
+     */
+    @androidx.annotation.WorkerThread
+    internal fun querySyllableSingleCharacters(
+        expectedRevision: Long,
+        expectedInput: String,
+        spanStart: Int = -1,
+        spanEnd: Int = -1,
+        syllableId: Int = -1,
+        compositionRevision: Long = 0L,
+        candidateRevisionNum: Long = 0L,
+        snapshotId: Long = 0L,
+    ): SyllableSingleCharResult? = atomicCoordinator.readCompositionAtomically(
+        isReady = { isInitialized && nativeHasSession() && !nativeIsMaintaining() && !nativeIsAsciiMode() },
+    ) { liveRevision, liveGeneration ->
+        if (expectedRevision <= 0L || liveRevision != expectedRevision) return@readCompositionAtomically null
+        if (expectedInput.isEmpty() || nativeGetInput().orEmpty() != expectedInput) return@readCompositionAtomically null
+        val schema = nativeGetCurrentSchema().orEmpty()
+        val records = nativeQuerySyllableSingleCharacters(expectedInput, spanStart, spanEnd, syllableId)
+            ?: return@readCompositionAtomically null
+        parseNativeSyllableSingleChars(
+            records = records,
+            expectedInput = expectedInput,
+            syllableId = syllableId,
+            token = RimeRevisionToken(
+                engineGeneration = liveGeneration,
+                engineRevision = liveRevision,
+                schemaId = schema,
+                compositionRevision = compositionRevision,
+                candidateRevision = candidateRevisionNum,
+                snapshotId = snapshotId,
+            ),
+        )
+    }
+
+    @androidx.annotation.WorkerThread
+    internal fun selectSyllableCharacterAtomically(
+        target: SyllableSelectionTarget,
+        expectedRevision: Long,
+        expectedSchemaId: String = "",
+        expectedGeneration: Long = 0L,
+    ): RimeSelectionOutcome {
+        notifyForegroundPreemptIfNeeded()
+        return atomicCoordinator.selectSyllableCharacterAtomically(
+            target = target,
+            expectedRevision = expectedRevision,
+            expectedSchemaId = expectedSchemaId,
+            expectedGeneration = expectedGeneration,
+            isReady = { isInitialized && nativeHasSession() && !nativeIsMaintaining() && !nativeIsAsciiMode() },
+            readCurrentSchema = { nativeGetCurrentSchema().orEmpty() },
+            readCurrentInput = { nativeGetInput().orEmpty() },
+            verifySyllableCandidate = { req ->
+                val records = nativeQuerySyllableSingleCharacters(
+                    req.expectedInput,
+                    req.spanStart,
+                    req.spanEnd,
+                    req.syllableId,
+                ).orEmpty()
+                records.drop(1).any { rec ->
+                    val tab = rec.indexOf('\t')
+                    val txt = if (tab >= 0) rec.substring(0, tab) else rec
+                    txt == req.expectedText
+                }
+            },
+            onLockEntered = { RimeCommandContext.check() },
+        )
+    }
+
+    private fun parseNativeSyllableSingleChars(
+        records: Array<String>,
+        expectedInput: String,
+        syllableId: Int,
+        token: RimeRevisionToken,
+    ): SyllableSingleCharResult? {
+        if (records.isEmpty()) return null
+        val meta = records[0].split('\t')
+        if (meta.size < 3) return null
+        val resolvedStart = meta[0].toIntOrNull() ?: return null
+        val resolvedEnd = meta[1].toIntOrNull() ?: return null
+        val syllableCode = meta[2]
+        val pinyin = meta.getOrNull(3).orEmpty()
+        val items = ArrayList<SyllableSingleCharCandidate>(records.size)
+        for (idx in 1 until records.size) {
+            val rec = records[idx]
+            val tab = rec.indexOf('\t')
+            val text = if (tab >= 0) rec.substring(0, tab) else rec
+            val comment = if (tab >= 0) rec.substring(tab + 1) else ""
+            if (text.isBlank()) continue
+            val rank = items.size
+            items.add(
+                SyllableSingleCharCandidate(
+                    text = text,
+                    comment = comment,
+                    target = SyllableSelectionTarget(
+                        expectedInput = expectedInput,
+                        spanStart = resolvedStart,
+                        spanEnd = resolvedEnd,
+                        syllableCode = syllableCode,
+                        pinyin = pinyin,
+                        syllableId = syllableId,
+                        candidateRank = rank,
+                        expectedText = text,
+                    ),
+                )
+            )
+        }
+        return SyllableSingleCharResult(
+            revisionToken = token,
+            inputText = expectedInput,
+            spanStart = resolvedStart,
+            spanEnd = resolvedEnd,
+            syllableCode = syllableCode,
+            pinyin = pinyin,
+            candidates = items,
+        )
+    }
 
     @androidx.annotation.WorkerThread
     internal fun deleteCandidateAtRevision(index: Int, revision: Long, global: Boolean = false): Boolean = locked {

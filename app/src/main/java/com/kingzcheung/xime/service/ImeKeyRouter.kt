@@ -114,6 +114,13 @@ internal interface RouterRimeGateway {
     fun setInputAndGetComposition(input: String): com.kingzcheung.xime.rime.RimeComposition? = null
     fun compositionActiveForDeletion(): Boolean? = null
     fun deleteCompositionAndGetResult(): com.kingzcheung.xime.rime.RimeProcessResult? = null
+    fun selectSyllableCharacterAtomically(
+        target: com.kingzcheung.xime.rime.SyllableSelectionTarget,
+        expectedRevision: Long,
+        expectedSchemaId: String = "",
+        expectedGeneration: Long = 0L,
+    ): com.kingzcheung.xime.rime.RimeSelectionOutcome =
+        com.kingzcheung.xime.rime.RimeSelectionOutcome.Unavailable("syllable_fallback_unsupported")
 }
 
 private class ServiceRimeGateway(private val service: XimeInputMethodService) : RouterRimeGateway {
@@ -198,6 +205,19 @@ private class ServiceRimeGateway(private val service: XimeInputMethodService) : 
 
     override fun deleteCompositionAndGetResult(): com.kingzcheung.xime.rime.RimeProcessResult =
         service.rimeEngine.deleteCompositionAndGetResult()
+
+    override fun selectSyllableCharacterAtomically(
+        target: com.kingzcheung.xime.rime.SyllableSelectionTarget,
+        expectedRevision: Long,
+        expectedSchemaId: String,
+        expectedGeneration: Long,
+    ): com.kingzcheung.xime.rime.RimeSelectionOutcome =
+        service.rimeEngine.selectSyllableCharacterAtomically(
+            target = target,
+            expectedRevision = expectedRevision,
+            expectedSchemaId = expectedSchemaId,
+            expectedGeneration = expectedGeneration,
+        )
 }
 
 internal class ImeKeyRouter(
@@ -3705,6 +3725,110 @@ internal class ImeKeyRouter(
                 service.keyboardViewModel.setCandidatePageExpanded(false)
             }
             CandidateLatencyTracker.recordExpandedClick(t0, true, clickedState.compositionRevision, type)
+            return
+        }
+        val fallbackTarget = entry.syllableFallback
+        if (fallbackTarget != null) {
+            val authSnap = clickedState.snapshot
+            val authCompRev = authSnap?.compositionRevision ?: clickedState.compositionRevision
+            val authCandRev = authSnap?.candidateRevision ?: clickedState.candidateRevision
+            val authEngRev = authSnap?.engineRevision ?: clickedState.engineRevision
+            if (!live.isComposing ||
+                fallbackTarget.expectedInput != live.inputText ||
+                (authCompRev > 0L && live.compositionRevision > 0L && authCompRev != live.compositionRevision) ||
+                (authCandRev > 0L && live.candidateRevision > 0L && authCandRev > live.candidateRevision) ||
+                !rimeGateway.isCandidateRevisionCurrent(authEngRev)
+            ) {
+                CandidateLatencyTracker.recordExpandedClick(t0, false, authCompRev, type)
+                return
+            }
+            when (
+                val outcome = rimeGateway.selectSyllableCharacterAtomically(
+                    target = fallbackTarget,
+                    expectedRevision = authEngRev,
+                    expectedSchemaId = liveSchemaId,
+                )
+            ) {
+                is com.kingzcheung.xime.rime.RimeSelectionOutcome.Selected -> Unit
+                is com.kingzcheung.xime.rime.RimeSelectionOutcome.StaleRevision,
+                is com.kingzcheung.xime.rime.RimeSelectionOutcome.NotFound,
+                is com.kingzcheung.xime.rime.RimeSelectionOutcome.Unavailable,
+                -> {
+                    CandidateLatencyTracker.recordExpandedClick(t0, false, authCompRev, type)
+                    return
+                }
+            }
+            val editSnapshot = rimeGateway.readPinyinEditSnapshot()
+            val confirmedLen = editSnapshot.getOrNull(2)?.toIntOrNull()?.coerceIn(0, live.inputText.length) ?: 0
+            val confirmedPrefix = editSnapshot.getOrNull(3).orEmpty()
+            val commitText = confirmedPrefix + fallbackTarget.expectedText
+            val rawTail = if (fallbackTarget.spanEnd in fallbackTarget.expectedInput.indices) {
+                fallbackTarget.expectedInput.substring(fallbackTarget.spanEnd)
+            } else ""
+            val remainingInput = rawTail.trimStart('\'', ' ')
+            val fallbackCaptured = clickedState.captureSelection(
+                index = fallbackTarget.candidateRank,
+                trigger = SelectionTrigger.EXPANDED_TAP,
+                expandedCandidate = RimeCandidate(fallbackTarget.expectedText, entry.comment),
+                activeSchemaId = liveSchemaId,
+            )
+            val hasRemaining = remainingInput.isNotEmpty()
+            val pendingCommit = PendingCandidateCommit(
+                owner = InputCommandOwner.requireOwner(),
+                text = commitText,
+                t9 = false,
+                clearRimeOnAccept = !hasRemaining,
+                clearCandidateStateOnAccept = !hasRemaining,
+                learningCapture = buildLearningCapture(
+                    capturedSelection = fallbackCaptured,
+                    preCommitState = clickedState,
+                    commitType = if (hasRemaining) {
+                        com.kingzcheung.xime.learning.RecordedCommitType.PARTIAL_CANDIDATE_SELECTION
+                    } else {
+                        com.kingzcheung.xime.learning.RecordedCommitType.EXPANDED_CANDIDATE_SELECTION
+                    },
+                    continuationType = if (hasRemaining) {
+                        com.kingzcheung.xime.learning.CommitContinuationType.PARTIAL_COMMIT
+                    } else {
+                        com.kingzcheung.xime.learning.CommitContinuationType.FULL_COMMIT
+                    },
+                    confirmedLength = (fallbackTarget.spanEnd - confirmedLen).coerceAtLeast(0),
+                    remainingCode = remainingInput,
+                ),
+            )
+            val delivered = deliverCandidateCommit(pendingCommit)
+            if (!delivered.accepted) {
+                withEditor { service.updateUI() }
+                CandidateLatencyTracker.recordExpandedClick(t0, false, authCompRev, type)
+                return
+            }
+            com.kingzcheung.xime.keyboard.VolareTouchSession.clear()
+            if (hasRemaining) {
+                val nextComp = rimeGateway.setInputAndGetComposition(remainingInput)
+                if (nextComp != null && nextComp.input.isNotEmpty()) {
+                    sendTransformedResult(
+                        com.kingzcheung.xime.rime.RimeProcessResult(
+                            processed = true,
+                            committedText = "",
+                            inputText = nextComp.input,
+                            preeditText = nextComp.preedit,
+                            candidates = nextComp.candidates,
+                            isAsciiMode = nextComp.isAsciiMode,
+                            hasNextPage = nextComp.hasNextPage,
+                            hasPrevPage = nextComp.hasPrevPage,
+                            engineRevision = nextComp.engineRevision,
+                        ),
+                        clearPreviousAssociation = true,
+                    )
+                } else {
+                    rimeGateway.clearQueuedComposition()
+                    clearInputStateForKeys()
+                }
+            }
+            withEditor {
+                service.keyboardViewModel.setCandidatePageExpanded(false)
+            }
+            CandidateLatencyTracker.recordExpandedClick(t0, true, authCompRev, type)
             return
         }
         if (entry.globalIndex < 0) {

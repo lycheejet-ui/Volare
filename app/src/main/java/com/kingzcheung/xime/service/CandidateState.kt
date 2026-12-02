@@ -48,6 +48,10 @@ data class CandidateState(
     val candidateRevision: Long = 0L,
     /** 统一候选快照（保留 primaryCandidateId 与尾追加顺序契约）。 */
     val snapshot: CandidateSnapshot? = null,
+    /** 左侧音节栏选定的当前音节（若用户显式切换过音节则优先按该音节独立查单字）。 */
+    val lockedSyllableOption: com.kingzcheung.xime.rime.PinyinSyllableOption? = null,
+    /** 当前合成版本下独立查出的目标音节全部单字（不受全词/补全条数挤压）。 */
+    val syllableFallback: com.kingzcheung.xime.rime.SyllableSingleCharResult? = null,
 )
 
 /**

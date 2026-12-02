@@ -997,6 +997,8 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             candidateActions = finalActions,
             expandedCandidates = emptyList(),
             expandedCandidatesLoaded = false,
+            lockedSyllableOption = if (isComposing && effectiveInput == prevState.inputText) prevState.lockedSyllableOption else null,
+            syllableFallback = null,
         )
         val publishDoneNanos = CandidateLatencyTracker.nowNanos()
         if (isComposing && finalTexts.isNotEmpty()) {
@@ -1357,6 +1359,8 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             candidateActions = finalActions,
             expandedCandidates = emptyList(),
             expandedCandidatesLoaded = false,
+            lockedSyllableOption = if (isComposing && effectiveInput == prevSnapshot.inputText) prevSnapshot.lockedSyllableOption else null,
+            syllableFallback = null,
         )
         val publishDoneNanos = CandidateLatencyTracker.nowNanos()
         if (isComposing && finalTexts.isNotEmpty()) {

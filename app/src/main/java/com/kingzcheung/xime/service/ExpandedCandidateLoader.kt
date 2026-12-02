@@ -58,7 +58,7 @@ internal class ExpandedCandidateLoader(
     companion object {
         const val BATCH_SIZE = 64
         const val MAX_CANDIDATES = 500
-        const val SINGLE_CHARACTER_TARGET = 30
+        const val SINGLE_CHARACTER_TARGET = 200
         const val SINGLE_CHARACTER_SEARCH_LIMIT = 6000
 
         /** 平时读到 [MAX_CANDIDATES]；「单字」开着且单字不够时放宽到 [SINGLE_CHARACTER_SEARCH_LIMIT]。 */

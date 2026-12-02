@@ -567,26 +567,215 @@ public:
         const auto firstWord = result.size();
         appendCandidates(code);
         const auto fullEnd = result.size();
-        // Ask the same engine for each selected prefix as well: full-sentence
-        // ranking can otherwise push single-character choices beyond the menu limit.
-        for (size_t i = 0; i + 2 < selections.size(); i += 3) {
-            const int end = selections[i + 2];
-            if (end <= 0 || static_cast<size_t>(end) >= code.size()) continue;
-            const auto prefix = code.substr(0, end);
-            ctx->set_property(cyime::pinyin_selection::kProperty, "");
-            ctx->set_property(cyime::pinyin_selection::kAppliedProperty, "");
-            ctx->set_input(prefix);
-            bool valid = true;
-            for (size_t j = 0; j <= i; j += 3) {
-                if (!cyime::pinyin_selection::Select(ctx, isolated->schema(), isolated->engine(), prefix, schema,
-                        selections[j + 1], selections[j + 2], selections[j])) { valid = false; break; }
+        // Ask the same engine for each selected prefix (or the first active syllable option when none is locked yet):
+        // full-sentence / predictive completions can otherwise push single-character choices beyond the menu limit.
+        if (selections.empty()) {
+            if (!ctx->composition().empty() && dictionary) {
+                auto initialOpts = cyime::pinyin_selection::Options(ctx, isolated->schema(), isolated->engine(), dictionary.get());
+                if (!initialOpts.empty()) {
+                    const size_t prefixEnd = initialOpts.front().end;
+                    if (prefixEnd > 0 && prefixEnd < code.size()) {
+                        const auto prefix = code.substr(0, prefixEnd);
+                        ctx->set_property(cyime::pinyin_selection::kProperty, "");
+                        ctx->set_property(cyime::pinyin_selection::kAppliedProperty, "");
+                        ctx->set_input(prefix);
+                        appendCandidates(prefix);
+                    }
+                }
             }
-            if (valid) appendCandidates(prefix);
+        } else {
+            for (size_t i = 0; i + 2 < selections.size(); i += 3) {
+                const int end = selections[i + 2];
+                if (end <= 0 || static_cast<size_t>(end) >= code.size()) continue;
+                const auto prefix = code.substr(0, end);
+                ctx->set_property(cyime::pinyin_selection::kProperty, "");
+                ctx->set_property(cyime::pinyin_selection::kAppliedProperty, "");
+                ctx->set_input(prefix);
+                bool valid = true;
+                for (size_t j = 0; j <= i; j += 3) {
+                    if (!cyime::pinyin_selection::Select(ctx, isolated->schema(), isolated->engine(), prefix, schema,
+                            selections[j + 1], selections[j + 2], selections[j])) { valid = false; break; }
+                }
+                if (valid) appendCandidates(prefix);
+            }
         }
         // Keep the best full-code result first, followed by the selected
         // syllable's alternatives, before the remaining full-code results.
         std::rotate(result.begin() + std::min(firstWord + 1, fullEnd), result.begin() + fullEnd, result.end());
         return result;
+    }
+
+    /**
+     * Independent per-syllable single-character candidate query using an isolated
+     * Rime session against the active schema/dictionary so multi-syllable phrase/completion
+     * flooding cannot bury or truncate valid single characters for the target syllable.
+     * Returns element 0: "start\tend\tsyllableCode\tprimaryPinyin",
+     * followed by "text\tcomment" pairs in native dictionary frequency order.
+     */
+    std::vector<std::string> querySyllableSingleCharacters(const std::string& expectedInput,
+                                                           int spanStart,
+                                                           int spanEnd,
+                                                           int syllableId) {
+        if (!rime || !session_id_ || expectedInput.empty() || rime::T9ProcessorRequire()) return {};
+        auto source = rime::Service::instance().GetSession(static_cast<rime::SessionId>(session_id_));
+        if (!source || !source->context() || source->context()->input() != expectedInput) return {};
+        if (source->context()->get_option("ascii_mode")) return {};
+        const auto schema = getCurrentSchema();
+        if (schema.empty()) return {};
+        auto dict = cyime::pinyin_selection::OpenDictionary(source->schema());
+        if (!dict) return {};
+
+        size_t resolvedStart = 0;
+        size_t resolvedEnd = 0;
+        std::string primaryPinyin;
+        if (spanStart >= 0 && spanEnd > spanStart && static_cast<size_t>(spanEnd) <= expectedInput.size()) {
+            resolvedStart = static_cast<size_t>(spanStart);
+            resolvedEnd = static_cast<size_t>(spanEnd);
+            if (syllableId >= 0) {
+                primaryPinyin = dict->primary_table()->GetSyllableById(static_cast<rime::SyllableId>(syllableId));
+            }
+        } else {
+            const size_t confirmed = source->context()->composition().GetConfirmedPosition();
+            if (confirmed >= expectedInput.size()) return {};
+            auto liveOptions = cyime::pinyin_selection::OptionsAt(
+                source->context(), source->schema(), source->engine(), dict.get(), confirmed, nullptr);
+            if (!liveOptions.empty()) {
+                resolvedStart = liveOptions.front().start;
+                resolvedEnd = liveOptions.front().end;
+                primaryPinyin = liveOptions.front().pinyin;
+                if (syllableId < 0 && liveOptions.front().selected) {
+                    syllableId = static_cast<int>(liveOptions.front().syllable);
+                }
+            }
+        }
+        if (resolvedEnd <= resolvedStart || resolvedEnd > expectedInput.size()) return {};
+
+        std::string syllableCode;
+        syllableCode.reserve(resolvedEnd - resolvedStart);
+        for (size_t i = resolvedStart; i < resolvedEnd; ++i) {
+            const char ch = expectedInput[i];
+            if (ch != '\'' && ch != ' ' && ch != '\t') syllableCode.push_back(ch);
+        }
+        if (syllableCode.empty()) return {};
+
+        const auto isoId = rime->create_session();
+        if (!isoId) return {};
+        struct Guard { RimeApi* api; RimeSessionId id; ~Guard() { api->destroy_session(id); } } guard{rime, isoId};
+        if (!rime->select_schema(isoId, schema.c_str())) return {};
+        auto isolated = rime::Service::instance().GetSession(static_cast<rime::SessionId>(isoId));
+        if (!isolated || !isolated->context() || !isolated->schema()) return {};
+        auto ctx = isolated->context();
+        for (const auto& option : source->context()->options()) ctx->set_option(option.first, option.second);
+        for (const auto& property : source->context()->properties()) {
+            if (property.first != cyime::pinyin_selection::kProperty &&
+                property.first != cyime::pinyin_selection::kAppliedProperty &&
+                property.first != "cyime_neighbors") {
+                ctx->set_property(property.first, property.second);
+            }
+        }
+        ctx->set_property(cyime::pinyin_selection::kAllowAbbreviationProperty, "1");
+        ctx->set_input(syllableCode);
+        if (ctx->composition().empty() || !ctx->composition().back().menu) return {};
+
+        auto isoDict = cyime::pinyin_selection::OpenDictionary(isolated->schema());
+        if (!isoDict) return {};
+
+        auto isSingleHanOrChar = [](const std::string& text) -> bool {
+            if (text.empty()) return false;
+            const auto b0 = static_cast<unsigned char>(text[0]);
+            size_t len = 0;
+            uint32_t cp = 0;
+            if (b0 < 0x80) {
+                return false;
+            } else if ((b0 & 0xe0) == 0xc0) {
+                len = 2;
+                cp = b0 & 0x1f;
+            } else if ((b0 & 0xf0) == 0xe0) {
+                len = 3;
+                cp = b0 & 0x0f;
+            } else if ((b0 & 0xf8) == 0xf0) {
+                len = 4;
+                cp = b0 & 0x07;
+            } else {
+                return false;
+            }
+            if (text.size() != len) return false;
+            for (size_t i = 1; i < len; ++i) {
+                const auto bi = static_cast<unsigned char>(text[i]);
+                if ((bi & 0xc0) != 0x80) return false;
+                cp = (cp << 6) | (bi & 0x3f);
+            }
+            // Exclude Unicode symbol blocks (U+2000..U+2BFF symbols/dingbats, U+1F000.. emojis)
+            if ((cp >= 0x2000 && cp <= 0x2BFF) || cp >= 0x1F000) return false;
+            return true;
+        };
+
+        std::vector<std::string> out;
+        out.push_back(std::to_string(resolvedStart) + "\t" + std::to_string(resolvedEnd) + "\t" +
+                      syllableCode + "\t" + primaryPinyin);
+        std::set<std::string> seen;
+
+        auto collectSingleCharsFromMenu = [&]() {
+            if (ctx->composition().empty() || !ctx->composition().back().menu) return;
+            auto menu = ctx->composition().back().menu;
+            menu->Prepare(2000);
+            for (size_t i = 0; i < menu->candidate_count(); ++i) {
+                auto candidate = menu->GetCandidateAt(i);
+                if (!candidate) continue;
+                const auto& text = candidate->text();
+                if (!isSingleHanOrChar(text)) continue;
+                auto genuine = rime::Candidate::GetGenuineCandidate(candidate);
+                auto phrase = rime::As<rime::Phrase>(genuine);
+                if (phrase && (phrase->code().size() != 1 || phrase->start() != 0 ||
+                               phrase->end() != syllableCode.size())) {
+                    continue;
+                }
+                if (seen.insert(text).second) {
+                    out.push_back(text + "\t" + candidate->comment());
+                }
+            }
+        };
+
+        if (syllableId >= 0) {
+            ctx->set_input(syllableCode);
+            if (cyime::pinyin_selection::Select(ctx, isolated->schema(), isolated->engine(),
+                    syllableCode, schema, 0, syllableCode.size(),
+                    static_cast<rime::SyllableId>(syllableId), false)) {
+                collectSingleCharsFromMenu();
+            }
+        } else {
+            ctx->set_input(syllableCode);
+            auto sylOpts = cyime::pinyin_selection::OptionsAt(
+                ctx, isolated->schema(), isolated->engine(), isoDict.get(), 0, nullptr);
+            if (primaryPinyin.empty() && !sylOpts.empty()) {
+                primaryPinyin = sylOpts.front().pinyin;
+                out[0] = std::to_string(resolvedStart) + "\t" + std::to_string(resolvedEnd) + "\t" +
+                         syllableCode + "\t" + primaryPinyin;
+            }
+            bool collectedExact = false;
+            for (int fuzzyPass = 0; fuzzyPass < 2; ++fuzzyPass) {
+                const bool wantFuzzy = (fuzzyPass == 1);
+                for (const auto& opt : sylOpts) {
+                    if (opt.start != 0 || opt.end != syllableCode.size()) continue;
+                    if (opt.fuzzy != wantFuzzy) continue;
+                    ctx->set_property(cyime::pinyin_selection::kProperty, "");
+                    ctx->set_property(cyime::pinyin_selection::kAppliedProperty, "");
+                    ctx->set_input(syllableCode);
+                    if (cyime::pinyin_selection::Select(ctx, isolated->schema(), isolated->engine(),
+                            syllableCode, schema, 0, syllableCode.size(), opt.syllable, false)) {
+                        collectSingleCharsFromMenu();
+                        if (!wantFuzzy) collectedExact = true;
+                    }
+                }
+            }
+            if (!collectedExact && out.size() <= 1) {
+                ctx->set_property(cyime::pinyin_selection::kProperty, "");
+                ctx->set_property(cyime::pinyin_selection::kAppliedProperty, "");
+                ctx->set_input(syllableCode);
+                collectSingleCharsFromMenu();
+            }
+        }
+        return out;
     }
 
     bool applySentenceEdit(const std::string& input, const std::string& sentence,
@@ -2542,6 +2731,26 @@ Java_com_kingzcheung_xime_rime_RimeEngine_nativeApplySentenceEdit(JNIEnv* env, j
     if (rawCode) env->ReleaseStringUTFChars(code, rawCode);
     if (rawReplacement) env->ReleaseStringUTFChars(replacement, rawReplacement);
     return success ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jobjectArray JNICALL
+Java_com_kingzcheung_xime_rime_RimeEngine_nativeQuerySyllableSingleCharacters(
+    JNIEnv* env, jobject, jstring expectedInput, jint spanStart, jint spanEnd, jint syllableId) {
+    if (!expectedInput) return nullptr;
+    const char* raw = env->GetStringUTFChars(expectedInput, nullptr);
+    const auto values = raw
+        ? Rime::Instance().querySyllableSingleCharacters(raw, spanStart, spanEnd, syllableId)
+        : std::vector<std::string>{};
+    if (raw) env->ReleaseStringUTFChars(expectedInput, raw);
+    jclass stringClass = env->FindClass("java/lang/String");
+    auto result = env->NewObjectArray(values.size(), stringClass, nullptr);
+    for (size_t i = 0; i < values.size(); ++i) {
+        auto value = CandidateString(env, values[i]);
+        env->SetObjectArrayElement(result, i, value);
+        env->DeleteLocalRef(value);
+    }
+    env->DeleteLocalRef(stringClass);
+    return result;
 }
 
 JNIEXPORT jobjectArray JNICALL

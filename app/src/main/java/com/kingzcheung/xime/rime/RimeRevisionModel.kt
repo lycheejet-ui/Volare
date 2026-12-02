@@ -372,4 +372,78 @@ class RimeAtomicSelectionCoordinator(
         val resultingRev = candidateRevision.incrementAndGet()
         selectNative(resultingRev, actualSchema, sessionGeneration.get())
     }
+
+    /**
+     * Atomically validates U4 engine revision, schema, generation, active input, and
+     * dictionary/menu provenance for a per-syllable single-character fallback selection
+     * inside one [withLock] critical section. Fails closed with [RimeSelectionOutcome.StaleRevision]
+     * or [RimeSelectionOutcome.NotFound] before mutating candidate revision.
+     */
+    fun selectSyllableCharacterAtomically(
+        target: SyllableSelectionTarget,
+        expectedRevision: Long,
+        expectedSchemaId: String = "",
+        expectedGeneration: Long = 0L,
+        isReady: () -> Boolean,
+        readCurrentSchema: () -> String,
+        readCurrentInput: () -> String,
+        verifySyllableCandidate: (SyllableSelectionTarget) -> Boolean,
+        onLockEntered: () -> Unit = {},
+        onOutermostExit: (Long, Long) -> Unit = { _, _ -> },
+    ): RimeSelectionOutcome = withLock(onLockEntered = onLockEntered, onOutermostExit = onOutermostExit) {
+        if (!isReady()) {
+            return@withLock RimeSelectionOutcome.Unavailable("engine_not_initialized_or_maintaining")
+        }
+        val actualRev = candidateRevision.get()
+        val actualGen = sessionGeneration.get()
+        val actualSchema = readCurrentSchema()
+        val actualInput = readCurrentInput()
+        if (expectedRevision <= 0L ||
+            actualRev != expectedRevision ||
+            (expectedGeneration > 0L && actualGen != expectedGeneration) ||
+            (expectedSchemaId.isNotEmpty() && actualSchema.isNotEmpty() && actualSchema != expectedSchemaId) ||
+            target.expectedInput.isEmpty() ||
+            actualInput != target.expectedInput ||
+            target.spanStart < 0 ||
+            target.spanEnd <= target.spanStart ||
+            target.spanEnd > actualInput.length
+        ) {
+            return@withLock RimeSelectionOutcome.StaleRevision(
+                expectedRevision = expectedRevision,
+                actualRevision = actualRev,
+                expectedSchemaId = expectedSchemaId,
+                actualSchemaId = actualSchema,
+                expectedGeneration = expectedGeneration,
+                actualGeneration = actualGen,
+            ).also(telemetry::recordSelectionOutcome)
+        }
+        if (target.expectedText.isEmpty() || !verifySyllableCandidate(target)) {
+            return@withLock RimeSelectionOutcome.NotFound(
+                expectedRevision = expectedRevision,
+                actualRevision = actualRev,
+                reason = "syllable_character_not_verified",
+            )
+        }
+        val resultingRev = candidateRevision.incrementAndGet()
+        RimeSelectionOutcome.Selected(
+            result = RimeProcessResult(
+                processed = true,
+                committedText = target.expectedText,
+                inputText = actualInput,
+                preeditText = "",
+                candidates = emptyArray(),
+                isAsciiMode = false,
+                hasNextPage = false,
+                hasPrevPage = false,
+                engineRevision = resultingRev,
+                schemaId = actualSchema,
+                engineGeneration = actualGen,
+            ),
+            selectedIndex = target.candidateRank,
+            expectedRevision = expectedRevision,
+            resultingRevision = resultingRev,
+            schemaId = actualSchema,
+            engineGeneration = actualGen,
+        ).also(telemetry::recordSelectionOutcome)
+    }
 }

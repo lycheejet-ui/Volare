@@ -36,6 +36,7 @@ internal class ImePinyinSyllableSelector(private val service: XimeInputMethodSer
         val layout = service.uiState.value.inputProfile.layout
         val isCurrent = { current(snapshot.inputSessionId, snapshot.schemaId, layout) }
         if (!isCurrent() || (snapshot.letterGroup != null && layout != InputLayout.MERGED14)) { reply(null); return }
+        val chosenOption = snapshot.options.getOrNull(index)
         service.keyRouter.postRimeJob {
             if (!isCurrent()) return@postRimeJob
             val result = service.rimeEngine.selectPinyinSyllable(snapshot, index, isCurrent)
@@ -44,8 +45,16 @@ internal class ImePinyinSyllableSelector(private val service: XimeInputMethodSer
             }?.copy(inputSessionId = snapshot.inputSessionId)
             withContext(Dispatchers.Main) {
                 if (!isCurrent()) return@withContext
-                if (result != null) service.sessionController.updateUIWithResult(result,
-                    updateInputBoxComposition = result.inputText != snapshot.inputText)
+                if (result != null) {
+                    service.candidateState.value = service.candidateState.value.copy(
+                        lockedSyllableOption = chosenOption,
+                        syllableFallback = null,
+                    )
+                    service.sessionController.updateUIWithResult(
+                        result,
+                        updateInputBoxComposition = result.inputText != snapshot.inputText,
+                    )
+                }
                 reply(next)
             }
         }
@@ -65,6 +74,10 @@ internal class ImePinyinSyllableSelector(private val service: XimeInputMethodSer
             withContext(Dispatchers.Main) {
                 if (!isCurrent()) return@withContext
                 if (result == null) { notConsumed(); return@withContext }
+                service.candidateState.value = service.candidateState.value.copy(
+                    lockedSyllableOption = null,
+                    syllableFallback = null,
+                )
                 service.sessionController.updateUIWithResult(result, updateInputBoxComposition = false)
                 reply(next)
             }

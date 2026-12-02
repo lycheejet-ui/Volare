@@ -68,6 +68,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -88,6 +89,17 @@ data class CandidateEntry(
     val globalIndex: Int = -1,
     val id: String = "$globalIndex:$text:$comment",
     val unified: com.kingzcheung.xime.service.UnifiedCandidate? = null,
+    val syllableFallback: com.kingzcheung.xime.rime.SyllableSelectionTarget? = null,
+)
+
+/**
+ * Distinct semantic or phonetic group of candidates that compacts independently
+ * and renders behind an intentional group separator without merging with other groups.
+ */
+data class CandidateGroup(
+    val key: String,
+    val label: String = "",
+    val candidates: List<CandidateEntry> = emptyList(),
 )
 
 data class ExpandedAssociationEntry(
@@ -104,6 +116,7 @@ data class ExpandedAssociationEntry(
  */
 data class CandidatePageState(
     val candidates: List<CandidateEntry> = emptyList(),
+    val candidateGroups: List<CandidateGroup> = emptyList(),
     val engineRevision: Long = 0L,
     val associationCandidates: List<String> = emptyList(),
     val associationEntries: List<ExpandedAssociationEntry> = emptyList(),
@@ -387,17 +400,53 @@ private fun CandidatePageContent(
                 // ── 中间：候选行分组列表（LazyColumn 只渲染可见行），联想词在末尾
                 // 随内容一并滚动 ──
                 BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().swipeToCollapse(callbacks.onCollapse)) {
-                    val showComments = candidateCommentsVisible(maxWidth.value, LocalDensity.current.fontScale,
+                    val density = LocalDensity.current
+                    val measurer = rememberTextMeasurer()
+                    val showComments = candidateCommentsVisible(maxWidth.value, density.fontScale,
                         candidateTextSize.toFloat(), rememberCandidateCommentsAllowed())
-                    val rowWidthUnits = with(LocalDensity.current) {
-                        ExpandedCandidatePager.rowWidthUnits(maxWidth.toPx(), density * fontScale * candidateTextSize / 18f)
+                    val maxRowWidthPx = constraints.maxWidth.coerceAtLeast(1)
+                    val minItemWidthPx = with(density) { 44.dp.roundToPx() }
+                    val itemHorizontalPadPx = with(density) { 14.dp.roundToPx() }
+                    val itemTextStyle = candidatePageBaseTextStyle()
+                    fun measureEntryWidthPx(entry: CandidateEntry): Int {
+                        val annotated = buildCandidatePageAnnotatedText(
+                            entry = entry,
+                            showComment = showComments,
+                            textColor = state.textColor,
+                            textSizeSp = candidateTextSize,
+                        )
+                        val textWidth = measurer.measure(
+                            text = annotated,
+                            style = itemTextStyle,
+                            maxLines = 1,
+                            softWrap = false,
+                        ).size.width
+                        return maxOf(minItemWidthPx, textWidth + itemHorizontalPadPx + 2)
+                            .coerceAtMost(maxRowWidthPx)
                     }
-                    val candidateRows = remember(state.candidates, rowWidthUnits, showComments) {
-                        // Only layout measurements omit annotations; selection keeps the original entry.
-                        val all = state.candidates.map { RimeCandidate(it.text, if (showComments) it.comment else "") }
-                        ExpandedCandidatePager.flowRows(all.indices.toList(), all, rowWidthUnits)
-                            .map { row -> row.map { state.candidates[it] } }
+
+                    val sanitizedGroups = remember(
+                        state.candidateGroups, state.candidates, maxRowWidthPx, showComments, candidateTextSize
+                    ) {
+                        val rawGroups = if (state.candidateGroups.isNotEmpty()) {
+                            state.candidateGroups.mapNotNull { group ->
+                                val valid = group.candidates.filter { it.text.isNotBlank() }
+                                if (valid.isEmpty()) null else group.copy(candidates = valid)
+                            }
+                        } else {
+                            val valid = state.candidates.filter { it.text.isNotBlank() }
+                            if (valid.isEmpty()) emptyList() else listOf(CandidateGroup(key = "default", candidates = valid))
+                        }
+                        rawGroups.map { group ->
+                            val rows = ExpandedCandidatePager.packRowsByWidthPx(
+                                indices = group.candidates.indices.toList(),
+                                itemWidthPx = { idx -> measureEntryWidthPx(group.candidates[idx]) },
+                                maxRowWidthPx = maxRowWidthPx,
+                            ).map { row -> row.map { group.candidates[it] } }
+                            group to rows
+                        }
                     }
+                    val hasCandidateContent = sanitizedGroups.any { it.second.isNotEmpty() }
                     LazyColumn(
                         modifier = Modifier.fillMaxSize()
                             .onSizeChanged { viewportHeightPx = it.height }
@@ -406,43 +455,59 @@ private fun CandidatePageContent(
                         flingBehavior = rememberCandidateFlingBehavior(),
                         contentPadding = PaddingValues(vertical = 6.dp)
                     ) {
-                        itemsIndexed(
-                            candidateRows,
-                            // 行号+条目稳定 ID 作 key，避免多个 -1 插件候选碰撞复用同一行。
-                            key = { rowIdx, row -> "$rowIdx:" + row.joinToString("|") { it.id } },
-                            contentType = { _, _ -> "candidateRow" }
-                        ) { _, row ->
-                            // 估算只负责惰性分组；最终按真实文字宽度分配空间，消除列间点击盲区。
-                            FlexRow(Modifier.fillMaxWidth(), horizontalSpacing = 0.dp, verticalSpacing = 0.dp) {
-                                row.forEachIndexed { colIndex, entry ->
-                                    if (colIndex > 0) FlexRowDivider(dividerColor)
-                                    CandidatePageItem(
-                                        entry = entry,
-                                        textSizeSp = candidateTextSize,
-                                        showComment = showComments,
-                                        onClick = { latestCallbacks.onCandidateSelect(entry) },
-                                        onLongClick = { latestCallbacks.onCandidateLongPress?.invoke(entry) },
-                                        textColor = state.textColor,
-                                        modifier = Modifier.testTag(
-                                            if (entry.globalIndex >= 0) "expanded-candidate:${entry.globalIndex}"
-                                            else "expanded-candidate:${entry.id}"
+                        sanitizedGroups.forEachIndexed { groupIdx, (group, groupRows) ->
+                            if (groupIdx > 0 && groupRows.isNotEmpty()) {
+                                item(key = "group-divider:${group.key}:$groupIdx", contentType = "groupDivider") {
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(1.dp)
+                                                .background(dividerColor)
+                                                .testTag("expanded-group-divider:$groupIdx")
                                         )
-                                    )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                    }
+                                }
+                            }
+                            itemsIndexed(
+                                groupRows,
+                                // 行号+组键+条目稳定 ID 作 key，避免多个 -1 条目碰撞复用同一行。
+                                key = { rowIdx, row -> "${group.key}:$rowIdx:" + row.joinToString("|") { it.id } },
+                                contentType = { _, _ -> "candidateRow" }
+                            ) { _, row ->
+                                FlexRow(Modifier.fillMaxWidth(), horizontalSpacing = 0.dp, verticalSpacing = 0.dp) {
+                                    row.forEachIndexed { colIndex, entry ->
+                                        if (colIndex > 0) FlexRowDivider(dividerColor)
+                                        CandidatePageItem(
+                                            entry = entry,
+                                            textSizeSp = candidateTextSize,
+                                            showComment = showComments,
+                                            onClick = { latestCallbacks.onCandidateSelect(entry) },
+                                            onLongClick = { latestCallbacks.onCandidateLongPress?.invoke(entry) },
+                                            textColor = state.textColor,
+                                            modifier = Modifier.testTag(
+                                                if (entry.globalIndex >= 0) "expanded-candidate:${entry.globalIndex}"
+                                                else "expanded-candidate:${entry.id}"
+                                            )
+                                        )
+                                    }
                                 }
                             }
                         }
 
-                        val effectiveAssoc = if (state.associationEntries.isNotEmpty()) {
+                        val effectiveAssoc = (if (state.associationEntries.isNotEmpty()) {
                             state.associationEntries
                         } else {
                             state.associationCandidates.mapIndexed { i, w -> ExpandedAssociationEntry(w, i) }
-                        }
+                        }).filter { it.text.isNotBlank() }
                         if (effectiveAssoc.isNotEmpty()) {
                             // 联想可能先于首批拼音候选到达。它是页脚，不能让列表跟着它移到末尾。
                             item(contentType = "associations") {
                                 Column(modifier = Modifier.fillMaxWidth()) {
                                     // 分隔线只隔开上面的打字候选；纯联想（上屏后展开）时上面没东西，不画这条线。
-                                    if (candidateRows.isNotEmpty()) {
+                                    if (hasCandidateContent) {
                                         Spacer(modifier = Modifier.height(8.dp))
                                         Box(
                                             modifier = Modifier
@@ -566,6 +631,51 @@ private fun CandidatePageContent(
  * 与候选栏共用用户字号；比一整行还长的候选折成多行，全文都能看到（用户 10-23）。
  * 主候选与联想都按真实文字宽度流式排布，余量均分给条目。
  */
+private fun buildCandidatePageAnnotatedText(
+    entry: CandidateEntry,
+    showComment: Boolean,
+    textColor: Color,
+    textSizeSp: Int,
+): androidx.compose.ui.text.AnnotatedString {
+    val displayComment = if (showComment) entry.comment.replace("~", "") else ""
+    return buildAnnotatedString {
+        withStyle(
+            SpanStyle(
+                color = textColor,
+                fontSize = textSizeSp.sp,
+                fontFamily = AppFonts.candidateFontFamily
+            )
+        ) {
+            append(com.kingzcheung.xime.settings.PhraseLineBreaks.shown(entry.text))
+        }
+        if (displayComment.isNotEmpty()) {
+            withStyle(
+                SpanStyle(
+                    color = textColor.copy(alpha = 0.5f),
+                    fontSize = (textSizeSp * ExpandedCandidatePager.COMMENT_SIZE_RATIO).sp,
+                    fontFamily = AppFonts.commentFontFamily
+                )
+            ) {
+                append(" ")
+                append(displayComment)
+            }
+        }
+    }
+}
+
+@Composable
+private fun candidatePageBaseTextStyle(): TextStyle =
+    TextStyle(
+        fontWeight = FontWeight.Normal,
+        lineHeight = 25.sp,
+        platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
+    ).withInputTextLocale()
+
+/**
+ * 候选条目：候选词与拼音注释拼进同一文本（注释用次级色 + 注释字体），
+ * 与候选栏共用用户字号；比一整行还长的候选折成多行，全文都能看到（用户 10-23）。
+ * 主候选与联想都按真实文字宽度流式排布，仅在满行内合理均分余量，不在稀疏行拉出空白。
+ */
 @Composable
 private fun CandidatePageItem(
     entry: CandidateEntry,
@@ -576,31 +686,8 @@ private fun CandidatePageItem(
     showComment: Boolean = false,
     textSizeSp: Int = 18,
 ) {
-    val displayComment = if (showComment) entry.comment.replace("~", "") else ""
-    val annotated = remember(entry.text, displayComment, textColor, textSizeSp) {
-        buildAnnotatedString {
-            withStyle(
-                SpanStyle(
-                    color = textColor,
-                    fontSize = textSizeSp.sp,
-                    fontFamily = AppFonts.candidateFontFamily
-                )
-            ) {
-                append(com.kingzcheung.xime.settings.PhraseLineBreaks.shown(entry.text))
-            }
-            if (displayComment.isNotEmpty()) {
-                withStyle(
-                    SpanStyle(
-                        color = textColor.copy(alpha = 0.5f),
-                        fontSize = (textSizeSp * ExpandedCandidatePager.COMMENT_SIZE_RATIO).sp,
-                        fontFamily = AppFonts.commentFontFamily
-                    )
-                ) {
-                    append(" ")
-                    append(displayComment)
-                }
-            }
-        }
+    val annotated = remember(entry.text, entry.comment, showComment, textColor, textSizeSp) {
+        buildCandidatePageAnnotatedText(entry, showComment, textColor, textSizeSp)
     }
 
     val interactionSource = remember { MutableInteractionSource() }
@@ -622,8 +709,7 @@ private fun CandidatePageItem(
     ) {
         BasicText(
             text = annotated,
-            style = TextStyle(fontWeight = FontWeight.Normal, lineHeight = 25.sp,
-                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)).withInputTextLocale(),
+            style = candidatePageBaseTextStyle(),
         )
     }
 }
@@ -694,15 +780,18 @@ private fun FlexRow(
 
                 // 第二遍：按行测量条目（行内剩余宽度均分拉宽，余数摊给前几项凑满整行）
                 // 与行内条目间竖线（约 60% 行高，居中），每个子项仅 measure 一次
+                val maxStretchPerItemPx = 20.dp.roundToPx()
                 val rowPlacements = mutableListOf<List<Triple<Placeable, Int, Int>>>()
                 val rowHeights = mutableListOf<Int>()
                 rows.forEach { row ->
                     val naturalSum = row.sumOf { naturalWidths[it] } + hSpace * (row.size - 1)
                     val extra = (maxWidth - naturalSum).coerceAtLeast(0)
+                    val fillFullRow = extra <= maxStretchPerItemPx * row.size
                     val per = extra / row.size
-                    val remainder = extra % row.size
+                    val remainder = if (fillFullRow) extra % row.size else 0
+                    val cappedPer = if (fillFullRow) per else minOf(per, maxStretchPerItemPx)
                     val measured = row.mapIndexed { i, itemIdx ->
-                        val w = (naturalWidths[itemIdx] + per + if (i < remainder) 1 else 0)
+                        val w = (naturalWidths[itemIdx] + cappedPer + if (i < remainder) 1 else 0)
                             .coerceAtMost(maxWidth)
                         itemIdx to itemMeasurables[itemIdx].measure(
                             Constraints(

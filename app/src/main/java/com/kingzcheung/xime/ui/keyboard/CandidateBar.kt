@@ -755,6 +755,8 @@ fun CandidateBar(
                 SideEffect { associationsAllFit = allFit }
                 val rowAssociation = if (associationShown < displayAssociation.size)
                     displayAssociation.subList(0, associationShown) else displayAssociation
+                val nonBlankCandidates = displayCandidates.withIndex().filter { it.value.isNotBlank() }
+                val nonBlankAssociations = rowAssociation.withIndex().filter { it.value.isNotBlank() }
                 LazyRow(
                     modifier = Modifier.fillMaxWidth(),
                     state = candidateListState,
@@ -762,7 +764,9 @@ fun CandidateBar(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     overscrollEffect = null,
                 ) {
-                    itemsIndexed(displayCandidates, key = { index, _ -> index }) { index, candidate ->
+                    itemsIndexed(nonBlankCandidates, key = { _, item -> item.index }) { pos, indexedCandidate ->
+                        val index = indexedCandidate.index
+                        val candidate = indexedCandidate.value
                         CandidateItem(
                             text = candidate,
                             index = index,
@@ -790,17 +794,15 @@ fun CandidateBar(
                             correction = if (showComments && state is CandidateBarState.ChineseCandidates)
                                 LocalCorrectedCandidates.current[candidate]?.takeIf { com.kingzcheung.xime.rime.CorrectionMarks.isValidMarks(it) }.orEmpty()
                             else "",
-                            modifier = if (showDividers && index > 0) Modifier.candidateLeadingDivider(itemDividerColor,
+                            modifier = if (showDividers && pos > 0) Modifier.candidateLeadingDivider(itemDividerColor,
                                 4.dp, candidateTextSize.sp) else Modifier,
                             horizontalPadding = candidateItemPadding,
                         )
                     }
 
-                    // 仅当左侧存在打字候选时才需要分隔线；纯联想态（无打字候选）下
+                    // 仅当左侧存在真实打字候选且右侧存在真实联想时才需要分隔线；纯联想态（无打字候选）下
                     // 该竖线会孤悬列表最左缘，属多余元素。
-                    // 注意：分隔线在条件内，联想词 items 必须在条件外——纯联想态
-                    // displayCandidates 为空，若一并包进条件会导致联想词整个不渲染。
-                    if (displayCandidates.isNotEmpty() && displayAssociation.isNotEmpty()) {
+                    if (nonBlankCandidates.isNotEmpty() && nonBlankAssociations.isNotEmpty()) {
                         item(key = "divider") {
                             Box(
                                 modifier = Modifier
@@ -812,7 +814,9 @@ fun CandidateBar(
                         }
                     }
 
-                    itemsIndexed(rowAssociation, key = { index, _ -> "assoc-$index" }) { index, candidate ->
+                    itemsIndexed(nonBlankAssociations, key = { _, item -> "assoc-${item.index}" }) { pos, indexedAssoc ->
+                        val index = indexedAssoc.index
+                        val candidate = indexedAssoc.value
                         val assocState = state as? CandidateBarState.AssociationOnly
                         CandidateItem(
                             text = candidateNumberedText(candidate, index, showNumberLabels && assocState != null),
@@ -831,7 +835,7 @@ fun CandidateBar(
                             modifier = Modifier.testTag("bar-association:$index")
                                 .widthIn(min = 36.dp)
                                 .then(
-                                if (showDividers && index > 0) Modifier.candidateLeadingDivider(itemDividerColor,
+                                if (showDividers && pos > 0) Modifier.candidateLeadingDivider(itemDividerColor,
                                     4.dp, candidateTextSize.sp) else Modifier),
                             horizontalPadding = candidateItemPadding,
                         )
@@ -2399,11 +2403,12 @@ internal fun FixedCandidateStrip(
         val showDividers = candidateDividersShown(itemSpacing, itemPadding)
         val itemDividerColor = candidateDividerColor(visuals.textColor)
         segments.forEach { (segmentIndices, offsetPx) ->
+        val visibleSegmentIndices = segmentIndices.filter { all[it].isNotBlank() }
         val segmentPx = if (offsetPx == 0 && localGap != null) localGap.first else constraints.maxWidth - offsetPx
         Row(Modifier.offset { androidx.compose.ui.unit.IntOffset(offsetPx, 0) }
             .widthIn(max = with(density) { segmentPx.toDp() }).clipToBounds(),
             horizontalArrangement = Arrangement.spacedBy(itemSpacing), verticalAlignment = Alignment.CenterVertically) {
-            segmentIndices.forEachIndexed { position, index ->
+            visibleSegmentIndices.forEachIndexed { position, index ->
                 // 联想按词定身份：按下后联想换了一组，手指松开不选中换上来的那个词（和展开页一样）。
                 androidx.compose.runtime.key(index, if (index < candidates.size) "" else all[index]) {
                 CandidateItem(candidateNumberedText(all[index], index, showNumberLabels && index < candidates.size), index, {
@@ -2543,10 +2548,13 @@ private fun ScrollableCandidateRow(
         flingBehavior = if (longVisible) freeFling else snapFling,
         overscrollEffect = null,
         horizontalArrangement = Arrangement.spacedBy(itemSpacing), verticalAlignment = Alignment.CenterVertically) {
-        items(all.size) { index ->
+        val visibleRowIndices = (0 until all.size).filter { all[it].isNotBlank() }
+        items(visibleRowIndices.size) { rowPos ->
+            val index = visibleRowIndices[rowPos]
             val hidden = index in cutAtEdge
             // 栏边藏起来的候选两边不画竖线，免得竖线孤零零挂在栏边。
-            val divided = showDividers && index > 0 && !hidden && (index - 1) !in cutAtEdge
+            val prevVisibleIndex = visibleRowIndices.getOrNull(rowPos - 1)
+            val divided = showDividers && rowPos > 0 && !hidden && prevVisibleIndex != null && prevVisibleIndex !in cutAtEdge
             val numbered = index < candidates.size
             if (index == focused) DisposableEffect(Unit) { onDispose { onFocusedGone() } }
             // 选中的候选停在栏边被藏起来：选中底色也先不画。

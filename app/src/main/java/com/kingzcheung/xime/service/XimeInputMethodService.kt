@@ -788,6 +788,60 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         }, singleCharacters = { keyboardViewModel.singleCharFilter.value }, initial = initial) { candidates ->
             candidateState.value = candidateState.value.copy(expandedCandidates = candidates, expandedCandidatesLoaded = true)
         }
+        loadSyllableFallbackIfEligible(snapshot, session, schemaId, admission)
+    }
+
+    /**
+     * Independent per-syllable single-character fallback lookup off the UI thread.
+     * Results publish ONLY when U4 revision/snapshot/session/schema remain identical.
+     */
+    private fun loadSyllableFallbackIfEligible(
+        snapshot: CandidateState,
+        session: Long,
+        schemaId: String,
+        admission: Long,
+    ) {
+        if (!snapshot.isComposing || snapshot.inputText.isEmpty() || uiState.value.isAsciiMode) return
+        val profile = uiState.value.inputProfile
+        if (profile.language != com.kingzcheung.xime.settings.InputLanguage.CHINESE ||
+            profile.layout.kind == com.kingzcheung.xime.settings.LayoutKind.T9
+        ) return
+        val compRev = snapshot.compositionRevision
+        val candRev = snapshot.candidateRevision
+        val snapId = snapshot.snapshotId
+        val engRev = snapshot.engineRevision
+        val input = snapshot.inputText
+        val lockedOpt = snapshot.lockedSyllableOption?.takeIf {
+            it.start >= 0 && it.end > it.start && it.end <= input.length
+        }
+        serviceScope.launch {
+            val fallback = withContext(keyProcessingDispatcher) {
+                rimeEngine.querySyllableSingleCharacters(
+                    expectedRevision = engRev,
+                    expectedInput = input,
+                    spanStart = lockedOpt?.start ?: -1,
+                    spanEnd = lockedOpt?.end ?: -1,
+                    syllableId = lockedOpt?.syllableId ?: -1,
+                    compositionRevision = compRev,
+                    candidateRevisionNum = candRev,
+                    snapshotId = snapId,
+                )
+            } ?: return@launch
+            val cur = candidateState.value
+            if (inputReadiness.accepts(admission) &&
+                uiState.value.inputSessionId == session &&
+                uiState.value.currentSchemaId == schemaId &&
+                cur.isComposing &&
+                cur.inputText == input &&
+                cur.engineRevision == engRev &&
+                cur.compositionRevision == compRev &&
+                cur.candidateRevision == candRev &&
+                cur.snapshotId == snapId &&
+                cur.hasSnapshotRevisionParity()
+            ) {
+                candidateState.value = cur.copy(syllableFallback = fallback)
+            }
+        }
     }
 
     /** 硬件键盘在展开态按 DPAD_DOWN/UP：展开页滚动一屏（经事件流驱动 UI） */

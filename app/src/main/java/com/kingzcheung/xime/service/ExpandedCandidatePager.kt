@@ -47,6 +47,7 @@ object ExpandedCandidatePager {
         var current = mutableListOf<Int>()
         var currentUnits = 0f
         for (index in filtered) {
+            if (index !in all.indices || all[index].text.isBlank()) continue
             val itemUnits = estimateItemUnits(all[index])
             val withItem = if (current.isEmpty()) itemUnits else currentUnits + itemUnits
             if (current.isNotEmpty() && withItem > rowWidthUnits) {
@@ -63,6 +64,37 @@ object ExpandedCandidatePager {
     }
 
     /**
+     * Exact pixel-width sequential row packing for measured UI items.
+     * Prevents mismatch between heuristic unit estimates and min touch-target widths,
+     * ensuring a pre-chunked row never overflows into a sparse orphan sub-row.
+     */
+    fun packRowsByWidthPx(
+        indices: List<Int>,
+        itemWidthPx: (Int) -> Int,
+        maxRowWidthPx: Int,
+        horizontalSpacingPx: Int = 0,
+    ): List<List<Int>> {
+        if (indices.isEmpty() || maxRowWidthPx <= 0) return emptyList()
+        val rows = mutableListOf<List<Int>>()
+        var current = mutableListOf<Int>()
+        var currentWidth = 0
+        for (index in indices) {
+            val w = itemWidthPx(index).coerceAtLeast(1)
+            val nextWidth = if (current.isEmpty()) w else currentWidth + horizontalSpacingPx + w
+            if (current.isNotEmpty() && nextWidth > maxRowWidthPx) {
+                rows.add(current)
+                current = mutableListOf(index)
+                currentWidth = w
+            } else {
+                current.add(index)
+                currentWidth = nextWidth
+            }
+        }
+        if (current.isNotEmpty()) rows.add(current)
+        return rows
+    }
+
+    /**
      * 过滤后的全局索引列表。
      * @param singleCharOnly true 时只保留单字候选（筛选单字功能）
      * @param fromIndex 起始偏移：跳过候选栏已显示的前若干个候选，避免展开页重复
@@ -72,8 +104,11 @@ object ExpandedCandidatePager {
         singleCharOnly: Boolean,
         fromIndex: Int = 0,
     ): List<Int> {
-        val filtered = if (!singleCharOnly) all.indices.toList()
-        else all.indices.filter { all[it].text.isSingleCharacter() }
+        val filtered = if (!singleCharOnly) {
+            all.indices.filter { all[it].text.isNotBlank() }
+        } else {
+            all.indices.filter { all[it].text.isNotBlank() && all[it].text.isSingleCharacter() }
+        }
         return filtered.drop(fromIndex.coerceIn(0, filtered.size))
     }
 }

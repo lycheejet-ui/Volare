@@ -1247,9 +1247,10 @@ fun KeyboardView(
             val railExpanded = if (expandedDataMode) {
                 if (singleCharFilter) {
                     cs.expandedCandidates.withIndex()
-                        .mapNotNull { (i, c) -> if (c.text.isSingleCharacter()) i to c else null }
+                        .mapNotNull { (i, c) -> if (c.text.isNotBlank() && c.text.isSingleCharacter()) i to c else null }
                 } else {
-                    cs.expandedCandidates.withIndex().map { it.index to it.value }
+                    cs.expandedCandidates.withIndex()
+                        .mapNotNull { (i, c) -> if (c.text.isNotBlank()) i to c else null }
                 }
             } else {
                 emptyList()
@@ -1609,7 +1610,9 @@ fun KeyboardView(
                         com.kingzcheung.xime.rime.RimeCandidate(txt, cs.candidateComments.getOrElse(idx) { "" })
                     }
                 }
-                val currentEntries = remember(rimeSource, singleCharFilter, visibleBarCandidates, cs.snapshot) {
+                val currentEntries = remember(
+                    rimeSource, singleCharFilter, visibleBarCandidates, cs.snapshot, cs.syllableFallback, cs.lockedSyllableOption
+                ) {
                     val rimeEntries = ExpandedCandidatePager.filterIndices(rimeSource, singleCharFilter).map { gi ->
                         val rc = rimeSource[gi]
                         val snapMatch = cs.snapshot?.items?.firstOrNull { it.engineIndex == gi && it.displayText == rc.text }
@@ -1622,14 +1625,42 @@ fun KeyboardView(
                         )
                     }
                     val remaining = remainingCandidates(rimeEntries, visibleBarCandidates)
+                    val activeFallback = cs.syllableFallback?.takeIf {
+                        it.inputText == cs.inputText &&
+                            (it.revisionToken.compositionRevision == 0L || it.revisionToken.compositionRevision == cs.compositionRevision) &&
+                            it.candidates.isNotEmpty()
+                    }
                     if (singleCharFilter) {
-                        remaining
+                        if (activeFallback == null) {
+                            remaining
+                        } else {
+                            val seenChars = HashSet<String>(visibleBarCandidates.size + activeFallback.candidates.size)
+                            visibleBarCandidates.forEach { seenChars.add(it) }
+                            val rimeByChar = remaining.associateBy { it.text }
+                            val prioritized = activeFallback.candidates.mapNotNull { sc ->
+                                if (!seenChars.add(sc.text)) return@mapNotNull null
+                                val existing = rimeByChar[sc.text]
+                                CandidateEntry(
+                                    text = sc.text,
+                                    comment = existing?.comment?.ifEmpty { sc.comment } ?: sc.comment,
+                                    globalIndex = existing?.globalIndex ?: -1,
+                                    id = "syl:${cs.compositionRevision}:${sc.target.spanStart}-${sc.target.spanEnd}:${sc.target.candidateRank}:${sc.text}",
+                                    unified = existing?.unified,
+                                    syllableFallback = sc.target,
+                                )
+                            }
+                            if (cs.lockedSyllableOption != null) {
+                                prioritized
+                            } else {
+                                prioritized + remaining.filter { seenChars.add(it.text) }
+                            }
+                        }
                     } else {
                         val existingTexts = HashSet<String>(remaining.size + visibleBarCandidates.size)
                         remaining.forEach { existingTexts.add(it.text) }
                         visibleBarCandidates.forEach { existingTexts.add(it) }
                         val extras = cs.snapshot?.items.orEmpty()
-                            .filter { it.engineIndex < 0 && existingTexts.add(it.displayText) }
+                            .filter { it.engineIndex < 0 && it.displayText.isNotBlank() && existingTexts.add(it.displayText) }
                             .map { u ->
                                 CandidateEntry(
                                     text = u.displayText,
@@ -1642,14 +1673,64 @@ fun KeyboardView(
                         remaining + extras
                     }
                 }
-                var lastExpandedFrame by remember(candidatePageOpening, state.inputSessionId, singleCharFilter) {
-                    mutableStateOf(0L to emptyList<CandidateEntry>())
+                val currentGroups = remember(
+                    currentEntries, singleCharFilter, visibleBarCandidates, cs.syllableFallback, cs.inputText, cs.compositionRevision
+                ) {
+                    val activeFallback = cs.syllableFallback?.takeIf {
+                        !singleCharFilter &&
+                            it.inputText == cs.inputText &&
+                            it.spanEnd < cs.inputText.length &&
+                            (it.revisionToken.compositionRevision == 0L || it.revisionToken.compositionRevision == cs.compositionRevision) &&
+                            it.candidates.isNotEmpty()
+                    }
+                    if (activeFallback == null) {
+                        emptyList()
+                    } else {
+                        val seenInBar = HashSet(visibleBarCandidates)
+                        val rimeSingleByChar = currentEntries
+                            .filter { it.text.isSingleCharacter() && it.globalIndex >= 0 }
+                            .associateBy { it.text }
+                        val syllableEntries = activeFallback.candidates.mapNotNull { sc ->
+                            if (sc.text in seenInBar) return@mapNotNull null
+                            val existing = rimeSingleByChar[sc.text]
+                            CandidateEntry(
+                                text = sc.text,
+                                comment = existing?.comment?.ifEmpty { sc.comment } ?: sc.comment,
+                                globalIndex = existing?.globalIndex ?: -1,
+                                id = "syl:${cs.compositionRevision}:${sc.target.spanStart}-${sc.target.spanEnd}:${sc.target.candidateRank}:${sc.text}",
+                                unified = existing?.unified,
+                                syllableFallback = sc.target,
+                            )
+                        }
+                        if (syllableEntries.isEmpty()) {
+                            emptyList()
+                        } else {
+                            val syllableChars = syllableEntries.mapTo(HashSet()) { it.text }
+                            val phraseEntries = currentEntries.filterNot { it.text in syllableChars }
+                            buildList {
+                                if (phraseEntries.isNotEmpty()) {
+                                    add(CandidateGroup(key = "phrases", candidates = phraseEntries))
+                                }
+                                add(
+                                    CandidateGroup(
+                                        key = "syllable:${activeFallback.syllableCode}",
+                                        label = activeFallback.pinyin,
+                                        candidates = syllableEntries,
+                                    )
+                                )
+                            }
+                        }
+                    }
                 }
-                val expandedReady = currentEntries.isNotEmpty()
+                var lastExpandedFrame by remember(candidatePageOpening, state.inputSessionId, singleCharFilter) {
+                    mutableStateOf(Triple(0L, emptyList<CandidateEntry>(), emptyList<CandidateGroup>()))
+                }
+                val expandedReady = currentEntries.isNotEmpty() || currentGroups.isNotEmpty()
                 SideEffect {
-                    if (expandedReady) lastExpandedFrame = cs.engineRevision to currentEntries
+                    if (expandedReady) lastExpandedFrame = Triple(cs.engineRevision, currentEntries, currentGroups)
                 }
                 val expandedEntries = if (expandedReady || cs.candidates.isEmpty()) currentEntries else lastExpandedFrame.second
+                val expandedGroups = if (expandedReady || cs.candidates.isEmpty()) currentGroups else lastExpandedFrame.third
                 val displayedExpandedRevision = if (expandedReady || cs.candidates.isEmpty()) cs.engineRevision else lastExpandedFrame.first
                 val candidateQwerty = remember(configVersion, keyboardState, state.inputProfile,
                     inputPreferences.splitKeyboardEnabled, underlyingPage) {
@@ -1672,12 +1753,18 @@ fun KeyboardView(
                 val barAssociationWords = if (cs.showsTypedEnglishWord)
                     listOf(cs.pendingEnglishText) + cs.associationCandidates else cs.associationCandidates
                 val expandedAssocEntries = if (sentenceEdit != null) emptyList() else {
-                    barAssociationWords.mapIndexed { idx, w -> ExpandedAssociationEntry(w, idx) }.drop(barAssociationCount)
+                    barAssociationWords.mapIndexed { idx, w -> ExpandedAssociationEntry(w, idx) }
+                        .drop(barAssociationCount)
+                        .filter { it.text.isNotBlank() }
                 }
                 CandidatePage(
                     state = CandidatePageState(
-                        candidates = sentenceEdit?.let { sentenceWords.mapIndexed { index, word -> CandidateEntry(word.text, globalIndex = index) } }
-                            ?: expandedEntries,
+                        candidates = sentenceEdit?.let {
+                            sentenceWords.mapIndexedNotNull { index, word ->
+                                if (word.text.isBlank()) null else CandidateEntry(word.text, globalIndex = index)
+                            }
+                        } ?: expandedEntries,
+                        candidateGroups = if (sentenceEdit != null) emptyList() else expandedGroups,
                         engineRevision = displayedExpandedRevision,
                         associationCandidates = expandedAssocEntries.map { it.text },
                         associationEntries = expandedAssocEntries,
