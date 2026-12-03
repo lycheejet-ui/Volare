@@ -637,6 +637,22 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     private var editorRestricted: Boolean = false
     /** 秘密输入框（密码/TYPE_NULL）：英文联想与回删替换的统一禁用线 */
     private var editorSecret: Boolean = false
+    @Volatile private var hardwareKeyDepth: Int = 0
+    @Volatile internal var pendingArchiveCommitAdvance: Int = 0
+    @Volatile internal var pendingArchiveDeleteAdvance: Int = 0
+    @Volatile internal var pendingArchiveOpAtMs: Long = 0L
+
+    internal fun noteArchiveCommitExpected(charLen: Int) {
+        if (charLen <= 0) return
+        pendingArchiveCommitAdvance += charLen
+        pendingArchiveOpAtMs = android.os.SystemClock.uptimeMillis()
+    }
+
+    internal fun noteArchiveDeleteExpected(charLen: Int) {
+        if (charLen <= 0) return
+        pendingArchiveDeleteAdvance += charLen
+        pendingArchiveOpAtMs = android.os.SystemClock.uptimeMillis()
+    }
     private var floatingWinX = 100
     private var floatingWinY = 300
     internal var composeViewRef: View? = null
@@ -1102,6 +1118,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         if (BuildConfig.DEV_TOOLS) EnterProbe.service = java.lang.ref.WeakReference(this)
         com.kingzcheung.xime.stats.TypingStats.init(this)
         com.kingzcheung.xime.touch.PersonalTouchRecorder.initializeAsync(this)
+        com.kingzcheung.xime.archive.LanguageArchiveRecorder.initializeAsync(this)
         com.kingzcheung.xime.ui.keyboard.CursorLineMetrics.requester = cursorLineRequester
         com.kingzcheung.xime.ui.keyboard.ImeHighRefresh.apply = highRefreshVote
         // 键盘开着换到九键（14 键、注音）：补读新方案的词组模型，不等头几键读盘。
@@ -2418,7 +2435,12 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         val isShifted = e.isShiftPressed != capsLetter
         val key = keyCodeToKey(keyCode, isShifted)
         if (key != null) {
-            keyRouter.handleKeyPress(key, isShifted)
+            hardwareKeyDepth++
+            try {
+                keyRouter.handleKeyPress(key, isShifted)
+            } finally {
+                hardwareKeyDepth--
+            }
             return true
         }
         return super.onKeyDown(keyCode, event)
@@ -2667,6 +2689,18 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         loadDarkModePreference()
 
         val editorPresentation = beginEditorField(attribute, restarting)
+        if (!sameField) {
+            com.kingzcheung.xime.archive.LanguageArchiveRecorder.onEditorSessionBoundary(
+                isSensitive = editorSecret || com.kingzcheung.xime.settings.IncognitoState.active,
+                isPreview = settingsPreviewEditor,
+            )
+            pendingArchiveCommitAdvance = 0
+            pendingArchiveDeleteAdvance = 0
+        } else {
+            com.kingzcheung.xime.archive.LanguageArchiveRecorder.setPrivacyBlocked(
+                editorSecret || com.kingzcheung.xime.settings.IncognitoState.active || settingsPreviewEditor
+            )
+        }
         // 新输入框从框架给的初始光标开始记；刚撤掉过定格的编码时光标已变，等宿主报来。密码框、终端不记。
         (currentInputConnection as? TrackedInputConnection)?.memory?.started(
             if (detachedComposition == null) attribute?.initialSelStart ?: -1 else -1,
@@ -2831,6 +2865,9 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         com.kingzcheung.xime.touch.PersonalTouchRecorder.setPrivacyBlocked(
             isSecretEditor() || com.kingzcheung.xime.settings.IncognitoState.active
         )
+        com.kingzcheung.xime.archive.LanguageArchiveRecorder.setPrivacyBlocked(
+            isSecretEditor() || com.kingzcheung.xime.settings.IncognitoState.active || settingsPreviewEditor
+        )
         DictionaryPrefetch.onShow(this, serviceScope, rimeEngine)
         info?.let { updateEnterKeyText(it) }
         softEditorBoundsOnScreen = null
@@ -2896,6 +2933,26 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         if (oldSelStart != newSelStart || oldSelEnd != newSelEnd) {
             deepSeekCoordinator.cancelAll()
+            if (!uiState.value.inputTarget.isInternal && !isSecretEditor() && !settingsPreviewEditor &&
+                !com.kingzcheung.xime.settings.IncognitoState.active && oldSelStart >= 0 && !candidateState.value.isComposing
+            ) {
+                val nowUptime = android.os.SystemClock.uptimeMillis()
+                val recentOp = (nowUptime - pendingArchiveOpAtMs) < 1_000L
+                val delta = newSelStart - oldSelStart
+                when {
+                    recentOp && newSelStart == newSelEnd && delta > 0 && delta <= pendingArchiveCommitAdvance -> {
+                        pendingArchiveCommitAdvance = (pendingArchiveCommitAdvance - delta).coerceAtLeast(0)
+                    }
+                    recentOp && newSelStart == newSelEnd && delta < 0 && (-delta) <= pendingArchiveDeleteAdvance -> {
+                        pendingArchiveDeleteAdvance = (pendingArchiveDeleteAdvance + delta).coerceAtLeast(0)
+                    }
+                    else -> {
+                        pendingArchiveCommitAdvance = 0
+                        pendingArchiveDeleteAdvance = 0
+                        com.kingzcheung.xime.archive.LanguageArchiveRecorder.onCursorMove()
+                    }
+                }
+            }
         }
         // 先对上回执，下面再问光标前文字时才知道记住的那份还算不算数。
         (currentInputConnection as? TrackedInputConnection)?.memory
@@ -3219,6 +3276,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     override fun onFinishInputView(finishingInput: Boolean) {
         deepSeekCoordinator.cancelAll()
         com.kingzcheung.xime.touch.PersonalTouchRecorder.flushAsync()
+        com.kingzcheung.xime.archive.LanguageArchiveRecorder.flushAsync()
         suspendCompositionForScreenOff()
         KeyboardPanelLaunch.previewVisible = false
         DictionaryPrefetch.onHide()
@@ -3669,6 +3727,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     override fun onDestroy() {
         com.kingzcheung.xime.learning.PersonalInputRecorder.flushAsync()
         com.kingzcheung.xime.touch.PersonalTouchRecorder.flushAsync()
+        com.kingzcheung.xime.archive.LanguageArchiveRecorder.flushAsync()
         sessionController.shadowCoordinator.close()
         deepSeekCoordinator.cancelAll()
         ImeServiceLiveness.alive = false
@@ -4142,8 +4201,23 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         val connection = currentInputConnection ?: return TextCommitResult.NO_CONNECTION
         // 数字后面先上的半角 . ,：接着上屏的不是数字就先改成全角 。，；同一个键再点一次只改不加（11-25）。
         if (isPaste) digitSeparatorGuess.reset()
-        else if (digitSeparatorGuess.beforeCommit(connection, delivered, android.os.SystemClock.uptimeMillis()))
+        else if (digitSeparatorGuess.beforeCommit(connection, delivered, android.os.SystemClock.uptimeMillis())) {
+            if (!isSensitive && !isSecretEditor() && !com.kingzcheung.xime.settings.IncognitoState.active && !settingsPreviewEditor) {
+                com.kingzcheung.xime.archive.LanguageArchiveRecorder.onHostDeletion(affectedChars = 1)
+                noteArchiveCommitExpected(delivered.length)
+                com.kingzcheung.xime.archive.LanguageArchiveRecorder.onAcceptedHostCommit(
+                    text = delivered,
+                    commitType = com.kingzcheung.xime.archive.LanguageCommitType.PUNCTUATION,
+                    authorshipOrigin = com.kingzcheung.xime.archive.AuthorshipOrigin.AUTHORED,
+                    inputMode = com.kingzcheung.xime.archive.LanguageArchiveRecorder.resolveInputMode(
+                        uiState.value.isAsciiMode, uiState.value.currentSchemaId,
+                    ),
+                    isPaste = false,
+                    isSensitive = false,
+                )
+            }
             return TextCommitResult.ACCEPTED_HOST
+        }
         val committed = when {
             caret != CommitCaret.NONE -> connection.commitTextWithCaret(delivered, caret)
             // 多行短语一行一行上屏（见 commitPhraseLines）。
@@ -4158,6 +4232,27 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         }
         if (inlineComposition.text != null) inlineComposition.ended()
         if (isSensitive || isSecretEditor()) return TextCommitResult.ACCEPTED_HOST
+        if (!isPaste && !settingsPreviewEditor && !com.kingzcheung.xime.settings.IncognitoState.active) {
+            val hint = com.kingzcheung.xime.archive.LanguageArchiveRecorder.currentCommitHint()
+            val resolvedCommitType = hint?.first
+                ?: com.kingzcheung.xime.archive.LanguageArchiveRecorder.classifyCommitType(
+                    delivered = delivered,
+                    hardwareKey = hardwareKeyDepth > 0,
+                    asciiMode = uiState.value.isAsciiMode,
+                )
+            val resolvedOrigin = hint?.second ?: com.kingzcheung.xime.archive.AuthorshipOrigin.AUTHORED
+            noteArchiveCommitExpected(delivered.length)
+            com.kingzcheung.xime.archive.LanguageArchiveRecorder.onAcceptedHostCommit(
+                text = delivered,
+                commitType = resolvedCommitType,
+                authorshipOrigin = resolvedOrigin,
+                inputMode = com.kingzcheung.xime.archive.LanguageArchiveRecorder.resolveInputMode(
+                    uiState.value.isAsciiMode, uiState.value.currentSchemaId,
+                ),
+                isPaste = false,
+                isSensitive = false,
+            )
+        }
         typingStatsSource().let { source ->
             com.kingzcheung.xime.stats.TypingStats.onCommit(delivered, isPaste, source, softKeyboard = true,
                 combo = typingStatsCombo(source, true))
@@ -4251,13 +4346,25 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
      */
     internal fun deleteBeforeComposition() {
         if (uiState.value.inputTarget.isInternal) return
-        currentInputConnection?.deleteSurroundingTextInCodePoints(1, 0)
+        if (currentInputConnection?.deleteSurroundingTextInCodePoints(1, 0) == true &&
+            !isSecretEditor() && !settingsPreviewEditor && !com.kingzcheung.xime.settings.IncognitoState.active
+        ) {
+            noteArchiveDeleteExpected(1)
+            com.kingzcheung.xime.archive.LanguageArchiveRecorder.onHostDeletion(affectedChars = 1)
+        }
     }
 
     /** 退格：开着「输入成对符号」且光标夹在一对空符号中间时两边一起删，否则照常发退格键。 */
     internal fun sendDeleteKey() {
-        if (SettingsPreferences.isPairedSymbolsEnabled(this) && !isTerminalEditor() && deleteEmptyPairAroundCursor()) return
-        sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+        val paired = SettingsPreferences.isPairedSymbolsEnabled(this) && !isTerminalEditor() && deleteEmptyPairAroundCursor()
+        if (!paired) sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+        if (!uiState.value.inputTarget.isInternal && !isSecretEditor() && !settingsPreviewEditor &&
+            !com.kingzcheung.xime.settings.IncognitoState.active
+        ) {
+            val count = if (paired) 2 else 1
+            noteArchiveDeleteExpected(count)
+            com.kingzcheung.xime.archive.LanguageArchiveRecorder.onHostDeletion(affectedChars = count)
+        }
     }
 
     internal fun deleteKaomojiBeforeCursor(picked: String?): String? {
@@ -4294,6 +4401,10 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         }.getOrNull() ?: return null
         predictionManager.invalidatePendingPredictions()
         candidateState.value = candidateState.value.copy(associationCandidates = emptyList())
+        if (!isSecretEditor() && !settingsPreviewEditor && !com.kingzcheung.xime.settings.IncognitoState.active) {
+            noteArchiveDeleteExpected(deleted.length)
+            com.kingzcheung.xime.archive.LanguageArchiveRecorder.onHostDeletion(affectedChars = deleted.length)
+        }
         return deleted
     }
 

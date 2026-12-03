@@ -266,7 +266,25 @@ internal class ImeKeyRouter(
             now = android.os.SystemClock.uptimeMillis())
         when (plan) {
             is EnterKeyAction.EditorAction -> ic.performEditorAction(plan.action)
-            EnterKeyAction.Newline -> ic.commitText("\n", 1)
+            EnterKeyAction.Newline -> {
+                if (ic.commitText("\n", 1) &&
+                    !service.uiState.value.inputTarget.isInternal &&
+                    !service.isSecretEditor() &&
+                    !com.kingzcheung.xime.settings.IncognitoState.active
+                ) {
+                    service.noteArchiveCommitExpected(1)
+                    com.kingzcheung.xime.archive.LanguageArchiveRecorder.onAcceptedHostCommit(
+                        text = "\n",
+                        commitType = com.kingzcheung.xime.archive.LanguageCommitType.PUNCTUATION,
+                        authorshipOrigin = com.kingzcheung.xime.archive.AuthorshipOrigin.AUTHORED,
+                        inputMode = com.kingzcheung.xime.archive.LanguageArchiveRecorder.resolveInputMode(
+                            service.uiState.value.isAsciiMode, service.uiState.value.currentSchemaId,
+                        ),
+                        isPaste = false,
+                        isSensitive = false,
+                    )
+                }
+            }
             EnterKeyAction.EnterKey -> service.sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
             EnterKeyAction.CtrlEnterKey -> com.kingzcheung.xime.keyboard.CtrlShortcuts.enterKeyEvents(
                 android.os.SystemClock.uptimeMillis()).forEach(ic::sendKeyEvent)
@@ -371,6 +389,25 @@ internal class ImeKeyRouter(
             return@withEditor true
         }
         val committed = service.currentInputConnection?.commitText(literal, 1) == true
+        if (committed && !service.isSecretEditor() && !com.kingzcheung.xime.settings.IncognitoState.active &&
+            !service.editorInputPolicy.field.scoped
+        ) {
+            service.noteArchiveCommitExpected(literal.length)
+            com.kingzcheung.xime.archive.LanguageArchiveRecorder.onAcceptedHostCommit(
+                text = literal,
+                commitType = com.kingzcheung.xime.archive.LanguageArchiveRecorder.classifyCommitType(
+                    delivered = literal,
+                    hardwareKey = false,
+                    asciiMode = service.uiState.value.isAsciiMode,
+                ),
+                authorshipOrigin = com.kingzcheung.xime.archive.AuthorshipOrigin.AUTHORED,
+                inputMode = com.kingzcheung.xime.archive.LanguageArchiveRecorder.resolveInputMode(
+                    service.uiState.value.isAsciiMode, service.uiState.value.currentSchemaId,
+                ),
+                isPaste = false,
+                isSensitive = false,
+            )
+        }
         // 邮箱框里打 @ 和后面的字：给对得上的邮箱后缀（默认开）。
         if (committed && service.editorInputPolicy.field.kind == EditorFieldPolicy.Kind.ADDRESS) offerEmailSuffixes()
         committed
@@ -1494,7 +1531,17 @@ internal class ImeKeyRouter(
                                 }.getOrNull()
                                 before == pendingEnglish && ic.deleteSurroundingText(pendingEnglish.length, 0)
                             }
-                            if (removed) service.lastClearedText = pendingEnglish
+                            if (removed) {
+                                service.lastClearedText = pendingEnglish
+                                if (!service.uiState.value.inputTarget.isInternal && !service.isSecretEditor() &&
+                                    !com.kingzcheung.xime.settings.IncognitoState.active
+                                ) {
+                                    service.noteArchiveDeleteExpected(pendingEnglish.length)
+                                    com.kingzcheung.xime.archive.LanguageArchiveRecorder.onHostDeletion(
+                                        affectedChars = pendingEnglish.length,
+                                    )
+                                }
+                            }
                         } else {
                             // 撤回重放用 inputText（原始键入串）：preeditText 现为带回显分隔符的
                             // 展示串（如 ni'hao），上屏必须无分隔符版本。T9 时 inputText 为合成显示态，
@@ -1535,7 +1582,16 @@ internal class ImeKeyRouter(
                                 service.lastClearedDocument = ic.clearDocument(document, limit,
                                     stillCurrent = { service.editorConnection() === ic }, beforeOnly = beforeOnly)
                             }
-                            if (service.lastClearedDocument == null) service.lastClearedText = composedText
+                            if (service.lastClearedDocument == null) {
+                                service.lastClearedText = composedText
+                            } else if (!service.uiState.value.inputTarget.isInternal && !service.isSecretEditor() &&
+                                !com.kingzcheung.xime.settings.IncognitoState.active
+                            ) {
+                                com.kingzcheung.xime.archive.LanguageArchiveRecorder.onHostDeletion(
+                                    affectedChars = null,
+                                    isClearAll = true,
+                                )
+                            }
                         }
                         rejected?.let(::unlearnRejectedCommit)
                     }
@@ -1841,6 +1897,12 @@ internal class ImeKeyRouter(
                             )
                             if (replaced) {
                                 ic!!.deleteSurroundingText(1, 0)
+                                if (!service.uiState.value.inputTarget.isInternal && !service.isSecretEditor() &&
+                                    !com.kingzcheung.xime.settings.IncognitoState.active
+                                ) {
+                                    service.noteArchiveDeleteExpected(1)
+                                    com.kingzcheung.xime.archive.LanguageArchiveRecorder.onHostDeletion(affectedChars = 1)
+                                }
                                 service.commitText(DoubleSpacePeriod.periodForMode(state.isAsciiMode))
                                 lastLiteralSpaceAtMs = 0L
                             } else {
@@ -2590,6 +2652,12 @@ internal class ImeKeyRouter(
                     withEditor {
                         if (owner != service.uiState.value.inputSessionId) return@withEditor
                         service.sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+                        if (!service.uiState.value.inputTarget.isInternal && !service.isSecretEditor() &&
+                            !com.kingzcheung.xime.settings.IncognitoState.active
+                        ) {
+                            service.noteArchiveDeleteExpected(1)
+                            com.kingzcheung.xime.archive.LanguageArchiveRecorder.onHostDeletion(affectedChars = 1)
+                        }
                         service.candidateState.value = service.candidateState.value.copy(
                             pendingEnglishText = newPending,
                             candidates = emptyList(),
@@ -2613,6 +2681,12 @@ internal class ImeKeyRouter(
                     withEditor {
                         if (owner != service.uiState.value.inputSessionId) return@withEditor
                         service.sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+                        if (!service.uiState.value.inputTarget.isInternal && !service.isSecretEditor() &&
+                            !com.kingzcheung.xime.settings.IncognitoState.active
+                        ) {
+                            service.noteArchiveDeleteExpected(1)
+                            com.kingzcheung.xime.archive.LanguageArchiveRecorder.onHostDeletion(affectedChars = 1)
+                        }
                         service.candidateState.value = service.candidateState.value.copy(
                             pendingEnglishText = "",
                             candidates = emptyList(),
@@ -3353,10 +3427,15 @@ internal class ImeKeyRouter(
         return stamped.deliver(
             submit = { text -> withEditor {
                 val previousText = service.predictionManager.lastCommittedText
-                val firstOutcome = if (stamped.isPrivate) {
-                    service.submitPrivateText(text, stamped.caret)
-                } else {
-                    service.submitText(text, stamped.caret)
+                val firstOutcome = com.kingzcheung.xime.archive.LanguageArchiveRecorder.withCommitHint(
+                    com.kingzcheung.xime.archive.LanguageCommitType.CANDIDATE_SELECTION,
+                    com.kingzcheung.xime.archive.AuthorshipOrigin.AUTHORED,
+                ) {
+                    if (stamped.isPrivate) {
+                        service.submitPrivateText(text, stamped.caret)
+                    } else {
+                        service.submitText(text, stamped.caret)
+                    }
                 }
                 val outcome = if (firstOutcome == TextCommitResult.REJECTED && stamped.retryCount == 0 && service.currentInputConnection != null) {
                     service.recoverAndRetryCommit(text, stamped.caret, stamped.isPrivate)

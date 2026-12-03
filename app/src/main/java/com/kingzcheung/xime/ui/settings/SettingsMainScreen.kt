@@ -409,6 +409,18 @@ fun SettingsMainContent(
                         onClick = { onNavigateToRoute(SettingsRoutes.PersonalTouchModel) },
                         showArrow = true
                     )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 56.dp),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+                    SettingsItem(
+                        icon = Icons.AutoMirrored.TwoTone.MenuBook,
+                        title = "个人语言档案", searchKey = "个人语言档案",
+                        subtitle = "默认关闭 · 本机加密保存写作历史 · 支持 AI 导出与口令备份",
+                        onClick = { onNavigateToRoute(SettingsRoutes.PersonalLanguageArchive) },
+                        showArrow = true
+                    )
                 })
             }
 

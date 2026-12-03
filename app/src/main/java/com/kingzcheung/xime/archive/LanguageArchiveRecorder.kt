@@ -1,0 +1,716 @@
+package com.kingzcheung.xime.archive
+
+import android.content.Context
+import androidx.annotation.VisibleForTesting
+import com.kingzcheung.xime.settings.IncognitoState
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.io.InputStream
+import java.io.OutputStream
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * 个人语言档案采集、防阻塞加密追加写与会话组装中枢。
+ *
+ * 严格约束：
+ * - 主输入路径零磁盘 I/O、零加密、零 JSON 序列化、零大锁、零候选栏阻塞；
+ * - 默认记录状态为 STOPPED，必须由用户显式同意开启；状态持久化并在重启后保留；
+ * - 遇到密码框、敏感输入框、无痕模式、`IME_FLAG_NO_PERSONALIZED_LEARNING` 立即阻断采集；
+ * - 绝不向 Logcat 或普通日志打印用户原文。
+ */
+object LanguageArchiveRecorder {
+
+    private sealed interface WorkerEvent {
+        data class InitLoad(val context: Context) : WorkerEvent
+        data class AppendRecord(val record: LanguageArchiveLogRecord) : WorkerEvent
+        data class SetRecordingState(
+            val context: Context,
+            val targetState: ArchiveRecordingState,
+        ) : WorkerEvent
+        data class Flush(val context: Context) : WorkerEvent
+        data class DeleteSessions(val context: Context, val sessionIds: Set<String>, val latch: CountDownLatch) : WorkerEvent
+        data class DeleteDateRange(val context: Context, val startDate: String, val endDate: String, val latch: CountDownLatch) : WorkerEvent
+        data class ResetStats(val context: Context, val latch: CountDownLatch) : WorkerEvent
+        data class DeleteAll(val context: Context, val latch: CountDownLatch) : WorkerEvent
+        data class ImportMergeBackup(
+            val context: Context,
+            val passphrase: CharArray,
+            val input: InputStream,
+            val latch: CountDownLatch,
+            val onResult: (Result<ArchiveBackupImportResult>) -> Unit,
+        ) : WorkerEvent
+        data class SnapshotRead(
+            val onReady: (AssembledArchive, ArchivePersistedMeta) -> Unit,
+            val latch: CountDownLatch,
+        ) : WorkerEvent
+        data class Barrier(val latch: CountDownLatch) : WorkerEvent
+    }
+
+    private const val QUEUE_CAPACITY = 1024
+    private const val FLUSH_BATCH_THRESHOLD = 16
+
+    private val queue = ArrayBlockingQueue<WorkerEvent>(QUEUE_CAPACITY)
+    private val workerStarted = AtomicBoolean(false)
+    private val initDispatched = AtomicBoolean(false)
+
+    @Volatile private var appContextRef: Context? = null
+    @Volatile var recordingState: ArchiveRecordingState = ArchiveRecordingState.STOPPED
+        private set
+    @Volatile var privacyBlocked: Boolean = false
+        private set
+    @Volatile private var previewBlocked: Boolean = false
+    @Volatile private var activeEditorToken: String = LanguageSessionAssembler.newPseudonymousId("ed")
+
+    val commitHintTls = ThreadLocal<Pair<LanguageCommitType, AuthorshipOrigin>?>()
+
+    inline fun <T> withCommitHint(
+        type: LanguageCommitType,
+        origin: AuthorshipOrigin = AuthorshipOrigin.AUTHORED,
+        block: () -> T,
+    ): T {
+        val prev = commitHintTls.get()
+        commitHintTls.set(type to origin)
+        return try {
+            block()
+        } finally {
+            if (prev == null) commitHintTls.remove() else commitHintTls.set(prev)
+        }
+    }
+
+    fun currentCommitHint(): Pair<LanguageCommitType, AuthorshipOrigin>? = commitHintTls.get()
+
+    fun resolveInputMode(isAsciiMode: Boolean, currentSchemaId: String?): String =
+        if (isAsciiMode) "english" else currentSchemaId.orEmpty().ifBlank { "default" }
+
+    fun classifyCommitType(
+        delivered: String,
+        hardwareKey: Boolean,
+        asciiMode: Boolean,
+    ): LanguageCommitType {
+        if (hardwareKey) return LanguageCommitType.HARDWARE_INPUT
+        if (delivered.isEmpty()) return LanguageCommitType.OTHER
+        val allPunctOrSpace = delivered.all {
+            it.isWhitespace() || Character.getType(it) in intArrayOf(
+                Character.CONNECTOR_PUNCTUATION.toInt(),
+                Character.DASH_PUNCTUATION.toInt(),
+                Character.START_PUNCTUATION.toInt(),
+                Character.END_PUNCTUATION.toInt(),
+                Character.INITIAL_QUOTE_PUNCTUATION.toInt(),
+                Character.FINAL_QUOTE_PUNCTUATION.toInt(),
+                Character.OTHER_PUNCTUATION.toInt(),
+            )
+        }
+        if (allPunctOrSpace) return LanguageCommitType.PUNCTUATION
+        val allDigitsOrSymbols = delivered.all { !it.isLetter() && !it.isWhitespace() }
+        if (allDigitsOrSymbols) return LanguageCommitType.SYMBOL_TEXT
+        if (asciiMode && delivered.any { it in 'a'..'z' || it in 'A'..'Z' }) {
+            return LanguageCommitType.ENGLISH_TEXT
+        }
+        return LanguageCommitType.DIRECT_COMMIT
+    }
+
+    val metrics = LanguageArchiveMetrics()
+
+    private val _uiSummary = MutableStateFlow(LanguageArchiveUiSummary())
+    val uiSummary: StateFlow<LanguageArchiveUiSummary> = _uiSummary.asStateFlow()
+
+    // 仅由后台单线程读写
+    private val workerRecords = ArrayList<LanguageArchiveLogRecord>()
+    private val workerPendingFlush = ArrayList<LanguageArchiveLogRecord>()
+    private var workerMeta = ArchivePersistedMeta()
+    private var workerCorruptedSkipped: Long = 0L
+    private var workerAssembled = AssembledArchive(emptyList(), emptyList(), LanguageArchiveStats())
+
+    private fun ensureWorkerStarted() {
+        if (!workerStarted.compareAndSet(false, true)) return
+        val thread = Thread({
+            while (true) {
+                try {
+                    val ev = queue.take()
+                    processEvent(ev)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    return@Thread
+                } catch (_: Throwable) {
+                    // 防御性兜底：后台工作异常不得弄垮输入法主进程
+                }
+            }
+        }, "Volare-LanguageArchive-Worker").apply {
+            isDaemon = true
+            priority = Thread.MIN_PRIORITY + 1
+        }
+        thread.start()
+    }
+
+    fun initializeAsync(context: Context) {
+        val app = context.applicationContext ?: context
+        appContextRef = app
+        ensureWorkerStarted()
+        if (initDispatched.compareAndSet(false, true)) {
+            offerBounded(WorkerEvent.InitLoad(app))
+        }
+    }
+
+    fun setPrivacyBlocked(blocked: Boolean) {
+        privacyBlocked = blocked
+    }
+
+    fun onEditorSessionBoundary(isSensitive: Boolean, isPreview: Boolean) {
+        privacyBlocked = isSensitive
+        previewBlocked = isPreview
+        activeEditorToken = LanguageSessionAssembler.newPseudonymousId("ed")
+        if (recordingState != ArchiveRecordingState.RECORDING || isSensitive || isPreview || IncognitoState.active) {
+            return
+        }
+        val now = System.currentTimeMillis()
+        enqueueRecord(
+            ArchiveRecordKind.SESSION_BOUNDARY,
+            nowMs = now,
+            editorToken = activeEditorToken,
+        )
+    }
+
+    /**
+     * 授权文本上屏后的唯一采集入口：主线程调用，O(1) 构造不可变记录并投递有界队列。
+     */
+    fun onAcceptedHostCommit(
+        text: String,
+        commitType: LanguageCommitType,
+        authorshipOrigin: AuthorshipOrigin,
+        inputMode: String,
+        isPaste: Boolean = false,
+        isSensitive: Boolean = false,
+        nowMs: Long = System.currentTimeMillis(),
+    ) {
+        val t0 = System.nanoTime()
+        if (text.isEmpty() || isPaste || isSensitive || privacyBlocked || previewBlocked || IncognitoState.active) {
+            if (isSensitive || privacyBlocked || IncognitoState.active) {
+                metrics.excludedSensitiveEvents.incrementAndGet()
+            }
+            return
+        }
+        if (recordingState != ArchiveRecordingState.RECORDING) return
+        ensureWorkerStarted()
+        enqueueRecord(
+            kind = ArchiveRecordKind.COMMIT,
+            nowMs = nowMs,
+            editorToken = activeEditorToken,
+            text = text,
+            commitType = commitType,
+            authorshipOrigin = authorshipOrigin,
+            inputMode = inputMode,
+        )
+        val t1 = System.nanoTime()
+        metrics.commitCaptureLatency.recordNanos(t1 - t0)
+    }
+
+    fun onHostDeletion(
+        affectedChars: Int? = null,
+        isClearAll: Boolean = false,
+        nowMs: Long = System.currentTimeMillis(),
+    ) {
+        if (recordingState != ArchiveRecordingState.RECORDING) return
+        if (privacyBlocked || previewBlocked || IncognitoState.active) return
+        ensureWorkerStarted()
+        enqueueRecord(
+            kind = ArchiveRecordKind.DELETE_META,
+            nowMs = nowMs,
+            editorToken = activeEditorToken,
+            affectedChars = affectedChars,
+            isClearAll = isClearAll,
+        )
+    }
+
+    fun onCursorMove(nowMs: Long = System.currentTimeMillis()) {
+        if (recordingState != ArchiveRecordingState.RECORDING) return
+        if (privacyBlocked || previewBlocked || IncognitoState.active) return
+        ensureWorkerStarted()
+        enqueueRecord(
+            kind = ArchiveRecordKind.CURSOR_MOVE_META,
+            nowMs = nowMs,
+            editorToken = activeEditorToken,
+        )
+    }
+
+    fun startRecording(context: Context) {
+        val app = context.applicationContext ?: context
+        appContextRef = app
+        ensureWorkerStarted()
+        recordingState = ArchiveRecordingState.RECORDING
+        offerBounded(WorkerEvent.SetRecordingState(app, ArchiveRecordingState.RECORDING))
+    }
+
+    fun pauseRecording(context: Context) {
+        val app = context.applicationContext ?: context
+        appContextRef = app
+        ensureWorkerStarted()
+        recordingState = ArchiveRecordingState.PAUSED
+        offerBounded(WorkerEvent.SetRecordingState(app, ArchiveRecordingState.PAUSED))
+    }
+
+    fun resumeRecording(context: Context) {
+        startRecording(context)
+    }
+
+    fun stopRecording(context: Context) {
+        val app = context.applicationContext ?: context
+        appContextRef = app
+        ensureWorkerStarted()
+        recordingState = ArchiveRecordingState.STOPPED
+        offerBounded(WorkerEvent.SetRecordingState(app, ArchiveRecordingState.STOPPED))
+    }
+
+    fun flushAsync() {
+        val app = appContextRef ?: return
+        if (!workerStarted.get()) return
+        offerBounded(WorkerEvent.Flush(app))
+    }
+
+    fun deleteSessions(context: Context, sessionIds: Set<String>, onDone: (() -> Unit)? = null) {
+        if (sessionIds.isEmpty()) {
+            onDone?.invoke()
+            return
+        }
+        val app = context.applicationContext ?: context
+        appContextRef = app
+        ensureWorkerStarted()
+        val latch = CountDownLatch(1)
+        if (offerBounded(WorkerEvent.DeleteSessions(app, sessionIds, latch))) {
+            latch.await(5, TimeUnit.SECONDS)
+        }
+        onDone?.invoke()
+    }
+
+    fun deleteDateRange(context: Context, startDate: String, endDate: String, onDone: (() -> Unit)? = null) {
+        val app = context.applicationContext ?: context
+        appContextRef = app
+        ensureWorkerStarted()
+        val latch = CountDownLatch(1)
+        if (offerBounded(WorkerEvent.DeleteDateRange(app, startDate, endDate, latch))) {
+            latch.await(5, TimeUnit.SECONDS)
+        }
+        onDone?.invoke()
+    }
+
+    fun resetStatistics(context: Context, onDone: (() -> Unit)? = null) {
+        val app = context.applicationContext ?: context
+        appContextRef = app
+        ensureWorkerStarted()
+        val latch = CountDownLatch(1)
+        if (offerBounded(WorkerEvent.ResetStats(app, latch))) {
+            latch.await(5, TimeUnit.SECONDS)
+        }
+        onDone?.invoke()
+    }
+
+    fun deleteAll(context: Context, onDone: (() -> Unit)? = null) {
+        val app = context.applicationContext ?: context
+        appContextRef = app
+        ensureWorkerStarted()
+        recordingState = ArchiveRecordingState.STOPPED
+        val latch = CountDownLatch(1)
+        if (offerBounded(WorkerEvent.DeleteAll(app, latch))) {
+            latch.await(5, TimeUnit.SECONDS)
+        }
+        metrics.reset()
+        onDone?.invoke()
+    }
+
+    fun previewExport(
+        context: Context,
+        filter: ArchiveExportFilter,
+        maxPartBytes: Long = LanguageArchiveExporter.DEFAULT_MAX_PART_BYTES,
+        maxPartEvents: Int = LanguageArchiveExporter.DEFAULT_MAX_PART_EVENTS,
+    ): ArchiveExportPreview {
+        val (assembled, _) = captureSnapshotSync(context)
+        return LanguageArchiveExporter.previewExport(
+            sessions = assembled.sessions,
+            filter = filter,
+            maxPartBytes = maxPartBytes,
+            maxPartEvents = maxPartEvents,
+        )
+    }
+
+    fun exportToStream(
+        context: Context,
+        filter: ArchiveExportFilter,
+        format: ArchiveExportFormat,
+        output: OutputStream,
+        appVersionName: String,
+        appVersionCode: Int,
+        maxPartBytes: Long = LanguageArchiveExporter.DEFAULT_MAX_PART_BYTES,
+        maxPartEvents: Int = LanguageArchiveExporter.DEFAULT_MAX_PART_EVENTS,
+    ): ArchiveExportManifest {
+        val (assembled, _) = captureSnapshotSync(context)
+        return LanguageArchiveExporter.exportToStream(
+            sessions = assembled.sessions,
+            filter = filter,
+            format = format,
+            output = output,
+            appVersionName = appVersionName,
+            appVersionCode = appVersionCode,
+            maxPartBytes = maxPartBytes,
+            maxPartEvents = maxPartEvents,
+        )
+    }
+
+    fun exportEncryptedBackupToStream(
+        context: Context,
+        passphrase: CharArray,
+        output: OutputStream,
+    ): Int {
+        val (assembled, meta) = captureSnapshotSync(context)
+        // 直接从受保护后台快照读取原始记录以保留删除/光标元数据
+        val loaded = readRawRecordsSync(context)
+        return LanguageArchiveStore.exportEncryptedBackup(
+            passphrase = passphrase,
+            records = if (loaded.isNotEmpty()) loaded else assembled.annotatedEvents.map {
+                LanguageArchiveLogRecord(
+                    schemaVersion = it.schemaVersion,
+                    kind = ArchiveRecordKind.COMMIT,
+                    eventId = it.eventId,
+                    sequence = it.sequence,
+                    timestampMs = it.timestampMs,
+                    localMinuteIso = it.localMinuteIso,
+                    localDate = it.localDate,
+                    editorSessionToken = "",
+                    text = it.text,
+                    commitType = it.commitType,
+                    authorshipOrigin = it.authorshipOrigin,
+                    inputMode = it.inputMode,
+                )
+            },
+            meta = meta,
+            output = output,
+        )
+    }
+
+    fun importEncryptedBackupFromStream(
+        context: Context,
+        passphrase: CharArray,
+        input: InputStream,
+    ): ArchiveBackupImportResult {
+        val app = context.applicationContext ?: context
+        appContextRef = app
+        ensureWorkerStarted()
+        var result: Result<ArchiveBackupImportResult> = Result.failure(IllegalStateException("Import timed out"))
+        val latch = CountDownLatch(1)
+        if (offerBounded(
+                WorkerEvent.ImportMergeBackup(
+                    context = app,
+                    passphrase = passphrase,
+                    input = input,
+                    latch = latch,
+                    onResult = { result = it },
+                ),
+            )
+        ) {
+            latch.await(15, TimeUnit.SECONDS)
+        }
+        return result.getOrThrow()
+    }
+
+    @VisibleForTesting
+    internal fun awaitIdleForTest(timeoutMs: Long = 5_000L): Boolean {
+        if (!workerStarted.get()) return true
+        val latch = CountDownLatch(1)
+        if (!queue.offer(WorkerEvent.Barrier(latch), timeoutMs, TimeUnit.MILLISECONDS)) return false
+        return latch.await(timeoutMs, TimeUnit.MILLISECONDS)
+    }
+
+    @VisibleForTesting
+    internal fun resetForTest(context: Context) {
+        val app = context.applicationContext ?: context
+        deleteAll(app)
+        awaitIdleForTest()
+        initDispatched.set(false)
+        privacyBlocked = false
+        previewBlocked = false
+        recordingState = ArchiveRecordingState.STOPPED
+        activeEditorToken = LanguageSessionAssembler.newPseudonymousId("ed")
+        metrics.reset()
+    }
+
+    private fun enqueueRecord(
+        kind: ArchiveRecordKind,
+        nowMs: Long,
+        editorToken: String,
+        text: String = "",
+        commitType: LanguageCommitType = LanguageCommitType.OTHER,
+        authorshipOrigin: AuthorshipOrigin = AuthorshipOrigin.UNKNOWN,
+        inputMode: String = "",
+        affectedChars: Int? = null,
+        isClearAll: Boolean = false,
+    ) {
+        val rec = LanguageArchiveLogRecord(
+            schemaVersion = ArchiveSchema.CURRENT_VERSION,
+            kind = kind,
+            eventId = LanguageSessionAssembler.newPseudonymousId("ev"),
+            sequence = 0L, // 由单后台写入线程分配严格单调序号
+            timestampMs = nowMs,
+            localMinuteIso = LanguageSessionAssembler.formatLocalMinuteIso(nowMs),
+            localDate = LanguageSessionAssembler.formatLocalDate(nowMs),
+            editorSessionToken = editorToken,
+            text = text,
+            commitType = commitType,
+            authorshipOrigin = authorshipOrigin,
+            inputMode = inputMode,
+            affectedChars = affectedChars,
+            isClearAll = isClearAll,
+        )
+        metrics.enqueuedEvents.incrementAndGet()
+        offerBounded(WorkerEvent.AppendRecord(rec))
+    }
+
+    private fun offerBounded(event: WorkerEvent): Boolean {
+        val offered = queue.offer(event)
+        if (!offered) {
+            metrics.droppedEvents.incrementAndGet()
+        } else {
+            metrics.observeQueueDepth(queue.size)
+        }
+        return offered
+    }
+
+    private fun captureSnapshotSync(context: Context): Pair<AssembledArchive, ArchivePersistedMeta> {
+        val app = context.applicationContext ?: context
+        appContextRef = app
+        ensureWorkerStarted()
+        if (initDispatched.compareAndSet(false, true)) {
+            offerBounded(WorkerEvent.InitLoad(app))
+        }
+        var outAssembled = AssembledArchive(emptyList(), emptyList(), LanguageArchiveStats())
+        var outMeta = ArchivePersistedMeta()
+        val latch = CountDownLatch(1)
+        if (offerBounded(
+                WorkerEvent.SnapshotRead(
+                    onReady = { a, m ->
+                        outAssembled = a
+                        outMeta = m
+                    },
+                    latch = latch,
+                ),
+            )
+        ) {
+            latch.await(5, TimeUnit.SECONDS)
+        }
+        return outAssembled to outMeta
+    }
+
+    private fun readRawRecordsSync(context: Context): List<LanguageArchiveLogRecord> {
+        val app = context.applicationContext ?: context
+        ensureWorkerStarted()
+        awaitIdleForTest()
+        val loaded = LanguageArchiveStore.loadAll(app)
+        return loaded.records
+    }
+
+    private fun processEvent(ev: WorkerEvent) {
+        when (ev) {
+            is WorkerEvent.InitLoad -> {
+                val loaded = LanguageArchiveStore.loadAll(ev.context)
+                workerMeta = loaded.meta
+                workerCorruptedSkipped = loaded.corruptedFramesSkipped
+                recordingState = loaded.meta.recordingState
+                workerRecords.clear()
+                workerRecords.addAll(loaded.records)
+                workerPendingFlush.clear()
+                reassembleAndPublish(ev.context)
+            }
+
+            is WorkerEvent.SetRecordingState -> {
+                if (workerRecords.isEmpty() && workerMeta.nextSequence == 1L) {
+                    val loaded = LanguageArchiveStore.loadAll(ev.context)
+                    workerMeta = loaded.meta
+                    workerRecords.addAll(loaded.records)
+                }
+                val now = System.currentTimeMillis()
+                val startAt = if (ev.targetState == ArchiveRecordingState.RECORDING && workerMeta.recordingStartedAtMs == 0L) {
+                    now
+                } else {
+                    workerMeta.recordingStartedAtMs
+                }
+                val startDate = if (ev.targetState == ArchiveRecordingState.RECORDING && workerMeta.recordingStartedDate == null) {
+                    LanguageSessionAssembler.formatLocalDate(now)
+                } else {
+                    workerMeta.recordingStartedDate
+                }
+                workerMeta = workerMeta.copy(
+                    recordingState = ev.targetState,
+                    recordingStartedAtMs = startAt,
+                    recordingStartedDate = startDate,
+                )
+                recordingState = ev.targetState
+                flushPendingInternal(ev.context)
+                LanguageArchiveStore.saveMeta(ev.context, workerMeta)
+                reassembleAndPublish(ev.context)
+            }
+
+            is WorkerEvent.AppendRecord -> {
+                val seq = workerMeta.nextSequence
+                val stamped = ev.record.copy(sequence = seq)
+                workerMeta = workerMeta.copy(nextSequence = seq + 1L)
+                workerRecords += stamped
+                workerPendingFlush += stamped
+                if (workerPendingFlush.size >= FLUSH_BATCH_THRESHOLD) {
+                    flushPendingInternal(appContextRef)
+                }
+                // 队列排空或触发强制刷新时才重建会话与高频词统计，避免突发高频打字期间反复 O(N) 重算
+                if (queue.isEmpty()) {
+                    reassembleAndPublish(appContextRef)
+                }
+            }
+
+            is WorkerEvent.Flush -> {
+                flushPendingInternal(ev.context)
+                LanguageArchiveStore.saveMeta(ev.context, workerMeta)
+                reassembleAndPublish(ev.context)
+            }
+
+            is WorkerEvent.DeleteSessions -> {
+                try {
+                    flushPendingInternal(ev.context)
+                    val assembled = LanguageSessionAssembler.assemble(workerRecords)
+                    val doomedIds = assembled.sessions
+                        .filter { it.sessionId in ev.sessionIds }
+                        .flatMap { it.events }
+                        .map { it.eventId }
+                        .toHashSet()
+                    if (doomedIds.isNotEmpty()) {
+                        workerRecords.removeAll { it.eventId in doomedIds }
+                        LanguageArchiveStore.rewriteAllRecords(ev.context, workerRecords)
+                        LanguageArchiveStore.saveMeta(ev.context, workerMeta)
+                    }
+                    reassembleAndPublish(ev.context)
+                } finally {
+                    ev.latch.countDown()
+                }
+            }
+
+            is WorkerEvent.DeleteDateRange -> {
+                try {
+                    flushPendingInternal(ev.context)
+                    workerRecords.removeAll { it.localDate in ev.startDate..ev.endDate }
+                    LanguageArchiveStore.rewriteAllRecords(ev.context, workerRecords)
+                    LanguageArchiveStore.saveMeta(ev.context, workerMeta)
+                    reassembleAndPublish(ev.context)
+                } finally {
+                    ev.latch.countDown()
+                }
+            }
+
+            is WorkerEvent.ResetStats -> {
+                try {
+                    flushPendingInternal(ev.context)
+                    val maxSeq = workerRecords.maxOfOrNull { it.sequence } ?: (workerMeta.nextSequence - 1L)
+                    workerMeta = workerMeta.copy(statsResetWatermarkSeq = maxSeq.coerceAtLeast(0L))
+                    metrics.droppedEvents.set(0L)
+                    LanguageArchiveStore.saveMeta(ev.context, workerMeta)
+                    reassembleAndPublish(ev.context)
+                } finally {
+                    ev.latch.countDown()
+                }
+            }
+
+            is WorkerEvent.DeleteAll -> {
+                try {
+                    workerPendingFlush.clear()
+                    workerRecords.clear()
+                    workerCorruptedSkipped = 0L
+                    workerMeta = ArchivePersistedMeta(recordingState = ArchiveRecordingState.STOPPED)
+                    recordingState = ArchiveRecordingState.STOPPED
+                    LanguageArchiveStore.deleteAll(ev.context)
+                    reassembleAndPublish(ev.context)
+                } finally {
+                    ev.latch.countDown()
+                }
+            }
+
+            is WorkerEvent.ImportMergeBackup -> {
+                try {
+                    flushPendingInternal(ev.context)
+                    val res = runCatching {
+                        val imported = LanguageArchiveStore.importEncryptedBackup(
+                            passphrase = ev.passphrase,
+                            input = ev.input,
+                            existingRecords = workerRecords,
+                            existingMeta = workerMeta,
+                        )
+                        workerRecords.clear()
+                        workerRecords.addAll(imported.mergedRecords)
+                        workerMeta = imported.mergedMeta
+                        LanguageArchiveStore.rewriteAllRecords(ev.context, workerRecords)
+                        LanguageArchiveStore.saveMeta(ev.context, workerMeta)
+                        reassembleAndPublish(ev.context)
+                        imported
+                    }
+                    ev.onResult(res)
+                } finally {
+                    ev.latch.countDown()
+                }
+            }
+
+            is WorkerEvent.SnapshotRead -> {
+                try {
+                    appContextRef?.let { flushPendingInternal(it) }
+                    reassembleAndPublish(appContextRef)
+                    ev.onReady(workerAssembled, workerMeta)
+                } finally {
+                    ev.latch.countDown()
+                }
+            }
+
+            is WorkerEvent.Barrier -> {
+                flushPendingInternal(appContextRef)
+                reassembleAndPublish(appContextRef)
+                ev.latch.countDown()
+            }
+        }
+    }
+
+    private fun flushPendingInternal(context: Context?) {
+        if (context == null || workerPendingFlush.isEmpty()) return
+        val batch = workerPendingFlush.toList()
+        val t0 = System.nanoTime()
+        val ok = LanguageArchiveStore.appendRecords(context, batch, metrics)
+        val t1 = System.nanoTime()
+        if (ok) {
+            metrics.persistLatency.recordNanos(t1 - t0)
+            metrics.persistedEvents.addAndGet(batch.size.toLong())
+            workerPendingFlush.clear()
+            LanguageArchiveStore.saveMeta(context, workerMeta)
+        } else {
+            // 暂不可落盘时不阻塞输入法；控制挂起缓冲大小以防内存膨胀
+            if (workerPendingFlush.size > QUEUE_CAPACITY) {
+                val overflow = workerPendingFlush.size - QUEUE_CAPACITY
+                repeat(overflow) { workerPendingFlush.removeAt(0) }
+                metrics.droppedEvents.addAndGet(overflow.toLong())
+            }
+        }
+    }
+
+    private fun reassembleAndPublish(context: Context?) {
+        val bytes = context?.let { LanguageArchiveStore.storageBytes(it) } ?: 0L
+        val dropped = workerMeta.droppedEvents + metrics.droppedEvents.get()
+        workerAssembled = LanguageSessionAssembler.assemble(
+            records = workerRecords,
+            storageBytes = bytes,
+            droppedEvents = dropped,
+            corruptedFramesSkipped = workerCorruptedSkipped,
+            statsResetWatermarkSeq = workerMeta.statsResetWatermarkSeq,
+        )
+        val dates = workerAssembled.sessions.map { it.localDate }.distinct().sorted()
+        _uiSummary.value = LanguageArchiveUiSummary(
+            recordingState = recordingState,
+            recordingStartedDate = workerMeta.recordingStartedDate,
+            nextSequence = workerMeta.nextSequence,
+            stats = workerAssembled.stats,
+            sessions = workerAssembled.sessions,
+            availableDates = dates,
+        )
+    }
+}

@@ -36,5 +36,6 @@ object SettingsRoutes {
     const val TypingStats = "typing_stats"
     const val PersonalInputLearning = "personal_input_learning"
     const val PersonalTouchModel = "personal_touch_model"
+    const val PersonalLanguageArchive = "personal_language_archive"
     const val Other = "other_settings"
 }

@@ -23,6 +23,7 @@
         <exclude domain="sharedpref" path="volare_ai_key_vault.xml" />
         <exclude domain="file" path="personal_input_learning" />
         <exclude domain="file" path="personal_touch_model" />
+        <exclude domain="file" path="personal_language_archive" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="speaker" />
@@ -41,5 +42,6 @@
         <exclude domain="sharedpref" path="volare_ai_key_vault.xml" />
         <exclude domain="file" path="personal_input_learning" />
         <exclude domain="file" path="personal_touch_model" />
+        <exclude domain="file" path="personal_language_archive" />
     </device-transfer>
 </data-extraction-rules>

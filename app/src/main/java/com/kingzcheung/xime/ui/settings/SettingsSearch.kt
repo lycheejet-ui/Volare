@@ -130,6 +130,7 @@ internal val SettingsSearchIndex: List<SettingsSearchEntry> = run {
         page("DeepSeek AI 助手", smart, SettingsRoutes.AiAssistant, "AI DeepSeek 纠错 语法 润色 续写 API Key deepseek-flash"),
         page("个人输入学习", smart, SettingsRoutes.PersonalInputLearning, "个人输入学习 本地学习 7天记录 偏好画像 导出 JSON Shadow"),
         page("个人触点模型", smart, SettingsRoutes.PersonalTouchModel, "个人触点模型 触点分布 热区 偏移 自适应 Shadow"),
+        page("个人语言档案", smart, SettingsRoutes.PersonalLanguageArchive, "个人语言档案 Personal Language Archive 写作历史 JSONL Markdown AI 导出 加密备份"),
         page("剪贴板", system, SettingsRoutes.ClipboardPanel, "剪贴板 剪贴板面板 剪贴板与同步 菜单 更多 设置 面板 验证码 短信 复制"),
         page("其他设置", system, SettingsRoutes.Other, "其他 更多 备份 性能 省电 界面语言 显示语言 Language"),
         page("备份与恢复", other, SettingsRoutes.Backup, "备份 恢复 导出 导入 本地备份 换机 迁移"),

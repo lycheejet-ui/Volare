@@ -1,0 +1,189 @@
+package com.kingzcheung.xime.archive
+
+enum class ArchiveRecordingState {
+    STOPPED,
+    RECORDING,
+    PAUSED,
+}
+
+enum class LanguageCommitType {
+    CANDIDATE_SELECTION,
+    DIRECT_COMMIT,
+    PUNCTUATION,
+    ENGLISH_TEXT,
+    SYMBOL_TEXT,
+    HARDWARE_INPUT,
+    OTHER,
+}
+
+enum class AuthorshipOrigin {
+    AUTHORED,
+    SHORTCUT_PHRASE,
+    UNKNOWN,
+}
+
+enum class SessionReconstructionStatus {
+    CONTIGUOUS,
+    EDITED,
+    INCOMPLETE_RECONSTRUCTION,
+}
+
+enum class ArchiveRecordKind {
+    COMMIT,
+    DELETE_META,
+    CURSOR_MOVE_META,
+    SESSION_BOUNDARY,
+}
+
+enum class SessionLengthBucket {
+    SHORT,
+    MEDIUM,
+    LONG,
+}
+
+enum class SessionLanguageProfile {
+    CHINESE,
+    ENGLISH,
+    MIXED,
+    OTHER,
+}
+
+enum class ArchiveExportFormat(val extension: String, val mimeType: String, val displayLabel: String) {
+    JSONL("jsonl", "application/x-ndjson", "JSONL（标准 AI 数据集）"),
+    MARKDOWN("md", "text/markdown", "Markdown（可读语料）"),
+    ZIP_JSONL("zip", "application/zip", "ZIP 分片打包（JSONL + 清单）"),
+    ZIP_MARKDOWN("zip", "application/zip", "ZIP 分片打包（Markdown + 清单）"),
+}
+
+data class LanguageEventIntegrity(
+    val commitAccepted: Boolean = true,
+    val sessionReconstruction: SessionReconstructionStatus = SessionReconstructionStatus.CONTIGUOUS,
+)
+
+data class LanguageCommitEvent(
+    val schemaVersion: String = ArchiveSchema.CURRENT_VERSION,
+    val eventId: String,
+    val sessionId: String,
+    val sequence: Long,
+    val timestampMs: Long,
+    val localMinuteIso: String,
+    val localDate: String,
+    val text: String,
+    val commitType: LanguageCommitType,
+    val authorshipOrigin: AuthorshipOrigin,
+    val inputMode: String,
+    val integrity: LanguageEventIntegrity,
+)
+
+/**
+ * 持久化追加日志记录信封：既保存授权提交文本事件，也保存非内容的删除/光标/会话边界元数据。
+ */
+data class LanguageArchiveLogRecord(
+    val schemaVersion: String = ArchiveSchema.CURRENT_VERSION,
+    val kind: ArchiveRecordKind,
+    val eventId: String,
+    val sequence: Long,
+    val timestampMs: Long,
+    val localMinuteIso: String,
+    val localDate: String,
+    val editorSessionToken: String,
+    val text: String = "",
+    val commitType: LanguageCommitType = LanguageCommitType.OTHER,
+    val authorshipOrigin: AuthorshipOrigin = AuthorshipOrigin.UNKNOWN,
+    val inputMode: String = "",
+    val affectedChars: Int? = null,
+    val isClearAll: Boolean = false,
+)
+
+data class LanguageSession(
+    val sessionId: String,
+    val localDate: String,
+    val startMinuteIso: String,
+    val endMinuteIso: String,
+    val reconstructionStatus: SessionReconstructionStatus,
+    val commitCount: Int,
+    val deleteCount: Int,
+    val cursorMoveCount: Int,
+    val charCount: Int,
+    val chineseCharCount: Int,
+    val englishWordCount: Int,
+    val lengthBucket: SessionLengthBucket,
+    val languageProfile: SessionLanguageProfile,
+    val technicalSignal: Boolean,
+    val reconstructedText: String,
+    val events: List<LanguageCommitEvent>,
+)
+
+data class LanguageArchiveStats(
+    val totalEvents: Int = 0,
+    val totalSessions: Int = 0,
+    val totalChars: Int = 0,
+    val chineseChars: Int = 0,
+    val englishWords: Int = 0,
+    val chineseProportion: Double = 0.0,
+    val englishProportion: Double = 0.0,
+    val recordingDays: Int = 0,
+    val incompleteSessions: Int = 0,
+    val editedSessions: Int = 0,
+    val storageBytes: Long = 0L,
+    val droppedEvents: Long = 0L,
+    val corruptedFramesSkipped: Long = 0L,
+    val firstRecordedDate: String? = null,
+    val lastRecordedDate: String? = null,
+    val topPhrases: List<Pair<String, Int>> = emptyList(),
+)
+
+data class ArchiveExportFilter(
+    val startDate: String? = null,
+    val endDate: String? = null,
+    val selectedSessionIds: Set<String>? = null,
+)
+
+data class ArchiveExportPreview(
+    val eventCount: Int,
+    val sessionCount: Int,
+    val totalChars: Int,
+    val incompleteSessionCount: Int,
+    val minDate: String?,
+    val maxDate: String?,
+    val estimatedBytes: Long,
+    val recommendedChunkedZip: Boolean,
+)
+
+data class ArchiveExportManifestPart(
+    val filename: String,
+    val partIndex: Int,
+    val eventCount: Int,
+    val sessionCount: Int,
+    val charCount: Int,
+    val bytes: Long,
+)
+
+data class ArchiveExportManifest(
+    val exportSchemaVersion: String = ArchiveSchema.CURRENT_VERSION,
+    val appVersionName: String,
+    val appVersionCode: Int,
+    val exportDate: String,
+    val format: ArchiveExportFormat,
+    val eventCount: Int,
+    val sessionCount: Int,
+    val totalChars: Int,
+    val dateRangeStart: String?,
+    val dateRangeEnd: String?,
+    val incompleteReconstructionCount: Int,
+    val truncated: Boolean = false,
+    val parts: List<ArchiveExportManifestPart> = emptyList(),
+)
+
+data class LanguageArchiveUiSummary(
+    val recordingState: ArchiveRecordingState = ArchiveRecordingState.STOPPED,
+    val recordingStartedDate: String? = null,
+    val nextSequence: Long = 1L,
+    val stats: LanguageArchiveStats = LanguageArchiveStats(),
+    val sessions: List<LanguageSession> = emptyList(),
+    val availableDates: List<String> = emptyList(),
+)
+
+object ArchiveSchema {
+    const val CURRENT_VERSION = "1.0"
+}

@@ -24,4 +24,5 @@
     <exclude domain="sharedpref" path="volare_ai_key_vault.xml" />
     <exclude domain="file" path="personal_input_learning" />
     <exclude domain="file" path="personal_touch_model" />
+    <exclude domain="file" path="personal_language_archive" />
 </full-backup-content>
