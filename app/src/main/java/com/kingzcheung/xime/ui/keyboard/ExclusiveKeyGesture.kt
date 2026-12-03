@@ -139,11 +139,14 @@ internal data class TapKinematics(
     val downUptimeMs: Long,
     val upUptimeMs: Long,
     val overlapped: Boolean,
+    val pointerId: Long = -1L,
+    val maxPointerCount: Int = 1,
 )
 
 internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
     onDownPosition: ((downPos: Offset, widthPx: Float, heightPx: Float) -> Unit)? = null,
     onTapSettled: ((TapKinematics) -> Unit)? = null,
+    onGestureExcluded: ((com.kingzcheung.xime.touch.TouchExclusionReason) -> Unit)? = null,
     currentActions: () -> KeyGestureActions,
 ) = coroutineScope {
     val gestureScope = this
@@ -251,6 +254,8 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
                         downUptimeMs = down.uptimeMillis,
                         upUptimeMs = lastAt,
                         overlapped = true,
+                        pointerId = down.id.value,
+                        maxPointerCount = 1,
                     )
                 )
                 actions.onTap()
@@ -258,8 +263,11 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
             }
         }
         try {
+            var maxPointerCount = 1
             while (true) {
                 val event = awaitPointerEvent()
+                val pressedNow = event.changes.count { it.pressed }
+                if (pressedNow > maxPointerCount) maxPointerCount = pressedNow
                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
                 lastAt = change.uptimeMillis
                 if (settled) {
@@ -354,12 +362,36 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
                     KeyPressOrder.settleOlderThan(press)
                     val tap = if (nextDown != null) Outcome.TAP_HANDOVER else Outcome.TAP
                     outcome = when {
-                        longPressed -> { items.getOrNull(selectedIndex)?.let { actions.onLongPressSelect?.invoke(it) }; Outcome.LONG }
-                        slid -> { actions.slideRelease?.invoke(); Outcome.SLIDE }
-                        up -> { actions.onUp?.invoke(actions.upText.orEmpty()); Outcome.SWIPE }
-                        downSwipe -> { actions.onDown?.invoke(actions.downText.orEmpty()); Outcome.SWIPE }
-                        left -> { actions.onLeft?.invoke(); Outcome.SWIPE }
-                        right -> { actions.onRight?.invoke(); Outcome.SWIPE }
+                        longPressed -> {
+                            onGestureExcluded?.invoke(com.kingzcheung.xime.touch.TouchExclusionReason.LONG_PRESS)
+                            items.getOrNull(selectedIndex)?.let { actions.onLongPressSelect?.invoke(it) }
+                            Outcome.LONG
+                        }
+                        slid -> {
+                            onGestureExcluded?.invoke(com.kingzcheung.xime.touch.TouchExclusionReason.SWIPE_OR_GLIDE)
+                            actions.slideRelease?.invoke()
+                            Outcome.SLIDE
+                        }
+                        up -> {
+                            onGestureExcluded?.invoke(com.kingzcheung.xime.touch.TouchExclusionReason.SWIPE_OR_GLIDE)
+                            actions.onUp?.invoke(actions.upText.orEmpty())
+                            Outcome.SWIPE
+                        }
+                        downSwipe -> {
+                            onGestureExcluded?.invoke(com.kingzcheung.xime.touch.TouchExclusionReason.SWIPE_OR_GLIDE)
+                            actions.onDown?.invoke(actions.downText.orEmpty())
+                            Outcome.SWIPE
+                        }
+                        left -> {
+                            onGestureExcluded?.invoke(com.kingzcheung.xime.touch.TouchExclusionReason.SWIPE_OR_GLIDE)
+                            actions.onLeft?.invoke()
+                            Outcome.SWIPE
+                        }
+                        right -> {
+                            onGestureExcluded?.invoke(com.kingzcheung.xime.touch.TouchExclusionReason.SWIPE_OR_GLIDE)
+                            actions.onRight?.invoke()
+                            Outcome.SWIPE
+                        }
                         !crossedSwipeThreshold && (actions.freeDirection || abs(dx) < horizontalCancelThreshold) -> {
                             onTapSettled?.invoke(
                                 TapKinematics(
@@ -370,14 +402,22 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
                                     downUptimeMs = down.uptimeMillis,
                                     upUptimeMs = change.uptimeMillis,
                                     overlapped = overlappedOnDown || nextDown != null || KeyPressOrder.heldCount > 1,
+                                    pointerId = down.id.value,
+                                    maxPointerCount = maxPointerCount,
                                 )
                             )
                             actions.onTap()
                             tap
                         }
                         // 没出字：滑过了阈值（那个方向没有动作），或者横着拖出了取消的距离。
-                        crossedSwipeThreshold -> Outcome.NONE_BLOCKED
-                        else -> Outcome.NONE_FAR
+                        crossedSwipeThreshold -> {
+                            onGestureExcluded?.invoke(com.kingzcheung.xime.touch.TouchExclusionReason.SWIPE_OR_GLIDE)
+                            Outcome.NONE_BLOCKED
+                        }
+                        else -> {
+                            onGestureExcluded?.invoke(com.kingzcheung.xime.touch.TouchExclusionReason.CANCELED_OR_NOT_SETTLED)
+                            Outcome.NONE_FAR
+                        }
                     }
                     break
                 }
@@ -390,7 +430,10 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
                     val finalChange = awaitPointerEvent(PointerEventPass.Final)
                         .changes.firstOrNull { it.id == down.id }
                     if (finalChange == null || finalChange.isConsumed) {
-                        if (finalChange != null) outcome = Outcome.NONE_TAKEN
+                        if (finalChange != null) {
+                            onGestureExcluded?.invoke(com.kingzcheung.xime.touch.TouchExclusionReason.CANCELED_OR_NOT_SETTLED)
+                            outcome = Outcome.NONE_TAKEN
+                        }
                         break
                     }
                 }

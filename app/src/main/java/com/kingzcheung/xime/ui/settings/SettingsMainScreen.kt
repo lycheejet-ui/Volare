@@ -397,6 +397,18 @@ fun SettingsMainContent(
                         onClick = { onNavigateToRoute(SettingsRoutes.PersonalInputLearning) },
                         showArrow = true
                     )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 56.dp),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+                    SettingsItem(
+                        icon = Icons.TwoTone.Swipe,
+                        title = "个人触点模型", searchKey = "个人触点模型",
+                        subtitle = "自适应隐形热区 · 本地分布图与 Shadow 对照（默认关）",
+                        onClick = { onNavigateToRoute(SettingsRoutes.PersonalTouchModel) },
+                        showArrow = true
+                    )
                 })
             }
 

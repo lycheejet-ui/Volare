@@ -1101,6 +1101,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         ImeServiceLiveness.alive = true
         if (BuildConfig.DEV_TOOLS) EnterProbe.service = java.lang.ref.WeakReference(this)
         com.kingzcheung.xime.stats.TypingStats.init(this)
+        com.kingzcheung.xime.touch.PersonalTouchRecorder.initializeAsync(this)
         com.kingzcheung.xime.ui.keyboard.CursorLineMetrics.requester = cursorLineRequester
         com.kingzcheung.xime.ui.keyboard.ImeHighRefresh.apply = highRefreshVote
         // 键盘开着换到九键（14 键、注音）：补读新方案的词组模型，不等头几键读盘。
@@ -2827,6 +2828,9 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         KeyLatencyProbe.refresh(window.window)
         CandidateLatencyTracker.refreshLoggable()
         sessionController.ensurePersonalizationStoresLoaded()
+        com.kingzcheung.xime.touch.PersonalTouchRecorder.setPrivacyBlocked(
+            isSecretEditor() || com.kingzcheung.xime.settings.IncognitoState.active
+        )
         DictionaryPrefetch.onShow(this, serviceScope, rimeEngine)
         info?.let { updateEnterKeyText(it) }
         softEditorBoundsOnScreen = null
@@ -3214,6 +3218,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
 
     override fun onFinishInputView(finishingInput: Boolean) {
         deepSeekCoordinator.cancelAll()
+        com.kingzcheung.xime.touch.PersonalTouchRecorder.flushAsync()
         suspendCompositionForScreenOff()
         KeyboardPanelLaunch.previewVisible = false
         DictionaryPrefetch.onHide()
@@ -3663,6 +3668,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
 
     override fun onDestroy() {
         com.kingzcheung.xime.learning.PersonalInputRecorder.flushAsync()
+        com.kingzcheung.xime.touch.PersonalTouchRecorder.flushAsync()
         sessionController.shadowCoordinator.close()
         deepSeekCoordinator.cancelAll()
         ImeServiceLiveness.alive = false

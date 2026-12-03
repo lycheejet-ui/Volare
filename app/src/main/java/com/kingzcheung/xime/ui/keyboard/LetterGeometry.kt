@@ -10,6 +10,9 @@ import com.kingzcheung.xime.keyboard.encodeLetterNeighbors
 /** Main-thread layout collector. Only immutable encoded maps cross into the input queue. */
 class LetterGeometry(private val publish: (String) -> Unit) {
     var onRectsUpdated: ((String) -> Unit)? = null
+    var layoutId: String = "qwerty"
+    var orientationClass: com.kingzcheung.xime.touch.TouchOrientationClass =
+        com.kingzcheung.xime.touch.TouchOrientationClass.PORTRAIT_STANDARD
     private val keys = mutableMapOf<Char, LetterKeyRect>()
     fun place(text: String, rect: Rect) {
         val key = text.lowercase().singleOrNull()?.takeIf { it in 'a'..'z' } ?: return
@@ -18,6 +21,7 @@ class LetterGeometry(private val publish: (String) -> Unit) {
             publish(encodeLetterNeighbors(keys))
             val snap = snapshot()
             VolareTouchSession.updateRects(snap)
+            com.kingzcheung.xime.touch.PersonalTouchRecorder.updateGeometry(snap, layoutId, orientationClass)
             val encodedRects = TouchProbabilityModel.encodeKeyRects(snap)
             if (encodedRects.isNotEmpty()) onRectsUpdated?.invoke(encodedRects)
         }

@@ -1450,6 +1450,7 @@ internal class ImeKeyRouter(
                     // 只清输入态（预编辑/候选/联想/partial 累积/计算器/左栏），不动已上屏文本。
                     // 清理逻辑见 clearInputStateForKeys()（与 clear_all 输入态分支共用）。
                     com.kingzcheung.xime.learning.PersonalInputRecorder.onCompositionResetOrEnded(abandoned = true)
+                    com.kingzcheung.xime.touch.PersonalTouchRecorder.onInputAbandoned()
                     clearInputStateForKeys()
                     needsUIUpdate = true
                 }
@@ -1734,6 +1735,7 @@ internal class ImeKeyRouter(
                                 associationCandidates = emptyList()
                             )
                         }
+                        com.kingzcheung.xime.touch.PersonalTouchRecorder.onCompositionCommitted()
                         lastLiteralSpaceAtMs = android.os.SystemClock.uptimeMillis()
                         lastLiteralSpaceSessionId = state.inputSessionId
                         requestEnglishNextWords(pendingEnglish)
@@ -1767,11 +1769,13 @@ internal class ImeKeyRouter(
                                         val res = service.commitTextAndPredict(input, isPaste = false)
                                         if (res.accepted) {
                                             notifyAcceptedLearningCommit(input, res, learningCapture)
+                                            com.kingzcheung.xime.touch.PersonalTouchRecorder.onCompositionCommitted()
                                         } else {
                                             com.kingzcheung.xime.learning.PersonalInputRecorder.onRejectedCommitAttempt()
                                         }
                                     } else {
                                         service.commitText(input)
+                                        com.kingzcheung.xime.touch.PersonalTouchRecorder.onCompositionCommitted()
                                     }
                                     service.candidateState.value = service.candidateState.value.copy(
                                         inputText = "",
@@ -2580,6 +2584,7 @@ internal class ImeKeyRouter(
         } else when {
             // 1. 英文待处理文本：逐个删除字符，重新加载联想
             target == DeletionTarget.ENGLISH -> {
+                com.kingzcheung.xime.touch.PersonalTouchRecorder.onBackspace()
                 val newPending = candState.pendingEnglishText.dropLast(1)
                 if (newPending.isNotEmpty()) {
                     withEditor {
@@ -2624,6 +2629,7 @@ internal class ImeKeyRouter(
 
             // 2. Rime 编码中：让 Rime 处理退格，更新候选
             target == DeletionTarget.COMPOSITION -> {
+                com.kingzcheung.xime.touch.PersonalTouchRecorder.onBackspace()
                 val result = rimeGateway.deleteCompositionAndGetResult() ?: return
                 if (result.inputText.isEmpty()) com.kingzcheung.xime.keyboard.VolareTouchSession.clear()
                 else com.kingzcheung.xime.keyboard.VolareTouchSession.popLast()
@@ -3358,6 +3364,7 @@ internal class ImeKeyRouter(
                     firstOutcome
                 }
                 if (outcome.accepted) {
+                    com.kingzcheung.xime.touch.PersonalTouchRecorder.onCompositionCommitted()
                     val capture = stamped.learningCapture
                     if (capture != null) {
                         notifyAcceptedLearningCommit(text, outcome, capture)

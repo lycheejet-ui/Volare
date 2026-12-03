@@ -467,6 +467,7 @@ fun SwipeableKeyButton(
             ?: if (pairedLetterKeys && letters.length == 2 && ctrlTargets?.ctrl == true)
             letters[if (ctrlTapFraction[0] < 0.5f) 0 else 1].toString() else letters
         if (ctrlTargets?.ctrlTap(pick) != true) {
+            var adaptedResolution: com.kingzcheung.xime.touch.TapResolution? = null
             if (singleAsciiLetter != null && touchMetaHolder.keyWidthPx > 0f && touchMetaHolder.keyHeightPx > 0f) {
                 com.kingzcheung.xime.keyboard.VolareTouchSession.recordKeyTap(
                     typedKey = singleAsciiLetter,
@@ -480,8 +481,31 @@ fun SwipeableKeyButton(
                     driftDyPx = touchMetaHolder.driftDyPx,
                     overlapped = touchMetaHolder.overlapped,
                 )
+                if (touchMetaHolder.settled && !pairedLetterKeys) {
+                    adaptedResolution = com.kingzcheung.xime.touch.PersonalTouchRecorder.handleEligibleTap(
+                        originalKey = singleAsciiLetter,
+                        localX = touchMetaHolder.localX,
+                        localY = touchMetaHolder.localY,
+                        keyWidthPx = touchMetaHolder.keyWidthPx,
+                        keyHeightPx = touchMetaHolder.keyHeightPx,
+                        pointerId = touchMetaHolder.pointerId,
+                        maxPointerCount = touchMetaHolder.maxPointerCount,
+                        overlapped = touchMetaHolder.overlapped,
+                        downUptimeMs = touchMetaHolder.downUptimeMs,
+                    )
+                }
             }
-            onClick()
+            if (adaptedResolution != null && adaptedResolution.wasAdapted && onLetterSelection != null) {
+                val upperCase = (letterGroup ?: text).firstOrNull()?.isUpperCase() == true
+                val resolvedText = if (upperCase) {
+                    adaptedResolution.dispatchedKey.uppercase()
+                } else {
+                    adaptedResolution.dispatchedKey.toString()
+                }
+                onLetterSelection(resolvedText)
+            } else {
+                onClick()
+            }
         }
     }
     // 「上下滑输入符号」关着时（用户 11-14：关了提示还能滑出符号，要能真关）：直接上屏的角标不接上下滑、也不接长按。
@@ -783,6 +807,9 @@ fun SwipeableKeyButton(
         touchMetaHolder.driftDxPx = 0f
         touchMetaHolder.driftDyPx = 0f
         touchMetaHolder.overlapped = false
+        touchMetaHolder.settled = false
+        touchMetaHolder.pointerId = -1L
+        touchMetaHolder.maxPointerCount = 1
     } else null
     val tapSettledSampler: ((TapKinematics) -> Unit)? = if (singleAsciiLetter != null) { kin ->
         val mapped = mapOuterTouchToKeycap(
@@ -803,7 +830,14 @@ fun SwipeableKeyButton(
         touchMetaHolder.driftDxPx = kin.upPos.x - kin.downPos.x
         touchMetaHolder.driftDyPx = kin.upPos.y - kin.downPos.y
         touchMetaHolder.overlapped = kin.overlapped
+        touchMetaHolder.settled = true
+        touchMetaHolder.pointerId = kin.pointerId
+        touchMetaHolder.maxPointerCount = kin.maxPointerCount
     } else null
+    val gestureExcludedSampler: ((com.kingzcheung.xime.touch.TouchExclusionReason) -> Unit)? =
+        if (singleAsciiLetter != null && !pairedLetterKeys) { reason ->
+            com.kingzcheung.xime.touch.PersonalTouchRecorder.noteExcludedGesture(reason)
+        } else null
 
     BoxWithConstraints(
         modifier = modifier
@@ -819,6 +853,7 @@ fun SwipeableKeyButton(
                 detectExclusiveKeyGestures(
                     onDownPosition = downSampler,
                     onTapSettled = tapSettledSampler,
+                    onGestureExcluded = gestureExcludedSampler,
                 ) { currentActions }
             }
             .padding(edgeContentPadding)
@@ -1471,4 +1506,7 @@ private class KeyTouchMetaHolder(
     var driftDxPx: Float = 0f,
     var driftDyPx: Float = 0f,
     var overlapped: Boolean = false,
+    var settled: Boolean = false,
+    var pointerId: Long = -1L,
+    var maxPointerCount: Int = 1,
 )

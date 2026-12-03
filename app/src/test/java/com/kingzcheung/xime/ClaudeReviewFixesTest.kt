@@ -162,6 +162,7 @@ class ClaudeReviewFixesTest {
         listOf(dataRules, backupRules).forEach { xml ->
             assertTrue(xml.contains("""path="volare_ai_key_vault.xml""""))
             assertTrue(xml.contains("""path="personal_input_learning""""))
+            assertTrue(xml.contains("""path="personal_touch_model""""))
         }
 
         val proguard = File(root, "app/proguard-rules.pro").readText()
@@ -286,8 +287,8 @@ class ClaudeReviewFixesTest {
     fun `B-1 B-2 CI workflows clean up dead CyIME plugin references and bump Volare 2_0_1`() {
         val root = repoRoot()
         val gradleKts = File(root, "app/build.gradle.kts").readText()
-        assertTrue(gradleKts.contains("versionCode = 10609"))
-        assertTrue(gradleKts.contains("""versionName = "2.0.2""""))
+        assertTrue(gradleKts.contains("versionCode = 10610"))
+        assertTrue(gradleKts.contains("""versionName = "2.1.0""""))
         assertTrue(gradleKts.contains("allowDebugSignedRelease"))
         assertTrue(gradleKts.contains("allowUnsignedRelease"))
 

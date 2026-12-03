@@ -154,14 +154,21 @@ fun KeyboardLayout(
         isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE,
         oneHandSide = oneHandSide,
     )
+    val touchOrientationClass = com.kingzcheung.xime.touch.TouchOrientationClass.resolve(
+        isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE,
+        oneHandSide = oneHandSide,
+    )
+    val touchLayoutId = if (splitKeyboard) "qwerty_split" else if (honeycomb) "qwerty_honeycomb" else "qwerty"
     val doublePinyin = uiState.inputProfile.scheme == com.kingzcheung.xime.settings.InputScheme.DOUBLE_PINYIN
     val neighborCorrection = !isAsciiMode && LocalKeyboardInputPreferences.current.neighborCorrection
     val doublePinyinCorrection = LocalKeyboardInputPreferences.current.doublePinyinCorrection
-    val geometry = remember(cfgVer, keyRows, neighborCorrection, doublePinyin, doublePinyinCorrection, uiState.currentSchemaId, splitKeyboard) {
+    val geometry = remember(cfgVer, keyRows, neighborCorrection, doublePinyin, doublePinyinCorrection, uiState.currentSchemaId, splitKeyboard, touchOrientationClass, touchLayoutId) {
         LetterGeometry { encoded ->
             callbacks.onLetterNeighbors?.invoke(uiState.currentSchemaId,
                 com.kingzcheung.xime.keyboard.letterNeighborsForEngine(encoded, neighborCorrection, doublePinyin, doublePinyinCorrection))
         }.apply {
+            layoutId = touchLayoutId
+            orientationClass = touchOrientationClass
             onRectsUpdated = { rectEncoded -> callbacks.onXiaoheKeyRects?.invoke(rectEncoded) }
         }
     }

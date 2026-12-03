@@ -114,6 +114,7 @@ fun SettingsScreen(
         }
         composable(SettingsRoutes.TypingStats) { TypingStatsScreen { navController.popBackStack() } }
         composable(SettingsRoutes.PersonalInputLearning) { PersonalInputLearningScreen { navController.popBackStack() } }
+        composable(SettingsRoutes.PersonalTouchModel) { PersonalTouchModelScreen { navController.popBackStack() } }
         composable("languages") {
             LanguageSettingsContent(onBack = { navController.popBackStack() },
                 onOpenSchemaResources = { navController.navigate(SettingsRoutes.Schema) },
