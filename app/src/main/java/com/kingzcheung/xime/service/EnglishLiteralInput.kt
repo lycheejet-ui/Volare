@@ -82,6 +82,23 @@ internal fun spellingWithoutAutoCap(input: String): String =
 /** 英文单词方案选词后自动加的空格只跟在词后面：候选里没有字母（标点、数字、符号）不加。 */
 internal fun takesWordsAutoSpace(text: String): Boolean = text.isNotEmpty() && text.any { it.isLetter() } && !text.last().isWhitespace()
 
+/**
+ * 中文输入（中英混输）选词后是否应视为英文单词自动加空格：
+ * 仅针对不含汉字/全角字符的纯英文词条（如 Gemini、hello、OpenAI、don't、Wi-Fi、GPT-4、C++），
+ * 排除纯汉字、中英夹杂词（如 B站、AI漫剧）、纯数字、纯标点、邮箱/网址及末尾已有空白或句末标点的文本。
+ */
+internal fun takesChineseMixedEnglishAutoSpace(text: String): Boolean {
+    if (text.isEmpty() || text.last().isWhitespace()) return false
+    if (text.contains('@') || text.contains("://")) return false
+    var hasAsciiLetter = false
+    for (ch in text) {
+        if (ch.code > 0x7E) return false
+        if (ch in 'a'..'z' || ch in 'A'..'Z') hasAsciiLetter = true
+    }
+    if (!hasAsciiLetter) return false
+    return text.last() !in ".,?!:;)]}"
+}
+
 /** 「首字母大写」：英文和西、德、法、意、俄语键盘共用这一个开关（键名沿用英文时的旧名，已有的开关状态不变）。 */
 internal const val ENGLISH_SENTENCE_CAPS = "english_sentence_caps"
 

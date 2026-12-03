@@ -2,6 +2,7 @@ package com.kingzcheung.xime.ai
 
 import android.content.Context
 import android.content.SharedPreferences
+import java.net.URI
 
 /**
  * Volare DeepSeek 官方 API 集中配置（Phase 5）：
@@ -153,14 +154,22 @@ object DeepSeekConfig {
             .apply()
     }
 
-    /** 解析并规范化 Official Chat Completions 完整 URL；非 HTTP/HTTPS 协议一律拒绝。 */
+    private val LOOPBACK_HOSTS = setOf("127.0.0.1", "localhost", "::1")
+
+    /** 检查 Base URL 是否符合端点安全策略（仅允许 HTTPS，或本机回环 HTTP 用于本地代理/测试）。 */
+    fun isAllowedEndpointUrl(baseUrl: String): Boolean = resolveCompletionsUrl(baseUrl) != null
+
+    /** 解析并规范化 Official Chat Completions 完整 URL；非回环明文 HTTP 及其他协议一律拒绝。 */
     fun resolveCompletionsUrl(baseUrl: String): String? {
         val trimmed = baseUrl.trim().trimEnd('/')
         if (trimmed.isEmpty()) return null
-        val lower = trimmed.lowercase()
-        if (!lower.startsWith("https://") && !lower.startsWith("http://")) return null
+        val uri = runCatching { URI(trimmed) }.getOrNull() ?: return null
+        val scheme = uri.scheme?.lowercase() ?: return null
+        val host = uri.host?.lowercase()?.trim('[', ']')?.takeIf { it.isNotEmpty() } ?: return null
+        val allowed = scheme == "https" || (scheme == "http" && host in LOOPBACK_HOSTS)
+        if (!allowed) return null
         return when {
-            lower.endsWith("/chat/completions") -> trimmed
+            trimmed.lowercase().endsWith("/chat/completions") -> trimmed
             else -> "$trimmed/chat/completions"
         }
     }

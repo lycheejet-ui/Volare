@@ -10,6 +10,7 @@
     <exclude domain="file" path="speaker" />
     <exclude domain="file" path="caption" />
     <exclude domain="file" path="caption_tuning" />
+    <!-- 保留 legacy clipboard.db* 排除项以保护老版本升级迁移期间的遗留库文件 -->
     <exclude domain="database" path="clipboard.db" />
     <exclude domain="database" path="clipboard.db-wal" />
     <exclude domain="database" path="clipboard.db-shm" />
@@ -20,4 +21,6 @@
     <exclude domain="sharedpref" path="clipboard_board.xml" />
     <exclude domain="sharedpref" path="clipboard_images.xml" />
     <exclude domain="sharedpref" path="windows_device_pairing.xml" />
+    <exclude domain="sharedpref" path="volare_ai_key_vault.xml" />
+    <exclude domain="file" path="personal_input_learning" />
 </full-backup-content>

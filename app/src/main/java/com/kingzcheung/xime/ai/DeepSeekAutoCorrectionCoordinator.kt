@@ -8,6 +8,7 @@ import com.kingzcheung.xime.service.CandidateAction
 import com.kingzcheung.xime.service.CandidateState
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -43,13 +44,16 @@ class DeepSeekAutoCorrectionCoordinator(
     fun staleDroppedCount(): Long = staleDroppedCount.get()
 
     fun cancelAll() {
-        if (!hasInFlightWork) return
-        hasInFlightWork = false
-        synchronized(lock) {
+        val shouldCancelHttp = synchronized(lock) {
+            val hadWork = hasInFlightWork || activeJob != null
+            hasInFlightWork = false
             activeJob?.cancel()
             activeJob = null
+            hadWork
         }
-        client.cancelAllInFlight()
+        if (shouldCancelHttp) {
+            client.cancelAllInFlight()
+        }
     }
 
     fun clearDedupHistory() {
@@ -70,6 +74,10 @@ class DeepSeekAutoCorrectionCoordinator(
         isStillCurrent: (revision: Long, inputText: String) -> Boolean,
         onReordered: (CandidateState) -> Unit,
     ) {
+        if (!DeepSeekConfig.isAutoCorrectActiveFast(context)) {
+            cancelAll()
+            return
+        }
         val settings = DeepSeekConfig.readSettings(context)
         if (!settings.masterEnabled || !settings.autoCorrectEnabled || !settings.consentAccepted) {
             cancelAll()
@@ -101,22 +109,19 @@ class DeepSeekAutoCorrectionCoordinator(
         val targetInput = snapshot.inputText
         val dedupKey = targetRev to targetInput
 
-        val jobToLaunch: Boolean = synchronized(lock) {
-            if (lastSubmittedKey == dedupKey && activeJob?.isActive == true) {
-                return
-            }
+        val shouldCancelPreviousHttp = synchronized(lock) {
             if (lastSubmittedKey == dedupKey) {
                 return
             }
             activeJob?.cancel()
             activeJob = null
-            true
+            val hadPrevious = hasInFlightWork
+            hasInFlightWork = false
+            hadPrevious
         }
-        if (!jobToLaunch) return
 
         // 在进入后台前立即取消任何旧在途 HTTP 请求，控制并发为 1
-        if (hasInFlightWork) client.cancelAllInFlight()
-        hasInFlightWork = true
+        if (shouldCancelPreviousHttp) client.cancelAllInFlight()
 
         val reqId = "v${targetRev}_${requestSeq.incrementAndGet()}"
         val localRefs = snapshot.candidates
@@ -138,7 +143,7 @@ class DeepSeekAutoCorrectionCoordinator(
             localHypotheses = localHypotheses,
         )
 
-        val launched = scope.launch {
+        val launched = scope.launch(start = CoroutineStart.LAZY) {
             delay(settings.debounceMs)
 
             // 二次闸门：防抖结束后再次确认未过期且仍符合隐私要求
@@ -185,17 +190,20 @@ class DeepSeekAutoCorrectionCoordinator(
                 onReordered(reordered)
             }
         }
+        synchronized(lock) {
+            activeJob?.cancel()
+            activeJob = launched
+            hasInFlightWork = true
+        }
         launched.invokeOnCompletion {
             synchronized(lock) {
-                if (activeJob == null || activeJob === launched) {
+                if (activeJob === launched) {
+                    activeJob = null
                     hasInFlightWork = false
                 }
             }
         }
-
-        synchronized(lock) {
-            activeJob = launched
-        }
+        launched.start()
     }
 
     companion object {

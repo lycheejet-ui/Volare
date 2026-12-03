@@ -115,7 +115,7 @@ object KeyboardThemes {
         PureBlackTheme.create(),
         SoftLavenderTheme.create(),
         SoftBlueTheme.create()
-    ) + TonalThemes.create()
+    ) + TonalThemes.create() + HhkbThemes.create()
 
     /**
      * 预计算后的主题缓存（避免每次访问都重新计算颜色）。

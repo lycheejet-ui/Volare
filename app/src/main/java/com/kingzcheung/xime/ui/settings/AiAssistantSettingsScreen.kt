@@ -250,6 +250,14 @@ fun AiAssistantSettingsContent(
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(
                                 onClick = {
+                                    if (DeepSeekConfig.resolveCompletionsUrl(baseUrlDraft) == null) {
+                                        Toast.makeText(
+                                            context,
+                                            "仅支持 HTTPS 接口地址（已拒绝明文 HTTP）",
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                        return@OutlinedButton
+                                    }
                                     DeepSeekConfig.setBaseUrl(context, baseUrlDraft)
                                     DeepSeekConfig.setModelId(context, modelIdDraft)
                                     settings = DeepSeekConfig.readSettings(context)

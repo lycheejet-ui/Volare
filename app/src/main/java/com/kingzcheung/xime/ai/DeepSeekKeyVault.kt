@@ -33,6 +33,7 @@ object DeepSeekKeyVault {
     }
 
     private object AndroidKeystoreVaultCipher : VaultCipher {
+        @Synchronized
         private fun getOrCreateKey(): SecretKey {
             val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
             val existing = keyStore.getKey(KEY_ALIAS, null) as? SecretKey

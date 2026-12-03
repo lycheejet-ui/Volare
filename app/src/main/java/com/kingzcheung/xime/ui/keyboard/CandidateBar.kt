@@ -252,6 +252,7 @@ fun CandidateBar(
     showPreeditPreview: Boolean = true,
     showNumberLabels: Boolean = false,
     inlinePreeditEditor: (@Composable () -> Unit)? = null,
+    showIdleHideButton: Boolean = true,
 ) {
     val glass = LocalKeyboardInputPreferences.current.frostedGlass
     val glassEnabled = glass.enabled
@@ -579,13 +580,24 @@ fun CandidateBar(
         // 空闲工具栏：菜单、收起与中间各图标同为等宽一格，胶囊同尺寸（分体时扣除中缝）。
         val rowDensity = LocalDensity.current
         var toolbarRowWidth by remember { mutableStateOf(0.dp) }
+        val panelHasToolbarBack = page is KeyboardPage.Overlay &&
+            (page.route is OverlayRoute.Menu || page.route is OverlayRoute.SchemaList || page.route is OverlayRoute.Edit ||
+                page.route is OverlayRoute.Emoji || page.route is OverlayRoute.Clipboard || page.route is OverlayRoute.AiAssistant)
+        val showIdleLeading = showLeftIcon && (
+            (panelHasToolbarBack && callbacks.onBack != null) ||
+            (!panelHasToolbarBack && callbacks.onLogoClick != null)
+        )
+        val inlineEditorNow = LocalInlineQuickActionEditor.current
+        val showIdleTrailing = (inlineEditorNow?.active == true && callbacks.onSaveQuickActions != null) ||
+            (page is KeyboardPage.Overlay && page.route is OverlayRoute.Menu && callbacks.onEditQuickActions != null) ||
+            (showIdleHideButton && callbacks.onHideKeyboard != null)
         // 联想态不放收起键盘按钮，最右只有展开按钮（用户 11-02）。
         val idleToolbarCell = if (inlineSuggestions.isEmpty() && toolbarRowWidth > 0.dp) {
             val gap = splitGapX?.let { (l, r) -> with(rowDensity) { (r - l).toDp() } } ?: 0.dp
-            // 空闲时左侧菜单／返回总在，固定格＝它加收起按钮。
-            val fixed = (if (callbacks.onHideKeyboard != null) 1 else 0) + 1
+            val fixed = (if (showIdleLeading) 1 else 0) + (if (showIdleTrailing) 1 else 0)
+            val spacerWidth = (if (showIdleLeading) 4.dp else 0.dp) + (if (showIdleTrailing) 4.dp else 0.dp)
             // 悬浮小窗里格子随宽度收窄（最窄 36dp），图标都留在面板内，不再横向溢出压住边框。
-            maxOf((toolbarRowWidth - 8.dp - gap) / (toolbarActions.size + fixed).coerceAtLeast(1), 36.dp)
+            maxOf((toolbarRowWidth - spacerWidth - gap) / (toolbarActions.size + fixed).coerceAtLeast(1), 36.dp)
         } else null
         // 打字时两端「<」「^」用和空闲工具栏同样宽的格子：宽屏下同样变成胶囊（用户 10-20）。
         val edgeStyle = LocalEdgeButtonStyle.current
@@ -640,20 +652,18 @@ fun CandidateBar(
             if (showLeftIcon) {
                 when (state) {
                     is CandidateBarState.Idle -> {
-                        val panelHasToolbarBack = page is KeyboardPage.Overlay &&
-                            (page.route is OverlayRoute.Menu || page.route is OverlayRoute.SchemaList || page.route is OverlayRoute.Edit ||
-                                page.route is OverlayRoute.Emoji || page.route is OverlayRoute.Clipboard || page.route is OverlayRoute.AiAssistant)
                         if (panelHasToolbarBack && callbacks.onBack != null) {
                             KeyboardBackButton(callbacks.onBack, iconButtonContainer, protectedVisuals.textColor,
                                 modifier = Modifier.testTag("toolbar-leading"), slotWidth = toolbarSlot)
-                        } else {
-                            KeyboardToolbarButton({ callbacks.onLogoClick?.invoke() }, iconButtonContainer,
+                            Spacer(modifier = Modifier.width(4.dp))
+                        } else if (callbacks.onLogoClick != null) {
+                            KeyboardToolbarButton({ callbacks.onLogoClick.invoke() }, iconButtonContainer,
                                 modifier = Modifier.testTag("toolbar-leading"), slotWidth = toolbarSlot) {
                                 Icon(Icons.Rounded.Apps, contentDescription = "展开菜单",
                                     tint = iconButtonTint, modifier = Modifier.size(21.dp * LocalCandidateSizeFactor.current))
                             }
+                            Spacer(modifier = Modifier.width(4.dp))
                         }
-                        Spacer(modifier = Modifier.width(4.dp))
                     }
                     is CandidateBarState.ClipboardDisplay -> {
                         Row(
@@ -890,7 +900,7 @@ fun CandidateBar(
                             Icon(Icons.Default.Edit, contentDescription = "编辑排列", tint = protectedVisuals.textColor,
                                 modifier = Modifier.size(22.dp))
                         }
-                    } else if (callbacks.onHideKeyboard != null) {
+                    } else if (showIdleHideButton && callbacks.onHideKeyboard != null) {
                         Spacer(modifier = Modifier.width(4.dp))
                         HideKeyboardButton(callbacks.onHideKeyboard, iconButtonContainer,
                             protectedVisuals.textColor, toolbarSlot)

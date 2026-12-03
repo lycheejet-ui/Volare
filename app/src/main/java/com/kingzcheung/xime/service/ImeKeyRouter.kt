@@ -22,16 +22,28 @@ import kotlinx.coroutines.asContextElement
  * 承载按键派发（handleKeyPress）、长按退格合并、候选选择/翻页、计算器候选等逻辑。
  * 所有共享状态通过 service 引用访问（同模块 internal 成员）。
  */
+/** 26 键双拼方案（小鹤双拼及所有内置/自建 26 键双拼，排除九键、14 键与合并键布局）：speller 字母表含 A–Z。 */
+internal fun isDoublePinyin26CapitalSchema(id: String): Boolean =
+    id == "double_pinyin_flypy" ||
+        (!com.kingzcheung.xime.settings.DoublePinyinSchemes.isT9(id) &&
+            !com.kingzcheung.xime.settings.DoublePinyinSchemes.isK14(id) &&
+            !com.kingzcheung.xime.settings.DoublePinyinSchemes.isOnLayout(id) &&
+            (com.kingzcheung.xime.settings.DoublePinyinScheme.BUILTINS.any { it.id == id } ||
+                com.kingzcheung.xime.settings.DoublePinyinSchemes.isCustom(id)))
+
 /** 26-key schemas whose speller alphabet has A–Z, so a capital joins the composition (rime-ice family):
- *  rime_ice and the layouts made from its schema (QWJRTK, Cyletix10 and the user's own custom_pinyin_*). */
-private fun isRimeIceCapitalSchema(id: String) =
-    id == "rime_ice" || com.kingzcheung.xime.settings.CustomKeyboardLayouts.isCustom(id)
+ *  rime_ice, its custom layouts, and 26-key double-pinyin schemas (double_pinyin_flypy etc.). */
+internal fun isRimeIceCapitalSchema(id: String) =
+    id == "rime_ice" ||
+        com.kingzcheung.xime.settings.CustomKeyboardLayouts.isCustom(id) ||
+        isDoublePinyin26CapitalSchema(id)
 
 /**
  * 大写字母进 Rime 组字、回车上屏的英文串记进 cyime_en_memory.txt、长按删除能忘掉记住的词：
- * 雾凇系 26 键，以及英文单词方案（打 Hello 出 Hello）。雾凇的 Unicode 码（U2603）只在雾凇系，不在这里。
+ * 雾凇系 26 键（含全拼与 26 键双拼），以及英文单词方案（打 Gemini / Hello 进入待选组词）。
+ * 雾凇的 Unicode 码（U2603）只在雾凇系，不在这里。
  */
-private fun typesEnglishCapitals(id: String) =
+internal fun typesEnglishCapitals(id: String) =
     isRimeIceCapitalSchema(id) || id == com.kingzcheung.xime.settings.InputModes.ENGLISH_WORDS
 
 /** 雾凇的 Unicode 码（recognizer `^U[a-f0-9]+`，U2603 → ☃）：大写 U 起头，后面只有数字和小写 a–f。 */
@@ -798,6 +810,7 @@ internal class ImeKeyRouter(
             state.currentSchemaId == "double_pinyin_flypy" &&
             !result.isAsciiMode &&
             result.inputText.length >= 2 &&
+            result.inputText.none { it in 'A'..'Z' } &&
             baseCands.isNotEmpty() &&
             !service.isSecretEditor() &&
             !com.kingzcheung.xime.settings.IncognitoState.active &&
@@ -889,7 +902,13 @@ internal class ImeKeyRouter(
     internal suspend fun consumeEnglishAutoSpace(key: String): Boolean {
         if (EnglishAutoSpace.isNeutral(key)) return false
         val armed = englishAutoSpace.take() ?: return false
-        val replacement = EnglishAutoSpace.replacementFor(key) ?: return false
+        val ui = service.uiState.value
+        val inChinese = !ui.isAsciiMode && ui.inputProfile.language == com.kingzcheung.xime.settings.InputLanguage.CHINESE
+        val replacement = if (inChinese) {
+            EnglishAutoSpace.replacementForChinese(key, service.textCommit.isFullWidthPunctuation())
+        } else {
+            EnglishAutoSpace.replacementFor(key)
+        } ?: return false
         return withEditor {
             if (service.uiState.value.inputTarget.isInternal) return@withEditor false
             val ic = service.currentInputConnection ?: return@withEditor false
@@ -949,11 +968,18 @@ internal class ImeKeyRouter(
     /** 英文单词方案这一轮组字的首字母是「首字母大写」自动打成大写的（回车记词时还原，见 [spellingWithoutAutoCap]）。按键线程读写。 */
     private var wordsAutoCapped = false
 
-    /** 英文单词方案选词后自动加空格（同「选词后自动加空格」开关，默认关，#311）：只在应用的输入框里、只跟在词后面。 */
-    private fun wordsAutoSpaceAfter(text: String): Boolean {
+    /**
+     * 英文单词方案及中文混输模式下英文选词后自动加空格（同「选词后自动加空格」开关，默认关）：
+     * 只在应用输入框里生效；英文单词方案跟在含字母的词后，中文模式仅跟在纯英文词条后。
+     */
+    internal fun wordsAutoSpaceAfter(text: String): Boolean {
         val ui = service.uiState.value
-        return typesEnglishWords(ui.inputProfile, ui.isAsciiMode) && !ui.inputTarget.isInternal && takesWordsAutoSpace(text) &&
-            SettingsPreferences.getPrefsPublic(service).getBoolean(EnglishAutoSpace.PREF_KEY, false)
+        if (ui.inputTarget.isInternal) return false
+        if (!SettingsPreferences.getPrefsPublic(service).getBoolean(EnglishAutoSpace.PREF_KEY, false)) return false
+        if (typesEnglishWords(ui.inputProfile, ui.isAsciiMode)) return takesWordsAutoSpace(text)
+        return !ui.isAsciiMode &&
+            ui.inputProfile.language == com.kingzcheung.xime.settings.InputLanguage.CHINESE &&
+            takesChineseMixedEnglishAutoSpace(text)
     }
 
     /** 「首字母大写」：英文和西、德、法、意、俄语键盘都按这一个开关（日语英数、密码、终端等除外）。 */
@@ -2006,7 +2032,7 @@ internal class ImeKeyRouter(
                             // 见 onKeyDown），之后锁着大写打的字母才从这里进组字。
                             val capitalsInRime = isShiftedChinese && !mergedKey && service.t9PartialSegments.isEmpty() &&
                                 (typesEnglishCapitals(state.currentSchemaId) || externalCapitalInRime(char[0]))
-                            // 其他方案（双拼、14 键合并键等）没有大写字母编码：已打的字母按原样连同大写字母上屏，
+                            // 其他方案（14 键合并键、无大写字母表的第三方方案等）没有大写字母编码：已打的字母按原样连同大写字母上屏，
                             // 不丢弃拼音（与桌面端“整串按原样处理”一致）。
                             if (isShiftedChinese && !capitalsInRime && (service.rimeEngine.readQueuedComposition()?.input?.isNotEmpty() == true ||
                                     service.t9PartialSegments.isNotEmpty())) {
@@ -2086,8 +2112,15 @@ internal class ImeKeyRouter(
                                                 null
                                             }
                                             if (nativeDigitLearningCapture != null) {
+                                                val autoSpace = result.inputText.isEmpty() &&
+                                                    result.candidates.isEmpty() &&
+                                                    wordsAutoSpaceAfter(committed)
                                                 withEditor {
-                                                    val res = service.commitTextAndPredict(committed, isPaste = false)
+                                                    val res = service.commitTextAndPredict(
+                                                        if (autoSpace) "$committed " else committed,
+                                                        isPaste = false,
+                                                    )
+                                                    if (autoSpace && res.accepted) englishAutoSpace.arm(committed)
                                                     if (res.accepted) {
                                                         notifyAcceptedLearningCommit(committed, res, nativeDigitLearningCapture)
                                                     } else {
@@ -3224,9 +3257,14 @@ internal class ImeKeyRouter(
         text: String,
         learningCapture: com.kingzcheung.xime.learning.PendingLearningCommitCapture? = null,
     ) {
-        deliverCandidateCommit(PendingCandidateCommit(
-            InputCommandOwner.requireOwner(), text, false, learningCapture = learningCapture
+        val autoSpace = wordsAutoSpaceAfter(text)
+        val delivered = deliverCandidateCommit(PendingCandidateCommit(
+            InputCommandOwner.requireOwner(),
+            if (autoSpace) "$text " else text,
+            false,
+            learningCapture = learningCapture,
         ))
+        if (autoSpace && delivered.accepted) englishAutoSpace.arm(text)
     }
 
     /**

@@ -41,6 +41,7 @@ object PersonalInputKeystoreVault {
     internal var cipherOverrideForTest: PersonalInputCipher? = null
 
     private object AndroidKeystoreCipher : PersonalInputCipher {
+        @Synchronized
         private fun getOrCreateKey(): SecretKey {
             val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
             val existing = keyStore.getKey(KEY_ALIAS, null) as? SecretKey

@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <base-config cleartextTrafficPermitted="true" />
+    <!-- 禁止全局明文 HTTP 出站，防止 API Key 与输入片段在不可信网络中被明文截获 -->
+    <base-config cleartextTrafficPermitted="false" />
+    <!-- 仅允许本机回环地址用于开发/测试自建代理或测试桩 -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
 </network-security-config>

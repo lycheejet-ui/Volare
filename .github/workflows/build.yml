@@ -45,20 +45,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build
-          
-      - name: Cache native deps
-        uses: actions/cache@v6
-        with:
-          path: |
-            app/src/main/jni/onnxruntime
-            app/src/main/jniLibs/**/libonnxruntime.so
-          key: native-${{ runner.os }}-${{ hashFiles('app/build-logic/tasks-native.gradle.kts') }}
-          restore-keys: |
-            native-${{ runner.os }}-
 
-      - name: Download native deps (ONNX Runtime)
-        run: ./gradlew downloadOnnx --no-daemon
-        
       - name: Cache CMake build
         uses: actions/cache@v6
         with:
@@ -74,7 +61,7 @@ jobs:
         run: chmod +x gradlew
         
       - name: Run Unit Tests
-        run: ./gradlew :app:testDebugUnitTest :plugin-core:testDebugUnitTest --no-daemon
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
         
       - name: Generate Test Report
         if: always()
@@ -92,10 +79,7 @@ jobs:
           retention-days: 7
           
       - name: Build Debug APKs
-        run: ./gradlew assembleDebug --no-daemon
-
-      - name: Build Plugin XIPKs
-        run: bash scripts/build-plugins.sh
+        run: ./gradlew :app:assembleDebug --no-daemon
 
       - name: Upload Debug APKs
         uses: actions/upload-artifact@v7
@@ -103,5 +87,4 @@ jobs:
           name: debug-apks
           path: |
             app/build/outputs/apk/debug/*.apk
-            build/plugin-release/*.xipk
           retention-days: 7

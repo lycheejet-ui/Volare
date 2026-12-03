@@ -36,6 +36,7 @@ internal class EnglishAutoSpace {
 
         private const val MOVE_BEFORE = ".,?!:;"
         private const val DROP_BEFORE = ")]}"
+        private const val CHINESE_DROP_BEFORE = "，。？！：；、）】》”’"
 
         /**
          * 紧跟自动空格的键要怎么改：返回替换光标前那个空格的文字（空串表示空格键本身，什么都不用再打）；
@@ -69,6 +70,19 @@ internal class EnglishAutoSpace {
             key == "space" || key == " " -> ""
             key.length == 1 && key[0] in MOVE_BEFORE -> "$key "
             key.length == 1 && key[0] in DROP_BEFORE -> key
+            else -> null
+        }
+
+        /**
+         * 中文混输模式下紧跟自动空格的键：
+         * - 空格不重复；
+         * - 全角中文标点/右括号去掉前面的自动空格，直接紧贴英文词（Gemini， / Gemini。）；
+         * - 半角标点仅在非全角标点模式下走英文规则，避免中文全角模式下误出半角标点。
+         */
+        fun replacementForChinese(key: String, fullWidthPunctuation: Boolean): String? = when {
+            key == "space" || key == " " -> ""
+            key.length == 1 && key[0] in CHINESE_DROP_BEFORE -> key
+            !fullWidthPunctuation -> replacementFor(key)
             else -> null
         }
     }

@@ -47,19 +47,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build
 
-      - name: Cache native deps
-        uses: actions/cache@v6
-        with:
-          path: |
-            app/src/main/jni/onnxruntime
-            app/src/main/jniLibs/**/libonnxruntime.so
-          key: native-${{ runner.os }}-${{ hashFiles('app/build-logic/tasks-native.gradle.kts') }}
-          restore-keys: |
-            native-${{ runner.os }}-
-
-      - name: Download native deps (ONNX Runtime)
-        run: ./gradlew downloadOnnx --no-daemon
-
       - name: Cache CMake build
         uses: actions/cache@v6
         with:
@@ -75,7 +62,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run Unit Tests
-        run: ./gradlew :app:testDebugUnitTest :plugin-core:testDebugUnitTest --no-daemon
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
         
       - name: Generate Test Report
         if: always()
@@ -91,7 +78,6 @@ jobs:
           name: unit-test-results
           path: |
             app/build/test-results/testDebugUnitTest/
-            plugin-core/build/test-results/
           retention-days: 7
 
   instrumented-tests:
@@ -128,9 +114,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build
-
-      - name: Download native deps (ONNX Runtime)
-        run: ./gradlew downloadOnnx --no-daemon
 
       - name: Enable KVM group perms
         run: |

@@ -42,19 +42,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build
 
-      - name: Cache native deps
-        uses: actions/cache@v6
-        with:
-          path: |
-            app/src/main/jni/onnxruntime
-            app/src/main/jniLibs/**/libonnxruntime.so
-          key: native-${{ runner.os }}-${{ hashFiles('app/build-logic/tasks-native.gradle.kts') }}
-          restore-keys: |
-            native-${{ runner.os }}-
-
-      - name: Download native deps (ONNX Runtime)
-        run: ./gradlew downloadOnnx --no-daemon
-
       - name: Cache CMake build
         uses: actions/cache@v6
         with:
@@ -103,9 +90,9 @@ jobs:
         # A failed geometry test aborts this job before any release asset is built/uploaded.
         if: success()
         run: |
-          ./gradlew assembleRelease --no-daemon
+          ./gradlew :app:assembleRelease --no-daemon
           mkdir -p app/build/outputs/apk/distribution
-          cp app/build/outputs/apk/release/CyIME-*.apk app/build/outputs/apk/distribution/
+          cp app/build/outputs/apk/release/Volare-*.apk app/build/outputs/apk/distribution/
 
       - name: Required offline edition gate
         uses: reactivecircus/android-emulator-runner@v2
@@ -117,16 +104,13 @@ jobs:
 
       - name: Build offline Release APKs
         run: |
-          ./gradlew assembleRelease -PbundleModels=true -PpythonExecutable=python3 --no-daemon
-          cp app/build/outputs/apk/release/CyIME-*-full-*.apk app/build/outputs/apk/distribution/
-
-      - name: Build Plugin XIPKs (Unsigned)
-        run: bash scripts/build-plugins.sh
+          ./gradlew :app:assembleRelease -PbundleModels=true -PpythonExecutable=python3 --no-daemon
+          cp app/build/outputs/apk/release/Volare-*-full-*.apk app/build/outputs/apk/distribution/
 
       - name: Verify APK signatures
         run: |
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
-          for apk in app/build/outputs/apk/distribution/CyIME-*.apk; do
+          for apk in app/build/outputs/apk/distribution/Volare-*.apk; do
             OUT=$("$APKSIGNER" verify --verbose --min-sdk-version 23 --print-certs "$apk")
             # vivo OriginOS rejects APKs without a v1 (JAR) signature as 「安装包缺乏开发者证书」.
             # --min-sdk-version 23: for minSdk >= 24 apksigner skips v1 and always reports it false.
@@ -139,30 +123,24 @@ jobs:
         id: get_version
         run: echo "VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
 
-      - name: Find APKs and plugin XIPKs
+      - name: Find APKs
         id: find_apks
         run: |
-          MAIN_APKS=$(find app/build/outputs/apk/distribution -name "CyIME-*.apk" -type f | sort | tr '\n' ',' | sed 's/,$//')
-          PLUGIN_XIPKS=$(find build/plugin-release -name "*.xipk" -type f | sort | tr '\n' ',' | sed 's/,$//')
+          MAIN_APKS=$(find app/build/outputs/apk/distribution -name "Volare-*.apk" -type f | sort | tr '\n' ',' | sed 's/,$//')
 
           echo "main_apks=$MAIN_APKS" >> $GITHUB_OUTPUT
-          echo "plugin_xipks=$PLUGIN_XIPKS" >> $GITHUB_OUTPUT
 
           if [ -z "$MAIN_APKS" ]; then
             echo "::warning::No main app APKs found!"
-          fi
-          if [ -z "$PLUGIN_XIPKS" ]; then
-            echo "::warning::No plugin XIPKs found!"
           fi
 
       - name: Create Release
         uses: softprops/action-gh-release@v3
         with:
-          name: CyIME ${{ steps.get_version.outputs.VERSION }}
+          name: Volare ${{ steps.get_version.outputs.VERSION }}
           generate_release_notes: false
           files: |
             ${{ steps.find_apks.outputs.main_apks }}
-            ${{ steps.find_apks.outputs.plugin_xipks }}
           overwrite: true
           draft: false
           prerelease: false

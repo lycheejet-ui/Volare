@@ -177,7 +177,7 @@ private fun EnglishInputSection() {
         LeaveEnglishOnOpenToggle()
         HorizontalDivider()
         SettingsToggleItem(Icons.TwoTone.SpaceBar, "选词后自动加空格",
-            "英文选词后自动加一个空格",
+            "英文及中文混输英文选词后自动加一个空格",
             checked = input.englishAutoSpace, onCheckedChange = { input.copy(englishAutoSpace = it).save(context) })
         AutoSpaceLegend("english-auto-space-legend", "点 world", "hello world", "|", input.englishAutoSpace)
         HorizontalDivider()

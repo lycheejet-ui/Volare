@@ -60,8 +60,8 @@ enum class ToolbarButton(
     ARRANGE("arrange", "排列", Icons.TwoTone.Padding);
 
     companion object {
-        // Gboard 风格精简默认工具栏：常用核心入口，保持克制与留白
-        val DEFAULT_VISIBLE = linkedSetOf(EMOJI, CLIPBOARD, EDIT, AI_ASSISTANT, SETTINGS)
+        // 精简默认工具栏：仅保留表情、剪贴板、AI 助手三项核心入口
+        val DEFAULT_VISIBLE = linkedSetOf(EMOJI, CLIPBOARD, AI_ASSISTANT)
 
         /** 菜单默认精简入口：屏蔽已裁剪特性与多余视觉开关，保留高价值输入/交互项。 */
         val DEFAULT_MENU = listOf(SCHEMA, FLOAT, SOUND, INCOGNITO, FULL_SHAPE, TRADITIONAL, ARRANGE)

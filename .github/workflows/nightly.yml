@@ -1,4 +1,4 @@
-﻿name: CyIME Nightly Build
+﻿name: Volare Nightly Build
 
 on:
   schedule:
@@ -95,19 +95,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build
 
-      - name: Cache native deps
-        uses: actions/cache@v6
-        with:
-          path: |
-            app/src/main/jni/onnxruntime
-            app/src/main/jniLibs/**/libonnxruntime.so
-          key: native-${{ runner.os }}-${{ hashFiles('app/build-logic/tasks-native.gradle.kts') }}
-          restore-keys: |
-            native-${{ runner.os }}-
-
-      - name: Download native deps (ONNX Runtime)
-        run: ./gradlew downloadOnnx --no-daemon
-
       - name: Cache CMake build
         uses: actions/cache@v6
         with:
@@ -126,13 +113,11 @@ jobs:
         run: |
           DATE=$(date +'%Y%m%d')
           COMMIT=$(git rev-parse --short HEAD)
-          ./gradlew assembleRelease \
+          ./gradlew :app:assembleRelease \
+            -PallowUnsignedRelease=true \
             -PversionCode=$DATE \
             -PversionName="nightly-$DATE-$COMMIT" \
             --no-daemon
-
-      - name: Build Plugin XIPKs (Unsigned)
-        run: bash scripts/build-plugins.sh
 
       - name: Sign Main App APKs
         uses: r0adkll/sign-android-release@v1
@@ -163,7 +148,6 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           APKS=$(find app/build/outputs/apk/release -name "*-signed.apk" -type f | sort | tr '\n' ' ')
-          PLUGIN_XIPKS=$(find build/plugin-release -name "*.xipk" -type f | sort | tr '\n' ' ')
 
           if [ -z "$APKS" ]; then
             echo "::error::No main APKs found!"
@@ -171,7 +155,7 @@ jobs:
           fi
 
           gh release create nightly \
-            --title "CyIME Nightly Build (${{ steps.info.outputs.DATE }})" \
+            --title "Volare Nightly Build (${{ steps.info.outputs.DATE }})" \
             --notes "## Nightly Build
 
           - 日期: ${{ steps.info.outputs.DATE }}
@@ -180,4 +164,4 @@ jobs:
 
           :warning: 自动每日构建，非稳定版本。" \
             --prerelease \
-            $APKS $PLUGIN_XIPKS
+            $APKS

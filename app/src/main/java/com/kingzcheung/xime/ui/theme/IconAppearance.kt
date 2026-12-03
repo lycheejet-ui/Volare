@@ -133,6 +133,8 @@ object ThemeIconColors {
         "mint_green" -> "mint"
         "cream_beige" -> "cream"
         "olivcelso_desert" -> "desert"
+        HhkbThemes.SNOW_ID -> "mono"
+        HhkbThemes.CLASSIC_ID -> "cream"
         CustomImageTheme.ID -> forTheme(CustomImageTheme.baseThemeId)
         else -> "lavender"
     }

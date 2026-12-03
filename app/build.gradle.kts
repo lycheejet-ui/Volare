@@ -38,6 +38,8 @@ val keystoreProperties = Properties()
 if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(keystorePropertiesFile.inputStream())
 }
+val allowDebugSignedRelease = providers.gradleProperty("allowDebugSignedRelease").orNull == "true"
+val allowUnsignedRelease = providers.gradleProperty("allowUnsignedRelease").orNull == "true"
 
 android {
     namespace = "com.kingzcheung.xime"
@@ -63,8 +65,8 @@ android {
         minSdk = libs.versions.androidMinSdk.get().toInt()
         targetSdk = libs.versions.androidTargetSdk.get().toInt()
         // 基于 CyIME 1.15.107 (20261548) 二次开发
-        versionCode = 10607
-        versionName = "2.0.0"
+        versionCode = 10609
+        versionName = "2.0.2"
 
 
         // Isolated Compose rendering on a local x86 emulator; ordinary device tests keep the full app.
@@ -129,11 +131,12 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // 本地无正式 keystore.properties 时回退 debug 签名以便直接安装验证 Release 包
-            signingConfig = if (keystorePropertiesFile.exists()) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
+            // 无 keystore.properties 时默认 fail-closed，禁止静默回退公开 debug 密钥签名；
+            // 仅显式传入 -PallowDebugSignedRelease=true 或 -PallowUnsignedRelease=true 时放行。
+            signingConfig = when {
+                keystorePropertiesFile.exists() -> signingConfigs.getByName("release")
+                allowDebugSignedRelease -> signingConfigs.getByName("debug")
+                else -> null
             }
         }
         // 离线构建类型：initWith(release)，由 src/offline 的 manifest 叠加层移除 INTERNET 权限。
@@ -276,6 +279,19 @@ androidComponents {
         }
     }
 }
+
+tasks.matching { it.name in setOf("packageRelease", "packageOffline") }.configureEach {
+    doFirst {
+        if (!keystorePropertiesFile.exists() && !allowDebugSignedRelease && !allowUnsignedRelease) {
+            throw GradleException(
+                "Release signing requires app/keystore.properties. " +
+                    "Pass -PallowDebugSignedRelease=true (local debug-signed check) or " +
+                    "-PallowUnsignedRelease=true (CI unsigned build before external signing)."
+            )
+        }
+    }
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)

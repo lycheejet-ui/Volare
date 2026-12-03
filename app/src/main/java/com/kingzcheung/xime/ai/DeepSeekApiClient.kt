@@ -74,7 +74,7 @@ class DeepSeekApiClient(
         request: AiJsonProtocol.AiCorrectionRequest,
     ): AiClientResult<AiJsonProtocol.AiCorrectionResponse> {
         val url = DeepSeekConfig.resolveCompletionsUrl(baseUrl)
-            ?: return AiClientResult(AiCallStatus.BLOCKED, errorMessage = "无效 Base URL")
+            ?: return AiClientResult(AiCallStatus.BLOCKED, errorMessage = "无效或非 HTTPS Base URL（已拒绝明文端点）")
         val payload = AiJsonProtocol.buildAutoCorrectionChatPayload(modelId, request)
         val validIds = request.localCandidates.map { it.id }.toSet()
         return executeJsonChatCall(url, apiKey, payload) { content ->
@@ -98,7 +98,7 @@ class DeepSeekApiClient(
         localStyleHints: List<String> = emptyList(),
     ): AiClientResult<AiJsonProtocol.AiToolResponse> {
         val url = DeepSeekConfig.resolveCompletionsUrl(baseUrl)
-            ?: return AiClientResult(AiCallStatus.BLOCKED, errorMessage = "无效 Base URL")
+            ?: return AiClientResult(AiCallStatus.BLOCKED, errorMessage = "无效或非 HTTPS Base URL（已拒绝明文端点）")
         val payload = AiJsonProtocol.buildToolChatPayload(
             modelId = modelId,
             requestId = requestId,
@@ -122,7 +122,7 @@ class DeepSeekApiClient(
         apiKey: String,
     ): AiClientResult<String> {
         val url = DeepSeekConfig.resolveCompletionsUrl(baseUrl)
-            ?: return AiClientResult(AiCallStatus.BLOCKED, errorMessage = "无效 Base URL")
+            ?: return AiClientResult(AiCallStatus.BLOCKED, errorMessage = "无效或非 HTTPS Base URL（已拒绝明文端点）")
         val payload = AiJsonProtocol.buildPingPayload(modelId)
         return executeJsonChatCall(url, apiKey, payload) { content ->
             val obj = runCatching { JSONObject(content.trim()) }.getOrNull()

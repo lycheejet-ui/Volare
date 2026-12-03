@@ -52,9 +52,11 @@ class VolareV161ThemePalettesTest {
             "mint_green",
             "cream_beige",
             "olivcelso_desert",
+            "hhkb_snow",
+            "hhkb_classic",
         )
         val offered = KeyboardThemes.themes.filter { it.id in OFFERED_THEMES }.map { it.id }
-        assertEquals(11, offered.size)
+        assertEquals(13, offered.size)
         assertEquals(expectedIds, offered)
 
         expectedIds.forEach { id ->
@@ -98,7 +100,7 @@ class VolareV161ThemePalettesTest {
     fun allElevenThemesMaintainDistinctVisualPersonalitiesAndPersistAcrossReload() {
         KeyboardThemes.reload(context)
         val offeredIds = KeyboardThemes.themes.filter { it.id in OFFERED_THEMES }.map { it.id }
-        assertEquals(11, offeredIds.size)
+        assertEquals(13, offeredIds.size)
         val palettes = offeredIds.map { id -> id to resolveKeyboardPalette(id, dark = false) }
         for (i in palettes.indices) {
             for (j in i + 1 until palettes.size) {
@@ -129,5 +131,19 @@ class VolareV161ThemePalettesTest {
             assertEquals(id, SettingsPreferences.getKeyboardTheme(context))
             assertEquals(id, KeyboardThemes.getThemeById(id).id)
         }
+    }
+
+    @Test
+    fun hhkbThemesExposeDistinctTwoToneKeycapsAndIconFallbacks() {
+        KeyboardThemes.reload(context)
+        listOf(false, true).forEach { dark ->
+            val snow = resolveKeyboardPalette(com.kingzcheung.xime.ui.theme.HhkbThemes.SNOW_ID, dark)
+            val classic = resolveKeyboardPalette(com.kingzcheung.xime.ui.theme.HhkbThemes.CLASSIC_ID, dark)
+            assertNotEquals("HHKB snow key and modifier must keep two-tone separation", snow.key, snow.function)
+            assertNotEquals("HHKB classic key and modifier must keep two-tone separation", classic.key, classic.function)
+            assertNotEquals("HHKB classic accent keeps olive-green distinction", classic.accent, classic.function)
+        }
+        assertEquals("mono", com.kingzcheung.xime.ui.theme.ThemeIconColors.forTheme(com.kingzcheung.xime.ui.theme.HhkbThemes.SNOW_ID))
+        assertEquals("cream", com.kingzcheung.xime.ui.theme.ThemeIconColors.forTheme(com.kingzcheung.xime.ui.theme.HhkbThemes.CLASSIC_ID))
     }
 }

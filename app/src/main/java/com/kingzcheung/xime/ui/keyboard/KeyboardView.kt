@@ -1361,6 +1361,7 @@ fun KeyboardView(
                 page = barPage,
                 candidatePageExpanded = candidatePageExpanded,
                 showNumberLabels = false,
+                showIdleHideButton = false,
                 isFloatingMode = state.isFloatingMode,
                 toolbarActions = toolbarQuickActions,
                 visuals = CandidateBarVisuals(
@@ -1493,10 +1494,7 @@ fun KeyboardView(
                         toolbarFeedback()
                         callbacks.onClearAssociation?.invoke()
                     },
-                    onLogoClick = {
-                        toolbarFeedback()
-                        viewModel.showOverlay(OverlayRoute.Menu)
-                    },
+                    onLogoClick = null,
                     onBack = {
                         toolbarFeedback()
                         if (inlineEditor.active) inlineEditor.cancel()
@@ -2480,6 +2478,10 @@ fun KeyboardView(
                         onOpenAiSettings = {
                             viewModel.closeOverlay()
                             callbacks.onSettingsPage?.invoke(com.kingzcheung.xime.ui.settings.SettingsRoutes.AiAssistant)
+                        },
+                        onOpenSettings = {
+                            viewModel.closeOverlay()
+                            callbacks.onSettings?.invoke()
                         },
                         onBack = { toolbarFeedback(); viewModel.closeOverlay() },
                         backgroundColor = keyboardBgColor,

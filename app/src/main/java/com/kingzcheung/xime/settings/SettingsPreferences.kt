@@ -305,16 +305,27 @@ object SettingsPreferences {
     const val DEFAULT_KEYBOARD_HEIGHT_PERCENT_LANDSCAPE = 25
 
     private const val KEY_TOOLBAR_BUTTONS = "toolbar_buttons"
+    private const val KEY_TOOLBAR_SLIM_3_MIGRATED = "toolbar_slim_3_v1_migrated"
     private val DEFAULT_TOOLBAR_BUTTONS = com.kingzcheung.xime.keyboard.ToolbarButton.DEFAULT_VISIBLE.joinToString(",") { it.id }
 
     fun getToolbarButtons(context: Context): List<String> {
-        val raw = getPrefs(context).getString(KEY_TOOLBAR_BUTTONS, DEFAULT_TOOLBAR_BUTTONS) ?: DEFAULT_TOOLBAR_BUTTONS
+        val prefs = getPrefs(context)
+        if (!prefs.getBoolean(KEY_TOOLBAR_SLIM_3_MIGRATED, false)) {
+            prefs.edit()
+                .putBoolean(KEY_TOOLBAR_SLIM_3_MIGRATED, true)
+                .putString(KEY_TOOLBAR_BUTTONS, DEFAULT_TOOLBAR_BUTTONS)
+                .apply()
+        }
+        val raw = prefs.getString(KEY_TOOLBAR_BUTTONS, DEFAULT_TOOLBAR_BUTTONS) ?: DEFAULT_TOOLBAR_BUTTONS
         return com.kingzcheung.xime.keyboard.ToolbarButton.normalizeIds(raw.split(",").filter { it.isNotEmpty() })
     }
 
     fun setToolbarButtons(context: Context, buttons: List<String>) {
-        getPrefs(context).edit().putString(KEY_TOOLBAR_BUTTONS,
-            com.kingzcheung.xime.keyboard.ToolbarButton.normalizeIds(buttons).joinToString(",")).apply()
+        getPrefs(context).edit()
+            .putBoolean(KEY_TOOLBAR_SLIM_3_MIGRATED, true)
+            .putString(KEY_TOOLBAR_BUTTONS,
+                com.kingzcheung.xime.keyboard.ToolbarButton.normalizeIds(buttons).joinToString(","))
+            .apply()
     }
 
     private const val KEY_MENU_BUTTONS = "menu_buttons"
