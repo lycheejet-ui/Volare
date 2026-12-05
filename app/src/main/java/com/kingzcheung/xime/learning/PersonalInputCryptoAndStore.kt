@@ -17,6 +17,7 @@ import java.security.SecureRandom
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 import java.util.zip.CRC32
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -50,6 +51,33 @@ data class RecoveryBackupMetadata(
     val backupFile: File,
     val originalSha256: String,
     val originalBytes: Long,
+)
+
+enum class EventWriteOpType {
+    UPSERT,
+    DELETE,
+}
+
+data class PendingEventLogWrite(
+    val op: EventWriteOpType,
+    val eventId: String,
+    val event: PersonalInputEvent? = null,
+)
+
+enum class PersistenceErrorKind {
+    NONE,
+    TRANSIENT_IO,
+    STORAGE_UNAVAILABLE,
+    SERIALIZATION_FAILURE,
+    ENCRYPTION_FAILURE,
+    INTEGRITY_BLOCKED,
+}
+
+data class BatchAppendResult(
+    val succeededCount: Int,
+    val failedIndex: Int = -1,
+    val errorKind: PersistenceErrorKind = PersistenceErrorKind.NONE,
+    val syncPerformed: Boolean = false,
 )
 
 class KeyUnavailableException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
@@ -213,11 +241,26 @@ internal class PersonalInputEventStore(
         val backupMetadata: RecoveryBackupMetadata? = null,
         val hasPendingCorruptData: Boolean = false,
         val unreadableBytesPreserved: Long = 0L,
+        val durableOpSeq: Long = 0L,
     )
 
     @VisibleForTesting
     @Volatile
     internal var verifyRecoveredFileForTest: ((File) -> Boolean)? = null
+
+    @VisibleForTesting
+    @Volatile
+    internal var writeFailureInjectorForTest: ((Int) -> PersistenceErrorKind?)? = null
+
+    @VisibleForTesting
+    @Volatile
+    internal var profileWriteFailureInjectorForTest: (() -> Boolean)? = null
+
+    @VisibleForTesting
+    internal val eventLogSyncCountForTest = AtomicLong(0L)
+
+    @VisibleForTesting
+    internal val profileWriteCountForTest = AtomicLong(0L)
 
     fun loadAllEvents(): LoadResult {
         val result = LinkedHashMap<String, PersonalInputEvent>()
@@ -470,6 +513,7 @@ internal class PersonalInputEventStore(
                 status = PersonalInputStoreStatus.READY_WITH_RECOVERED_RECORDS,
                 backupMetadata = backupMeta,
                 hasPendingCorruptData = false,
+                durableOpSeq = validFrames.toLong(),
             )
         }
 
@@ -480,10 +524,17 @@ internal class PersonalInputEventStore(
         }
         totalLogFrames = validFrames
         deadOrSupersededFrames = redundant
-        if (redundant >= COMPACT_THRESHOLD_FRAMES) {
-            compactEventsLocked(result)
+        var finalDurableOpSeq = validFrames.toLong()
+        if (redundant >= COMPACT_THRESHOLD_FRAMES && compactEventsLocked(result)) {
+            finalDurableOpSeq = result.size.toLong()
         }
-        return LoadResult(result, 0L, 0, status = PersonalInputStoreStatus.READY)
+        return LoadResult(
+            events = result,
+            truncatedCorruptTailBytes = 0L,
+            decryptionFailures = 0,
+            status = PersonalInputStoreStatus.READY,
+            durableOpSeq = finalDurableOpSeq,
+        )
     }
 
     private fun recoverConfirmedTruncatedTailLocked(
@@ -600,29 +651,130 @@ internal class PersonalInputEventStore(
         return sb.toString()
     }
 
-    fun appendUpsert(event: PersonalInputEvent, currentMapSize: Int, wasUpdate: Boolean): Boolean {
-        val json = PersonalInputSchemaMigrator.canonicalJson.encodeToString(
-            PersonalInputEvent.serializer(),
-            event,
-        )
-        val ok = appendFrame(OP_UPSERT, json.toByteArray(Charsets.UTF_8))
-        if (!ok) return false
-        totalLogFrames++
-        if (wasUpdate) deadOrSupersededFrames++
-        if (currentMapSize > MAX_STORED_EVENTS || deadOrSupersededFrames >= COMPACT_THRESHOLD_FRAMES) {
-            // Caller triggers compaction with full map when needed.
-            return true
+    fun appendBatch(
+        writes: List<PendingEventLogWrite>,
+        wasUpdateFlags: List<Boolean> = emptyList(),
+    ): BatchAppendResult {
+        if (writes.isEmpty()) {
+            return BatchAppendResult(succeededCount = 0)
         }
-        return true
+        val cipher = try {
+            cipherProvider()
+        } catch (e: Throwable) {
+            FileLogger.w(TAG, "Cipher unavailable for batch append: ${e.message}")
+            return BatchAppendResult(
+                succeededCount = 0,
+                failedIndex = 0,
+                errorKind = PersistenceErrorKind.ENCRYPTION_FAILURE,
+            )
+        }
+        val encodedFrames = ArrayList<ByteArray>(writes.size)
+        for (idx in writes.indices) {
+            val injected = writeFailureInjectorForTest?.invoke(idx)
+            if (injected != null && injected != PersistenceErrorKind.NONE) {
+                return BatchAppendResult(
+                    succeededCount = 0,
+                    failedIndex = idx,
+                    errorKind = injected,
+                )
+            }
+            val item = writes[idx]
+            val plainBytes = try {
+                when (item.op) {
+                    EventWriteOpType.UPSERT -> {
+                        val ev = item.event ?: return BatchAppendResult(
+                            succeededCount = 0,
+                            failedIndex = idx,
+                            errorKind = PersistenceErrorKind.SERIALIZATION_FAILURE,
+                        )
+                        PersonalInputSchemaMigrator.canonicalJson.encodeToString(
+                            PersonalInputEvent.serializer(),
+                            ev,
+                        ).toByteArray(Charsets.UTF_8)
+                    }
+                    EventWriteOpType.DELETE -> item.eventId.toByteArray(Charsets.UTF_8)
+                }
+            } catch (e: Throwable) {
+                FileLogger.w(TAG, "Serialization failed in batch append: ${e.message}")
+                return BatchAppendResult(
+                    succeededCount = 0,
+                    failedIndex = idx,
+                    errorKind = PersistenceErrorKind.SERIALIZATION_FAILURE,
+                )
+            }
+            val encrypted = try {
+                cipher.encrypt(plainBytes)
+            } catch (e: Throwable) {
+                FileLogger.w(TAG, "Encryption failed in batch append: ${e.message}")
+                return BatchAppendResult(
+                    succeededCount = 0,
+                    failedIndex = idx,
+                    errorKind = PersistenceErrorKind.ENCRYPTION_FAILURE,
+                )
+            }
+            val opByte = if (item.op == EventWriteOpType.UPSERT) OP_UPSERT else OP_DELETE
+            encodedFrames.add(encodeFrame(opByte, encrypted))
+        }
+
+        val combinedSize = encodedFrames.sumOf { it.size }
+        val combinedBuffer = ByteArray(combinedSize)
+        var cursor = 0
+        for (frame in encodedFrames) {
+            System.arraycopy(frame, 0, combinedBuffer, cursor, frame.size)
+            cursor += frame.size
+        }
+
+        return try {
+            if (!storageDir.exists() && !storageDir.mkdirs()) {
+                return BatchAppendResult(
+                    succeededCount = 0,
+                    failedIndex = 0,
+                    errorKind = PersistenceErrorKind.STORAGE_UNAVAILABLE,
+                )
+            }
+            FileOutputStream(eventsFile, true).use { out ->
+                out.write(combinedBuffer)
+                out.fd.sync()
+            }
+            eventLogSyncCountForTest.incrementAndGet()
+            for (idx in writes.indices) {
+                totalLogFrames++
+                val item = writes[idx]
+                if (item.op == EventWriteOpType.DELETE) {
+                    deadOrSupersededFrames += 2
+                } else if (wasUpdateFlags.getOrNull(idx) == true) {
+                    deadOrSupersededFrames++
+                }
+            }
+            BatchAppendResult(
+                succeededCount = writes.size,
+                failedIndex = -1,
+                errorKind = PersistenceErrorKind.NONE,
+                syncPerformed = true,
+            )
+        } catch (e: Throwable) {
+            FileLogger.w(TAG, "Batch append I/O failed: ${e.message}")
+            BatchAppendResult(
+                succeededCount = 0,
+                failedIndex = 0,
+                errorKind = PersistenceErrorKind.TRANSIENT_IO,
+            )
+        }
+    }
+
+    fun appendUpsert(event: PersonalInputEvent, currentMapSize: Int, wasUpdate: Boolean): Boolean {
+        val res = appendBatch(
+            writes = listOf(PendingEventLogWrite(EventWriteOpType.UPSERT, event.event_id, event)),
+            wasUpdateFlags = listOf(wasUpdate),
+        )
+        return res.succeededCount == 1
     }
 
     fun appendDelete(eventId: String): Boolean {
-        val ok = appendFrame(OP_DELETE, eventId.toByteArray(Charsets.UTF_8))
-        if (ok) {
-            totalLogFrames++
-            deadOrSupersededFrames += 2
-        }
-        return ok
+        val res = appendBatch(
+            writes = listOf(PendingEventLogWrite(EventWriteOpType.DELETE, eventId, null)),
+        )
+        return res.succeededCount == 1
     }
 
     fun needsCompaction(inMemoryCount: Int): Boolean =
@@ -669,11 +821,21 @@ internal class PersonalInputEventStore(
         return PersonalInputSchemaMigrator.decodeSessionMetadata(String(bytes, Charsets.UTF_8))
     }
 
-    fun saveProfile(profile: PersonalInputProfile): Boolean = writeEncryptedAtomically(
-        profileFile,
-        PersonalInputSchemaMigrator.canonicalJson.encodeToString(PersonalInputProfile.serializer(), profile)
-            .toByteArray(Charsets.UTF_8),
-    )
+    fun saveProfile(profile: PersonalInputProfile): Boolean {
+        if (profileWriteFailureInjectorForTest?.invoke() == true) {
+            FileLogger.w(TAG, "Profile checkpoint write rejected by test injector")
+            return false
+        }
+        val ok = writeEncryptedAtomically(
+            profileFile,
+            PersonalInputSchemaMigrator.canonicalJson.encodeToString(PersonalInputProfile.serializer(), profile)
+                .toByteArray(Charsets.UTF_8),
+        )
+        if (ok) {
+            profileWriteCountForTest.incrementAndGet()
+        }
+        return ok
+    }
 
     fun loadProfile(): PersonalInputProfile? {
         val bytes = readDecryptedAtomically(profileFile) ?: return null

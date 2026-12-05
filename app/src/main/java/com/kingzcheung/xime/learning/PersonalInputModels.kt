@@ -360,6 +360,8 @@ data class PersonalInputAggregateMetrics(
     val abandonedCompositionCount: Long = 0L,
     val incompleteCorrelationCount: Int = 0,
     val queueDroppedCount: Long = 0L,
+    val persistenceFailureCount: Long = 0L,
+    val queueHighWaterMark: Int = 0,
 )
 
 object ImplicitFeedbackClassifier {

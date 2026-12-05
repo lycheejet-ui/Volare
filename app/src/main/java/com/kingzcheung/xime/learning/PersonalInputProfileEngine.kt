@@ -2,6 +2,7 @@ package com.kingzcheung.xime.learning
 
 import com.kingzcheung.xime.rime.u5.U5CorrectionResult
 import com.kingzcheung.xime.rime.u5.U5DecisionType
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -48,6 +49,7 @@ data class PersonalInputProfile(
     val resetGeneration: Long = 0L,
     val resetAfterTimestampMs: Long = 0L,
     val watermarkEventIndex: Int = 0,
+    val durableOpSeq: Long = 0L,
     val totalAnalyzedEvents: Int = 0,
     val eligibleFullCommitSamples: Int = 0,
     val manualCommitCount: Int = 0,
@@ -103,6 +105,9 @@ object PersonalInputProfileAnalyzer {
     const val MAX_U5_PAIR_ENTRIES = 256
     const val MAX_PARTIAL_SEGMENTS = 128
 
+    val fullRebuildCountForTest = AtomicLong(0L)
+    val incrementalApplyCountForTest = AtomicLong(0L)
+
     fun smoothedScore(count: Int, total: Int, alpha: Double = SMOOTHING_ALPHA): Double {
         if (total <= 0) return 0.0
         return count.toDouble() / (total.toDouble() + alpha)
@@ -112,106 +117,211 @@ object PersonalInputProfileAnalyzer {
         events: List<PersonalInputEvent>,
         resetGeneration: Long = 0L,
         resetAfterTimestampMs: Long = 0L,
+        durableOpSeq: Long = events.size.toLong(),
     ): PersonalInputProfile {
-        val eligibleEvents = if (resetAfterTimestampMs > 0L) {
-            events.filter { it.recorded_at_ms >= resetAfterTimestampMs }
-        } else {
-            events
+        fullRebuildCountForTest.incrementAndGet()
+        val builder = IncrementalPersonalProfileBuilder(
+            resetGeneration = resetGeneration,
+            resetAfterTimestampMs = resetAfterTimestampMs,
+        )
+        for (event in events) {
+            builder.applyContributionInternal(event, delta = 1)
+            builder.incorporatedEvents[event.event_id] = event
         }
-        if (eligibleEvents.isEmpty()) {
-            return PersonalInputProfile(
-                resetGeneration = resetGeneration,
-                resetAfterTimestampMs = resetAfterTimestampMs,
-                watermarkEventIndex = events.size,
-            )
+        return builder.snapshot(
+            durableOpSeq = durableOpSeq,
+            watermarkEventIndex = events.size,
+        )
+    }
+
+    /**
+     * Incremental, idempotent, reversible per-event profile accumulator.
+     * Ordinary new events and U5 async backfills update only the affected code/pair/counter
+     * in O(1) without rescanning historical events.
+     */
+    class IncrementalPersonalProfileBuilder(
+        var resetGeneration: Long = 0L,
+        var resetAfterTimestampMs: Long = 0L,
+    ) {
+        internal val incorporatedEvents = LinkedHashMap<String, PersonalInputEvent>()
+        private val codeAcc = LinkedHashMap<String, MutableCodeAcc>()
+        private val u5Acc = LinkedHashMap<String, MutableU5PairAcc>()
+        private val partialAcc = LinkedHashMap<String, Int>()
+
+        private var totalAnalyzed = 0
+        private var fullCommitSamples = 0
+        private var manualCount = 0
+        private var partialCount = 0
+        private var rank0 = 0
+        private var rank1 = 0
+        private var rank2Plus = 0
+        private var u5Accepted = 0
+        private var u5Rejected = 0
+
+        private var evalTotal = 0
+        private var evalMatchedBase = 0
+        private var evalDivergedPromote = 0
+        private var evalDivergedSuppress = 0
+        private var evalInsufficientFallback = 0
+
+        fun seedFromEvents(
+            events: Collection<PersonalInputEvent>,
+            resetGeneration: Long = this.resetGeneration,
+            resetAfterTimestampMs: Long = this.resetAfterTimestampMs,
+        ) {
+            reset(resetGeneration, resetAfterTimestampMs)
+            for (event in events) {
+                applyContributionInternal(event, delta = 1)
+                incorporatedEvents[event.event_id] = event
+            }
         }
 
-        val codeAcc = LinkedHashMap<String, MutableCodeAcc>()
-        val u5Acc = LinkedHashMap<String, MutableU5PairAcc>()
-        val partialAcc = LinkedHashMap<String, Int>()
+        fun applyEvent(event: PersonalInputEvent): Boolean = upsertEvent(event)
 
-        var totalAnalyzed = 0
-        var fullCommitSamples = 0
-        var manualCount = 0
-        var partialCount = 0
-        var rank0 = 0
-        var rank1 = 0
-        var rank2Plus = 0
-        var u5Accepted = 0
-        var u5Rejected = 0
+        fun upsertEvent(event: PersonalInputEvent): Boolean {
+            incrementalApplyCountForTest.incrementAndGet()
+            val previous = incorporatedEvents[event.event_id]
+            if (previous == event) return false
+            if (previous != null) {
+                applyContributionInternal(previous, delta = -1)
+            }
+            applyContributionInternal(event, delta = 1)
+            incorporatedEvents[event.event_id] = event
+            if (previous != null && previous.recorded_at_ms > event.recorded_at_ms) {
+                recomputeCodeLastUpdated(previous.input.raw_code)
+            }
+            return true
+        }
 
-        var evalTotal = 0
-        var evalMatchedBase = 0
-        var evalDivergedPromote = 0
-        var evalDivergedSuppress = 0
-        var evalInsufficientFallback = 0
+        fun removeEvent(eventId: String): Boolean {
+            val previous = incorporatedEvents.remove(eventId) ?: return false
+            incrementalApplyCountForTest.incrementAndGet()
+            applyContributionInternal(previous, delta = -1)
+            if (previous.input_state.type == CommitContinuationType.FULL_COMMIT) {
+                recomputeCodeLastUpdated(previous.input.raw_code)
+            }
+            return true
+        }
 
-        for (event in eligibleEvents) {
-            if (!event.commit.commit_success) continue
-            totalAnalyzed++
+        fun reset(resetGeneration: Long = this.resetGeneration, resetAfterTimestampMs: Long = this.resetAfterTimestampMs) {
+            this.resetGeneration = resetGeneration
+            this.resetAfterTimestampMs = resetAfterTimestampMs
+            incorporatedEvents.clear()
+            codeAcc.clear()
+            u5Acc.clear()
+            partialAcc.clear()
+            totalAnalyzed = 0
+            fullCommitSamples = 0
+            manualCount = 0
+            partialCount = 0
+            rank0 = 0
+            rank1 = 0
+            rank2Plus = 0
+            u5Accepted = 0
+            u5Rejected = 0
+            evalTotal = 0
+            evalMatchedBase = 0
+            evalDivergedPromote = 0
+            evalDivergedSuppress = 0
+            evalInsufficientFallback = 0
+        }
+
+        private fun recomputeCodeLastUpdated(rawCode: String) {
+            val entry = codeAcc[rawCode] ?: return
+            var maxMs = 0L
+            for (ev in incorporatedEvents.values) {
+                if (resetAfterTimestampMs > 0L && ev.recorded_at_ms < resetAfterTimestampMs) continue
+                if (!ev.commit.commit_success) continue
+                if (ev.input_state.type != CommitContinuationType.FULL_COMMIT) continue
+                if (ev.input.raw_code == rawCode && ev.commit.committed_text.trimEnd().isNotEmpty()) {
+                    if (ev.recorded_at_ms > maxMs) maxMs = ev.recorded_at_ms
+                }
+            }
+            entry.lastUpdatedMs = maxMs
+        }
+
+        internal fun applyContributionInternal(event: PersonalInputEvent, delta: Int) {
+            if (resetAfterTimestampMs > 0L && event.recorded_at_ms < resetAfterTimestampMs) return
+            if (!event.commit.commit_success) return
+            totalAnalyzed += delta
 
             when (event.personalized_shadow.status) {
                 PersonalizedEvalStatus.EVALUATED -> {
-                    evalTotal++
+                    evalTotal += delta
                     if (event.personalized_shadow.differs_from_base_u5) {
                         when (event.personalized_shadow.reason) {
-                            PersonalizationDecisionReason.PROMOTES_CONSISTENT_USER_PREFERENCE -> evalDivergedPromote++
-                            PersonalizationDecisionReason.SUPPRESSES_REPEATEDLY_REJECTED_U5_PROMOTION -> evalDivergedSuppress++
-                            else -> evalMatchedBase++
+                            PersonalizationDecisionReason.PROMOTES_CONSISTENT_USER_PREFERENCE ->
+                                evalDivergedPromote += delta
+                            PersonalizationDecisionReason.SUPPRESSES_REPEATEDLY_REJECTED_U5_PROMOTION ->
+                                evalDivergedSuppress += delta
+                            else -> evalMatchedBase += delta
                         }
                     } else {
-                        evalMatchedBase++
+                        evalMatchedBase += delta
                     }
                 }
                 PersonalizedEvalStatus.FALLBACK_INSUFFICIENT_EVIDENCE -> {
-                    evalTotal++
-                    evalInsufficientFallback++
+                    evalTotal += delta
+                    evalInsufficientFallback += delta
                 }
                 PersonalizedEvalStatus.NOT_EVALUATED -> Unit
             }
 
             when (event.input_state.type) {
                 CommitContinuationType.RAW_MANUAL_COMMIT -> {
-                    manualCount++
-                    // Manual raw commits NEVER feed candidate preference weights.
-                    continue
+                    manualCount += delta
+                    return
                 }
                 CommitContinuationType.PARTIAL_COMMIT -> {
-                    partialCount++
+                    partialCount += delta
                     val segKey = "${event.input.raw_code}->${event.commit.committed_text.trim()}"
                     if (segKey.length > 2) {
-                        partialAcc[segKey] = (partialAcc[segKey] ?: 0) + 1
+                        val next = (partialAcc[segKey] ?: 0) + delta
+                        if (next <= 0) partialAcc.remove(segKey) else partialAcc[segKey] = next
                     }
-                    // Partial commits are kept conservative and NEVER modify full-code candidate weights.
-                    continue
+                    return
                 }
                 CommitContinuationType.FULL_COMMIT -> {
-                    fullCommitSamples++
+                    fullCommitSamples += delta
                 }
             }
 
             val rawCode = event.input.raw_code
             val committedText = event.commit.committed_text.trimEnd()
-            if (rawCode.isEmpty() || committedText.isEmpty()) continue
+            if (rawCode.isEmpty() || committedText.isEmpty()) return
 
             val selIndex = event.commit.selected_candidate_index
             when {
-                selIndex == null || selIndex == 0 -> rank0++
-                selIndex == 1 -> rank1++
-                selIndex >= 2 -> rank2Plus++
+                selIndex == null || selIndex == 0 -> rank0 += delta
+                selIndex == 1 -> rank1 += delta
+                selIndex >= 2 -> rank2Plus += delta
             }
 
             val entry = codeAcc.getOrPut(rawCode) { MutableCodeAcc(rawCode) }
-            entry.totalSelections++
+            entry.totalSelections += delta
             if (selIndex != null && selIndex >= 1) {
-                entry.lowerRankSelectionCount++
+                entry.lowerRankSelectionCount += delta
             }
-            entry.candidateCounts[committedText] = (entry.candidateCounts[committedText] ?: 0) + 1
+            val nextCand = (entry.candidateCounts[committedText] ?: 0) + delta
+            if (nextCand <= 0) {
+                entry.candidateCounts.remove(committedText)
+            } else {
+                entry.candidateCounts[committedText] = nextCand
+            }
             if (selIndex != null && selIndex >= 1) {
-                entry.candidateLowerCounts[committedText] =
-                    (entry.candidateLowerCounts[committedText] ?: 0) + 1
+                val nextLower = (entry.candidateLowerCounts[committedText] ?: 0) + delta
+                if (nextLower <= 0) {
+                    entry.candidateLowerCounts.remove(committedText)
+                } else {
+                    entry.candidateLowerCounts[committedText] = nextLower
+                }
             }
-            entry.lastUpdatedMs = maxOf(entry.lastUpdatedMs, event.recorded_at_ms)
+            if (delta > 0) {
+                entry.lastUpdatedMs = maxOf(entry.lastUpdatedMs, event.recorded_at_ms)
+            }
+            if (entry.totalSelections <= 0) {
+                codeAcc.remove(rawCode)
+            }
 
             if (event.u5.status == U5ObservationStatus.COMPLETED &&
                 event.u5.decision == U5DecisionType.PROMOTE &&
@@ -223,98 +333,121 @@ object PersonalInputProfileAnalyzer {
                 }
                 when (event.implicit_feedback.relationship_to_u5) {
                     ImplicitFeedbackRelation.SUGGESTION_SELECTED -> {
-                        pair.acceptedCount++
-                        u5Accepted++
+                        pair.acceptedCount += delta
+                        u5Accepted += delta
                     }
                     ImplicitFeedbackRelation.DIFFERENT_ORIGINAL_CANDIDATE_SELECTED,
                     ImplicitFeedbackRelation.LOWER_RANK_CANDIDATE_SELECTED,
                     -> {
-                        u5Rejected++
+                        u5Rejected += delta
                         if (event.u5.base_top1_text == committedText) {
-                            pair.rejectedForBaseTop1Count++
+                            pair.rejectedForBaseTop1Count += delta
                         } else {
-                            pair.rejectedOtherCount++
+                            pair.rejectedOtherCount += delta
                         }
                     }
                     else -> Unit
                 }
+                if (pair.acceptedCount + pair.rejectedForBaseTop1Count + pair.rejectedOtherCount <= 0) {
+                    u5Acc.remove(pairKey)
+                }
             }
         }
 
-        val boundedCodes = codeAcc.values
-            .sortedWith(compareByDescending<MutableCodeAcc> { it.totalSelections }.thenBy { it.rawCode })
-            .take(MAX_CODE_PREFERENCE_ENTRIES)
-            .associate { acc ->
-                val sortedCands = acc.candidateCounts.entries
-                    .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
-                    .take(MAX_CANDIDATES_PER_CODE)
-                    .map { (txt, cnt) ->
-                        CandidateSelectionCount(
-                            text = txt,
-                            count = cnt,
-                            lowerRankCount = acc.candidateLowerCounts[txt] ?: 0,
-                        )
-                    }
-                val topScore = sortedCands.firstOrNull()?.let {
-                    smoothedScore(it.count, acc.totalSelections)
-                } ?: 0.0
-                acc.rawCode to CodePreferenceEntry(
-                    rawCode = acc.rawCode,
-                    totalSelections = acc.totalSelections,
-                    lowerRankSelectionCount = acc.lowerRankSelectionCount,
-                    topCandidates = sortedCands,
-                    smoothedTopPreferenceScore = topScore,
-                    lastUpdatedEventMs = acc.lastUpdatedMs,
+        fun snapshot(
+            durableOpSeq: Long,
+            watermarkEventIndex: Int = incorporatedEvents.size,
+        ): PersonalInputProfile {
+            if (totalAnalyzed == 0 &&
+                manualCount == 0 &&
+                partialCount == 0 &&
+                fullCommitSamples == 0
+            ) {
+                return PersonalInputProfile(
+                    schemaVersion = PERSONAL_INPUT_SCHEMA_VERSION,
+                    resetGeneration = resetGeneration,
+                    resetAfterTimestampMs = resetAfterTimestampMs,
+                    watermarkEventIndex = watermarkEventIndex,
+                    durableOpSeq = durableOpSeq,
                 )
             }
 
-        val boundedU5Pairs = u5Acc.entries
-            .sortedWith(
-                compareByDescending<Map.Entry<String, MutableU5PairAcc>> {
-                    it.value.acceptedCount + it.value.rejectedForBaseTop1Count + it.value.rejectedOtherCount
-                }.thenBy { it.key }
+            val boundedCodes = codeAcc.values
+                .sortedWith(compareByDescending<MutableCodeAcc> { it.totalSelections }.thenBy { it.rawCode })
+                .take(MAX_CODE_PREFERENCE_ENTRIES)
+                .associate { acc ->
+                    val sortedCands = acc.candidateCounts.entries
+                        .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+                        .take(MAX_CANDIDATES_PER_CODE)
+                        .map { (txt, cnt) ->
+                            CandidateSelectionCount(
+                                text = txt,
+                                count = cnt,
+                                lowerRankCount = acc.candidateLowerCounts[txt] ?: 0,
+                            )
+                        }
+                    val topScore = sortedCands.firstOrNull()?.let {
+                        smoothedScore(it.count, acc.totalSelections)
+                    } ?: 0.0
+                    acc.rawCode to CodePreferenceEntry(
+                        rawCode = acc.rawCode,
+                        totalSelections = acc.totalSelections,
+                        lowerRankSelectionCount = acc.lowerRankSelectionCount,
+                        topCandidates = sortedCands,
+                        smoothedTopPreferenceScore = topScore,
+                        lastUpdatedEventMs = acc.lastUpdatedMs,
+                    )
+                }
+
+            val boundedU5Pairs = u5Acc.entries
+                .sortedWith(
+                    compareByDescending<Map.Entry<String, MutableU5PairAcc>> {
+                        it.value.acceptedCount + it.value.rejectedForBaseTop1Count + it.value.rejectedOtherCount
+                    }.thenBy { it.key }
+                )
+                .take(MAX_U5_PAIR_ENTRIES)
+                .associate { (k, v) ->
+                    k to U5PairFeedbackEntry(
+                        rawCode = v.rawCode,
+                        u5SuggestedText = v.u5SuggestedText,
+                        acceptedCount = v.acceptedCount,
+                        rejectedForBaseTop1Count = v.rejectedForBaseTop1Count,
+                        rejectedOtherCount = v.rejectedOtherCount,
+                    )
+                }
+
+            val boundedPartials = partialAcc.entries
+                .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+                .take(MAX_PARTIAL_SEGMENTS)
+                .associate { it.key to it.value }
+
+            return PersonalInputProfile(
+                schemaVersion = PERSONAL_INPUT_SCHEMA_VERSION,
+                resetGeneration = resetGeneration,
+                resetAfterTimestampMs = resetAfterTimestampMs,
+                watermarkEventIndex = watermarkEventIndex,
+                durableOpSeq = durableOpSeq,
+                totalAnalyzedEvents = totalAnalyzed,
+                eligibleFullCommitSamples = fullCommitSamples,
+                manualCommitCount = manualCount,
+                partialCommitCount = partialCount,
+                rankZeroCount = rank0,
+                rankOneCount = rank1,
+                rankTwoPlusCount = rank2Plus,
+                u5SuggestionAcceptedCount = u5Accepted,
+                u5SuggestionRejectedCount = u5Rejected,
+                codePreferences = boundedCodes,
+                u5PairStats = boundedU5Pairs,
+                partialSegmentCounts = boundedPartials,
+                shadowComparisonStats = PersonalizedShadowComparisonStats(
+                    totalEvaluated = evalTotal,
+                    matchedBaseU5Count = evalMatchedBase,
+                    divergedPromoteCount = evalDivergedPromote,
+                    divergedSuppressPromotionCount = evalDivergedSuppress,
+                    insufficientEvidenceFallbackCount = evalInsufficientFallback,
+                ),
             )
-            .take(MAX_U5_PAIR_ENTRIES)
-            .associate { (k, v) ->
-                k to U5PairFeedbackEntry(
-                    rawCode = v.rawCode,
-                    u5SuggestedText = v.u5SuggestedText,
-                    acceptedCount = v.acceptedCount,
-                    rejectedForBaseTop1Count = v.rejectedForBaseTop1Count,
-                    rejectedOtherCount = v.rejectedOtherCount,
-                )
-            }
-
-        val boundedPartials = partialAcc.entries
-            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
-            .take(MAX_PARTIAL_SEGMENTS)
-            .associate { it.key to it.value }
-
-        return PersonalInputProfile(
-            schemaVersion = PERSONAL_INPUT_SCHEMA_VERSION,
-            resetGeneration = resetGeneration,
-            resetAfterTimestampMs = resetAfterTimestampMs,
-            watermarkEventIndex = events.size,
-            totalAnalyzedEvents = totalAnalyzed,
-            eligibleFullCommitSamples = fullCommitSamples,
-            manualCommitCount = manualCount,
-            partialCommitCount = partialCount,
-            rankZeroCount = rank0,
-            rankOneCount = rank1,
-            rankTwoPlusCount = rank2Plus,
-            u5SuggestionAcceptedCount = u5Accepted,
-            u5SuggestionRejectedCount = u5Rejected,
-            codePreferences = boundedCodes,
-            u5PairStats = boundedU5Pairs,
-            partialSegmentCounts = boundedPartials,
-            shadowComparisonStats = PersonalizedShadowComparisonStats(
-                totalEvaluated = evalTotal,
-                matchedBaseU5Count = evalMatchedBase,
-                divergedPromoteCount = evalDivergedPromote,
-                divergedSuppressPromotionCount = evalDivergedSuppress,
-                insufficientEvidenceFallbackCount = evalInsufficientFallback,
-            ),
-        )
+        }
     }
 
     private class MutableCodeAcc(val rawCode: String) {

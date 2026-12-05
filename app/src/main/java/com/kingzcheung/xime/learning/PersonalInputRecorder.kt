@@ -14,12 +14,14 @@ import com.kingzcheung.xime.settings.IncognitoState
 import com.kingzcheung.xime.ui.keyboard.isT9Schema
 import com.kingzcheung.xime.util.FileLogger
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import java.io.OutputStream
 import java.util.UUID
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
@@ -50,6 +52,14 @@ data class SafeEventListItem(
     val u5Decision: String,
 )
 
+enum class RecordingHealthStatus {
+    NORMAL,
+    PENDING_PERSISTENCE,
+    TEMPORARY_PERSISTENCE_FAILURE,
+    PAUSED_STORAGE_UNAVAILABLE,
+    QUEUE_SATURATED_DROPPED,
+}
+
 data class PersonalInputUiSummary(
     val session: RecordedSessionMetadata = RecordedSessionMetadata(
         session_id = "",
@@ -66,6 +76,13 @@ data class PersonalInputUiSummary(
     val decryptionFailureCount: Int = 0,
     val recoveryBackupSha256: String? = null,
     val storeBlockedForIntegrity: Boolean = false,
+    val recordingHealthStatus: RecordingHealthStatus = RecordingHealthStatus.NORMAL,
+    val pendingPersistenceCount: Int = 0,
+    val queueDepth: Int = 0,
+    val queueHighWaterMark: Int = 0,
+    val persistenceFailureCount: Long = 0L,
+    val lastPersistenceErrorKind: PersistenceErrorKind = PersistenceErrorKind.NONE,
+    val durableOpSeq: Long = 0L,
 )
 
 object PersonalInputPrivacyGate {
@@ -103,12 +120,26 @@ object PersonalInputRecorder {
     private const val TAG = "PersonalInputRecorder"
     private const val WORKER_QUEUE_CAPACITY = 256
     private const val MAX_PERF_SAMPLES = 512
+    private const val EVENT_BATCH_MAX_OPS = 16
+    private const val EVENT_BATCH_MAX_DELAY_MS = 250L
+    private const val CHECKPOINT_OP_THRESHOLD = 64
+    private const val CHECKPOINT_MAX_AGE_MS = 30_000L
+    private const val MAX_PERSIST_RETRIES = 2
+    private const val MAX_CONSECUTIVE_BATCH_FAILURES = 3
 
     @VisibleForTesting
     internal var clockMillisProvider: () -> Long = { System.currentTimeMillis() }
 
     @VisibleForTesting
     internal var nanoTimeProvider: () -> Long = { System.nanoTime() }
+
+    @VisibleForTesting
+    @Volatile
+    internal var batchMaxDelayMsForTest: Long = EVENT_BATCH_MAX_DELAY_MS
+
+    @VisibleForTesting
+    @Volatile
+    internal var workerBatchHookForTest: (() -> Unit)? = null
 
     val uiStateVersion = MutableStateFlow(0L)
 
@@ -141,13 +172,30 @@ object PersonalInputRecorder {
     @Volatile
     private var storeIntegrityBlocked: Boolean = false
 
+    @Volatile
+    private var recordingHealthStatus: RecordingHealthStatus = RecordingHealthStatus.NORMAL
+
+    @Volatile
+    private var lastPersistenceErrorKind: PersistenceErrorKind = PersistenceErrorKind.NONE
+
     private val storedEvents = LinkedHashMap<String, PersonalInputEvent>()
+    private val profileBuilder = PersonalInputProfileAnalyzer.IncrementalPersonalProfileBuilder()
     private var correlationManager = PersonalInputCorrelationManager { clockMillisProvider() }
+
+    @Volatile
+    private var durableOpSeq: Long = 0L
+
+    private var uncheckpointedDurableOps: Int = 0
+    private var firstUncheckpointedAtMs: Long = 0L
+    private var consecutiveBatchFailures: Int = 0
 
     private val eligibleXiaoheCounter = AtomicLong(0L)
     private val rejectedHostCommitCounter = AtomicLong(0L)
     private val abandonedCompositionCounter = AtomicLong(0L)
     private val queueDroppedCounter = AtomicLong(0L)
+    private val persistenceFailureCounter = AtomicLong(0L)
+    private val pendingPersistenceCounter = AtomicInteger(0)
+    private val queueHighWaterMark = AtomicInteger(0)
 
     private val submitOverheadSamplesUs = ArrayDeque<Long>(MAX_PERF_SAMPLES)
     private val persistenceEncryptSamplesUs = ArrayDeque<Long>(MAX_PERF_SAMPLES)
@@ -163,8 +211,12 @@ object PersonalInputRecorder {
         data class DeleteSession(val sessionId: String) : WorkerOp
         data class ResetProfile(val resetGeneration: Long, val resetAfterTimestampMs: Long) : WorkerOp
         data object DeleteAll : WorkerOp
+        data object FlushCheckpoint : WorkerOp
         data class Barrier(val latch: CountDownLatch) : WorkerOp
     }
+
+    private fun isBatchableEventOp(op: WorkerOp): Boolean =
+        op is WorkerOp.UpsertEvent || op is WorkerOp.UpdatePendingEvent || op is WorkerOp.DeleteEvent
 
     private val workerQueue = ArrayBlockingQueue<WorkerOp>(WORKER_QUEUE_CAPACITY)
     private val workerThreadLock = Any()
@@ -179,13 +231,46 @@ object PersonalInputRecorder {
             if (current != null && current.isAlive) return
             val thread = Thread({
                 while (true) {
-                    val op = try {
+                    val firstOp = try {
                         workerQueue.take()
                     } catch (_: InterruptedException) {
                         break
                     }
                     try {
-                        processWorkerOp(op)
+                        if (isBatchableEventOp(firstOp) && !storeIntegrityBlocked) {
+                            val batch = ArrayList<WorkerOp>(EVENT_BATCH_MAX_OPS)
+                            batch.add(firstOp)
+                            var trailingControlOp: WorkerOp? = null
+                            val delayMs = batchMaxDelayMsForTest.coerceAtLeast(0L)
+                            val deadlineMs = System.currentTimeMillis() + delayMs
+                            while (batch.size < EVENT_BATCH_MAX_OPS) {
+                                val peeked = workerQueue.peek()
+                                if (peeked != null) {
+                                    if (isBatchableEventOp(peeked)) {
+                                        val polled = workerQueue.poll() ?: break
+                                        batch.add(polled)
+                                    } else {
+                                        break
+                                    }
+                                } else {
+                                    val remaining = deadlineMs - System.currentTimeMillis()
+                                    if (remaining <= 0L) break
+                                    val polled = workerQueue.poll(remaining, TimeUnit.MILLISECONDS) ?: break
+                                    if (isBatchableEventOp(polled)) {
+                                        batch.add(polled)
+                                    } else {
+                                        trailingControlOp = polled
+                                        break
+                                    }
+                                }
+                            }
+                            processEventBatch(batch)
+                            if (trailingControlOp != null) {
+                                processWorkerOp(trailingControlOp)
+                            }
+                        } else {
+                            processWorkerOp(firstOp)
+                        }
                     } catch (t: Throwable) {
                         FileLogger.w(TAG, "Background personal learning worker error: ${t.message}")
                     }
@@ -199,12 +284,24 @@ object PersonalInputRecorder {
         }
     }
 
+    private fun recordQueueHighWaterMark(depth: Int) {
+        while (true) {
+            val prev = queueHighWaterMark.get()
+            if (depth <= prev) return
+            if (queueHighWaterMark.compareAndSet(prev, depth)) return
+        }
+    }
+
     private fun enqueueOp(op: WorkerOp): Boolean {
         ensureWorkerStarted()
         val offered = workerQueue.offer(op)
         if (!offered) {
+            recordQueueHighWaterMark(WORKER_QUEUE_CAPACITY)
             queueDroppedCounter.incrementAndGet()
-            uiStateVersion.value = uiStateVersion.value + 1L
+            recordingHealthStatus = RecordingHealthStatus.QUEUE_SATURATED_DROPPED
+            uiStateVersion.update { it + 1L }
+        } else {
+            recordQueueHighWaterMark(workerQueue.size)
         }
         return offered
     }
@@ -244,7 +341,7 @@ object PersonalInputRecorder {
             correlationManager.onCompositionResetOrEnded()
         }
         enqueueOp(WorkerOp.PersistSessionMeta(updatedMeta))
-        uiStateVersion.value = uiStateVersion.value + 1L
+        uiStateVersion.update { it + 1L }
     }
 
     fun startSevenDaySession(context: Context): RecordedSessionMetadata {
@@ -265,7 +362,7 @@ object PersonalInputRecorder {
             correlationManager.onCompositionResetOrEnded()
         }
         enqueueOp(WorkerOp.PersistSessionMeta(newMeta))
-        uiStateVersion.value = uiStateVersion.value + 1L
+        uiStateVersion.update { it + 1L }
         return newMeta
     }
 
@@ -283,7 +380,7 @@ object PersonalInputRecorder {
             correlationManager.onCompositionResetOrEnded()
         }
         enqueueOp(WorkerOp.PersistSessionMeta(updated))
-        uiStateVersion.value = uiStateVersion.value + 1L
+        uiStateVersion.update { it + 1L }
         return updated
     }
 
@@ -305,9 +402,18 @@ object PersonalInputRecorder {
                 else -> cur
             }
             currentSession = updated
+            if (updated.status == RecordingSessionStatus.ACTIVE) {
+                consecutiveBatchFailures = 0
+                if (recordingHealthStatus == RecordingHealthStatus.PAUSED_STORAGE_UNAVAILABLE ||
+                    recordingHealthStatus == RecordingHealthStatus.TEMPORARY_PERSISTENCE_FAILURE
+                ) {
+                    recordingHealthStatus = RecordingHealthStatus.NORMAL
+                    lastPersistenceErrorKind = PersistenceErrorKind.NONE
+                }
+            }
         }
         enqueueOp(WorkerOp.PersistSessionMeta(updated))
-        uiStateVersion.value = uiStateVersion.value + 1L
+        uiStateVersion.update { it + 1L }
         return updated
     }
 
@@ -329,8 +435,9 @@ object PersonalInputRecorder {
             currentSession = updated
             correlationManager.onCompositionResetOrEnded()
         }
+        enqueueOp(WorkerOp.FlushCheckpoint)
         enqueueOp(WorkerOp.PersistSessionMeta(updated))
-        uiStateVersion.value = uiStateVersion.value + 1L
+        uiStateVersion.update { it + 1L }
         return updated
     }
 
@@ -338,7 +445,7 @@ object PersonalInputRecorder {
         val hadActive = correlationManager.onCompositionResetOrEnded()
         if (abandoned && hadActive > 0 && isRecordingActive()) {
             abandonedCompositionCounter.incrementAndGet()
-            uiStateVersion.value = uiStateVersion.value + 1L
+            uiStateVersion.update { it + 1L }
         }
     }
 
@@ -504,7 +611,7 @@ object PersonalInputRecorder {
             )
         }
         enqueueOp(WorkerOp.ResetProfile(nextGen, resetAfterMs))
-        uiStateVersion.value = uiStateVersion.value + 1L
+        uiStateVersion.update { it + 1L }
     }
 
     fun deleteAllData(context: Context) {
@@ -516,19 +623,29 @@ object PersonalInputRecorder {
             )
             currentProfile = PersonalInputProfile(resetGeneration = currentProfile.resetGeneration + 1L)
             storedEvents.clear()
+            profileBuilder.reset(currentProfile.resetGeneration, 0L)
+            durableOpSeq = 0L
+            uncheckpointedDurableOps = 0
+            firstUncheckpointedAtMs = 0L
+            consecutiveBatchFailures = 0
             correlationManager.clearAll()
             eligibleXiaoheCounter.set(0L)
             rejectedHostCommitCounter.set(0L)
             abandonedCompositionCounter.set(0L)
             queueDroppedCounter.set(0L)
+            persistenceFailureCounter.set(0L)
+            pendingPersistenceCounter.set(0)
+            queueHighWaterMark.set(0)
             lastStoreStatus = PersonalInputStoreStatus.READY
             lastCorruptFrameCount = 0
             lastDecryptionFailureCount = 0
             lastRecoveryBackupSha256 = null
             storeIntegrityBlocked = false
+            recordingHealthStatus = RecordingHealthStatus.NORMAL
+            lastPersistenceErrorKind = PersistenceErrorKind.NONE
         }
         enqueueOp(WorkerOp.DeleteAll)
-        uiStateVersion.value = uiStateVersion.value + 1L
+        uiStateVersion.update { it + 1L }
     }
 
     fun readUiSummary(context: Context): PersonalInputUiSummary {
@@ -597,6 +714,8 @@ object PersonalInputRecorder {
                 abandonedCompositionCount = abandonedCompositionCounter.get(),
                 incompleteCorrelationCount = incompleteCorr,
                 queueDroppedCount = queueDroppedCounter.get(),
+                persistenceFailureCount = persistenceFailureCounter.get(),
+                queueHighWaterMark = queueHighWaterMark.get(),
             ),
             profileSummary = profileSnapshot.toExportSummary(),
             profile = profileSnapshot,
@@ -608,6 +727,17 @@ object PersonalInputRecorder {
             decryptionFailureCount = lastDecryptionFailureCount,
             recoveryBackupSha256 = lastRecoveryBackupSha256,
             storeBlockedForIntegrity = storeIntegrityBlocked,
+            recordingHealthStatus = when {
+                pendingPersistenceCounter.get() > 0 &&
+                    recordingHealthStatus == RecordingHealthStatus.NORMAL -> RecordingHealthStatus.PENDING_PERSISTENCE
+                else -> recordingHealthStatus
+            },
+            pendingPersistenceCount = pendingPersistenceCounter.get(),
+            queueDepth = workerQueue.size,
+            queueHighWaterMark = queueHighWaterMark.get(),
+            persistenceFailureCount = persistenceFailureCounter.get(),
+            lastPersistenceErrorKind = lastPersistenceErrorKind,
+            durableOpSeq = durableOpSeq,
         )
     }
 
@@ -694,6 +824,11 @@ object PersonalInputRecorder {
             initialized.set(false)
             initializing.set(false)
             storedEvents.clear()
+            profileBuilder.reset(0L, 0L)
+            durableOpSeq = 0L
+            uncheckpointedDurableOps = 0
+            firstUncheckpointedAtMs = 0L
+            consecutiveBatchFailures = 0
             correlationManager.clearAll()
             currentSession = RecordedSessionMetadata(session_id = "", status = RecordingSessionStatus.OFF)
             currentProfile = PersonalInputProfile.EMPTY
@@ -714,6 +849,11 @@ object PersonalInputRecorder {
             initialized.set(false)
             initializing.set(false)
             storedEvents.clear()
+            profileBuilder.reset(0L, 0L)
+            durableOpSeq = 0L
+            uncheckpointedDurableOps = 0
+            firstUncheckpointedAtMs = 0L
+            consecutiveBatchFailures = 0
             correlationManager.clearAll()
             currentSession = RecordedSessionMetadata(session_id = "", status = RecordingSessionStatus.OFF)
             currentProfile = PersonalInputProfile.EMPTY
@@ -721,17 +861,22 @@ object PersonalInputRecorder {
             rejectedHostCommitCounter.set(0L)
             abandonedCompositionCounter.set(0L)
             queueDroppedCounter.set(0L)
+            persistenceFailureCounter.set(0L)
+            pendingPersistenceCounter.set(0)
+            queueHighWaterMark.set(0)
             lastStoreStatus = PersonalInputStoreStatus.READY
             lastCorruptFrameCount = 0
             lastDecryptionFailureCount = 0
             lastRecoveryBackupSha256 = null
             storeIntegrityBlocked = false
+            recordingHealthStatus = RecordingHealthStatus.NORMAL
+            lastPersistenceErrorKind = PersistenceErrorKind.NONE
             submitOverheadSamplesUs.clear()
             persistenceEncryptSamplesUs.clear()
             profileUpdateSamplesUs.clear()
             personalizedEvalSamplesUs.clear()
         }
-        uiStateVersion.value = uiStateVersion.value + 1L
+        uiStateVersion.update { it + 1L }
     }
 
     private fun processWorkerOp(op: WorkerOp) {
@@ -745,9 +890,16 @@ object PersonalInputRecorder {
             is WorkerOp.DeleteEvent -> handleDeleteEvent(op.eventId)
             is WorkerOp.DeleteSession -> handleDeleteSession(op.sessionId)
             is WorkerOp.ResetProfile -> handleResetProfile(op.resetGeneration, op.resetAfterTimestampMs)
+            WorkerOp.FlushCheckpoint -> {
+                val store = storeRef.get()
+                if (store != null && !storeIntegrityBlocked && uncheckpointedDurableOps > 0) {
+                    persistProfileCheckpointLocked(store, clockMillisProvider())
+                    uiStateVersion.update { it + 1L }
+                }
+            }
             WorkerOp.DeleteAll -> {
                 storeRef.get()?.deleteAllFiles()
-                uiStateVersion.value = uiStateVersion.value + 1L
+                uiStateVersion.update { it + 1L }
             }
             is WorkerOp.Barrier -> op.latch.countDown()
         }
@@ -795,22 +947,43 @@ object PersonalInputRecorder {
         }
 
         val callerProfile = currentProfile
+        val resetGen = if (callerProfile.resetGeneration > 0L) callerProfile.resetGeneration else loadedProfile?.resetGeneration ?: 0L
+        val resetAfterMs = if (callerProfile.resetGeneration > 0L) callerProfile.resetAfterTimestampMs else loadedProfile?.resetAfterTimestampMs ?: 0L
+
+        if (!isBlocked) {
+            profileBuilder.seedFromEvents(loadRes.events.values, resetGen, resetAfterMs)
+        }
+
+        val checkpointExact = !isBlocked &&
+            loadedProfile != null &&
+            loadedProfile.schemaVersion == PERSONAL_INPUT_SCHEMA_VERSION &&
+            loadedProfile.resetGeneration == resetGen &&
+            loadedProfile.durableOpSeq == loadRes.durableOpSeq &&
+            loadedProfile.watermarkEventIndex == loadRes.events.size
+
         val effectiveProfile = when {
             isBlocked -> loadedProfile ?: callerProfile
             callerProfile.resetGeneration > 0L -> callerProfile
-            loadedProfile != null && loadedProfile.watermarkEventIndex == loadRes.events.size -> loadedProfile
+            checkpointExact -> loadedProfile!!
             loadRes.events.isEmpty() && loadedProfile != null &&
                 loadRes.status == PersonalInputStoreStatus.READY_WITH_SKIPPED_CORRUPT_FRAMES -> loadedProfile
             loadRes.events.isEmpty() -> PersonalInputProfile(
-                resetGeneration = loadedProfile?.resetGeneration ?: 0L,
-                resetAfterTimestampMs = loadedProfile?.resetAfterTimestampMs ?: 0L,
+                resetGeneration = resetGen,
+                resetAfterTimestampMs = resetAfterMs,
+                durableOpSeq = loadRes.durableOpSeq,
             )
-            loadedProfile != null -> PersonalInputProfileAnalyzer.rebuildFromEvents(
-                loadRes.events.values.toList(),
-                resetGeneration = loadedProfile.resetGeneration,
-                resetAfterTimestampMs = loadedProfile.resetAfterTimestampMs,
+            else -> profileBuilder.snapshot(
+                durableOpSeq = loadRes.durableOpSeq,
+                watermarkEventIndex = loadRes.events.size,
             )
-            else -> PersonalInputProfileAnalyzer.rebuildFromEvents(loadRes.events.values.toList())
+        }
+
+        val pendingCheckpointOps = when {
+            isBlocked -> 0
+            checkpointExact -> 0
+            loadRes.events.isEmpty() -> 0
+            loadedProfile == null -> loadRes.events.size
+            else -> (loadRes.durableOpSeq - loadedProfile.durableOpSeq).toInt().coerceAtLeast(1)
         }
 
         synchronized(stateLock) {
@@ -819,6 +992,9 @@ object PersonalInputRecorder {
             correlationManager.seedEventCounter(loadRes.events.values)
             currentSession = effectiveMeta
             currentProfile = effectiveProfile
+            durableOpSeq = loadRes.durableOpSeq
+            uncheckpointedDurableOps = pendingCheckpointOps
+            firstUncheckpointedAtMs = if (pendingCheckpointOps > 0) nowMs else 0L
             lastStoreStatus = loadRes.status
             lastCorruptFrameCount = loadRes.corruptFrames
             lastDecryptionFailureCount = loadRes.decryptionFailures
@@ -827,67 +1003,161 @@ object PersonalInputRecorder {
             initialized.set(true)
             initializing.set(false)
         }
-        uiStateVersion.value = uiStateVersion.value + 1L
+        if (!isBlocked && pendingCheckpointOps > 0 &&
+            (loadedProfile == null || pendingCheckpointOps >= CHECKPOINT_OP_THRESHOLD)
+        ) {
+            persistProfileCheckpointLocked(store, nowMs)
+        }
+        uiStateVersion.update { it + 1L }
     }
 
-    private fun handleUpsertOrUpdate(event: PersonalInputEvent, forceUpdate: Boolean) {
-        if (storeIntegrityBlocked) {
-            FileLogger.w(TAG, "Skipped event write because learning store is in integrity-preserved state: $lastStoreStatus")
+    private fun processEventBatch(batch: List<WorkerOp>) {
+        if (batch.isEmpty() || storeIntegrityBlocked) return
+        val store = storeRef.get() ?: return
+
+        val pendingWrites = ArrayList<PendingEventLogWrite>(batch.size)
+        val wasUpdateFlags = ArrayList<Boolean>(batch.size)
+        val knownIds = synchronized(stateLock) { HashSet(storedEvents.keys) }
+
+        for (op in batch) {
+            when (op) {
+                is WorkerOp.UpsertEvent -> {
+                    val wasPresent = knownIds.contains(op.event.event_id)
+                    if (op.isUpdate && !wasPresent) continue
+                    pendingWrites.add(PendingEventLogWrite(EventWriteOpType.UPSERT, op.event.event_id, op.event))
+                    wasUpdateFlags.add(wasPresent)
+                    knownIds.add(op.event.event_id)
+                }
+                is WorkerOp.UpdatePendingEvent -> {
+                    if (!knownIds.contains(op.event.event_id)) continue
+                    pendingWrites.add(PendingEventLogWrite(EventWriteOpType.UPSERT, op.event.event_id, op.event))
+                    wasUpdateFlags.add(true)
+                }
+                is WorkerOp.DeleteEvent -> {
+                    if (!knownIds.remove(op.eventId)) continue
+                    pendingWrites.add(PendingEventLogWrite(EventWriteOpType.DELETE, op.eventId, null))
+                    wasUpdateFlags.add(false)
+                }
+                else -> Unit
+            }
+        }
+        if (pendingWrites.isEmpty()) return
+
+        pendingPersistenceCounter.addAndGet(pendingWrites.size)
+        workerBatchHookForTest?.invoke()
+        val encT0 = nanoTimeProvider()
+        var res = store.appendBatch(pendingWrites, wasUpdateFlags)
+        var retries = 0
+        while (res.succeededCount == 0 &&
+            res.errorKind == PersistenceErrorKind.TRANSIENT_IO &&
+            retries < MAX_PERSIST_RETRIES
+        ) {
+            retries++
+            try {
+                Thread.sleep(20L * retries)
+            } catch (_: InterruptedException) {
+                break
+            }
+            res = store.appendBatch(pendingWrites, wasUpdateFlags)
+        }
+        val encUs = ((nanoTimeProvider() - encT0) / 1_000L).coerceAtLeast(0L)
+        val perOpEncUs = encUs / pendingWrites.size.coerceAtLeast(1)
+        repeat(pendingWrites.size) {
+            recordSample(persistenceEncryptSamplesUs, perOpEncUs)
+        }
+        pendingPersistenceCounter.addAndGet(-pendingWrites.size)
+
+        if (res.succeededCount <= 0) {
+            persistenceFailureCounter.addAndGet(pendingWrites.size.toLong())
+            lastPersistenceErrorKind = res.errorKind
+            consecutiveBatchFailures++
+            if (res.errorKind == PersistenceErrorKind.STORAGE_UNAVAILABLE ||
+                consecutiveBatchFailures >= MAX_CONSECUTIVE_BATCH_FAILURES
+            ) {
+                synchronized(stateLock) {
+                    if (currentSession.status == RecordingSessionStatus.ACTIVE) {
+                        currentSession = currentSession.copy(status = RecordingSessionStatus.PAUSED)
+                    }
+                }
+                recordingHealthStatus = RecordingHealthStatus.PAUSED_STORAGE_UNAVAILABLE
+            } else {
+                recordingHealthStatus = RecordingHealthStatus.TEMPORARY_PERSISTENCE_FAILURE
+            }
+            uiStateVersion.update { it + 1L }
             return
         }
-        val store = storeRef.get() ?: return
-        val wasPresent: Boolean
-        val sizeAfter: Int
-        synchronized(stateLock) {
-            wasPresent = storedEvents.containsKey(event.event_id)
-            if (forceUpdate && !wasPresent) {
-                return
-            }
-            storedEvents[event.event_id] = event
-            while (storedEvents.size > PersonalInputEventStore.MAX_STORED_EVENTS) {
-                val oldestKey = storedEvents.entries.firstOrNull()?.key ?: break
-                storedEvents.remove(oldestKey)
-            }
-            sizeAfter = storedEvents.size
+
+        consecutiveBatchFailures = 0
+        lastPersistenceErrorKind = PersistenceErrorKind.NONE
+        if (recordingHealthStatus != RecordingHealthStatus.QUEUE_SATURATED_DROPPED) {
+            recordingHealthStatus = RecordingHealthStatus.NORMAL
         }
 
-        val encT0 = nanoTimeProvider()
-        store.appendUpsert(event, sizeAfter, wasUpdate = wasPresent)
+        val profT0 = nanoTimeProvider()
+        val nowMs = clockMillisProvider()
+        val sizeAfter: Int
+        val snapshotProfile: PersonalInputProfile
+        synchronized(stateLock) {
+            for (i in 0 until res.succeededCount) {
+                val item = pendingWrites[i]
+                when (item.op) {
+                    EventWriteOpType.UPSERT -> {
+                        val ev = item.event!!
+                        storedEvents[ev.event_id] = ev
+                        while (storedEvents.size > PersonalInputEventStore.MAX_STORED_EVENTS) {
+                            val oldestKey = storedEvents.entries.firstOrNull()?.key ?: break
+                            storedEvents.remove(oldestKey)
+                            profileBuilder.removeEvent(oldestKey)
+                        }
+                        profileBuilder.upsertEvent(ev)
+                    }
+                    EventWriteOpType.DELETE -> {
+                        storedEvents.remove(item.eventId)
+                        profileBuilder.removeEvent(item.eventId)
+                    }
+                }
+            }
+            durableOpSeq += res.succeededCount.toLong()
+            sizeAfter = storedEvents.size
+            snapshotProfile = profileBuilder.snapshot(
+                durableOpSeq = durableOpSeq,
+                watermarkEventIndex = sizeAfter,
+            )
+            currentProfile = snapshotProfile
+            uncheckpointedDurableOps += res.succeededCount
+            if (firstUncheckpointedAtMs == 0L) {
+                firstUncheckpointedAtMs = nowMs
+            }
+        }
+        val profUs = ((nanoTimeProvider() - profT0) / 1_000L).coerceAtLeast(0L)
+        recordSample(profileUpdateSamplesUs, profUs)
+
         if (lastStoreStatus != PersonalInputStoreStatus.READY_WITH_SKIPPED_CORRUPT_FRAMES &&
             store.needsCompaction(sizeAfter)
         ) {
             val copy = synchronized(stateLock) { storedEvents.values.toList() }
-            store.compactEvents(copy)
+            if (store.compactEvents(copy)) {
+                synchronized(stateLock) {
+                    durableOpSeq = copy.size.toLong()
+                    currentProfile = profileBuilder.snapshot(durableOpSeq, copy.size)
+                }
+            }
         }
-        val encUs = ((nanoTimeProvider() - encT0) / 1_000L).coerceAtLeast(0L)
-        recordSample(persistenceEncryptSamplesUs, encUs)
 
-        rebuildProfileAndSaveLocked(store)
-        uiStateVersion.value = uiStateVersion.value + 1L
+        val ageMs = if (firstUncheckpointedAtMs > 0L) nowMs - firstUncheckpointedAtMs else 0L
+        if (uncheckpointedDurableOps >= CHECKPOINT_OP_THRESHOLD || ageMs >= CHECKPOINT_MAX_AGE_MS) {
+            persistProfileCheckpointLocked(store, nowMs)
+        }
+
+        uiStateVersion.update { it + 1L }
+    }
+
+    private fun handleUpsertOrUpdate(event: PersonalInputEvent, forceUpdate: Boolean) {
+        processEventBatch(listOf(WorkerOp.UpsertEvent(event, isUpdate = forceUpdate)))
     }
 
     private fun handleDeleteEvent(eventId: String) {
-        if (storeIntegrityBlocked) {
-            FileLogger.w(TAG, "Skipped event delete because learning store is in integrity-preserved state: $lastStoreStatus")
-            return
-        }
-        val store = storeRef.get() ?: return
-        val removed: Boolean
-        val eventsCopy: List<PersonalInputEvent>
-        synchronized(stateLock) {
-            removed = storedEvents.remove(eventId) != null
-            eventsCopy = storedEvents.values.toList()
-        }
-        if (removed) {
-            store.appendDelete(eventId)
-            if (lastStoreStatus != PersonalInputStoreStatus.READY_WITH_SKIPPED_CORRUPT_FRAMES &&
-                store.needsCompaction(eventsCopy.size)
-            ) {
-                store.compactEvents(eventsCopy)
-            }
-            rebuildProfileAndSaveLocked(store)
-            uiStateVersion.value = uiStateVersion.value + 1L
-        }
+        processEventBatch(listOf(WorkerOp.DeleteEvent(eventId)))
     }
 
     private fun handleDeleteSession(sessionId: String) {
@@ -897,6 +1167,8 @@ object PersonalInputRecorder {
         }
         val store = storeRef.get() ?: return
         val eventsCopy: List<PersonalInputEvent>
+        val resetGen: Long
+        val resetAfterMs: Long
         synchronized(stateLock) {
             val iter = storedEvents.entries.iterator()
             while (iter.hasNext()) {
@@ -905,11 +1177,31 @@ object PersonalInputRecorder {
                 }
             }
             eventsCopy = storedEvents.values.toList()
+            resetGen = currentProfile.resetGeneration
+            resetAfterMs = currentProfile.resetAfterTimestampMs
         }
-        store.compactEvents(eventsCopy)
+        if (!store.compactEvents(eventsCopy)) {
+            persistenceFailureCounter.incrementAndGet()
+            lastPersistenceErrorKind = PersistenceErrorKind.TRANSIENT_IO
+            recordingHealthStatus = RecordingHealthStatus.TEMPORARY_PERSISTENCE_FAILURE
+            uiStateVersion.update { it + 1L }
+            return
+        }
         store.saveSessionMetadata(currentSession)
-        rebuildProfileAndSaveLocked(store)
-        uiStateVersion.value = uiStateVersion.value + 1L
+        val rebuilt = PersonalInputProfileAnalyzer.rebuildFromEvents(
+            events = eventsCopy,
+            resetGeneration = resetGen,
+            resetAfterTimestampMs = resetAfterMs,
+            durableOpSeq = eventsCopy.size.toLong(),
+        )
+        synchronized(stateLock) {
+            profileBuilder.seedFromEvents(eventsCopy, resetGen, resetAfterMs)
+            durableOpSeq = eventsCopy.size.toLong()
+            currentProfile = rebuilt
+            uncheckpointedDurableOps = 1
+        }
+        persistProfileCheckpointLocked(store, clockMillisProvider())
+        uiStateVersion.update { it + 1L }
     }
 
     private fun handleResetProfile(resetGeneration: Long, resetAfterTimestampMs: Long) {
@@ -922,13 +1214,40 @@ object PersonalInputRecorder {
             resetGeneration = resetGeneration,
             resetAfterTimestampMs = resetAfterTimestampMs,
             watermarkEventIndex = synchronized(stateLock) { storedEvents.size },
+            durableOpSeq = durableOpSeq,
         )
         synchronized(stateLock) {
+            profileBuilder.reset(resetGeneration, resetAfterTimestampMs)
             currentProfile = emptyProfile
+            uncheckpointedDurableOps = 0
+            firstUncheckpointedAtMs = 0L
         }
         store.deleteProfileOnly()
-        store.saveProfile(emptyProfile)
-        uiStateVersion.value = uiStateVersion.value + 1L
+        if (!store.saveProfile(emptyProfile)) {
+            persistenceFailureCounter.incrementAndGet()
+            lastPersistenceErrorKind = PersistenceErrorKind.TRANSIENT_IO
+            recordingHealthStatus = RecordingHealthStatus.TEMPORARY_PERSISTENCE_FAILURE
+        }
+        uiStateVersion.update { it + 1L }
+    }
+
+    private fun persistProfileCheckpointLocked(store: PersonalInputEventStore, nowMs: Long): Boolean {
+        val profSnapshot = synchronized(stateLock) {
+            profileBuilder.snapshot(
+                durableOpSeq = durableOpSeq,
+                watermarkEventIndex = storedEvents.size,
+            ).also { currentProfile = it }
+        }
+        val ok = store.saveProfile(profSnapshot)
+        if (ok) {
+            uncheckpointedDurableOps = 0
+            firstUncheckpointedAtMs = 0L
+        } else {
+            persistenceFailureCounter.incrementAndGet()
+            lastPersistenceErrorKind = PersistenceErrorKind.TRANSIENT_IO
+            recordingHealthStatus = RecordingHealthStatus.TEMPORARY_PERSISTENCE_FAILURE
+        }
+        return ok
     }
 
     private fun rebuildProfileAndSaveLocked(store: PersonalInputEventStore) {
@@ -936,17 +1255,21 @@ object PersonalInputRecorder {
         val eventsSnapshot: List<PersonalInputEvent>
         val resetGen: Long
         val resetAfterMs: Long
+        val opSeq: Long
         synchronized(stateLock) {
             eventsSnapshot = storedEvents.values.toList()
             resetGen = currentProfile.resetGeneration
             resetAfterMs = currentProfile.resetAfterTimestampMs
+            opSeq = durableOpSeq
         }
         val rebuilt = PersonalInputProfileAnalyzer.rebuildFromEvents(
             events = eventsSnapshot,
             resetGeneration = resetGen,
             resetAfterTimestampMs = resetAfterMs,
+            durableOpSeq = opSeq,
         )
         synchronized(stateLock) {
+            profileBuilder.seedFromEvents(eventsSnapshot, resetGen, resetAfterMs)
             currentProfile = rebuilt
         }
         store.saveProfile(rebuilt)

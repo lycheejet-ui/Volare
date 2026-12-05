@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import com.kingzcheung.xime.learning.PersonalInputJsonExporter
 import com.kingzcheung.xime.learning.PersonalInputRecorder
 import com.kingzcheung.xime.learning.PersonalInputStoreStatus
+import com.kingzcheung.xime.learning.RecordingHealthStatus
 import com.kingzcheung.xime.learning.RecordingSessionStatus
 import com.kingzcheung.xime.learning.SafeEventListItem
 import kotlinx.coroutines.Dispatchers
@@ -395,8 +396,20 @@ fun PersonalInputLearningScreen(
                 LearningMetricRow("分段上屏数", metrics.partialCommitCount.toString())
                 LearningMetricRow("U5 完成评估数", metrics.u5CompletedCount.toString())
                 LearningMetricRow("U5 未就绪/过期/取消数", metrics.u5UnavailableOrStaleCount.toString())
+                val healthLabel = when (summary.recordingHealthStatus) {
+                    RecordingHealthStatus.NORMAL -> "正常"
+                    RecordingHealthStatus.PENDING_PERSISTENCE -> "待落盘（${summary.pendingPersistenceCount} 条排队中）"
+                    RecordingHealthStatus.TEMPORARY_PERSISTENCE_FAILURE -> "持久化暂时失败（已安全重试，未丢弃旧盘）"
+                    RecordingHealthStatus.PAUSED_STORAGE_UNAVAILABLE -> "存储不可用已暂停（不影响正常输入）"
+                    RecordingHealthStatus.QUEUE_SATURATED_DROPPED -> "队列饱和已丢弃 ${metrics.queueDroppedCount} 条新事件"
+                }
                 LearningMetricRow("本地画像有效样本数", prof.eligible_full_commit_samples.toString())
                 LearningMetricRow("当前画像状态", profileStatusLabel)
+                LearningMetricRow("持久化状态", healthLabel)
+                LearningMetricRow(
+                    "队列/落盘异常计数",
+                    "丢弃 ${metrics.queueDroppedCount} · 落盘失败 ${metrics.persistenceFailureCount} · 峰值 ${metrics.queueHighWaterMark}",
+                )
             }
 
             // Card 3: Local Profile Summary (aggregate summary only, zero raw content)
