@@ -3,7 +3,7 @@
 
 > **适用版本**: Volare `2.2.0` (`versionCode = 10611`, `applicationId = com.volare.ime`)  
 > **更新日期**: 2026-12-05  
-> **关联文档**: [VOLARE_MASTER_SPEC.md](file:///Users/JethroLai/agy-test/vol%C4%81re/volare-dev/VOLARE_MASTER_SPEC.md) · [CHANGELOG.md](file:///Users/JethroLai/agy-test/vol%C4%81re/volare-dev/CHANGELOG.md)
+> **关联文档**: [AGENTS.md](AGENTS.md) · [CHANGELOG.md](CHANGELOG.md)
 
 ---
 
