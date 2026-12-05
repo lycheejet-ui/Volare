@@ -123,3 +123,6 @@ keystore.properties
 *.p12
 *.pfx
 /.vscode/
+# 单测/运行时临时生成的触点适应文件不得落入源码目录
+volare_touch_adaptation.json
+app/volare_touch_adaptation.json

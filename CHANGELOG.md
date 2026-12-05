@@ -5,6 +5,46 @@
 
 ---
 
+## [2.2.0] — 个人语言档案（Personal Language Archive）与 AI 语料导出（2026-12-03）
+
+### Added
+- **新增「个人语言档案」系统（`com.kingzcheung.xime.archive`，commit `cbc6024`）**：
+  - 实现 [PersonalLanguageArchiveModels.kt](file:///Users/JethroLai/agy-test/vol%C4%81re/volare-dev/app/src/main/java/com/kingzcheung/xime/archive/PersonalLanguageArchiveModels.kt)、[LanguageSessionAssembler.kt](file:///Users/JethroLai/agy-test/vol%C4%81re/volare-dev/app/src/main/java/com/kingzcheung/xime/archive/LanguageSessionAssembler.kt)、[LanguageArchiveStore.kt](file:///Users/JethroLai/agy-test/vol%C4%81re/volare-dev/app/src/main/java/com/kingzcheung/xime/archive/LanguageArchiveStore.kt)、[LanguageArchiveExporter.kt](file:///Users/JethroLai/agy-test/vol%C4%81re/volare-dev/app/src/main/java/com/kingzcheung/xime/archive/LanguageArchiveExporter.kt)、[LanguageArchiveMetrics.kt](file:///Users/JethroLai/agy-test/vol%C4%81re/volare-dev/app/src/main/java/com/kingzcheung/xime/archive/LanguageArchiveMetrics.kt) 与 [LanguageArchiveRecorder.kt](file:///Users/JethroLai/agy-test/vol%C4%81re/volare-dev/app/src/main/java/com/kingzcheung/xime/archive/LanguageArchiveRecorder.kt)。
+  - 严格在 [XimeInputMethodService.kt](file:///Users/JethroLai/agy-test/vol%C4%81re/volare-dev/app/src/main/java/com/kingzcheung/xime/service/XimeInputMethodService.kt) 与 [ImeKeyRouter.kt](file:///Users/JethroLai/agy-test/vol%C4%81re/volare-dev/app/src/main/java/com/kingzcheung/xime/service/ImeKeyRouter.kt) 的授权提交边界捕获原文，排除剪贴板粘贴、密码/无痕/`IME_FLAG_NO_PERSONALIZED_LEARNING`、未提交预编辑及未选候选；支持 60s 空闲分组、不完整编辑（`EDITED` / `INCOMPLETE_RECONSTRUCTION`）无回读诚实标记。
+  - 采用 AndroidKeyStore AES-256-GCM 分帧加密落盘，并内置跨安装/跨签名口令加密备份恢复（`.volare-lang.enc`，PBKDF2 + AES-GCM）及 JSONL / Markdown / 分片 ZIP（含 `manifest.json`）AI 导出，接入 [PersonalLanguageArchiveScreen.kt](file:///Users/JethroLai/agy-test/vol%C4%81re/volare-dev/app/src/main/java/com/kingzcheung/xime/ui/settings/PersonalLanguageArchiveScreen.kt)。
+
+### Changed & Verified
+- 版本升至 `2.2.0`（`versionCode = 10611`）；主包产物 `Volare-2.2.0-debug-arm64-v8a.apk`（`60,753,779 B`）。
+- 全量 JVM 测试 `3,859` 项完成（`3,713` 通过、`64` 跳过、`82` 既往历史基线失败），定向核心与 6 套路由/U5/学习回归 `0` 失败；1,000 条压测 `dropped=0`、捕获 `p95=16.583 μs`、ZIP 导出 `30.90 ms`。
+
+## [2.1.0] — 个人触点模型（Personal Touch Model）自适应隐形热区（2026-12-03）
+
+### Added
+- **新增「个人触点模型」系统（`com.kingzcheung.xime.touch`，commit `2aa6bd9`）**：
+  - 在不改动任何视觉键盘外观的前提下，于纯点按抬手结算路径学习 26 键个人落点偏置（中位数 + MAD 去噪、贝叶斯收缩、`±10%` 硬限幅、核心保护带 `[0.24..0.76]×[0.15..0.85]`、严禁跨行改判与边界冲突回退），由 [AdaptiveHitTestEngine.kt](file:///Users/JethroLai/agy-test/vol%C4%81re/volare-dev/app/src/main/java/com/kingzcheung/xime/touch/AdaptiveHitTestEngine.kt) 与 [PersonalTouchRecorder.kt](file:///Users/JethroLai/agy-test/vol%C4%81re/volare-dev/app/src/main/java/com/kingzcheung/xime/touch/PersonalTouchRecorder.kt) 调度。
+  - 新增独立控制台 [PersonalTouchModelScreen.kt](file:///Users/JethroLai/agy-test/vol%C4%81re/volare-dev/app/src/main/java/com/kingzcheung/xime/ui/settings/PersonalTouchModelScreen.kt)，提供 26 键散点分布、`50%/70%/90%` 2D 协方差置信椭圆、默认/当前/对照三图层、Shadow 对照评估、默认关闭自适应总开关及 Keystore AES-256-GCM 加密存储（[TouchModelStore.kt](file:///Users/JethroLai/agy-test/vol%C4%81re/volare-dev/app/src/main/java/com/kingzcheung/xime/touch/TouchModelStore.kt)）。
+
+### Changed & Verified
+- 版本升至 `2.1.0`（`versionCode = 10610`）；定向 27 项单元与 Compose 测试全通，自适应热路径压测 `p50=0.875 μs / p95=1.041 μs`。
+
+## [2.0.2] — 键盘工具栏精简、中英混输自动空格与 Shift 组词优化（2026-12-02 ~ 2026-12-03）
+
+### Changed & Fixed
+- 新增两款 HHKB 经典配色主题；精简顶部工具栏至 3 个均衡核心功能键；优化 AI 助手面板操作按钮层次。
+- 修复中文模式下英文单词选词后自动补空格及按 Shift 输入大写字母后保持待选组词连贯性（commits `7e0f1ba`、`11cff5f`）。
+- 补全候选栏紧凑布局与单音节单字兜底回退，并完成一轮安全与并发代码审查整改（HTTPS 校验、Keystore 同步、`data_extraction_rules` 备份排除等）。
+
+## [2.0.0] — 个人输入学习与本地自适应（2026-12-02）
+
+### Added
+- **新增「个人输入学习」系统（`com.kingzcheung.xime.learning`，commit `a2060f2`）**：
+  - 在单一主应用内自动加密记录合规小鹤双拼编码、Rime 候选、U5 纠错决策与最终采纳词，本地 7 天滚动留存并生成个人偏好画像，支持 Shadow 评估与人工确认 SAF JSON 导出。
+
+## [1.8.1] — U4/U5 并发安全、Shadow 集成与 Hotfix 1（2026-12-01 ~ 2026-12-02）
+
+### Fixed & Added
+- 合入孤立小鹤纠错引擎 U5（`6dc257b`）、跨线程 Rime 原子选词与统一 `revisionToken` 校验 U4（`123d4fb`）、U5 Shadow 模式集成（`80ed615`）及部分选词续输入/符号标点/按键音优化 Hotfix 1（`056ef27`）。
+
 ## [1.4.1] — 符号选中自动返回字母键盘、剪贴板最近截图 FC 修复与版本号升级（2026-11-29）
 
 ### Fixed

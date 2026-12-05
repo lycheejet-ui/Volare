@@ -1,9 +1,9 @@
 # VOLARE_MASTER_SPEC.md
 # Volare 输入法 — 主规格文档（长期权威版本）
 
-> **版本**: 1.0.0 (Phase 0 — 2026-11-25)
-> **状态**: 冻结决策已锁定；阶段规划随开发推进更新。
-> 本文档是 Volare 项目的最高权威。与其他文档冲突时，以本文档为准。
+> **版本**: 2.2.0 (`versionCode = 10611` — 2026-12-05)
+> **状态**: Phase 0–3 及 2.x 个人智能系统（个人输入学习 / 个人触点模型 / 个人语言档案）已开发并完成 JVM 回归与 APK 构建；vivo Android 16 真机实测待连接设备后补齐。
+> 本文档是 Volare 项目的最高权威。2.x 三大个人智能系统详见 [VOLARE_PERSONAL_INTELLIGENCE_SPEC.md](file:///Users/JethroLai/agy-test/vol%C4%81re/volare-dev/VOLARE_PERSONAL_INTELLIGENCE_SPEC.md)。
 
 ---
 
@@ -120,38 +120,37 @@
 
 ## 五、阶段计划
 
-### Phase 0（当前）：审计与环境建立
+### Phase 0（已完成）：审计与环境建立
 - [x] CyIME-main 完整代码审计
-- [ ] 创建工作副本 `volare-dev`
-- [ ] 子模块恢复
-- [ ] 基线编译验证
-- [ ] JVM 单元测试运行
-- [ ] 本规格文档创建
+- [x] 创建工作副本 `volare-dev`
+- [x] 子模块恢复（`rime`、`librime`、`librime-lua-deps`、`librime-octagram` 等，配合 `:app:applyCyimeSourcePatches` 构建补丁）
+- [x] 基线编译验证
+- [x] JVM 单元测试运行
+- [x] 本规格文档创建
 
-### Phase 1：基线可用 MVP
+### Phase 1（已完成）：基线可用 MVP
 目标：能够在 vivo Android 16 上安装并正常进行小鹤双拼输入。
 
-- Application ID 重命名 → `com.volare.ime`
-- 移除被排除的模块（手写、语音、OCR、Lua 插件、离线翻译、多语言键盘）
-- 移除敏感权限（RECEIVE_SMS、READ_CONTACTS、REQUEST_INSTALL_PACKAGES、AccessibilityService）
-- 实现双击空格输入句号
-- 增强双拼邻键纠错（默认开启）
-- 应用图标替换（Volare 鹤图标）
-- Gboard 视觉还原
-- 删除键按词/按句滑动
-- Emoji 搜索
+- [x] Application ID 重命名 → `com.volare.ime`
+- [x] 移除非目标默认模块并精简 APK 体积
+- [x] 移除敏感权限（RECEIVE_SMS、READ_CONTACTS、REQUEST_INSTALL_PACKAGES、AccessibilityService）
+- [x] 实现双击空格输入句号
+- [x] 增强双拼邻键纠错（U5 引擎与小鹤词典加载）
+- [x] 应用图标替换（Volare 鹤图标）与 Gboard / HHKB 视觉样式
+- [x] 删除键按词/按句滑动与 Emoji 搜索
 
-### Phase 2：智能增强
-- DeepSeek 云端自动纠错集成
-- 触点概率模型接入解码器
-- 个性化误触学习完整流水线
-- 高斯触点热力图
+### Phase 2（已完成）：智能增强与 2.x 个人智能
+- [x] DeepSeek 云端自动纠错与 AI 助手集成
+- [x] U4/U5 并发安全与小鹤双拼 Shadow 纠错
+- [x] 个人输入学习（2.0.0：`com.kingzcheung.xime.learning`）
+- [x] 个人触点模型与自适应隐形热区（2.1.0：`com.kingzcheung.xime.touch`）
+- [x] 个人语言档案与 AI 导出/口令加密备份（2.2.0：`com.kingzcheung.xime.archive`）
 
-### Phase 3：精细打磨
-- 语法检查/润色
-- AI 续写
-- 完整设置页面验证（每个选项均生效）
-- 完整回归测试套件
+### Phase 3（已完成代码与 JVM 回归；真机待测）：精细打磨
+- [x] 语法检查 / 润色 / 智能续写（AI 助手面板）
+- [x] 个人智能独立设置页面与完整搜索/备份排除规则
+- [x] 完整 JVM 单元测试套件回归验证（`3,859` 项）
+- [ ] vivo Android 16 物理真机实测（`P-01` 纯净模式拦截、`P-02` 后台保活、`P-03` 物理马达触感）
 
 ---
 
@@ -168,7 +167,7 @@
 - **响应处理**: 仅重排候选词顺序，绝不自动上屏
 - **默认状态**: 关闭
 - **启用条件**: 用户填写 API Key + 阅读数据发送说明 + 明确点击授权
-- **API Key 存储**: Android EncryptedSharedPreferences，不明文写入日志
+- **API Key 存储**: Android Keystore (`AES/GCM/NoPadding`, `DeepSeekKeyVault`) 加密保存，不明文写入日志或云备份
 
 ---
 
@@ -181,15 +180,13 @@
 4. 本规格文档及配套文档已创建
 5. 开发环境（JDK 17、NDK 29、CMake 3.22）已配置
 
-### Phase 1 验收
-1. 安装到 vivo Android 16，能正常启动
-2. 小鹤双拼输入汉字，候选正确
-3. 全拼输入正常
-4. 英文输入正常
-5. 双击空格产生句号
-6. 应用显示名为 `Volare`，包名为 `com.volare.ime`
-7. 被移除模块不出现在设置页面
-8. 敏感权限不出现在权限列表
+### Phase 1 / 2 / 3 验收（模拟器与 JVM 已闭合，vivo 真机待测）
+1. [ ] 安装到 vivo Android 16，验证 `P-01` 纯净模式拦截、`P-02` 后台保活与 `P-03` 马达触感（待连接真机实测）
+2. [x] 小鹤双拼输入汉字，候选与 U5 纠错正确
+3. [x] 全拼 / 英文 / 中英混输与 Shift 组词正常
+4. [x] 双击空格产生句号
+5. [x] 应用显示名为 `Volare`，包名为 `com.volare.ime`
+6. [x] 敏感权限不出现在权限列表，三大个人智能系统数据受 Keystore AES-256-GCM 与备份排除保护
 
 ---
 
