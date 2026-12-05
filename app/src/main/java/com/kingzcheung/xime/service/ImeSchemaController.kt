@@ -171,7 +171,6 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
                 currentSchemaId = schemaId,
                 schemaName = switchedName ?: service.uiState.value.schemaName)
             if (changesSchema) {
-                service.deepSeekCoordinator.cancelAll()
                 service.sessionController.invalidateActiveSnapshot("language_switch", newSchemaId = schemaId)
                 val model = service.keyboardViewModel
                 model.asciiStateMachine.reset()
@@ -614,7 +613,6 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
 
     internal fun switchSchema(schemaId: String, quiet: Boolean = false,
                               fromPending: Boolean = false) {
-        service.deepSeekCoordinator.cancelAll()
         if (service.editorInputPolicy.locksNativeInput) return
         if (schemaId == com.kingzcheung.xime.settings.InputModes.ENGLISH) {
             service.keyRouter.postRimeJob {

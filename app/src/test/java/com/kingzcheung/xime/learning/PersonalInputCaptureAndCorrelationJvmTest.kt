@@ -768,7 +768,6 @@ class PersonalInputCaptureAndCorrelationJvmTest {
             whenever(service.currentInputConnection).thenReturn(mock<InputConnection>())
             whenever(service.currentInputEditorInfo).thenReturn(EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT })
             whenever(service.japaneseInputController).thenReturn(japanese)
-            whenever(service.deepSeekCoordinator).thenReturn(deepSeek)
             whenever(service.t9PartialSegments).thenReturn(partialSegments)
             whenever(service.candidateTransform).thenReturn(candTransform)
             whenever(service.keyboardViewModel).thenReturn(keyboardVm)
@@ -784,7 +783,7 @@ class PersonalInputCaptureAndCorrelationJvmTest {
                 "t9PartialSegments" to partialSegments,
                 "recentClipboardItemsState" to recentClipboard,
                 "predictionManager" to pred,
-                "deepSeekCoordinator" to deepSeek,
+                // deepSeekCoordinator retired in AI-1
                 "japaneseInputController" to japanese,
                 "candidateTransform" to candTransform,
             ).forEach { (name, value) ->

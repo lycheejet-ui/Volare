@@ -1075,93 +1075,6 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
                 service.endComposingInputBox()
             }
         }
-
-        triggerDeepSeekIfEligible(isAsciiMode, isComposing, displayCandidates)
-    }
-
-    private fun triggerDeepSeekIfEligible(
-        isAsciiMode: Boolean,
-        isComposing: Boolean,
-        displayCandidates: List<String>,
-    ) {
-        if (!com.kingzcheung.xime.ai.DeepSeekConfig.isAutoCorrectActiveFast(service)) {
-            service.deepSeekCoordinator.cancelAll()
-            return
-        }
-        if (!isAsciiMode && isComposing && displayCandidates.isNotEmpty() && !service.isSecretEditor() && !com.kingzcheung.xime.settings.IncognitoState.active) {
-            val capturedState = service.candidateState.value
-            val capturedSchema = service.uiState.value.currentSchemaId
-            val capturedSession = service.uiState.value.inputSessionId
-            val leftCtx = runCatching {
-                service.currentInputConnection?.getTextBeforeCursor(com.kingzcheung.xime.ai.DeepSeekConfig.MAX_LEFT_CONTEXT_CHARS, 0)
-                    ?.toString().orEmpty()
-            }.getOrDefault("")
-            service.deepSeekCoordinator.onComposingUpdated(
-                context = service,
-                editorInfo = service.currentInputEditorInfo,
-                snapshot = capturedState,
-                schemaId = capturedSchema,
-                layoutName = "qwerty",
-                leftContext = leftCtx,
-                verifySuggestedText = { text -> service.rimeEngine.lookupText(text).isNotEmpty() },
-                isStillCurrent = { rev, input ->
-                    val cur = service.candidateState.value
-                    service.uiState.value.inputSessionId == capturedSession &&
-                        service.uiState.value.currentSchemaId == capturedSchema &&
-                        cur.isComposing &&
-                        cur.hasSnapshotRevisionParity() &&
-                        cur.engineRevision == rev &&
-                        cur.compositionRevision == capturedState.compositionRevision &&
-                        cur.candidateRevision == capturedState.candidateRevision &&
-                        cur.snapshotId == capturedState.snapshotId &&
-                        cur.inputText == input
-                },
-                onReordered = { updated -> applyDeepSeekReorderResult(updated) },
-            )
-        } else {
-            service.deepSeekCoordinator.cancelAll()
-        }
-    }
-
-    internal fun applyDeepSeekReorderResult(updated: CandidateState): Boolean {
-        val cur = service.candidateState.value
-        val curSchema = cur.schemaId.ifEmpty { service.uiState.value.currentSchemaId }
-        val updSchema = updated.schemaId.ifEmpty { curSchema }
-        if (!cur.isComposing ||
-            !cur.hasSnapshotRevisionParity() ||
-            !updated.hasSnapshotRevisionParity() ||
-            !cur.isSameCompositionAs(updated) ||
-            cur.engineRevision != updated.engineRevision ||
-            cur.compositionRevision != updated.compositionRevision ||
-            cur.candidateRevision != updated.candidateRevision ||
-            cur.snapshotId != updated.snapshotId ||
-            curSchema != updSchema ||
-            cur.candidates.isEmpty() ||
-            updated.candidates.isEmpty()
-        ) {
-            FileLogger.w(
-                XimeInputMethodService.TAG,
-                "DeepSeek reorder dropped (fail-closed): composing=${cur.isComposing} sameComp=${cur.isSameCompositionAs(updated)} curRev=${cur.engineRevision} updRev=${updated.engineRevision}",
-            )
-            return false
-        }
-        val nextFirst = updated.candidates.firstOrNull()
-        if (nextFirst != null && nextFirst != cur.candidates.firstOrNull()) {
-            CandidateLatencyTracker.recordReorderBlocked(cur.compositionRevision, cur.candidateRevision)
-        }
-        val incoming = updated.candidates.mapIndexed { idx, txt ->
-            UnifiedCandidate(
-                id = CandidateSnapshot.stableId(cur.compositionRevision, CandidateOrigin.DEEPSEEK_APPEND, CandidateType.CHINESE, idx, txt),
-                displayText = txt,
-                commitText = txt,
-                comment = updated.candidateComments.getOrElse(idx) { "" },
-                type = CandidateType.CHINESE,
-                origin = CandidateOrigin.DEEPSEEK_APPEND,
-                engineIndex = updated.candidateActions.getOrNull(idx)?.engineIndex ?: -1,
-            )
-        }
-        applyAppendOnlyUpdate(cur, incoming, updated.engineRevision)
-        return true
     }
 
     /** 九键「下一项」换了高亮：输入框模式里的编码跟着换成高亮候选的拼音。 */
@@ -1442,8 +1355,6 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
                 service.endComposingInputBox()
             }
         }
-
-        triggerDeepSeekIfEligible(isAsciiMode, isComposing, displayCandidates)
     }
 
     private val schemaRefreshRevision = java.util.concurrent.atomic.AtomicLong()

@@ -235,7 +235,6 @@ class Phase3b01RouterWiringClosureTest {
     private lateinit var candidateState: androidx.compose.runtime.MutableState<CandidateState>
     private lateinit var fakeGateway: FakeRouterRimeGateway
     private lateinit var predictionManager: PredictionManager
-    private lateinit var deepSeekCoordinator: DeepSeekAutoCorrectionCoordinator
     private lateinit var japaneseInputController: JapaneseInputController
     private lateinit var keyboardViewModel: KeyboardViewModel
     private lateinit var candidateTransform: CandidateTransformCoordinator
@@ -267,7 +266,6 @@ class Phase3b01RouterWiringClosureTest {
         fakeGateway = FakeRouterRimeGateway()
 
         predictionManager = mock()
-        deepSeekCoordinator = mock()
         japaneseInputController = mock()
         keyboardViewModel = mock()
         candidateTransform = mock()
@@ -290,7 +288,6 @@ class Phase3b01RouterWiringClosureTest {
         whenever(service.recentClipboardItemsState).thenReturn(recentClipboard)
         whenever(service.keyboardViewModel).thenReturn(keyboardViewModel)
         whenever(service.predictionManager).thenReturn(predictionManager)
-        whenever(service.deepSeekCoordinator).thenReturn(deepSeekCoordinator)
         whenever(service.japaneseInputController).thenReturn(japaneseInputController)
         whenever(service.candidateTransform).thenReturn(candidateTransform)
         whenever(service.keyboardCallbacks).thenReturn(null)
@@ -328,7 +325,7 @@ class Phase3b01RouterWiringClosureTest {
             "t9PartialSegments" to partialSegments,
             "recentClipboardItemsState" to recentClipboard,
             "predictionManager" to predictionManager,
-            "deepSeekCoordinator" to deepSeekCoordinator,
+            // deepSeekCoordinator retired in AI-1
             "japaneseInputController" to japaneseInputController,
             "candidateTransform" to candidateTransform,
         ).forEach { (name, value) ->
@@ -958,31 +955,5 @@ class Phase3b01RouterWiringClosureTest {
         assertEquals(listOf(SelectAtRevisionCall(1, 500L, true)), fakeGateway.selectAtRevisionCalls)
         assertEquals(listOf("泥嚎", "你好", "拟好", "那个", "拟好"), committedTexts)
         assertNull(candidateState.value.snapshot)
-    }
-
-    @Test
-    fun `P1 - DeepSeek fallback fails closed on stale or mismatched state without overwriting live snapshot`() {
-        val live = stateWithSnapshot(
-            inputText = "nihk",
-            compRev = 60L,
-            candRev = 80L,
-            engRev = 600L,
-            items = listOf(baseCandidate(60L, "你好", 0)),
-        )
-        candidateState.value = live
-
-        val staleEngine = live.copy(engineRevision = 599L)
-        assertFalse(sessionController.applyDeepSeekReorderResult(staleEngine))
-        assertEquals(live, candidateState.value)
-
-        val changedInput = stateWithSnapshot(
-            inputText = "other",
-            compRev = 61L,
-            candRev = 81L,
-            engRev = 600L,
-            items = listOf(baseCandidate(61L, "别的", 0)),
-        )
-        assertFalse(sessionController.applyDeepSeekReorderResult(changedInput))
-        assertEquals(live, candidateState.value)
     }
 }

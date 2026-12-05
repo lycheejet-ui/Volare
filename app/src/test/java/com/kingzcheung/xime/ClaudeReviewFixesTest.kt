@@ -32,7 +32,8 @@ import com.kingzcheung.xime.service.CandidateAction
 import com.kingzcheung.xime.service.CandidateState
 import com.kingzcheung.xime.settings.IncognitoState
 import com.kingzcheung.xime.settings.SchemaManager
-import com.kingzcheung.xime.ui.keyboard.AiAssistantPanel
+import com.kingzcheung.xime.ai.AiSelectionManager
+import com.kingzcheung.xime.ui.keyboard.AiSelectionActionPanel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.serialization.Serializable
 import org.junit.After
@@ -303,9 +304,8 @@ class ClaudeReviewFixesTest {
     }
 
     @Test
-    fun `U-1 AiAssistantPanel puts 3 hero actions above muted hint and unclipped bottom row`() {
+    fun `U-1 AiSelectionActionPanel renders header actions and templates unclipped`() {
         var openedAi = 0
-        var openedSettings = 0
         var backClicked = 0
 
         rule.setContent {
@@ -316,13 +316,22 @@ class ClaudeReviewFixesTest {
                         .height(220.dp)
                         .testTag("ai-panel-host"),
                 ) {
-                    AiAssistantPanel(
-                        composingText = "nihk",
-                        readLeftContext = { "" },
+                    AiSelectionActionPanel(
+                        captureSelection = {
+                            AiSelectionManager.CaptureResult.Success(
+                                AiSelectionManager.CapturedEditorSelection(
+                                    text = "测试选区文本",
+                                    selectionStart = 0,
+                                    selectionEnd = 6,
+                                    inputSessionId = 1L,
+                                    capturedAtMs = 1L,
+                                ),
+                            )
+                        },
+                        replaceSelection = { _, _ -> AiSelectionManager.ReplaceResult.REPLACED },
+                        copyResult = {},
                         currentEditorInfo = { null },
-                        onApplyCandidate = {},
                         onOpenAiSettings = { openedAi++ },
-                        onOpenSettings = { openedSettings++ },
                         onBack = { backClicked++ },
                         backgroundColor = Color(0xFF1F2329),
                         textColor = Color.White,
@@ -336,38 +345,23 @@ class ClaudeReviewFixesTest {
         }
 
         val hostBounds = rule.onNodeWithTag("ai-panel-host").fetchSemanticsNode().boundsInRoot
-        val grammarNode = rule.onNodeWithText("语法检查").assertIsDisplayed()
-        rule.onNodeWithText("语句润色").assertIsDisplayed()
-        rule.onNodeWithText("智能续写").assertIsDisplayed()
-        val hintNode = rule.onNodeWithText("Volare AI 助手 · 本地习惯优先 · 仅上传当前片段").assertIsDisplayed()
+        rule.onNodeWithText("Volare AI 选区处理").assertIsDisplayed()
+        rule.onNodeWithText("专业翻译").assertIsDisplayed()
         val aiSettingsNode = rule.onNodeWithText("AI 设置").assertIsDisplayed()
-        val settingsNode = rule.onNodeWithText("设置").assertIsDisplayed()
-        val backNode = rule.onNodeWithText("返回键盘").assertIsDisplayed()
+        val backNode = rule.onNodeWithText("返回").assertIsDisplayed()
 
-        val grammarBounds = grammarNode.fetchSemanticsNode().boundsInRoot
-        val hintBounds = hintNode.fetchSemanticsNode().boundsInRoot
         val aiSettingsBounds = aiSettingsNode.fetchSemanticsNode().boundsInRoot
-        val settingsBounds = settingsNode.fetchSemanticsNode().boundsInRoot
         val backBounds = backNode.fetchSemanticsNode().boundsInRoot
 
-        // Hierarchy: 3 hero actions at top -> subtle hint in middle -> action row at bottom
-        assertTrue(grammarBounds.bottom < hintBounds.top)
-        assertTrue(hintBounds.bottom < aiSettingsBounds.top)
-        assertTrue(hintBounds.bottom < backBounds.top)
-
-        // Single-line horizontal rendering (never vertically squeezed) & zero bottom clipping
-        assertTrue(aiSettingsBounds.width > aiSettingsBounds.height)
-        assertTrue(settingsBounds.width > settingsBounds.height)
-        assertTrue(backBounds.width > backBounds.height)
+        assertTrue(aiSettingsBounds.width > 0f && aiSettingsBounds.height > 0f)
+        assertTrue(backBounds.width > 0f && backBounds.height > 0f)
         assertTrue(aiSettingsBounds.bottom <= hostBounds.bottom + 1f)
         assertTrue(backBounds.bottom <= hostBounds.bottom + 1f)
 
         aiSettingsNode.performClick()
-        settingsNode.performClick()
         backNode.performClick()
 
         assertEquals(1, openedAi)
-        assertEquals(1, openedSettings)
         assertEquals(1, backClicked)
     }
 }

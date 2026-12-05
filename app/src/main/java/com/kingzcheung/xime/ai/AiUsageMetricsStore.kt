@@ -22,10 +22,13 @@ object AiUsageMetricsStore {
     private const val KEY_PROMPT_TOKENS = "prompt_tokens"
     private const val KEY_COMPLETION_TOKENS = "completion_tokens"
     private const val KEY_LATENCIES = "recent_latencies_ms"
+    private const val KEY_SELECTION_REQUESTS = "selection_action_requests"
+    private const val KEY_TEMPLATE_COUNTS = "selection_template_counts"
     private const val MAX_LATENCIES = 128
 
     data class Snapshot(
         val totalRequests: Long = 0L,
+        val selectionActionRequests: Long = 0L,
         val successCount: Long = 0L,
         val timeoutCount: Long = 0L,
         val rateLimitedCount: Long = 0L,
@@ -37,6 +40,7 @@ object AiUsageMetricsStore {
         val completionTokens: Long = 0L,
         val p50LatencyMs: Long = 0L,
         val p95LatencyMs: Long = 0L,
+        val templateCounts: Map<String, Long> = emptyMap(),
     ) {
         val totalTokens: Long get() = promptTokens + completionTokens
     }
@@ -81,6 +85,28 @@ object AiUsageMetricsStore {
         }
     }
 
+    fun recordSelectionAction(
+        context: Context,
+        templateId: String,
+        status: AiCallStatus,
+        latencyMs: Long,
+        usage: AiUsageTokens,
+    ) {
+        recordCall(context, status, latencyMs, usage)
+        synchronized(lock) {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val ed = prefs.edit()
+            ed.putLong(KEY_SELECTION_REQUESTS, prefs.getLong(KEY_SELECTION_REQUESTS, 0L) + 1L)
+            val rawMap = prefs.getString(KEY_TEMPLATE_COUNTS, null)
+            val obj = runCatching { if (rawMap.isNullOrBlank()) org.json.JSONObject() else org.json.JSONObject(rawMap) }
+                .getOrElse { org.json.JSONObject() }
+            val safeKey = templateId.take(32)
+            obj.put(safeKey, obj.optLong(safeKey, 0L) + 1L)
+            ed.putString(KEY_TEMPLATE_COUNTS, obj.toString())
+            ed.apply()
+        }
+    }
+
     fun recordStaleDropped(context: Context) {
         synchronized(lock) {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -96,8 +122,21 @@ object AiUsageMetricsStore {
             val idx = ((sorted.size - 1) * p).roundToInt().coerceIn(0, sorted.lastIndex)
             return sorted[idx]
         }
+        val tmplMap = LinkedHashMap<String, Long>()
+        runCatching {
+            val rawMap = prefs.getString(KEY_TEMPLATE_COUNTS, null)
+            if (!rawMap.isNullOrBlank()) {
+                val obj = org.json.JSONObject(rawMap)
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    tmplMap[k] = obj.optLong(k, 0L)
+                }
+            }
+        }
         Snapshot(
             totalRequests = prefs.getLong(KEY_TOTAL, 0L),
+            selectionActionRequests = prefs.getLong(KEY_SELECTION_REQUESTS, 0L),
             successCount = prefs.getLong(KEY_SUCCESS, 0L),
             timeoutCount = prefs.getLong(KEY_TIMEOUT, 0L),
             rateLimitedCount = prefs.getLong(KEY_RATE_LIMIT, 0L),
@@ -109,6 +148,7 @@ object AiUsageMetricsStore {
             completionTokens = prefs.getLong(KEY_COMPLETION_TOKENS, 0L),
             p50LatencyMs = pct(0.50),
             p95LatencyMs = pct(0.95),
+            templateCounts = tmplMap,
         )
     }
 

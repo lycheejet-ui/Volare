@@ -1987,7 +1987,6 @@ internal class ImeKeyRouter(
                         val literal = withEditor {
                             service.textCommit.keyboardLiteral(key, numberPanel = isNumberKeyboard)
                                 .also {
-                                    service.deepSeekCoordinator.cancelAll()
                                     val result = service.commitTextAndPredict(it, isPaste = false)
                                     commitAccepted = result.accepted
                                 }
@@ -2550,7 +2549,6 @@ internal class ImeKeyRouter(
 
     /** Each tap keeps its FIFO position; a hold allows only one outstanding repeat. */
     internal fun handleDeleteKey() {
-        service.deepSeekCoordinator.cancelAll()
         // Keep this physical action at its original position, including D-D-A and D-A-D.
         val hold = com.kingzcheung.xime.keyboard.RepeatInput.current.get()
         if (hold != null && !hold.acquire()) return
@@ -2944,7 +2942,6 @@ internal class ImeKeyRouter(
         fromSpace: Boolean = false,
         capturedSelection: CapturedSelection? = null,
     ) {
-        service.deepSeekCoordinator.cancelAll()
         InputCommandOwner.requireOwner().requireCurrent(service.inputReadiness, service.uiState.value.inputSessionId)
         if (usesDirectFieldInput) return
         discardPendingCandidateCommitIfExpired(service.uiState.value.inputSessionId)

@@ -1018,7 +1018,7 @@ fun KeyboardView(
                     ToolbarButton.SYMBOL -> ({ viewModel.toggleOverlay(OverlayRoute.Symbol) })
                     ToolbarButton.FLOAT -> ({ viewModel.closeOverlay(); callbacks.onKeyboardResize?.invoke() })
                     ToolbarButton.EDIT -> ({ viewModel.toggleOverlay(OverlayRoute.Edit) })
-                    ToolbarButton.AI_ASSISTANT -> ({ viewModel.toggleOverlay(OverlayRoute.AiAssistant) })
+                    ToolbarButton.AI_ASSISTANT -> ({ viewModel.toggleOverlay(OverlayRoute.AiSelectionAction) })
                     ToolbarButton.SETTINGS -> ({ callbacks.onSettings?.invoke(); viewModel.closeOverlay() })
                     ToolbarButton.ARRANGE -> ({ viewModel.showOverlay(OverlayRoute.ToolbarCustomize) })
                     // 布局手势开关只在适用的布局出现；排列页用同一规则（[quickAction] 为 null 即不列出）。
@@ -1058,7 +1058,7 @@ fun KeyboardView(
             } }
             return ToolbarAction(item, onLongClick = openSettings, active = item is ToolbarButtonItem.Builtin && when (item.button) {
                 ToolbarButton.EDIT -> (page as? KeyboardPage.Overlay)?.route == OverlayRoute.Edit
-                ToolbarButton.AI_ASSISTANT -> (page as? KeyboardPage.Overlay)?.route == OverlayRoute.AiAssistant
+                ToolbarButton.AI_ASSISTANT -> (page as? KeyboardPage.Overlay)?.route == OverlayRoute.AiSelectionAction
                 ToolbarButton.EMOJI -> (page as? KeyboardPage.Overlay)?.route == OverlayRoute.Emoji
                 ToolbarButton.CLIPBOARD -> (page as? KeyboardPage.Overlay)?.route is OverlayRoute.Clipboard
                 ToolbarButton.SYMBOL -> (page as? KeyboardPage.Overlay)?.route == OverlayRoute.Symbol
@@ -1077,7 +1077,13 @@ fun KeyboardView(
             }
         }
         // 无痕只在它自己的位置（工具栏或菜单）显示开启状态，不额外插入图标。
-        val toolbarQuickActions = (if (inlineEditor.active) inlineEditor.toolbar else state.toolbarButtons).mapNotNull(::quickAction)
+        val baseToolbarQuickActions = (if (inlineEditor.active) inlineEditor.toolbar else state.toolbarButtons).mapNotNull(::quickAction)
+        val contextualAiAction = if (state.hasEditorSelection && !inlineEditor.active) {
+            listOfNotNull(quickAction(ToolbarButton.AI_ASSISTANT.id))
+        } else {
+            emptyList()
+        }
+        val toolbarQuickActions = baseToolbarQuickActions + contextualAiAction
         val menuQuickActions = (if (inlineEditor.active) inlineEditor.menu else state.menuButtons).mapNotNull(::quickAction)
         val unusedQuickActions = if (inlineEditor.active) inlineEditor.unused.mapNotNull(::quickAction) else emptyList()
         val startInlineEditing: (() -> Unit)? = callbacks.onUpdateQuickActions?.takeIf { inlineEditingEnabled }?.let { {
@@ -2466,22 +2472,14 @@ fun KeyboardView(
                             enterKeyText = state.enterKeyText,
                         )
                     }
-                    is OverlayRoute.AiAssistant -> AiAssistantPanel(
-                        composingText = candidateState.value.inputText,
-                        readLeftContext = callbacks.readAiLeftContext,
+                    is OverlayRoute.AiSelectionAction -> AiSelectionActionPanel(
+                        captureSelection = callbacks.captureAiSelection,
+                        replaceSelection = callbacks.replaceAiSelection,
+                        copyResult = callbacks.copyAiResult,
                         currentEditorInfo = callbacks.currentEditorInfo,
-                        onApplyCandidate = { chosen ->
-                            toolbarFeedback()
-                            (callbacks.onCommitExactText ?: callbacks.onCommitText)?.invoke(chosen)
-                            viewModel.closeOverlay()
-                        },
                         onOpenAiSettings = {
                             viewModel.closeOverlay()
                             callbacks.onSettingsPage?.invoke(com.kingzcheung.xime.ui.settings.SettingsRoutes.AiAssistant)
-                        },
-                        onOpenSettings = {
-                            viewModel.closeOverlay()
-                            callbacks.onSettings?.invoke()
                         },
                         onBack = { toolbarFeedback(); viewModel.closeOverlay() },
                         backgroundColor = keyboardBgColor,

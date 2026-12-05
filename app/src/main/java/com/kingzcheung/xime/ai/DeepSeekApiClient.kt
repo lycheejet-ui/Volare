@@ -87,31 +87,20 @@ class DeepSeekApiClient(
         }
     }
 
-    fun requestAiTool(
+    fun requestSelectionAction(
         baseUrl: String,
         modelId: String,
         apiKey: String,
-        requestId: String,
-        action: AiJsonProtocol.AiToolAction,
-        composing: String,
-        boundedContext: String,
-        localStyleHints: List<String> = emptyList(),
-    ): AiClientResult<AiJsonProtocol.AiToolResponse> {
+        request: AiJsonProtocol.AiSelectionRequest,
+    ): AiClientResult<AiJsonProtocol.AiSelectionResponse> {
         val url = DeepSeekConfig.resolveCompletionsUrl(baseUrl)
             ?: return AiClientResult(AiCallStatus.BLOCKED, errorMessage = "无效或非 HTTPS Base URL（已拒绝明文端点）")
-        val payload = AiJsonProtocol.buildToolChatPayload(
-            modelId = modelId,
-            requestId = requestId,
-            action = action,
-            composing = composing,
-            boundedContext = boundedContext,
-            localStyleHints = localStyleHints,
-        )
+        val payload = AiJsonProtocol.buildSelectionActionPayload(modelId, request)
         return executeJsonChatCall(url, apiKey, payload) { content ->
-            AiJsonProtocol.parseToolResponse(
+            AiJsonProtocol.parseSelectionActionResponse(
                 rawContent = content,
-                expectedRequestId = requestId,
-                expectedAction = action,
+                expectedRequestId = request.requestId,
+                expectedTaskType = request.templateId,
             )
         }
     }

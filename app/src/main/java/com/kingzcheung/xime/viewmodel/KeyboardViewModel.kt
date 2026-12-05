@@ -95,6 +95,9 @@ data class KeyboardUiState(
     val clipboardSearchResultsHeight: Int = 0,
     val clipboardSearchInline: Boolean = false,
     val preeditStripDp: Int = 0,
+    val hasEditorSelection: Boolean = false,
+    val editorSelectionStart: Int = -1,
+    val editorSelectionEnd: Int = -1,
 ) {
     val inputProfile: com.kingzcheung.xime.settings.InputProfile get() {
         val entry = schemas.firstOrNull { it.schemaId == currentSchemaId }

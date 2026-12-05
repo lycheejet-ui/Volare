@@ -4,7 +4,9 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
@@ -17,10 +19,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -36,12 +37,12 @@ import com.kingzcheung.xime.ai.AiUsageMetricsStore
 import com.kingzcheung.xime.ai.DeepSeekApiClient
 import com.kingzcheung.xime.ai.DeepSeekConfig
 import com.kingzcheung.xime.ai.DeepSeekKeyVault
+import com.kingzcheung.xime.ai.PersonalWritingProfile
+import com.kingzcheung.xime.ai.PersonalWritingProfileStore
 import com.kingzcheung.xime.ui.i18n.Text
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.roundToInt
-import kotlin.math.roundToLong
 
 @Composable
 fun AiAssistantSettingsContent(
@@ -56,13 +57,15 @@ fun AiAssistantSettingsContent(
     var apiKeyDraft by remember { mutableStateOf("") }
     var baseUrlDraft by remember { mutableStateOf(settings.baseUrl) }
     var modelIdDraft by remember { mutableStateOf(settings.modelId) }
-    var debounceSlider by remember { mutableFloatStateOf(settings.debounceMs.toFloat()) }
-    var minLenSlider by remember { mutableFloatStateOf(settings.minComposingLength.toFloat()) }
+    var writingProfile by remember { mutableStateOf(PersonalWritingProfileStore.load(context)) }
+    var styleDraft by remember { mutableStateOf(writingProfile.preferredStyle) }
+    var terminologyDraft by remember { mutableStateOf(writingProfile.preferredTerminology.joinToString("、")) }
+    var examplesDraft by remember { mutableStateOf(writingProfile.approvedExamples.joinToString("\n")) }
     var testStatus by remember { mutableStateOf("") }
     var isTesting by remember { mutableStateOf(false) }
     var usageSnapshot by remember { mutableStateOf(AiUsageMetricsStore.snapshot(context)) }
 
-    KeyboardSettingsScaffold("DeepSeek AI 助手", onBack, preview = false) { modifier ->
+    KeyboardSettingsScaffold("DeepSeek AI 选区助手", onBack, preview = false) { modifier ->
         val listState = rememberSettingsSearchListState()
         LazyColumn(
             state = listState,
@@ -71,16 +74,15 @@ fun AiAssistantSettingsContent(
             contentPadding = keyboardPreviewContentPadding(top = 8.dp, bottom = 24.dp),
         ) {
             item {
-                SettingsSection(title = "总开关与实时纠错", content = {
+                SettingsSection(title = "总开关与表达风格", content = {
                     SettingsToggleItem(
                         icon = Icons.TwoTone.Cloud,
                         title = "启用 DeepSeek 云端 AI 总开关",
-                        subtitle = "安装后默认关闭；关闭时立即取消在途请求并停止一切云端连接",
+                        subtitle = "仅在你在编辑器中选中文字并主动点击工具栏 AI 时触发；正常打字零后台请求",
                         checked = settings.masterEnabled,
                         onCheckedChange = { enabled ->
                             DeepSeekConfig.setMasterEnabled(context, enabled)
                             if (!enabled) {
-                                DeepSeekConfig.setAutoCorrectEnabled(context, false)
                                 DeepSeekApiClient.defaultInstance.cancelAllInFlight()
                             }
                             settings = DeepSeekConfig.readSettings(context)
@@ -93,29 +95,12 @@ fun AiAssistantSettingsContent(
                     )
                     SettingsToggleItem(
                         icon = Icons.TwoTone.AutoAwesome,
-                        title = "自动云端智能纠错",
-                        subtitle = "仅重排未上屏候选或补充经本地词库验证的词条，绝不自动上屏",
-                        checked = settings.autoCorrectEnabled,
+                        title = "使用我的表达风格",
+                        subtitle = "默认关闭；开启后仅附带下方经你审核保存的简短风格摘要（最多 500 字 + 2 条示例）",
+                        checked = settings.useWritingProfile,
                         onCheckedChange = { enabled ->
-                            if (enabled && (!settings.masterEnabled || !hasKey || !settings.consentAccepted)) {
-                                Toast.makeText(
-                                    context,
-                                    "请先开启总开关、保存 API Key 并勾选云端处理告知",
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                                return@SettingsToggleItem
-                            }
-                            DeepSeekConfig.setAutoCorrectEnabled(context, enabled)
-                            if (!enabled) {
-                                DeepSeekApiClient.defaultInstance.cancelAllInFlight()
-                            }
+                            DeepSeekConfig.setUseWritingProfile(context, enabled)
                             settings = DeepSeekConfig.readSettings(context)
-                        },
-                        lockMessage = when {
-                            !settings.masterEnabled -> "请先开启上方 AI 总开关"
-                            !hasKey -> "请先配置并保存 DeepSeek API Key"
-                            !settings.consentAccepted -> "请先阅读并勾选下方云端处理告知"
-                            else -> null
                         },
                     )
                     HorizontalDivider(
@@ -123,16 +108,88 @@ fun AiAssistantSettingsContent(
                         thickness = 0.5.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                     )
-                    SettingsToggleItem(
-                        icon = Icons.TwoTone.PrivacyTip,
-                        title = "发送光标前上下文（最多 32 字）",
-                        subtitle = "关闭后仅发送当前未上屏编码，完全不附带任何光标前文字",
-                        checked = settings.sendContextEnabled,
-                        onCheckedChange = { enabled ->
-                            DeepSeekConfig.setSendContextEnabled(context, enabled)
-                            settings = DeepSeekConfig.readSettings(context)
-                        },
-                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text("个人表达风格配置（仅人工审核保存，不自动上传原始输入历史）", fontWeight = FontWeight.Medium)
+                        OutlinedTextField(
+                            value = styleDraft,
+                            onValueChange = { styleDraft = it },
+                            label = { Text("风格偏好（如：简洁克制、口语化、商务书面）") },
+                            modifier = Modifier.fillMaxWidth(),
+                            maxLines = 2,
+                        )
+                        OutlinedTextField(
+                            value = terminologyDraft,
+                            onValueChange = { terminologyDraft = it },
+                            label = { Text("偏好术语（用顿号或逗号分隔）") },
+                            modifier = Modifier.fillMaxWidth(),
+                            maxLines = 2,
+                        )
+                        OutlinedTextField(
+                            value = examplesDraft,
+                            onValueChange = { examplesDraft = it },
+                            label = { Text("参考示例（每行 1 条，最多保留 2 条）") },
+                            modifier = Modifier.fillMaxWidth(),
+                            maxLines = 3,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Button(
+                                onClick = {
+                                    val terms = terminologyDraft
+                                        .split("、", ",", "，", "\n")
+                                        .map { it.trim() }
+                                        .filter { it.isNotEmpty() }
+                                    val examples = examplesDraft
+                                        .lines()
+                                        .map { it.trim() }
+                                        .filter { it.isNotEmpty() }
+                                        .take(PersonalWritingProfile.MAX_APPROVED_EXAMPLES)
+                                    val updated = PersonalWritingProfile(
+                                        preferredStyle = styleDraft.trim(),
+                                        preferredTerminology = terms,
+                                        approvedExamples = examples,
+                                        updatedAtMs = System.currentTimeMillis(),
+                                    )
+                                    PersonalWritingProfileStore.save(context, updated)
+                                    writingProfile = PersonalWritingProfileStore.load(context)
+                                    Toast.makeText(context, "已保存表达风格摘要", Toast.LENGTH_SHORT).show()
+                                },
+                                modifier = Modifier.weight(1f),
+                            ) { Text("保存风格") }
+                            OutlinedButton(
+                                onClick = {
+                                    PersonalWritingProfileStore.clear(context)
+                                    writingProfile = PersonalWritingProfile()
+                                    styleDraft = ""
+                                    terminologyDraft = ""
+                                    examplesDraft = ""
+                                    Toast.makeText(context, "已清空表达风格", Toast.LENGTH_SHORT).show()
+                                },
+                                modifier = Modifier.weight(1f),
+                            ) { Text("清空风格") }
+                        }
+                        val previewBlock = writingProfile.toBoundedPromptBlock()
+                        if (previewBlock.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = "开启后将随选区发送的风格摘要预览：\n$previewBlock",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(10.dp),
+                                )
+                            }
+                        }
+                    }
                 })
             }
 
@@ -151,9 +208,9 @@ fun AiAssistantSettingsContent(
                             Text("数据最小化与隐私保障说明", fontWeight = FontWeight.Medium)
                         }
                         Text(
-                            text = "• 自动纠错仅发送：当前输入方案/布局、未上屏 composing、本地前 6 个候选与光标前最多 32 个字符。\n" +
-                                "• 严禁发送整个输入框全文、聊天历史、其他应用界面或本地词频习惯。\n" +
-                                "• 密码框、PIN/支付/OTP 验证码、无痕模式与 NO_PERSONALIZED_LEARNING 字段绝对不发出任何请求。",
+                            text = "• 日常打字与候选词生成完全在本地运行，不上传任何打字内容。\n" +
+                                "• 仅当你选中文字并主动点击“AI”且确认提交时，才会发送当前选区（最多 ${DeepSeekConfig.MAX_AI_SELECTION_CHARS} 字符）、你的任务指令，以及（仅在开启时）上方经你审核的表达风格摘要。\n" +
+                                "• 密码框、PIN/支付/OTP 验证码、无痕模式与 NO_PERSONALIZED_LEARNING 字段绝对不显示入口、不读取选区、不发出任何请求。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -304,38 +361,15 @@ fun AiAssistantSettingsContent(
             }
 
             item {
-                SettingsSection(title = "防抖、触发门槛与用量统计", content = {
+                SettingsSection(title = "选区处理用量与延迟统计", content = {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text("停顿防抖延迟：${debounceSlider.roundToLong()} ms")
-                        Slider(
-                            value = debounceSlider,
-                            onValueChange = { debounceSlider = it },
-                            onValueChangeFinished = {
-                                DeepSeekConfig.setDebounceMs(context, debounceSlider.roundToLong())
-                                settings = DeepSeekConfig.readSettings(context)
-                            },
-                            valueRange = 300f..1000f,
-                            steps = 13,
-                        )
-                        Text("最小触发编码长度：${minLenSlider.roundToInt()} 个字符")
-                        Slider(
-                            value = minLenSlider,
-                            onValueChange = { minLenSlider = it },
-                            onValueChangeFinished = {
-                                DeepSeekConfig.setMinComposingLength(context, minLenSlider.roundToInt())
-                                settings = DeepSeekConfig.readSettings(context)
-                            },
-                            valueRange = 2f..8f,
-                            steps = 5,
-                        )
-                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                         Text(
-                            text = "脱敏统计：请求 ${usageSnapshot.totalRequests} 次 · 成功 ${usageSnapshot.successCount} · " +
-                                "超时 ${usageSnapshot.timeoutCount} · 限流 ${usageSnapshot.rateLimitedCount} · " +
-                                "过期丢弃 ${usageSnapshot.staleDroppedCount} · 取消 ${usageSnapshot.cancelledCount}",
+                            text = "脱敏统计：总请求 ${usageSnapshot.totalRequests} 次 · 选区处理 ${usageSnapshot.selectionActionRequests} 次 · " +
+                                "成功 ${usageSnapshot.successCount} · 超时 ${usageSnapshot.timeoutCount} · " +
+                                "限流 ${usageSnapshot.rateLimitedCount} · 取消 ${usageSnapshot.cancelledCount}",
                             style = MaterialTheme.typography.bodySmall,
                         )
                         Text(

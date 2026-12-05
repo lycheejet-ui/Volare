@@ -890,8 +890,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
 
     internal val sessionController = ImeSessionController(this)
 
-    internal val deepSeekCoordinator = com.kingzcheung.xime.ai.DeepSeekAutoCorrectionCoordinator()
-
     internal val schemaController = ImeSchemaController(this)
     internal val japaneseInputController = JapaneseInputController(this)
 
@@ -1824,6 +1822,9 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                     toolbarButtons = state.toolbarButtons,
                                     menuButtons = state.menuButtons,
                                     inputSessionId = state.inputSessionId,
+                                    hasEditorSelection = state.hasEditorSelection,
+                                    editorSelectionStart = state.editorSelectionStart,
+                                    editorSelectionEnd = state.editorSelectionEnd,
                                     isAddressField = state.isAddressField,
                                     isFloatingMode = state.isFloatingMode,
                                     // Floating cards remain draggable even when an old size is being protected.
@@ -2798,7 +2799,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 val image = clipboardManager.images.preview.value?.takeIf { showCopied && it.timestamp >= (items.maxOfOrNull { item -> item.timestamp } ?: 0) }
                 if (items.isNotEmpty() || image != null) {
                     // 先在主线程取消异步回调与更新状态，再将 Rime 清理串行提交到 InputCommandQueue。
-                    deepSeekCoordinator.cancelAll()
                     expandedCandidateLoader.cancel()
                     val (clipCompRev, clipCandRev) = sessionController.onClipboardBarActivated()
                     candidateState.value = candidateState.value.copy(
@@ -2931,8 +2931,23 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int,
         candidatesStart: Int, candidatesEnd: Int) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        val hasSafeSelection = newSelStart >= 0 &&
+            newSelEnd >= 0 &&
+            newSelStart != newSelEnd &&
+            !uiState.value.inputTarget.isInternal &&
+            !isSecretEditor() &&
+            !com.kingzcheung.xime.settings.IncognitoState.active
+        if (uiState.value.hasEditorSelection != hasSafeSelection ||
+            uiState.value.editorSelectionStart != newSelStart ||
+            uiState.value.editorSelectionEnd != newSelEnd
+        ) {
+            uiState.value = uiState.value.copy(
+                hasEditorSelection = hasSafeSelection,
+                editorSelectionStart = newSelStart,
+                editorSelectionEnd = newSelEnd,
+            )
+        }
         if (oldSelStart != newSelStart || oldSelEnd != newSelEnd) {
-            deepSeekCoordinator.cancelAll()
             if (!uiState.value.inputTarget.isInternal && !isSecretEditor() && !settingsPreviewEditor &&
                 !com.kingzcheung.xime.settings.IncognitoState.active && oldSelStart >= 0 && !candidateState.value.isComposing
             ) {
@@ -3274,7 +3289,11 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
-        deepSeekCoordinator.cancelAll()
+        uiState.value = uiState.value.copy(
+            hasEditorSelection = false,
+            editorSelectionStart = -1,
+            editorSelectionEnd = -1,
+        )
         com.kingzcheung.xime.touch.PersonalTouchRecorder.flushAsync()
         com.kingzcheung.xime.archive.LanguageArchiveRecorder.flushAsync()
         suspendCompositionForScreenOff()
@@ -3729,7 +3748,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         com.kingzcheung.xime.touch.PersonalTouchRecorder.flushAsync()
         com.kingzcheung.xime.archive.LanguageArchiveRecorder.flushAsync()
         sessionController.shadowCoordinator.close()
-        deepSeekCoordinator.cancelAll()
         ImeServiceLiveness.alive = false
         if (EnterProbe.service?.get() === this) EnterProbe.service = null
         if (com.kingzcheung.xime.ui.keyboard.ImeHighRefresh.apply === highRefreshVote) {
@@ -4019,7 +4037,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     internal val candidateTransform = CandidateTransformCoordinator(this)
 
     override fun commitText(text: String) {
-        deepSeekCoordinator.cancelAll()
         commitTextAndPredict(text, isPaste = false)
     }
 

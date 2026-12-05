@@ -1352,7 +1352,6 @@ class Phase3bU5ShadowIntegrationJvmTest {
             }
             val appContext = ApplicationProvider.getApplicationContext<Application>()
             val predictionManager: PredictionManager = mock()
-            val deepSeekCoordinator: DeepSeekAutoCorrectionCoordinator = mock()
             val japaneseInputController: JapaneseInputController = mock()
             val keyboardViewModel: KeyboardViewModel = mock()
             val candidateTransform: CandidateTransformCoordinator = mock()
@@ -1372,7 +1371,7 @@ class Phase3bU5ShadowIntegrationJvmTest {
             whenever(service.recentClipboardItemsState).thenReturn(recentClipboard)
             whenever(service.keyboardViewModel).thenReturn(keyboardViewModel)
             whenever(service.predictionManager).thenReturn(predictionManager)
-            whenever(service.deepSeekCoordinator).thenReturn(deepSeekCoordinator)
+            // deepSeekCoordinator retired in AI-1
             whenever(service.japaneseInputController).thenReturn(japaneseInputController)
             whenever(service.candidateTransform).thenReturn(candidateTransform)
             whenever(service.keyboardCallbacks).thenReturn(null)
@@ -1410,7 +1409,7 @@ class Phase3bU5ShadowIntegrationJvmTest {
                 "t9PartialSegments" to partialSegments,
                 "recentClipboardItemsState" to recentClipboard,
                 "predictionManager" to predictionManager,
-                "deepSeekCoordinator" to deepSeekCoordinator,
+                // deepSeekCoordinator retired in AI-1
                 "japaneseInputController" to japaneseInputController,
                 "candidateTransform" to candidateTransform,
             ).forEach { (name, value) ->

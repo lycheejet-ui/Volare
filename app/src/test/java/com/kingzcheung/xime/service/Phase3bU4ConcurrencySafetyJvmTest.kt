@@ -240,7 +240,6 @@ class Phase3bU4ConcurrencySafetyJvmTest {
     private lateinit var candidateState: androidx.compose.runtime.MutableState<CandidateState>
     private lateinit var fakeGateway: FakeStaleRouterGateway
     private lateinit var predictionManager: PredictionManager
-    private lateinit var deepSeekCoordinator: DeepSeekAutoCorrectionCoordinator
     private lateinit var japaneseInputController: JapaneseInputController
     private lateinit var keyboardViewModel: KeyboardViewModel
     private lateinit var candidateTransform: CandidateTransformCoordinator
@@ -265,7 +264,6 @@ class Phase3bU4ConcurrencySafetyJvmTest {
         fakeGateway = FakeStaleRouterGateway()
 
         predictionManager = mock()
-        deepSeekCoordinator = mock()
         japaneseInputController = mock()
         keyboardViewModel = mock()
         candidateTransform = mock()
@@ -288,7 +286,6 @@ class Phase3bU4ConcurrencySafetyJvmTest {
         whenever(service.recentClipboardItemsState).thenReturn(recentClipboard)
         whenever(service.keyboardViewModel).thenReturn(keyboardViewModel)
         whenever(service.predictionManager).thenReturn(predictionManager)
-        whenever(service.deepSeekCoordinator).thenReturn(deepSeekCoordinator)
         whenever(service.japaneseInputController).thenReturn(japaneseInputController)
         whenever(service.candidateTransform).thenReturn(candidateTransform)
         whenever(service.keyboardCallbacks).thenReturn(null)
@@ -327,7 +324,7 @@ class Phase3bU4ConcurrencySafetyJvmTest {
             "t9PartialSegments" to partialSegments,
             "recentClipboardItemsState" to recentClipboard,
             "predictionManager" to predictionManager,
-            "deepSeekCoordinator" to deepSeekCoordinator,
+            // deepSeekCoordinator retired in AI-1
             "japaneseInputController" to japaneseInputController,
             "candidateTransform" to candidateTransform,
         ).forEach { (name, value) ->
@@ -917,7 +914,6 @@ class Phase3bU4ConcurrencySafetyJvmTest {
             )
         )
         val firstState = candidateState.value
-        val olderResultForRev1 = firstState.copy(candidates = listOf("拟好", "你好"))
 
         // Advance candidateRevision & snapshotId for same composition (e.g. omission appended)
         sessionController.applyComposition(
@@ -936,10 +932,6 @@ class Phase3bU4ConcurrencySafetyJvmTest {
         )
         val newerState = candidateState.value
         assertNotEquals(firstState.snapshotId, newerState.snapshotId)
-
-        // Late async result from older snapshot/candidateRevision fails closed
-        assertFalse(sessionController.applyDeepSeekReorderResult(olderResultForRev1))
-        assertEquals(newerState.snapshotId, candidateState.value.snapshotId)
 
         // Schema change also rejects any composition/result stamped with old schema
         uiState.value = uiState.value.copy(currentSchemaId = "rime_ice")

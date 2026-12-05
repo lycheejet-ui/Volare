@@ -30,18 +30,21 @@ object DeepSeekConfig {
     const val MAX_HYPOTHESES = 3
     const val MAX_COMPOSING_LEN = 64
 
-    /** 工具栏主动触发功能（语法检查/润色/续写）的有界片段上限，仍严禁发送全文历史。 */
+    /** 工具栏主动触发功能（旧版）与 AI 选区操作上限（AI-1）。 */
     const val MAX_TOOL_SNIPPET_CHARS = 120
+    const val MAX_AI_SELECTION_CHARS = 2_000
 
     const val DEFAULT_CONNECT_TIMEOUT_MS = 2_500L
-    const val DEFAULT_READ_TIMEOUT_MS = 3_500L
-    const val DEFAULT_CALL_TIMEOUT_MS = 4_000L
+    const val DEFAULT_READ_TIMEOUT_MS = 4_500L
+    const val DEFAULT_CALL_TIMEOUT_MS = 6_000L
 
     private const val PREFS_NAME = "kime_settings"
     const val KEY_AI_MASTER_ENABLED = "volare_ai_master_enabled"
     const val KEY_AI_AUTO_CORRECT_ENABLED = "volare_ai_auto_correct_enabled"
     const val KEY_AI_CONSENT_ACCEPTED = "volare_ai_consent_accepted"
     const val KEY_AI_SEND_CONTEXT_ENABLED = "volare_ai_send_context_enabled"
+    const val KEY_AI_USE_WRITING_PROFILE = "volare_ai_use_writing_profile"
+    const val KEY_AI_WRITING_PROFILE_JSON = "volare_ai_writing_profile_json"
     const val KEY_AI_BASE_URL = "volare_ai_base_url"
     const val KEY_AI_MODEL_ID = "volare_ai_model_id"
     const val KEY_AI_DEBOUNCE_MS = "volare_ai_debounce_ms"
@@ -51,7 +54,8 @@ object DeepSeekConfig {
         val masterEnabled: Boolean = false,
         val autoCorrectEnabled: Boolean = false,
         val consentAccepted: Boolean = false,
-        val sendContextEnabled: Boolean = true,
+        val sendContextEnabled: Boolean = false,
+        val useWritingProfile: Boolean = false,
         val baseUrl: String = DEFAULT_BASE_URL,
         val modelId: String = DEFAULT_MODEL_ID,
         val debounceMs: Long = DEFAULT_DEBOUNCE_MS,
@@ -66,41 +70,28 @@ object DeepSeekConfig {
         }
     }
 
-    private fun computeAutoCorrectActive(p: SharedPreferences): Boolean =
-        p.getBoolean(KEY_AI_MASTER_ENABLED, false) &&
-            p.getBoolean(KEY_AI_AUTO_CORRECT_ENABLED, false) &&
-            p.getBoolean(KEY_AI_CONSENT_ACCEPTED, false)
+    /** 实时云端自动纠错已在 AI-1 彻底退役，永远返回 false。 */
+    private fun computeAutoCorrectActive(p: SharedPreferences): Boolean = false
 
     private fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    /** 热路径快速开关判断：首次注册监听并缓存，普通打字 0 SharedPreferences/Binder 开销。 */
-    fun isAutoCorrectActiveFast(context: Context): Boolean {
-        val p = prefs(context)
-        if (cachedPrefs !== p) {
-            synchronized(this) {
-                if (cachedPrefs !== p) {
-                    cachedPrefs?.unregisterOnSharedPreferenceChangeListener(autoCorrectListener)
-                    p.registerOnSharedPreferenceChangeListener(autoCorrectListener)
-                    cachedPrefs = p
-                    val active = computeAutoCorrectActive(p)
-                    cachedAutoCorrectActive = active
-                    return active
-                }
-            }
-        }
-        return cachedAutoCorrectActive ?: computeAutoCorrectActive(p).also { cachedAutoCorrectActive = it }
-    }
+    /** 实时云端自动纠错已退役，永远返回 false。 */
+    fun isAutoCorrectActiveFast(context: Context): Boolean = false
 
     fun readSettings(context: Context): DeepSeekSettings {
         val p = prefs(context)
+        if (p.getBoolean(KEY_AI_AUTO_CORRECT_ENABLED, false)) {
+            p.edit().putBoolean(KEY_AI_AUTO_CORRECT_ENABLED, false).apply()
+        }
         val rawUrl = p.getString(KEY_AI_BASE_URL, DEFAULT_BASE_URL)?.trim().orEmpty()
         val rawModel = p.getString(KEY_AI_MODEL_ID, DEFAULT_MODEL_ID)?.trim().orEmpty()
         return DeepSeekSettings(
             masterEnabled = p.getBoolean(KEY_AI_MASTER_ENABLED, false),
-            autoCorrectEnabled = p.getBoolean(KEY_AI_AUTO_CORRECT_ENABLED, false),
+            autoCorrectEnabled = false,
             consentAccepted = p.getBoolean(KEY_AI_CONSENT_ACCEPTED, false),
-            sendContextEnabled = p.getBoolean(KEY_AI_SEND_CONTEXT_ENABLED, true),
+            sendContextEnabled = p.getBoolean(KEY_AI_SEND_CONTEXT_ENABLED, false),
+            useWritingProfile = p.getBoolean(KEY_AI_USE_WRITING_PROFILE, false),
             baseUrl = rawUrl.ifEmpty { DEFAULT_BASE_URL },
             modelId = rawModel.ifEmpty { DEFAULT_MODEL_ID },
             debounceMs = p.getLong(KEY_AI_DEBOUNCE_MS, DEFAULT_DEBOUNCE_MS)
@@ -118,8 +109,12 @@ object DeepSeekConfig {
 
     fun setAutoCorrectEnabled(context: Context, enabled: Boolean) {
         val p = prefs(context)
-        p.edit().putBoolean(KEY_AI_AUTO_CORRECT_ENABLED, enabled).apply()
-        if (cachedPrefs === p) cachedAutoCorrectActive = computeAutoCorrectActive(p)
+        p.edit().putBoolean(KEY_AI_AUTO_CORRECT_ENABLED, false).apply()
+        if (cachedPrefs === p) cachedAutoCorrectActive = false
+    }
+
+    fun setUseWritingProfile(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_AI_USE_WRITING_PROFILE, enabled).apply()
     }
 
     fun setConsentAccepted(context: Context, accepted: Boolean) {

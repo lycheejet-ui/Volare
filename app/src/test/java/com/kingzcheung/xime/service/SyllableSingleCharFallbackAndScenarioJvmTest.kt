@@ -315,7 +315,6 @@ class SyllableSingleCharFallbackAndScenarioJvmTest {
     private lateinit var router: ImeKeyRouter
     private lateinit var sessionController: ImeSessionController
     private lateinit var predictionManager: PredictionManager
-    private lateinit var deepSeekCoordinator: DeepSeekAutoCorrectionCoordinator
     private lateinit var japaneseInputController: JapaneseInputController
     private lateinit var keyboardViewModel: KeyboardViewModel
     private lateinit var candidateTransform: CandidateTransformCoordinator
@@ -364,7 +363,6 @@ class SyllableSingleCharFallbackAndScenarioJvmTest {
         acceptHostCommit = true
 
         predictionManager = mock()
-        deepSeekCoordinator = mock()
         japaneseInputController = mock()
         keyboardViewModel = mock()
         candidateTransform = mock()
@@ -386,7 +384,6 @@ class SyllableSingleCharFallbackAndScenarioJvmTest {
         whenever(mockService.recentClipboardItemsState).thenReturn(recentClipboard)
         whenever(mockService.keyboardViewModel).thenReturn(keyboardViewModel)
         whenever(mockService.predictionManager).thenReturn(predictionManager)
-        whenever(mockService.deepSeekCoordinator).thenReturn(deepSeekCoordinator)
         whenever(mockService.japaneseInputController).thenReturn(japaneseInputController)
         whenever(mockService.candidateTransform).thenReturn(candidateTransform)
         whenever(mockService.keyboardCallbacks).thenReturn(null)
@@ -425,7 +422,7 @@ class SyllableSingleCharFallbackAndScenarioJvmTest {
             "t9PartialSegments" to partialSegments,
             "recentClipboardItemsState" to recentClipboard,
             "predictionManager" to predictionManager,
-            "deepSeekCoordinator" to deepSeekCoordinator,
+            // deepSeekCoordinator retired in AI-1
             "japaneseInputController" to japaneseInputController,
             "candidateTransform" to candidateTransform,
         ).forEach { (name, value) ->

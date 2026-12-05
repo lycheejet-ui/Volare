@@ -215,37 +215,27 @@ class VolarePhase5DeepSeekTest {
         val settings = DeepSeekConfig.readSettings(context)
         assertFalse("Cloud AI master switch must default OFF", settings.masterEnabled)
         assertFalse("Cloud auto-correct must default OFF", settings.autoCorrectEnabled)
+        assertFalse("Personal writing profile must default OFF", settings.useWritingProfile)
         assertFalse("Cloud consent must default false", settings.consentAccepted)
         assertEquals("https://api.deepseek.com", settings.baseUrl)
         assertEquals("deepseek-flash", settings.modelId)
         assertEquals(32, DeepSeekConfig.MAX_LEFT_CONTEXT_CHARS)
+        assertEquals(2_000, DeepSeekConfig.MAX_AI_SELECTION_CHARS)
         assertEquals("https://api.deepseek.com/chat/completions", DeepSeekConfig.resolveCompletionsUrl(settings.baseUrl))
     }
 
     @Test
-    fun autoCorrectionReordersBeforeSpaceAndNeverAutoCommits() {
-        val capturedPayloads = CopyOnWriteArrayList<String>()
-        startMockServer { reqBody, auth ->
-            capturedPayloads.add("$auth\n$reqBody")
-            val outer = JSONObject(reqBody)
-            val userMsg = JSONObject(outer.getJSONArray("messages").getJSONObject(1).getString("content"))
-            val reqId = userMsg.getString("request_id")
-            val rev = userMsg.getLong("composition_revision")
-            val innerResp = JSONObject().apply {
-                put("request_id", reqId)
-                put("composition_revision", rev)
-                put("ranked_candidates", JSONArray().apply {
-                    put(JSONObject().put("id", "c1").put("confidence", 0.94))
-                    put(JSONObject().put("id", "c0").put("confidence", 0.41))
-                })
-                put("suggested_texts", JSONArray())
-                put("error_code", JSONObject.NULL)
-            }.toString()
-            200 to chatEnvelope(innerResp)
+    fun retiredAutoCorrectionCoordinatorEmitsZeroNetworkRequests() {
+        val requestCounter = AtomicInteger(0)
+        startMockServer { _, _ ->
+            requestCounter.incrementAndGet()
+            200 to chatEnvelope("{}")
         }
 
         enableFullAiForTest()
-        DeepSeekConfig.setDebounceMs(context, 300L)
+        DeepSeekConfig.setAutoCorrectEnabled(context, true)
+        assertFalse("Retired auto-correct must remain disabled even after legacy setter", DeepSeekConfig.readSettings(context).autoCorrectEnabled)
+        assertFalse("Fast auto-correct check must always be false", DeepSeekConfig.isAutoCorrectActiveFast(context))
 
         val client = DeepSeekApiClient()
         val coordinator = DeepSeekAutoCorrectionCoordinator(
@@ -261,111 +251,20 @@ class VolarePhase5DeepSeekTest {
             isComposing = true,
             engineRevision = 42L,
         )
-        var committedTextCalled = 0
-        val latch = CountDownLatch(1)
-        var reorderedState: CandidateState? = null
-
-        val overLongLeft = "这段历史文本超过三十二个字符应当被严格截断只保留最末尾的三十二个字用来测试"
-        assertTrue(overLongLeft.length > 32)
-
-        coordinator.onComposingUpdated(
-            context = context,
-            editorInfo = normalTextEditor(),
-            snapshot = snapshot,
-            schemaId = "double_pinyin_flypy",
-            leftContext = overLongLeft,
-            verifySuggestedText = { false },
-            isStillCurrent = { rev, input -> rev == 42L && input == "women" },
-            onReordered = { updated ->
-                reorderedState = updated
-                latch.countDown()
-            },
-        )
-
-        assertTrue("Reordered state should arrive asynchronously", latch.await(3, TimeUnit.SECONDS))
-        assertEquals(0, committedTextCalled)
-        assertNotNull(reorderedState)
-        assertEquals(listOf("我门", "我们", "握紧"), reorderedState!!.candidates)
-        assertEquals(listOf(CandidateAction.engine(1), CandidateAction.engine(0), CandidateAction.engine(2)),
-            reorderedState!!.candidateActions)
-
-        val outerJson = JSONObject(capturedPayloads.single().substringAfter('\n'))
-        assertEquals("deepseek-flash", outerJson.getString("model"))
-        assertEquals("json_object", outerJson.getJSONObject("response_format").getString("type"))
-        assertEquals("disabled", outerJson.getJSONObject("thinking").getString("type"))
-        val sentUser = JSONObject(outerJson.getJSONArray("messages").getJSONObject(1).getString("content"))
-        assertTrue("Left context must obey 32-char hard cap", sentUser.getString("left_context").length <= 32)
-
-        val metrics = AiUsageMetricsStore.snapshot(context)
-        assertEquals(1L, metrics.successCount)
-        assertEquals(120L, metrics.promptTokens)
-        assertEquals(36L, metrics.completionTokens)
-        coordinator.cancelAll()
-    }
-
-    @Test
-    fun staleRevisionAndPostSpaceCommitLateResponseIsDropped() {
-        val serverResponded = CountDownLatch(1)
-        startMockServer { reqBody, _ ->
-            Thread.sleep(320)
-            val outer = JSONObject(reqBody)
-            val userMsg = JSONObject(outer.getJSONArray("messages").getJSONObject(1).getString("content"))
-            val innerResp = JSONObject().apply {
-                put("request_id", userMsg.getString("request_id"))
-                put("composition_revision", userMsg.getLong("composition_revision"))
-                put("ranked_candidates", JSONArray().apply {
-                    put(JSONObject().put("id", "c1").put("confidence", 0.99))
-                })
-                put("suggested_texts", JSONArray())
-            }.toString()
-            serverResponded.countDown()
-            200 to chatEnvelope(innerResp)
-        }
-
-        enableFullAiForTest()
-        DeepSeekConfig.setDebounceMs(context, 300L)
-
-        val client = DeepSeekApiClient()
-        val coordinator = DeepSeekAutoCorrectionCoordinator(
-            client = client,
-            ioDispatcher = Dispatchers.IO,
-            mainDispatcher = Dispatchers.Default,
-        )
-
-        val currentRev = AtomicLong(10L)
-        var currentComposing = true
-        var committedText = ""
-        val snapshot = CandidateState(
-            candidates = listOf("你好", "拟好"),
-            inputText = "nihk",
-            isComposing = true,
-            engineRevision = 10L,
-        )
         var reorderedCount = 0
-
         coordinator.onComposingUpdated(
             context = context,
             editorInfo = normalTextEditor(),
             snapshot = snapshot,
             schemaId = "double_pinyin_flypy",
-            leftContext = "测试",
-            verifySuggestedText = { false },
-            isStillCurrent = { rev, _ -> currentComposing && currentRev.get() == rev },
+            leftContext = "测试上下文",
+            verifySuggestedText = { true },
+            isStillCurrent = { _, _ -> true },
             onReordered = { reorderedCount++ },
         )
-
-        // 用户在网络延迟完成前按空格上屏首选，清空组合区并递增 revision
-        Thread.sleep(420)
-        committedText = "你好"
-        currentComposing = false
-        currentRev.set(11L)
-
-        assertTrue(serverResponded.await(3, TimeUnit.SECONDS))
-        Thread.sleep(150)
-
-        assertEquals("已上屏文本绝不可改变", "你好", committedText)
-        assertEquals("过期响应绝不可触发展示重排", 0, reorderedCount)
-        assertTrue(AiUsageMetricsStore.snapshot(context).staleDroppedCount >= 1L)
+        Thread.sleep(450)
+        assertEquals("Retired coordinator must emit 0 HTTP requests", 0, requestCounter.get())
+        assertEquals("Retired coordinator must never reorder candidates", 0, reorderedCount)
         coordinator.cancelAll()
     }
 
@@ -420,35 +319,6 @@ class VolarePhase5DeepSeekTest {
     }
 
     @Test
-    fun newSuggestedTextRequiresLocalRimeVerification() {
-        val snapshot = CandidateState(
-            candidates = listOf("测试", "侧室"),
-            candidateComments = listOf("", ""),
-            inputText = "cesi",
-            isComposing = true,
-            engineRevision = 99L,
-        )
-        val resp = AiJsonProtocol.AiCorrectionResponse(
-            requestId = "r1",
-            compositionRevision = 99L,
-            rankedCandidates = listOf(AiJsonProtocol.RankedCandidateItem("c0", 0.90)),
-            suggestedTexts = listOf(
-                AiJsonProtocol.SuggestedTextItem("策士", 0.88), // 本地词库合法
-                AiJsonProtocol.SuggestedTextItem("幻觉乱造词", 0.99), // 未通过本地校验，必须丢弃
-            ),
-        )
-        val reordered = DeepSeekAutoCorrectionCoordinator.applyAiReorder(snapshot, resp) { text ->
-            text == "策士"
-        }
-        assertNotNull(reordered)
-        assertTrue("Verified suggestion must be included", "策士" in reordered!!.candidates)
-        assertFalse("Unverified hallucination must be dropped", "幻觉乱造词" in reordered.candidates)
-        val idx = reordered.candidates.indexOf("策士")
-        assertEquals("AI", reordered.candidateComments[idx])
-        assertEquals(CandidateAction.direct("策士"), reordered.candidateActions[idx])
-    }
-
-    @Test
     fun zeroRequestsInPasswordOtpPaymentIncognitoAndDisabledStates() {
         val requestCounter = AtomicInteger(0)
         startMockServer { _, _ ->
@@ -465,48 +335,27 @@ class VolarePhase5DeepSeekTest {
             engineRevision = 7L,
         )
 
-        // 1. Default OFF (even with key, URL & normal text field configured)
         DeepSeekKeyVault.saveApiKey(context, "sk-test-zero-packet-key-99999")
         DeepSeekConfig.setBaseUrl(context, baseUrl)
-        assertEquals(AiPrivacyGuard.AiBlockReason.MASTER_DISABLED, AiPrivacyGuard.check(context, normalTextEditor(), requireAutoCorrect = true).reason)
+        assertEquals(AiPrivacyGuard.AiBlockReason.MASTER_DISABLED, AiPrivacyGuard.check(context, normalTextEditor(), requireAutoCorrect = false).reason)
         coordinator.onComposingUpdated(context, normalTextEditor(), sampleState, "double_pinyin_flypy", leftContext = "", verifySuggestedText = { false }, isStillCurrent = { _, _ -> true }, onReordered = {})
-        Thread.sleep(600)
-        assertEquals(0, requestCounter.get())
 
-        // Enable all switches cleanly for privacy isolation checks
         enableFullAiForTest()
-        DeepSeekConfig.setDebounceMs(context, 300L)
 
-        // 2. Password field
-        val pwInfo = EditorInfo().apply {
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-        }
-        assertFalse(AiPrivacyGuard.check(context, pwInfo, requireAutoCorrect = true).allowed)
+        val pwInfo = EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
         assertFalse(AiPrivacyGuard.check(context, pwInfo, requireAutoCorrect = false).allowed)
         coordinator.onComposingUpdated(context, pwInfo, sampleState, "double_pinyin_flypy", leftContext = "", verifySuggestedText = { false }, isStillCurrent = { _, _ -> true }, onReordered = {})
 
-        // 3. OTP / Verification Code
-        val otpInfo = EditorInfo().apply {
-            inputType = InputType.TYPE_CLASS_NUMBER
-            hintText = "请输入短信验证码 OTP"
-        }
-        assertFalse(AiPrivacyGuard.check(context, otpInfo, requireAutoCorrect = true).allowed)
+        val otpInfo = EditorInfo().apply { inputType = InputType.TYPE_CLASS_NUMBER; hintText = "请输入短信验证码 OTP" }
+        assertFalse(AiPrivacyGuard.check(context, otpInfo, requireAutoCorrect = false).allowed)
         coordinator.onComposingUpdated(context, otpInfo, sampleState, "double_pinyin_flypy", leftContext = "", verifySuggestedText = { false }, isStillCurrent = { _, _ -> true }, onReordered = {})
 
-        // 4. Payment / CVV field
-        val payInfo = EditorInfo().apply {
-            inputType = InputType.TYPE_CLASS_TEXT
-            hintText = "请输入银行卡安全码 CVV"
-        }
-        assertFalse(AiPrivacyGuard.check(context, payInfo, requireAutoCorrect = true).allowed)
+        val payInfo = EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT; hintText = "请输入银行卡安全码 CVV" }
+        assertFalse(AiPrivacyGuard.check(context, payInfo, requireAutoCorrect = false).allowed)
         coordinator.onComposingUpdated(context, payInfo, sampleState, "double_pinyin_flypy", leftContext = "", verifySuggestedText = { false }, isStillCurrent = { _, _ -> true }, onReordered = {})
 
-        // 5. IME_FLAG_NO_PERSONALIZED_LEARNING
-        val noLearnInfo = EditorInfo().apply {
-            inputType = InputType.TYPE_CLASS_TEXT
-            imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
-        }
-        assertFalse(AiPrivacyGuard.check(context, noLearnInfo, requireAutoCorrect = true).allowed)
+        val noLearnInfo = EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT; imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING }
+        assertFalse(AiPrivacyGuard.check(context, noLearnInfo, requireAutoCorrect = false).allowed)
         coordinator.onComposingUpdated(context, noLearnInfo, sampleState, "double_pinyin_flypy", leftContext = "", verifySuggestedText = { false }, isStillCurrent = { _, _ -> true }, onReordered = {})
 
         // 6. Incognito Mode
@@ -516,76 +365,25 @@ class VolarePhase5DeepSeekTest {
         coordinator.onComposingUpdated(context, normalTextEditor(), sampleState, "double_pinyin_flypy", leftContext = "", verifySuggestedText = { false }, isStillCurrent = { _, _ -> true }, onReordered = {})
         IncognitoState.manual = false
 
-        Thread.sleep(650)
+        Thread.sleep(300)
         assertEquals("Sensitive/Incognito/Disabled states must emit 0 HTTP requests!", 0, requestCounter.get())
     }
 
     @Test
-    fun debounceDedupAndDisableCancelsInFlightRequest() {
-        val requestCounter = AtomicInteger(0)
-        val slowGate = CountDownLatch(1)
-        startMockServer { reqBody, _ ->
-            val n = requestCounter.incrementAndGet()
-            val outer = JSONObject(reqBody)
-            val userMsg = JSONObject(outer.getJSONArray("messages").getJSONObject(1).getString("content"))
-            if (n >= 2) {
-                slowGate.await(3, TimeUnit.SECONDS)
-            }
-            val innerResp = JSONObject().apply {
-                put("request_id", userMsg.getString("request_id"))
-                put("composition_revision", userMsg.getLong("composition_revision"))
-                put("ranked_candidates", JSONArray().put(JSONObject().put("id", "c0").put("confidence", 0.9)))
-                put("suggested_texts", JSONArray())
-            }.toString()
-            200 to chatEnvelope(innerResp)
-        }
-
-        enableFullAiForTest()
-        DeepSeekConfig.setDebounceMs(context, 300L)
-        val client = DeepSeekApiClient(connectTimeoutMs = 5000, readTimeoutMs = 5000, callTimeoutMs = 5000)
-        val coordinator = DeepSeekAutoCorrectionCoordinator(client, Dispatchers.IO, Dispatchers.Default)
-
-        // Rapid keystrokes 50ms apart -> only 1 HTTP request fires after pause
-        val inputs = listOf("n" to 1L, "ni" to 2L, "nih" to 3L, "nihk" to 4L)
-        for ((txt, rev) in inputs) {
-            val st = CandidateState(candidates = listOf("你好", "拟好"), inputText = txt, isComposing = true, engineRevision = rev)
-            coordinator.onComposingUpdated(context, normalTextEditor(), st, "double_pinyin_flypy", leftContext = "", verifySuggestedText = { false }, isStillCurrent = { r, _ -> r == 4L }, onReordered = {})
-            Thread.sleep(50)
-        }
-        Thread.sleep(500)
-        assertEquals("Rapid typing must coalesce into 1 request", 1, requestCounter.get())
-
-        // Identical (rev=4, "nihk") repeated -> deduplicated, still 1 request
-        val sameSt = CandidateState(candidates = listOf("你好", "拟好"), inputText = "nihk", isComposing = true, engineRevision = 4L)
-        coordinator.onComposingUpdated(context, normalTextEditor(), sameSt, "double_pinyin_flypy", leftContext = "", verifySuggestedText = { false }, isStillCurrent = { r, _ -> r == 4L }, onReordered = {})
-        Thread.sleep(450)
-        assertEquals("Same revision must be deduplicated", 1, requestCounter.get())
-
-        // New slow request cancelled immediately when user disables AI
-        val cancelSt = CandidateState(candidates = listOf("测试", "侧室"), inputText = "ceshi", isComposing = true, engineRevision = 5L)
-        coordinator.onComposingUpdated(context, normalTextEditor(), cancelSt, "double_pinyin_flypy", leftContext = "", verifySuggestedText = { false }, isStillCurrent = { r, _ -> r == 5L }, onReordered = {})
-        Thread.sleep(380)
-        val cancelStart = System.currentTimeMillis()
-        coordinator.cancelAll()
-        val cancelDuration = System.currentTimeMillis() - cancelStart
-        slowGate.countDown()
-        assertTrue("Cancellation should return immediately (< 300ms)", cancelDuration < 300)
-    }
-
-    @Test
-    fun aiToolsGrammarPolishContinueReturnSelectableCandidatesOnly() {
+    fun selectionActionTemplatesReturnSelectableCandidatesOnly() {
         startMockServer { reqBody, _ ->
             val outer = JSONObject(reqBody)
             val userMsg = JSONObject(outer.getJSONArray("messages").getJSONObject(1).getString("content"))
             val reqId = userMsg.getString("request_id")
-            val action = userMsg.getString("action")
+            val templateId = userMsg.getString("task_type")
             val resp = JSONObject().apply {
                 put("request_id", reqId)
-                put("action", action)
-                put("issue_summary", if (action == "grammar_check") "缺少主语或错别字“在”" else "")
-                put("suggestions", JSONArray().apply {
-                    put(JSONObject().put("label", "更自然").put("text", "明天下午两点在会议室讨论方案。").put("note", "修正错字").put("confidence", 0.95))
-                    put(JSONObject().put("label", "更正式").put("text", "请于明日14:00在会议室参与方案评审。").put("note", "商务书面").put("confidence", 0.88))
+                put("task_type", templateId)
+                put("status", "ok")
+                put("explanation", if (templateId == "technical_explain") "解释核心术语与原理" else "")
+                put("candidates", JSONArray().apply {
+                    put(JSONObject().put("label", "更自然").put("text", "明天下午两点在会议室讨论方案。").put("note", "修正错字"))
+                    put(JSONObject().put("label", "更正式").put("text", "请于明日14:00在会议室参与方案评审。").put("note", "商务书面"))
                 })
                 put("error_code", JSONObject.NULL)
             }.toString()
@@ -593,23 +391,25 @@ class VolarePhase5DeepSeekTest {
         }
 
         val client = DeepSeekApiClient()
-        for (action in AiJsonProtocol.AiToolAction.entries) {
-            val res = client.requestAiTool(
+        for (template in AiJsonProtocol.AiSelectionTaskTemplate.entries) {
+            val res = client.requestSelectionAction(
                 baseUrl = baseUrl,
                 modelId = DeepSeekConfig.DEFAULT_MODEL_ID,
                 apiKey = "sk-test-tool-12345678",
-                requestId = "tool-${action.wireName}",
-                action = action,
-                composing = "",
-                boundedContext = "明天下午两点再会议室讨论方案",
-                localStyleHints = listOf("偏好简洁商务"),
+                request = AiJsonProtocol.AiSelectionRequest(
+                    requestId = "sel-${template.wireName}",
+                    selectedText = "明天下午两点再会议室讨论方案",
+                    instruction = template.defaultInstruction.ifBlank { "按商务风格精简" },
+                    templateId = template.wireName,
+                    writingProfileText = "偏好简洁商务",
+                ),
             )
             assertEquals(AiCallStatus.OK, res.status)
             assertNotNull(res.data)
-            assertEquals(action, res.data!!.action)
-            assertEquals(2, res.data!!.suggestions.size)
-            if (action == AiJsonProtocol.AiToolAction.GRAMMAR_CHECK) {
-                assertTrue(res.data!!.issueSummary.isNotBlank())
+            assertEquals(template.wireName, res.data!!.taskType)
+            assertEquals(2, res.data!!.candidates.size)
+            if (template == AiJsonProtocol.AiSelectionTaskTemplate.TECHNICAL_EXPLAIN) {
+                assertTrue(res.data!!.explanation.isNotBlank())
             }
         }
     }

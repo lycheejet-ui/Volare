@@ -200,6 +200,15 @@ data class KeyboardCallbacks(
      *  before the caret, or minus the number to remove after it (right swipe = forward delete). */
     val startDeleteDrag: (() -> DeleteDragSession)? = null,
     val isDeleteDragging: () -> Boolean = { false },
-    val readAiLeftContext: () -> String = { "" },
+    val captureAiSelection: () -> com.kingzcheung.xime.ai.AiSelectionManager.CaptureResult = {
+        com.kingzcheung.xime.ai.AiSelectionManager.CaptureResult.EmptyOrUnavailable
+    },
+    val replaceAiSelection: (
+        com.kingzcheung.xime.ai.AiSelectionManager.CapturedEditorSelection,
+        String,
+    ) -> com.kingzcheung.xime.ai.AiSelectionManager.ReplaceResult = { _, _ ->
+        com.kingzcheung.xime.ai.AiSelectionManager.ReplaceResult.SELECTION_UNAVAILABLE
+    },
+    val copyAiResult: (String) -> Unit = {},
     val currentEditorInfo: () -> android.view.inputmethod.EditorInfo? = { null },
 )

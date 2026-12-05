@@ -450,7 +450,7 @@ class PersonalInputProfileAndIsolationJvmTest {
             whenever(service.isTerminalEditor()).thenReturn(false)
             whenever(service.currentInputEditorInfo).thenReturn(EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT })
             whenever(service.japaneseInputController).thenReturn(japanese)
-            whenever(service.deepSeekCoordinator).thenReturn(mock())
+            // deepSeekCoordinator retired in AI-1
             whenever(service.t9PartialSegments).thenReturn(partials)
             whenever(service.candidateTransform).thenReturn(candTransform)
 

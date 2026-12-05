@@ -48,24 +48,65 @@ object AiJsonProtocol {
         val errorCode: String? = null,
     )
 
-    enum class AiToolAction(val wireName: String, val displayName: String) {
-        GRAMMAR_CHECK("grammar_check", "语法检查"),
-        POLISH("polish", "语句润色"),
-        CONTINUE("continue", "智能续写"),
+    enum class AiSelectionTaskTemplate(
+        val wireName: String,
+        val displayName: String,
+        val defaultInstruction: String,
+    ) {
+        TRANSLATE(
+            wireName = "translate",
+            displayName = "专业翻译",
+            defaultInstruction = "将选中文本专业翻译（中译英或英译中），严格保留技术术语、缩写、数值、符号与产品标识。",
+        ),
+        PERSONAL_REWRITE(
+            wireName = "personal_rewrite",
+            displayName = "个人风格改写",
+            defaultInstruction = "在严格保留原意、技术准确性与术语的前提下改写选中文本。",
+        ),
+        SUMMARIZE(
+            wireName = "summarize",
+            displayName = "总结与提炼",
+            defaultInstruction = "提炼核心要点与结论，按清晰条理总结。",
+        ),
+        TECHNICAL_EXPLAIN(
+            wireName = "technical_explain",
+            displayName = "技术解释",
+            defaultInstruction = "解释选中文本中的技术术语与原理，保留原始技术标识符，不编造无依据的技术细节。",
+        ),
+        DRAFT_REPLY(
+            wireName = "draft_reply",
+            displayName = "起草回复",
+            defaultInstruction = "基于选中文本作为对方内容，起草可直接使用的回复草稿。",
+        ),
+        CUSTOM(
+            wireName = "custom",
+            displayName = "自定义指令",
+            defaultInstruction = "",
+        ),
     }
 
-    data class AiToolSuggestion(
+    data class AiSelectionRequest(
+        val requestId: String,
+        val selectedText: String,
+        val instruction: String,
+        val templateId: String,
+        val writingProfileText: String = "",
+        val responseFormatVersion: String = "2.0",
+        val privacyAuthorized: Boolean = true,
+    )
+
+    data class AiSelectionCandidate(
         val label: String,
         val text: String,
         val note: String = "",
-        val confidence: Double = 0.0,
     )
 
-    data class AiToolResponse(
+    data class AiSelectionResponse(
         val requestId: String,
-        val action: AiToolAction,
-        val issueSummary: String,
-        val suggestions: List<AiToolSuggestion>,
+        val taskType: String,
+        val status: String,
+        val candidates: List<AiSelectionCandidate>,
+        val explanation: String = "",
         val errorCode: String? = null,
     )
 
@@ -79,13 +120,15 @@ object AiJsonProtocol {
             "\"ranked_candidates\":[{\"id\":\"c0\",\"confidence\":0.92},{\"id\":\"c1\",\"confidence\":0.65}]," +
             "\"suggested_texts\":[],\"error_code\":null}"
 
-    private const val SYSTEM_PROMPT_TOOL =
-        "You are an IME writing assistant for Volare. Strictly respond with a single valid json object only (no markdown). " +
-            "Echo request_id and action verbatim. Keep suggestions concise and ready to commit.\n" +
+    private const val SYSTEM_PROMPT_SELECTION =
+        "You are Volare AI Selection Action, a user-initiated contextual text processor. " +
+            "Strictly respond with a single valid json object only (no markdown). " +
+            "Follow user_instruction on selected_text faithfully; preserve numbers, identifiers, and technical accuracy. " +
+            "If writing_profile is provided, match its style without inventing facts. Echo request_id and task_type verbatim.\n" +
             "EXAMPLE JSON OUTPUT:\n" +
-            "{\"request_id\":\"t1\",\"action\":\"polish\",\"issue_summary\":\"\"," +
-            "\"suggestions\":[{\"label\":\"更自然\",\"text\":\"明天下午两点开会。\",\"note\":\"通顺自然\",\"confidence\":0.9}]," +
-            "\"error_code\":null}"
+            "{\"request_id\":\"sel_1\",\"task_type\":\"translate\",\"status\":\"ok\"," +
+            "\"explanation\":\"简要说明\"," +
+            "\"candidates\":[{\"label\":\"方案一\",\"text\":\"Result text\",\"note\":\"简短备注\"}],\"error_code\":null}"
 
     fun buildAutoCorrectionChatPayload(modelId: String, req: AiCorrectionRequest): String {
         val userPayload = JSONObject().apply {
@@ -125,43 +168,28 @@ object AiJsonProtocol {
         }.toString()
     }
 
-    fun buildToolChatPayload(
-        modelId: String,
-        requestId: String,
-        action: AiToolAction,
-        composing: String,
-        boundedContext: String,
-        localStyleHints: List<String>,
-    ): String {
+    fun buildSelectionActionPayload(modelId: String, req: AiSelectionRequest): String {
         val userPayload = JSONObject().apply {
-            put("request_id", requestId)
-            put("action", action.wireName)
-            put("composing", composing.take(DeepSeekConfig.MAX_COMPOSING_LEN))
-            put("snippet", AiPrivacyGuard.sanitizeToolSnippet(boundedContext))
-            if (localStyleHints.isNotEmpty()) {
-                put("style_hints", JSONArray().apply {
-                    localStyleHints.take(6).forEach { put(it.take(24)) }
-                })
+            put("request_id", req.requestId)
+            put("response_format_version", req.responseFormatVersion)
+            put("privacy_authorized", req.privacyAuthorized)
+            put("task_type", req.templateId)
+            put("user_instruction", req.instruction.trim().take(500))
+            put("selected_text", req.selectedText.take(DeepSeekConfig.MAX_AI_SELECTION_CHARS))
+            if (req.writingProfileText.isNotBlank()) {
+                put("writing_profile", req.writingProfileText.take(800))
             }
-            put(
-                "instruction",
-                when (action) {
-                    AiToolAction.GRAMMAR_CHECK -> "指出语病或错别字并在 issue_summary 说明，给出 1-4 个可直接替换的候选修改。"
-                    AiToolAction.POLISH -> "给出 3-4 个不同风格的润色候选：更自然、更简洁、更正式、更口语。"
-                    AiToolAction.CONTINUE -> "结合 composing 与当前短片段给出 3-4 个简短自然续写候选。"
-                },
-            )
         }
         return JSONObject().apply {
             put("model", modelId)
             put("messages", JSONArray().apply {
-                put(JSONObject().put("role", "system").put("content", SYSTEM_PROMPT_TOOL))
+                put(JSONObject().put("role", "system").put("content", SYSTEM_PROMPT_SELECTION))
                 put(JSONObject().put("role", "user").put("content", userPayload.toString()))
             })
             put("response_format", JSONObject().put("type", "json_object"))
             put("thinking", JSONObject().put("type", "disabled"))
-            put("temperature", 0.4)
-            put("max_tokens", 512)
+            put("temperature", 0.3)
+            put("max_tokens", 1024)
             put("stream", false)
         }.toString()
     }
@@ -236,39 +264,38 @@ object AiJsonProtocol {
         }.getOrNull()
     }
 
-    fun parseToolResponse(
+    fun parseSelectionActionResponse(
         rawContent: String?,
         expectedRequestId: String,
-        expectedAction: AiToolAction,
-    ): AiToolResponse? {
+        expectedTaskType: String,
+    ): AiSelectionResponse? {
         if (rawContent.isNullOrBlank()) return null
         return runCatching {
             val obj = JSONObject(rawContent.trim())
             val reqId = obj.optString("request_id", "").trim()
             if (reqId.isEmpty() || reqId != expectedRequestId) return@runCatching null
-            val actionRaw = obj.optString("action", "").trim()
-            if (actionRaw.isNotEmpty() && actionRaw != expectedAction.wireName) return@runCatching null
-
-            val summary = obj.optString("issue_summary", "").trim().take(200)
-            val arr = obj.optJSONArray("suggestions") ?: return@runCatching null
-            val suggestions = mutableListOf<AiToolSuggestion>()
-            for (i in 0 until minOf(arr.length(), 6)) {
+            val taskType = obj.optString("task_type", expectedTaskType).trim().ifEmpty { expectedTaskType }
+            val status = obj.optString("status", "ok").trim().ifEmpty { "ok" }
+            val explanation = obj.optString("explanation", "").trim().take(500)
+            val arr = obj.optJSONArray("candidates") ?: return@runCatching null
+            val candidates = ArrayList<AiSelectionCandidate>()
+            for (i in 0 until minOf(arr.length(), 4)) {
                 val item = arr.optJSONObject(i) ?: continue
                 val text = item.optString("text", "").trim()
-                if (text.isEmpty() || text.length > 200 || text.any { it.isISOControl() && it != '\n' }) continue
-                val label = item.optString("label", "建议").trim().ifEmpty { "建议" }.take(16)
-                val note = item.optString("note", "").trim().take(60)
-                val conf = item.optDouble("confidence", 0.8).let { if (it.isFinite()) it.coerceIn(0.0, 1.0) else 0.8 }
-                suggestions.add(AiToolSuggestion(label = label, text = text, note = note, confidence = conf))
+                if (text.isEmpty() || text.length > 4_000) continue
+                val label = item.optString("label", "方案 ${i + 1}").trim().ifEmpty { "方案 ${i + 1}" }.take(20)
+                val note = item.optString("note", "").trim().take(120)
+                candidates += AiSelectionCandidate(label = label, text = text, note = note)
             }
             val errCode = if (obj.isNull("error_code")) null else obj.optString("error_code", "").takeIf { it.isNotBlank() }
-            if (suggestions.isEmpty() && summary.isEmpty() && errCode == null) return@runCatching null
+            if (candidates.isEmpty() && explanation.isEmpty() && errCode == null) return@runCatching null
 
-            AiToolResponse(
+            AiSelectionResponse(
                 requestId = reqId,
-                action = expectedAction,
-                issueSummary = summary,
-                suggestions = suggestions,
+                taskType = taskType,
+                status = status,
+                candidates = candidates,
+                explanation = explanation,
                 errorCode = errCode,
             )
         }.getOrNull()

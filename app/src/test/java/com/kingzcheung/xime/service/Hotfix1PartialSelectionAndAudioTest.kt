@@ -156,7 +156,6 @@ class Hotfix1PartialSelectionAndAudioTest {
     private lateinit var candidateState: androidx.compose.runtime.MutableState<CandidateState>
     private lateinit var fakeGateway: FakePartialRimeGateway
     private lateinit var predictionManager: PredictionManager
-    private lateinit var deepSeekCoordinator: DeepSeekAutoCorrectionCoordinator
     private lateinit var japaneseInputController: JapaneseInputController
     private lateinit var keyboardViewModel: KeyboardViewModel
     private lateinit var candidateTransform: CandidateTransformCoordinator
@@ -188,7 +187,6 @@ class Hotfix1PartialSelectionAndAudioTest {
         fakeGateway = FakePartialRimeGateway()
 
         predictionManager = mock()
-        deepSeekCoordinator = mock()
         japaneseInputController = mock()
         keyboardViewModel = mock()
         candidateTransform = mock()
@@ -211,7 +209,6 @@ class Hotfix1PartialSelectionAndAudioTest {
         whenever(service.recentClipboardItemsState).thenReturn(recentClipboard)
         whenever(service.keyboardViewModel).thenReturn(keyboardViewModel)
         whenever(service.predictionManager).thenReturn(predictionManager)
-        whenever(service.deepSeekCoordinator).thenReturn(deepSeekCoordinator)
         whenever(service.japaneseInputController).thenReturn(japaneseInputController)
         whenever(service.candidateTransform).thenReturn(candidateTransform)
         whenever(service.keyboardCallbacks).thenReturn(null)
@@ -250,7 +247,7 @@ class Hotfix1PartialSelectionAndAudioTest {
             "t9PartialSegments" to partialSegments,
             "recentClipboardItemsState" to recentClipboard,
             "predictionManager" to predictionManager,
-            "deepSeekCoordinator" to deepSeekCoordinator,
+            // deepSeekCoordinator retired in AI-1
             "japaneseInputController" to japaneseInputController,
             "candidateTransform" to candidateTransform,
         ).forEach { (name, value) ->

@@ -60,8 +60,8 @@ enum class ToolbarButton(
     ARRANGE("arrange", "排列", Icons.TwoTone.Padding);
 
     companion object {
-        // 精简默认工具栏：仅保留表情、剪贴板、AI 助手三项核心入口
-        val DEFAULT_VISIBLE = linkedSetOf(EMOJI, CLIPBOARD, AI_ASSISTANT)
+        // 精简默认工具栏：仅保留表情与剪贴板，AI 选区操作仅在选中文本时上下文出现
+        val DEFAULT_VISIBLE = linkedSetOf(EMOJI, CLIPBOARD)
 
         /** 菜单默认精简入口：屏蔽已裁剪特性与多余视觉开关，保留高价值输入/交互项。 */
         val DEFAULT_MENU = listOf(SCHEMA, FLOAT, SOUND, INCOGNITO, FULL_SHAPE, TRADITIONAL, ARRANGE)
@@ -71,7 +71,7 @@ enum class ToolbarButton(
         val TOGGLES = setOf(SOUND, FLOATING, GLASS, INCOGNITO, FULL_SHAPE, TRADITIONAL) + LAYOUT_GESTURES
 
         private val VOLARE_EXCLUDED = setOf(
-            T9_FLICK, FOURTEEN_SWIPE, KANA_HINTS, FLICK_DISC
+            T9_FLICK, FOURTEEN_SWIPE, KANA_HINTS, FLICK_DISC, AI_ASSISTANT
         )
         val CUSTOMIZABLE = entries.filterNot { it in VOLARE_EXCLUDED }
 

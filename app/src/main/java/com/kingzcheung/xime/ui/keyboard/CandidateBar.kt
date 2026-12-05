@@ -582,7 +582,7 @@ fun CandidateBar(
         var toolbarRowWidth by remember { mutableStateOf(0.dp) }
         val panelHasToolbarBack = page is KeyboardPage.Overlay &&
             (page.route is OverlayRoute.Menu || page.route is OverlayRoute.SchemaList || page.route is OverlayRoute.Edit ||
-                page.route is OverlayRoute.Emoji || page.route is OverlayRoute.Clipboard || page.route is OverlayRoute.AiAssistant)
+                page.route is OverlayRoute.Emoji || page.route is OverlayRoute.Clipboard || page.route is OverlayRoute.AiSelectionAction)
         val showIdleLeading = showLeftIcon && (
             (panelHasToolbarBack && callbacks.onBack != null) ||
             (!panelHasToolbarBack && callbacks.onLogoClick != null)

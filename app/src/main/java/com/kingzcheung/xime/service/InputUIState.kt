@@ -57,6 +57,9 @@ data class InputUIState(
     val emojiSearchVisible: Boolean = false,
     val emojiSearchQuery: String = "",
     val clipboardSearchFloatingHeightDp: Int = 0,
+    val hasEditorSelection: Boolean = false,
+    val editorSelectionStart: Int = -1,
+    val editorSelectionEnd: Int = -1,
 ) {
     val inputProfile: com.kingzcheung.xime.settings.InputProfile get() {
         val entry = schemas.firstOrNull { it.schemaId == currentSchemaId }
