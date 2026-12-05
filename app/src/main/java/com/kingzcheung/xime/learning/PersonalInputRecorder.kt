@@ -61,6 +61,11 @@ data class PersonalInputUiSummary(
     val estimatedExportBytes: Long = 0L,
     val perf: PersonalInputPerfSnapshot = PersonalInputPerfSnapshot(),
     val hasActiveConsent: Boolean = false,
+    val storeStatus: PersonalInputStoreStatus = PersonalInputStoreStatus.READY,
+    val corruptFrameCount: Int = 0,
+    val decryptionFailureCount: Int = 0,
+    val recoveryBackupSha256: String? = null,
+    val storeBlockedForIntegrity: Boolean = false,
 )
 
 object PersonalInputPrivacyGate {
@@ -120,6 +125,21 @@ object PersonalInputRecorder {
 
     @Volatile
     private var currentProfile: PersonalInputProfile = PersonalInputProfile.EMPTY
+
+    @Volatile
+    private var lastStoreStatus: PersonalInputStoreStatus = PersonalInputStoreStatus.READY
+
+    @Volatile
+    private var lastCorruptFrameCount: Int = 0
+
+    @Volatile
+    private var lastDecryptionFailureCount: Int = 0
+
+    @Volatile
+    private var lastRecoveryBackupSha256: String? = null
+
+    @Volatile
+    private var storeIntegrityBlocked: Boolean = false
 
     private val storedEvents = LinkedHashMap<String, PersonalInputEvent>()
     private var correlationManager = PersonalInputCorrelationManager { clockMillisProvider() }
@@ -501,6 +521,11 @@ object PersonalInputRecorder {
             rejectedHostCommitCounter.set(0L)
             abandonedCompositionCounter.set(0L)
             queueDroppedCounter.set(0L)
+            lastStoreStatus = PersonalInputStoreStatus.READY
+            lastCorruptFrameCount = 0
+            lastDecryptionFailureCount = 0
+            lastRecoveryBackupSha256 = null
+            storeIntegrityBlocked = false
         }
         enqueueOp(WorkerOp.DeleteAll)
         uiStateVersion.value = uiStateVersion.value + 1L
@@ -578,6 +603,11 @@ object PersonalInputRecorder {
             estimatedExportBytes = estBytes,
             perf = snapshotPerf(),
             hasActiveConsent = sessionSnapshot.status == RecordingSessionStatus.ACTIVE,
+            storeStatus = lastStoreStatus,
+            corruptFrameCount = lastCorruptFrameCount,
+            decryptionFailureCount = lastDecryptionFailureCount,
+            recoveryBackupSha256 = lastRecoveryBackupSha256,
+            storeBlockedForIntegrity = storeIntegrityBlocked,
         )
     }
 
@@ -691,6 +721,11 @@ object PersonalInputRecorder {
             rejectedHostCommitCounter.set(0L)
             abandonedCompositionCounter.set(0L)
             queueDroppedCounter.set(0L)
+            lastStoreStatus = PersonalInputStoreStatus.READY
+            lastCorruptFrameCount = 0
+            lastDecryptionFailureCount = 0
+            lastRecoveryBackupSha256 = null
+            storeIntegrityBlocked = false
             submitOverheadSamplesUs.clear()
             persistenceEncryptSamplesUs.clear()
             profileUpdateSamplesUs.clear()
@@ -724,6 +759,10 @@ object PersonalInputRecorder {
                 storeRef.set(it)
             }
         val loadRes = store.loadAllEvents()
+        val isBlocked = loadRes.status == PersonalInputStoreStatus.KEY_INVALIDATED ||
+            loadRes.status == PersonalInputStoreStatus.KEY_UNAVAILABLE ||
+            loadRes.status == PersonalInputStoreStatus.RECOVERY_REQUIRED ||
+            loadRes.status == PersonalInputStoreStatus.INTEGRITY_ERROR
         val loadedMeta = store.loadSessionMetadata()
         val loadedProfile = store.loadProfile()
         val nowMs = clockMillisProvider()
@@ -747,7 +786,9 @@ object PersonalInputRecorder {
                     ended_at_ms = if (nextStatus == RecordingSessionStatus.EXPIRED) loadedMeta.expires_at_ms else loadedMeta.ended_at_ms,
                     paused_by_process_restart = nextStatus == RecordingSessionStatus.PAUSED,
                 )
-                store.saveSessionMetadata(paused)
+                if (!isBlocked) {
+                    store.saveSessionMetadata(paused)
+                }
                 paused
             }
             else -> loadedMeta
@@ -755,8 +796,11 @@ object PersonalInputRecorder {
 
         val callerProfile = currentProfile
         val effectiveProfile = when {
+            isBlocked -> loadedProfile ?: callerProfile
             callerProfile.resetGeneration > 0L -> callerProfile
             loadedProfile != null && loadedProfile.watermarkEventIndex == loadRes.events.size -> loadedProfile
+            loadRes.events.isEmpty() && loadedProfile != null &&
+                loadRes.status == PersonalInputStoreStatus.READY_WITH_SKIPPED_CORRUPT_FRAMES -> loadedProfile
             loadRes.events.isEmpty() -> PersonalInputProfile(
                 resetGeneration = loadedProfile?.resetGeneration ?: 0L,
                 resetAfterTimestampMs = loadedProfile?.resetAfterTimestampMs ?: 0L,
@@ -775,6 +819,11 @@ object PersonalInputRecorder {
             correlationManager.seedEventCounter(loadRes.events.values)
             currentSession = effectiveMeta
             currentProfile = effectiveProfile
+            lastStoreStatus = loadRes.status
+            lastCorruptFrameCount = loadRes.corruptFrames
+            lastDecryptionFailureCount = loadRes.decryptionFailures
+            lastRecoveryBackupSha256 = loadRes.backupMetadata?.originalSha256
+            storeIntegrityBlocked = isBlocked
             initialized.set(true)
             initializing.set(false)
         }
@@ -782,6 +831,10 @@ object PersonalInputRecorder {
     }
 
     private fun handleUpsertOrUpdate(event: PersonalInputEvent, forceUpdate: Boolean) {
+        if (storeIntegrityBlocked) {
+            FileLogger.w(TAG, "Skipped event write because learning store is in integrity-preserved state: $lastStoreStatus")
+            return
+        }
         val store = storeRef.get() ?: return
         val wasPresent: Boolean
         val sizeAfter: Int
@@ -800,7 +853,9 @@ object PersonalInputRecorder {
 
         val encT0 = nanoTimeProvider()
         store.appendUpsert(event, sizeAfter, wasUpdate = wasPresent)
-        if (store.needsCompaction(sizeAfter)) {
+        if (lastStoreStatus != PersonalInputStoreStatus.READY_WITH_SKIPPED_CORRUPT_FRAMES &&
+            store.needsCompaction(sizeAfter)
+        ) {
             val copy = synchronized(stateLock) { storedEvents.values.toList() }
             store.compactEvents(copy)
         }
@@ -812,6 +867,10 @@ object PersonalInputRecorder {
     }
 
     private fun handleDeleteEvent(eventId: String) {
+        if (storeIntegrityBlocked) {
+            FileLogger.w(TAG, "Skipped event delete because learning store is in integrity-preserved state: $lastStoreStatus")
+            return
+        }
         val store = storeRef.get() ?: return
         val removed: Boolean
         val eventsCopy: List<PersonalInputEvent>
@@ -821,7 +880,9 @@ object PersonalInputRecorder {
         }
         if (removed) {
             store.appendDelete(eventId)
-            if (store.needsCompaction(eventsCopy.size)) {
+            if (lastStoreStatus != PersonalInputStoreStatus.READY_WITH_SKIPPED_CORRUPT_FRAMES &&
+                store.needsCompaction(eventsCopy.size)
+            ) {
                 store.compactEvents(eventsCopy)
             }
             rebuildProfileAndSaveLocked(store)
@@ -830,6 +891,10 @@ object PersonalInputRecorder {
     }
 
     private fun handleDeleteSession(sessionId: String) {
+        if (storeIntegrityBlocked) {
+            FileLogger.w(TAG, "Skipped session delete because learning store is in integrity-preserved state: $lastStoreStatus")
+            return
+        }
         val store = storeRef.get() ?: return
         val eventsCopy: List<PersonalInputEvent>
         synchronized(stateLock) {
@@ -848,6 +913,10 @@ object PersonalInputRecorder {
     }
 
     private fun handleResetProfile(resetGeneration: Long, resetAfterTimestampMs: Long) {
+        if (storeIntegrityBlocked) {
+            FileLogger.w(TAG, "Skipped profile reset because learning store is in integrity-preserved state: $lastStoreStatus")
+            return
+        }
         val store = storeRef.get() ?: return
         val emptyProfile = PersonalInputProfile(
             resetGeneration = resetGeneration,

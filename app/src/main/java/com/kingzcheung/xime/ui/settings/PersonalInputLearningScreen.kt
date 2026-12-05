@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kingzcheung.xime.learning.PersonalInputJsonExporter
 import com.kingzcheung.xime.learning.PersonalInputRecorder
+import com.kingzcheung.xime.learning.PersonalInputStoreStatus
 import com.kingzcheung.xime.learning.RecordingSessionStatus
 import com.kingzcheung.xime.learning.SafeEventListItem
 import kotlinx.coroutines.Dispatchers
@@ -242,6 +243,68 @@ fun PersonalInputLearningScreen(
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
+            }
+
+            if (summary.storeStatus != PersonalInputStoreStatus.READY) {
+                val (integrityTitle, integrityBody) = when (summary.storeStatus) {
+                    PersonalInputStoreStatus.KEY_INVALIDATED ->
+                        "存储密钥已失效（原始数据已保留）" to
+                            "检测到系统密钥不可用或已失效，已停止覆写。原始加密学习文件已完整保留在本地，不会被清零。"
+                    PersonalInputStoreStatus.KEY_UNAVAILABLE ->
+                        "存储密钥暂不可用（原始数据已保留）" to
+                            "当前无法访问本地解密密钥，已锁定写入并完整保留原始加密文件。"
+                    PersonalInputStoreStatus.RECOVERY_REQUIRED,
+                    PersonalInputStoreStatus.INTEGRITY_ERROR,
+                    -> "检测到存储异常（原始数据已保留）" to
+                        "部分或全部加密学习记录当前无法校验/解密，系统已完整保留原始文件且未覆写空白画像。"
+                    PersonalInputStoreStatus.READY_WITH_SKIPPED_CORRUPT_FRAMES ->
+                        "已跳过受损记录帧（原始数据已保留）" to
+                            "已跳过 ${summary.corruptFrameCount + summary.decryptionFailureCount} 条受损记录帧并恢复其余可用事件，原始文件未做截断。"
+                    PersonalInputStoreStatus.READY_WITH_RECOVERED_RECORDS ->
+                        "已从不完整尾帧安全恢复" to
+                            "检测到未写完的末尾帧，已先完成原始文件备份与校验并安全恢复有效记录。"
+                    PersonalInputStoreStatus.READY -> "" to ""
+                }
+                if (integrityTitle.isNotEmpty()) {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("learning_store_integrity_banner"),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (summary.storeBlockedForIntegrity) {
+                                MaterialTheme.colorScheme.errorContainer
+                            } else {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            },
+                        ),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = integrityTitle,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (summary.storeBlockedForIntegrity) {
+                                    MaterialTheme.colorScheme.onErrorContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                },
+                            )
+                            Text(
+                                text = integrityBody,
+                                fontSize = 12.sp,
+                                color = if (summary.storeBlockedForIntegrity) {
+                                    MaterialTheme.colorScheme.onErrorContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                },
+                            )
+                        }
+                    }
+                }
             }
 
             // Card 1: 7-day Recording Controls
