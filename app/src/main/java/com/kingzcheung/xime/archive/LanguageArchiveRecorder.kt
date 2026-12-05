@@ -52,6 +52,7 @@ object LanguageArchiveRecorder {
 
     private const val QUEUE_CAPACITY = 1024
     private const val FLUSH_BATCH_THRESHOLD = 16
+    private const val CHECKPOINT_OP_THRESHOLD = 64
 
     private val queue = ArrayBlockingQueue<WorkerEvent>(QUEUE_CAPACITY)
     private val workerStarted = AtomicBoolean(false)
@@ -119,10 +120,17 @@ object LanguageArchiveRecorder {
     val uiSummary: StateFlow<LanguageArchiveUiSummary> = _uiSummary.asStateFlow()
 
     // 仅由后台单线程读写
-    private val workerRecords = ArrayList<LanguageArchiveLogRecord>()
+    private val incrementalAssembler = IncrementalLanguageSessionAssembler()
     private val workerPendingFlush = ArrayList<LanguageArchiveLogRecord>()
     private var workerMeta = ArchivePersistedMeta()
     private var workerCorruptedSkipped: Long = 0L
+    private var workerDurableLogOffset: Long = 0L
+    private var workerUncheckpointedOps: Int = 0
+    private var workerGenerationId: String = LanguageSessionAssembler.newPseudonymousId("gen")
+    private var workerIndexingStatus: ArchiveIndexingStatus = ArchiveIndexingStatus.IDLE
+    private var workerIntegrityStatus: ArchiveIntegrityStatus = ArchiveIntegrityStatus.READY
+    private var workerLastExportDate: String? = null
+    private var workerLastExportEventCount: Int = 0
     private var workerAssembled = AssembledArchive(emptyList(), emptyList(), LanguageArchiveStats())
 
     private fun ensureWorkerStarted() {
@@ -326,9 +334,14 @@ object LanguageArchiveRecorder {
         maxPartBytes: Long = LanguageArchiveExporter.DEFAULT_MAX_PART_BYTES,
         maxPartEvents: Int = LanguageArchiveExporter.DEFAULT_MAX_PART_EVENTS,
     ): ArchiveExportPreview {
-        val (assembled, _) = captureSnapshotSync(context)
-        return LanguageArchiveExporter.previewExport(
-            sessions = assembled.sessions,
+        val app = context.applicationContext ?: context
+        initializeAsync(app)
+        awaitIdleForTest()
+        val index = synchronized(incrementalAssembler) {
+            incrementalAssembler.allSessionIndexEntries()
+        }
+        return LanguageArchiveExporter.previewExportFromIndex(
+            sessionIndex = index,
             filter = filter,
             maxPartBytes = maxPartBytes,
             maxPartEvents = maxPartEvents,
@@ -345,9 +358,11 @@ object LanguageArchiveRecorder {
         maxPartBytes: Long = LanguageArchiveExporter.DEFAULT_MAX_PART_BYTES,
         maxPartEvents: Int = LanguageArchiveExporter.DEFAULT_MAX_PART_EVENTS,
     ): ArchiveExportManifest {
-        val (assembled, _) = captureSnapshotSync(context)
-        return LanguageArchiveExporter.exportToStream(
-            sessions = assembled.sessions,
+        val app = context.applicationContext ?: context
+        initializeAsync(app)
+        awaitIdleForTest()
+        val manifest = LanguageArchiveExporter.exportStreamingFromStore(
+            context = app,
             filter = filter,
             format = format,
             output = output,
@@ -356,6 +371,10 @@ object LanguageArchiveRecorder {
             maxPartBytes = maxPartBytes,
             maxPartEvents = maxPartEvents,
         )
+        workerLastExportDate = manifest.exportDate
+        workerLastExportEventCount = manifest.eventCount
+        publishIncrementalSummary(app)
+        return manifest
     }
 
     fun exportEncryptedBackupToStream(
@@ -505,28 +524,23 @@ object LanguageArchiveRecorder {
         val app = context.applicationContext ?: context
         ensureWorkerStarted()
         awaitIdleForTest()
-        val loaded = LanguageArchiveStore.loadAll(app)
-        return loaded.records
+        val collected = ArrayList<LanguageArchiveLogRecord>()
+        LanguageArchiveStore.iterateEvents(app, pageSize = 200) { page ->
+            collected.addAll(page.records)
+            true
+        }
+        return collected
     }
 
     private fun processEvent(ev: WorkerEvent) {
         when (ev) {
             is WorkerEvent.InitLoad -> {
-                val loaded = LanguageArchiveStore.loadAll(ev.context)
-                workerMeta = loaded.meta
-                workerCorruptedSkipped = loaded.corruptedFramesSkipped
-                recordingState = loaded.meta.recordingState
-                workerRecords.clear()
-                workerRecords.addAll(loaded.records)
-                workerPendingFlush.clear()
-                reassembleAndPublish(ev.context)
+                initializeWorkerFromStore(ev.context)
             }
 
             is WorkerEvent.SetRecordingState -> {
-                if (workerRecords.isEmpty() && workerMeta.nextSequence == 1L) {
-                    val loaded = LanguageArchiveStore.loadAll(ev.context)
-                    workerMeta = loaded.meta
-                    workerRecords.addAll(loaded.records)
+                if (workerDurableLogOffset == 0L && workerMeta.nextSequence == 1L) {
+                    initializeWorkerFromStore(ev.context, preserveRecordingState = true)
                 }
                 val now = System.currentTimeMillis()
                 val startAt = if (ev.targetState == ArchiveRecordingState.RECORDING && workerMeta.recordingStartedAtMs == 0L) {
@@ -547,45 +561,58 @@ object LanguageArchiveRecorder {
                 recordingState = ev.targetState
                 flushPendingInternal(ev.context)
                 LanguageArchiveStore.saveMeta(ev.context, workerMeta)
-                reassembleAndPublish(ev.context)
+                if (workerUncheckpointedOps > 0 && workerIntegrityStatus != ArchiveIntegrityStatus.KEY_INVALIDATED &&
+                    workerIntegrityStatus != ArchiveIntegrityStatus.KEY_UNAVAILABLE
+                ) {
+                    saveCheckpointInternal(ev.context)
+                }
+                publishIncrementalSummary(ev.context)
             }
 
             is WorkerEvent.AppendRecord -> {
                 val seq = workerMeta.nextSequence
                 val stamped = ev.record.copy(sequence = seq)
                 workerMeta = workerMeta.copy(nextSequence = seq + 1L)
-                workerRecords += stamped
                 workerPendingFlush += stamped
                 if (workerPendingFlush.size >= FLUSH_BATCH_THRESHOLD) {
                     flushPendingInternal(appContextRef)
                 }
-                // 队列排空或触发强制刷新时才重建会话与高频词统计，避免突发高频打字期间反复 O(N) 重算
                 if (queue.isEmpty()) {
-                    reassembleAndPublish(appContextRef)
+                    publishIncrementalSummary(appContextRef)
                 }
             }
 
             is WorkerEvent.Flush -> {
                 flushPendingInternal(ev.context)
                 LanguageArchiveStore.saveMeta(ev.context, workerMeta)
-                reassembleAndPublish(ev.context)
+                if (workerUncheckpointedOps > 0) {
+                    saveCheckpointInternal(ev.context)
+                }
+                publishIncrementalSummary(ev.context)
             }
 
             is WorkerEvent.DeleteSessions -> {
                 try {
                     flushPendingInternal(ev.context)
-                    val assembled = LanguageSessionAssembler.assemble(workerRecords)
-                    val doomedIds = assembled.sessions
-                        .filter { it.sessionId in ev.sessionIds }
-                        .flatMap { it.events }
-                        .map { it.eventId }
-                        .toHashSet()
-                    if (doomedIds.isNotEmpty()) {
-                        workerRecords.removeAll { it.eventId in doomedIds }
-                        LanguageArchiveStore.rewriteAllRecords(ev.context, workerRecords)
-                        LanguageArchiveStore.saveMeta(ev.context, workerMeta)
+                    val targetEntries = synchronized(incrementalAssembler) {
+                        incrementalAssembler.allSessionIndexEntries().filter { it.sessionId in ev.sessionIds }
                     }
-                    reassembleAndPublish(ev.context)
+                    if (targetEntries.isNotEmpty()) {
+                        val seqRanges = targetEntries.map { it.firstSequence..it.lastSequence }
+                        val kept = ArrayList<LanguageArchiveLogRecord>()
+                        LanguageArchiveStore.iterateEvents(ev.context, pageSize = 200) { page ->
+                            for (rec in page.records) {
+                                val inDoomedRange = seqRanges.any { r -> rec.sequence in r }
+                                if (!inDoomedRange) kept += rec
+                            }
+                            true
+                        }
+                        LanguageArchiveStore.rewriteAllRecords(ev.context, kept)
+                        LanguageArchiveStore.saveMeta(ev.context, workerMeta)
+                        rebuildFromStoreStreaming(ev.context)
+                    } else {
+                        publishIncrementalSummary(ev.context)
+                    }
                 } finally {
                     ev.latch.countDown()
                 }
@@ -594,10 +621,18 @@ object LanguageArchiveRecorder {
             is WorkerEvent.DeleteDateRange -> {
                 try {
                     flushPendingInternal(ev.context)
-                    workerRecords.removeAll { it.localDate in ev.startDate..ev.endDate }
-                    LanguageArchiveStore.rewriteAllRecords(ev.context, workerRecords)
+                    val kept = ArrayList<LanguageArchiveLogRecord>()
+                    LanguageArchiveStore.iterateEvents(ev.context, pageSize = 200) { page ->
+                        for (rec in page.records) {
+                            if (rec.localDate !in ev.startDate..ev.endDate) {
+                                kept += rec
+                            }
+                        }
+                        true
+                    }
+                    LanguageArchiveStore.rewriteAllRecords(ev.context, kept)
                     LanguageArchiveStore.saveMeta(ev.context, workerMeta)
-                    reassembleAndPublish(ev.context)
+                    rebuildFromStoreStreaming(ev.context)
                 } finally {
                     ev.latch.countDown()
                 }
@@ -606,11 +641,11 @@ object LanguageArchiveRecorder {
             is WorkerEvent.ResetStats -> {
                 try {
                     flushPendingInternal(ev.context)
-                    val maxSeq = workerRecords.maxOfOrNull { it.sequence } ?: (workerMeta.nextSequence - 1L)
-                    workerMeta = workerMeta.copy(statsResetWatermarkSeq = maxSeq.coerceAtLeast(0L))
+                    val maxSeq = (workerMeta.nextSequence - 1L).coerceAtLeast(0L)
+                    workerMeta = workerMeta.copy(statsResetWatermarkSeq = maxSeq)
                     metrics.droppedEvents.set(0L)
                     LanguageArchiveStore.saveMeta(ev.context, workerMeta)
-                    reassembleAndPublish(ev.context)
+                    rebuildFromStoreStreaming(ev.context)
                 } finally {
                     ev.latch.countDown()
                 }
@@ -619,12 +654,20 @@ object LanguageArchiveRecorder {
             is WorkerEvent.DeleteAll -> {
                 try {
                     workerPendingFlush.clear()
-                    workerRecords.clear()
+                    synchronized(incrementalAssembler) {
+                        incrementalAssembler.reset(0L)
+                    }
                     workerCorruptedSkipped = 0L
+                    workerDurableLogOffset = 0L
+                    workerUncheckpointedOps = 0
+                    workerIndexingStatus = ArchiveIndexingStatus.READY
+                    workerIntegrityStatus = ArchiveIntegrityStatus.READY
+                    workerLastExportDate = null
+                    workerLastExportEventCount = 0
                     workerMeta = ArchivePersistedMeta(recordingState = ArchiveRecordingState.STOPPED)
                     recordingState = ArchiveRecordingState.STOPPED
                     LanguageArchiveStore.deleteAll(ev.context)
-                    reassembleAndPublish(ev.context)
+                    publishIncrementalSummary(ev.context)
                 } finally {
                     ev.latch.countDown()
                 }
@@ -634,18 +677,21 @@ object LanguageArchiveRecorder {
                 try {
                     flushPendingInternal(ev.context)
                     val res = runCatching {
+                        val existing = ArrayList<LanguageArchiveLogRecord>()
+                        LanguageArchiveStore.iterateEvents(ev.context, pageSize = 200) { page ->
+                            existing.addAll(page.records)
+                            true
+                        }
                         val imported = LanguageArchiveStore.importEncryptedBackup(
                             passphrase = ev.passphrase,
                             input = ev.input,
-                            existingRecords = workerRecords,
+                            existingRecords = existing,
                             existingMeta = workerMeta,
                         )
-                        workerRecords.clear()
-                        workerRecords.addAll(imported.mergedRecords)
                         workerMeta = imported.mergedMeta
-                        LanguageArchiveStore.rewriteAllRecords(ev.context, workerRecords)
+                        LanguageArchiveStore.rewriteAllRecords(ev.context, imported.mergedRecords)
                         LanguageArchiveStore.saveMeta(ev.context, workerMeta)
-                        reassembleAndPublish(ev.context)
+                        rebuildFromStoreStreaming(ev.context)
                         imported
                     }
                     ev.onResult(res)
@@ -657,7 +703,7 @@ object LanguageArchiveRecorder {
             is WorkerEvent.SnapshotRead -> {
                 try {
                     appContextRef?.let { flushPendingInternal(it) }
-                    reassembleAndPublish(appContextRef)
+                    publishIncrementalSummary(appContextRef)
                     ev.onReady(workerAssembled, workerMeta)
                 } finally {
                     ev.latch.countDown()
@@ -666,25 +712,155 @@ object LanguageArchiveRecorder {
 
             is WorkerEvent.Barrier -> {
                 flushPendingInternal(appContextRef)
-                reassembleAndPublish(appContextRef)
+                if (workerUncheckpointedOps > 0) {
+                    appContextRef?.let { saveCheckpointInternal(it) }
+                }
+                publishIncrementalSummary(appContextRef)
                 ev.latch.countDown()
             }
         }
     }
 
+    private fun initializeWorkerFromStore(context: Context, preserveRecordingState: Boolean = false) {
+        workerMeta = LanguageArchiveStore.loadMeta(context)
+        if (!preserveRecordingState) {
+            recordingState = workerMeta.recordingState
+        }
+        val integrity = LanguageArchiveStore.inspectIntegrityStatus(context)
+        workerIntegrityStatus = integrity
+        if (integrity == ArchiveIntegrityStatus.KEY_INVALIDATED ||
+            integrity == ArchiveIntegrityStatus.KEY_UNAVAILABLE
+        ) {
+            workerIndexingStatus = ArchiveIndexingStatus.INTEGRITY_ERROR
+            synchronized(incrementalAssembler) {
+                incrementalAssembler.reset(workerMeta.statsResetWatermarkSeq)
+            }
+            publishIncrementalSummary(context)
+            return
+        }
+
+        val logLen = LanguageArchiveStore.logFileLength(context)
+        val cp = LanguageArchiveStore.loadCheckpoint(context)
+        val cpValid = cp != null &&
+            cp.schemaVersion == 1 &&
+            cp.lastDurableSequence < workerMeta.nextSequence &&
+            LanguageArchiveStore.isLogFrameBoundaryValid(context, cp.logByteOffset)
+
+        if (cpValid && cp != null) {
+            workerGenerationId = cp.archiveGenerationId.ifEmpty { workerGenerationId }
+            synchronized(incrementalAssembler) {
+                incrementalAssembler.restoreFromCheckpoint(cp, workerMeta.statsResetWatermarkSeq)
+            }
+            workerDurableLogOffset = cp.logByteOffset
+            if (logLen > cp.logByteOffset) {
+                workerIndexingStatus = ArchiveIndexingStatus.INDEXING
+                var tailCorrupted = 0L
+                var tailEndOffset = cp.logByteOffset
+                var tailApplied = 0
+                val tailStatus = LanguageArchiveStore.iterateEvents(
+                    context = context,
+                    pageSize = 200,
+                    startByteOffset = cp.logByteOffset,
+                ) { page ->
+                    tailCorrupted += page.corruptedFramesSkipped
+                    tailEndOffset = page.nextCursor.nextByteOffset
+                    synchronized(incrementalAssembler) {
+                        for (rec in page.records) {
+                            if (rec.sequence > cp.lastDurableSequence) {
+                                incrementalAssembler.appendRecord(rec)
+                                tailApplied++
+                            }
+                        }
+                    }
+                    true
+                }
+                workerCorruptedSkipped += tailCorrupted
+                workerDurableLogOffset = tailEndOffset
+                if (tailStatus != ArchiveIntegrityStatus.READY) {
+                    workerIntegrityStatus = tailStatus
+                }
+                if (tailApplied > 0) {
+                    saveCheckpointInternal(context)
+                }
+            }
+            workerIndexingStatus = ArchiveIndexingStatus.READY
+            workerPendingFlush.clear()
+            publishIncrementalSummary(context)
+        } else {
+            rebuildFromStoreStreaming(context)
+        }
+    }
+
+    private fun rebuildFromStoreStreaming(context: Context) {
+        workerIndexingStatus = ArchiveIndexingStatus.INDEXING
+        synchronized(incrementalAssembler) {
+            incrementalAssembler.reset(workerMeta.statsResetWatermarkSeq)
+        }
+        var totalCorrupted = 0L
+        var endOffset = 0L
+        var maxSeq = 0L
+        val status = LanguageArchiveStore.iterateEvents(context, pageSize = 200, startByteOffset = 0L) { page ->
+            totalCorrupted += page.corruptedFramesSkipped
+            endOffset = page.nextCursor.nextByteOffset
+            synchronized(incrementalAssembler) {
+                for (rec in page.records) {
+                    incrementalAssembler.appendRecord(rec)
+                    if (rec.sequence > maxSeq) maxSeq = rec.sequence
+                }
+            }
+            true
+        }
+        workerCorruptedSkipped = totalCorrupted
+        workerDurableLogOffset = endOffset
+        workerIntegrityStatus = status
+        if (maxSeq >= workerMeta.nextSequence) {
+            workerMeta = workerMeta.copy(nextSequence = maxSeq + 1L)
+            LanguageArchiveStore.saveMeta(context, workerMeta)
+        }
+        if (status != ArchiveIntegrityStatus.KEY_INVALIDATED &&
+            status != ArchiveIntegrityStatus.KEY_UNAVAILABLE
+        ) {
+            saveCheckpointInternal(context)
+            workerIndexingStatus = ArchiveIndexingStatus.READY
+        } else {
+            workerIndexingStatus = ArchiveIndexingStatus.INTEGRITY_ERROR
+        }
+        workerPendingFlush.clear()
+        publishIncrementalSummary(context)
+    }
+
     private fun flushPendingInternal(context: Context?) {
         if (context == null || workerPendingFlush.isEmpty()) return
+        if (workerIntegrityStatus == ArchiveIntegrityStatus.KEY_INVALIDATED ||
+            workerIntegrityStatus == ArchiveIntegrityStatus.KEY_UNAVAILABLE
+        ) {
+            return
+        }
         val batch = workerPendingFlush.toList()
         val t0 = System.nanoTime()
-        val ok = LanguageArchiveStore.appendRecords(context, batch, metrics)
+        val (ok, newOffset) = LanguageArchiveStore.appendRecordsWithOffset(context, batch, metrics)
         val t1 = System.nanoTime()
         if (ok) {
             metrics.persistLatency.recordNanos(t1 - t0)
             metrics.persistedEvents.addAndGet(batch.size.toLong())
+            workerDurableLogOffset = newOffset
             workerPendingFlush.clear()
+            var needReindex = false
+            synchronized(incrementalAssembler) {
+                for (rec in batch) {
+                    incrementalAssembler.appendRecord(rec)
+                }
+                needReindex = incrementalAssembler.hasOutOfOrderEvents()
+            }
             LanguageArchiveStore.saveMeta(context, workerMeta)
+            workerUncheckpointedOps += batch.size
+            if (needReindex) {
+                rebuildFromStoreStreaming(context)
+            } else if (workerUncheckpointedOps >= CHECKPOINT_OP_THRESHOLD) {
+                saveCheckpointInternal(context)
+            }
         } else {
-            // 暂不可落盘时不阻塞输入法；控制挂起缓冲大小以防内存膨胀
+            // 暂不可落盘时不阻塞输入法，且不推进检查点水位线；仅在极端内存压力时记录丢弃计数
             if (workerPendingFlush.size > QUEUE_CAPACITY) {
                 val overflow = workerPendingFlush.size - QUEUE_CAPACITY
                 repeat(overflow) { workerPendingFlush.removeAt(0) }
@@ -693,24 +869,55 @@ object LanguageArchiveRecorder {
         }
     }
 
-    private fun reassembleAndPublish(context: Context?) {
+    private fun saveCheckpointInternal(context: Context) {
+        val bytes = LanguageArchiveStore.storageBytes(context)
+        val dropped = workerMeta.droppedEvents + metrics.droppedEvents.get()
+        val cp = synchronized(incrementalAssembler) {
+            incrementalAssembler.toCheckpoint(
+                archiveGenerationId = workerGenerationId,
+                logByteOffset = workerDurableLogOffset,
+                storageBytes = bytes,
+                droppedEvents = dropped,
+                corruptedFramesSkipped = workerCorruptedSkipped,
+                nowMs = System.currentTimeMillis(),
+            )
+        }
+        if (LanguageArchiveStore.saveCheckpoint(context, cp)) {
+            workerUncheckpointedOps = 0
+        }
+    }
+
+    private fun publishIncrementalSummary(context: Context?) {
         val bytes = context?.let { LanguageArchiveStore.storageBytes(it) } ?: 0L
         val dropped = workerMeta.droppedEvents + metrics.droppedEvents.get()
-        workerAssembled = LanguageSessionAssembler.assemble(
-            records = workerRecords,
-            storageBytes = bytes,
-            droppedEvents = dropped,
-            corruptedFramesSkipped = workerCorruptedSkipped,
-            statsResetWatermarkSeq = workerMeta.statsResetWatermarkSeq,
-        )
-        val dates = workerAssembled.sessions.map { it.localDate }.distinct().sorted()
+        val assembled: AssembledArchive
+        val dates: List<String>
+        val totalSessions: Int
+        val latestTs: Long
+        synchronized(incrementalAssembler) {
+            assembled = incrementalAssembler.snapshot(
+                storageBytes = bytes,
+                droppedEvents = dropped,
+                corruptedFramesSkipped = workerCorruptedSkipped,
+            )
+            dates = incrementalAssembler.availableDates()
+            totalSessions = incrementalAssembler.totalSessionCount()
+            latestTs = incrementalAssembler.latestTimestampMs()
+        }
+        workerAssembled = assembled
         _uiSummary.value = LanguageArchiveUiSummary(
             recordingState = recordingState,
             recordingStartedDate = workerMeta.recordingStartedDate,
             nextSequence = workerMeta.nextSequence,
-            stats = workerAssembled.stats,
-            sessions = workerAssembled.sessions,
+            stats = assembled.stats,
+            sessions = assembled.sessions,
             availableDates = dates,
+            indexingStatus = workerIndexingStatus,
+            integrityStatus = workerIntegrityStatus,
+            totalSessionCount = totalSessions,
+            latestEventTimestampMs = latestTs,
+            lastSuccessfulExportDate = workerLastExportDate,
+            lastSuccessfulExportEventCount = workerLastExportEventCount,
         )
     }
 }

@@ -6,6 +6,68 @@ enum class ArchiveRecordingState {
     PAUSED,
 }
 
+enum class ArchiveIntegrityStatus {
+    READY,
+    KEY_UNAVAILABLE,
+    KEY_INVALIDATED,
+    CORRUPTED_FRAMES_SKIPPED,
+    RECOVERY_REQUIRED,
+}
+
+enum class ArchiveIndexingStatus {
+    IDLE,
+    INDEXING,
+    READY,
+    INTEGRITY_ERROR,
+}
+
+data class LanguageArchiveReadCursor(
+    val nextByteOffset: Long = 0L,
+    val nextRecordIndex: Int = 0,
+    val endReached: Boolean = false,
+)
+
+data class LanguageSessionIndexEntry(
+    val sessionId: String,
+    val localDate: String,
+    val startMinuteIso: String,
+    val endMinuteIso: String,
+    val firstSequence: Long,
+    val lastSequence: Long,
+    val commitCount: Int,
+    val deleteCount: Int,
+    val cursorMoveCount: Int,
+    val charCount: Int,
+    val chineseCharCount: Int,
+    val englishWordCount: Int,
+    val reconstructionStatus: SessionReconstructionStatus,
+    val lengthBucket: SessionLengthBucket,
+    val languageProfile: SessionLanguageProfile,
+    val technicalSignal: Boolean,
+)
+
+data class LanguageArchiveCheckpoint(
+    val schemaVersion: Int = 1,
+    val archiveGenerationId: String = "",
+    val lastDurableSequence: Long = 0L,
+    val lastProcessedEventId: String = "",
+    val logByteOffset: Long = 0L,
+    val totalEventCount: Int = 0,
+    val totalCommitCount: Int = 0,
+    val totalCharCount: Int = 0,
+    val sessionCount: Int = 0,
+    val latestEventTimestampMs: Long = 0L,
+    val latestRecordedDate: String? = null,
+    val incompleteReconstructionCount: Int = 0,
+    val stats: LanguageArchiveStats = LanguageArchiveStats(),
+    val availableDates: List<String> = emptyList(),
+    val activeSessionRecords: List<LanguageArchiveLogRecord> = emptyList(),
+    val activeEditorToken: String = "",
+    val activeLastTimestampMs: Long = Long.MIN_VALUE,
+    val sessionIndex: List<LanguageSessionIndexEntry> = emptyList(),
+    val checkpointTimestampMs: Long = 0L,
+)
+
 enum class LanguageCommitType {
     CANDIDATE_SELECTION,
     DIRECT_COMMIT,
@@ -182,6 +244,12 @@ data class LanguageArchiveUiSummary(
     val stats: LanguageArchiveStats = LanguageArchiveStats(),
     val sessions: List<LanguageSession> = emptyList(),
     val availableDates: List<String> = emptyList(),
+    val indexingStatus: ArchiveIndexingStatus = ArchiveIndexingStatus.IDLE,
+    val integrityStatus: ArchiveIntegrityStatus = ArchiveIntegrityStatus.READY,
+    val totalSessionCount: Int = sessions.size,
+    val latestEventTimestampMs: Long = 0L,
+    val lastSuccessfulExportDate: String? = null,
+    val lastSuccessfulExportEventCount: Int = 0,
 )
 
 object ArchiveSchema {

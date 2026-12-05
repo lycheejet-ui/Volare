@@ -288,8 +288,8 @@ class ClaudeReviewFixesTest {
     fun `B-1 B-2 CI workflows clean up dead CyIME plugin references and bump Volare 2_0_1`() {
         val root = repoRoot()
         val gradleKts = File(root, "app/build.gradle.kts").readText()
-        assertTrue(gradleKts.contains("versionCode = 10611"))
-        assertTrue(gradleKts.contains("""versionName = "2.2.0""""))
+        assertTrue(gradleKts.contains("versionCode = 10612"))
+        assertTrue(gradleKts.contains("""versionName = "2.2.1""""))
         assertTrue(gradleKts.contains("allowDebugSignedRelease"))
         assertTrue(gradleKts.contains("allowUnsignedRelease"))
 

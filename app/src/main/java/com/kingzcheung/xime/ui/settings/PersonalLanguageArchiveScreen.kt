@@ -60,6 +60,8 @@ import androidx.compose.ui.unit.dp
 import com.kingzcheung.xime.BuildConfig
 import com.kingzcheung.xime.archive.ArchiveExportFilter
 import com.kingzcheung.xime.archive.ArchiveExportFormat
+import com.kingzcheung.xime.archive.ArchiveIndexingStatus
+import com.kingzcheung.xime.archive.ArchiveIntegrityStatus
 import com.kingzcheung.xime.archive.ArchiveRecordingState
 import com.kingzcheung.xime.archive.LanguageArchiveExporter
 import com.kingzcheung.xime.archive.LanguageArchiveRecorder
@@ -109,6 +111,7 @@ fun PersonalLanguageArchiveScreen(
     var showStartDateMenu by remember { mutableStateOf(false) }
     var showEndDateMenu by remember { mutableStateOf(false) }
     var showSessionsList by remember { mutableStateOf(false) }
+    var visibleSessionLimit by remember { mutableStateOf(20) }
 
     var showConsentDialog by remember { mutableStateOf(false) }
     var showHelpDialog by remember { mutableStateOf(false) }
@@ -403,6 +406,24 @@ fun PersonalLanguageArchiveScreen(
                                 label = "最近记录日期",
                                 value = stats.lastRecordedDate ?: "暂无",
                             )
+                            val indexIntegrityText = when {
+                                summary.integrityStatus == ArchiveIntegrityStatus.KEY_INVALIDATED -> "密钥已失效（原始加密日志已完整保留）"
+                                summary.integrityStatus == ArchiveIntegrityStatus.KEY_UNAVAILABLE -> "密钥暂不可用（原始加密日志已完整保留）"
+                                summary.integrityStatus == ArchiveIntegrityStatus.RECOVERY_REQUIRED -> "检测到帧异常（原始日志未覆盖）"
+                                summary.indexingStatus == ArchiveIndexingStatus.INDEXING -> "后台增量重建索引中…"
+                                summary.integrityStatus == ArchiveIntegrityStatus.CORRUPTED_FRAMES_SKIPPED -> "已跳过 ${stats.corruptedFramesSkipped} 条受损帧"
+                                else -> "就绪（检查点已同步）"
+                            }
+                            ArchiveKeyValueRow(
+                                label = "索引与存储状态",
+                                value = indexIntegrityText,
+                            )
+                            if (summary.lastSuccessfulExportDate != null) {
+                                ArchiveKeyValueRow(
+                                    label = "最近导出",
+                                    value = "${summary.lastSuccessfulExportDate}（${summary.lastSuccessfulExportEventCount} 条）",
+                                )
+                            }
                             if (stats.topPhrases.isNotEmpty()) {
                                 ArchiveRowDivider()
                                 Text(
@@ -616,7 +637,9 @@ fun PersonalLanguageArchiveScreen(
                 }
 
                 if (showSessionsList && sessions.isNotEmpty()) {
-                    items(sessions.asReversed().take(50), key = { it.sessionId }) { session ->
+                    val reversed = sessions.asReversed()
+                    val pageItems = reversed.take(visibleSessionLimit)
+                    items(pageItems, key = { it.sessionId }) { session ->
                         SessionCardItem(
                             session = session,
                             selected = session.sessionId in selectedSessionIds,
@@ -633,6 +656,16 @@ fun PersonalLanguageArchiveScreen(
                                 feedbackMessage = "已删除会话 ${session.sessionId}"
                             },
                         )
+                    }
+                    if (reversed.size > visibleSessionLimit) {
+                        item {
+                            OutlinedButton(
+                                onClick = { visibleSessionLimit += 20 },
+                                modifier = Modifier.fillMaxWidth().testTag("pla_load_more_sessions"),
+                            ) {
+                                Text("加载更多会话（已显示 $visibleSessionLimit / ${reversed.size}）")
+                            }
+                        }
                     }
                 }
 

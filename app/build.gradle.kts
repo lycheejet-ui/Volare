@@ -65,8 +65,8 @@ android {
         minSdk = libs.versions.androidMinSdk.get().toInt()
         targetSdk = libs.versions.androidTargetSdk.get().toInt()
         // 基于 CyIME 1.15.107 (20261548) 二次开发
-        versionCode = 10611
-        versionName = "2.2.0"
+        versionCode = 10612
+        versionName = "2.2.1"
 
 
         // Isolated Compose rendering on a local x86 emulator; ordinary device tests keep the full app.

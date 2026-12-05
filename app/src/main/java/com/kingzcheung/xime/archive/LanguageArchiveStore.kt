@@ -17,6 +17,8 @@ import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.security.KeyStore
 import java.security.SecureRandom
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import java.util.zip.CRC32
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -29,7 +31,15 @@ import javax.crypto.spec.SecretKeySpec
 interface LanguageArchiveCipher {
     fun encrypt(plain: ByteArray): ByteArray
     fun decrypt(blob: ByteArray): ByteArray
+    fun inspectKeyStatusForDecrypt(): ArchiveIntegrityStatus = ArchiveIntegrityStatus.READY
 }
+
+data class ArchivePageResult(
+    val records: List<LanguageArchiveLogRecord>,
+    val nextCursor: LanguageArchiveReadCursor,
+    val corruptedFramesSkipped: Long,
+    val integrityStatus: ArchiveIntegrityStatus,
+)
 
 data class ArchivePersistedMeta(
     val schemaVersion: Int = 1,
@@ -67,6 +77,7 @@ object LanguageArchiveStore {
     private const val DIR_NAME = "personal_language_archive"
     private const val META_FILE = "archive_meta_v1.enc"
     private const val LOG_FILE = "archive_log_v1.enc"
+    private const val CHECKPOINT_FILE = "archive_checkpoint_v1.enc"
 
     private const val ANDROID_KEYSTORE = "AndroidKeyStore"
     private const val KEY_ALIAS = "volare_personal_language_archive_v1"
@@ -89,6 +100,15 @@ object LanguageArchiveStore {
     @VisibleForTesting
     @Volatile
     internal var cipherOverrideForTest: LanguageArchiveCipher? = null
+
+    @VisibleForTesting
+    internal val fullLoadCountForTest = AtomicLong(0L)
+
+    @VisibleForTesting
+    internal val maxDecryptedPageSizeForTest = AtomicInteger(0)
+
+    @VisibleForTesting
+    internal val checkpointWriteCountForTest = AtomicLong(0L)
 
     @VisibleForTesting
     internal fun createInMemoryAesGcmCipherForTest(): LanguageArchiveCipher {
@@ -138,6 +158,31 @@ object LanguageArchiveStore {
             return keyGen.generateKey()
         }
 
+        @Synchronized
+        private fun getExistingKeyOrNull(): SecretKey? {
+            val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+            return ks.getKey(KEY_ALIAS, null) as? SecretKey
+        }
+
+        override fun inspectKeyStatusForDecrypt(): ArchiveIntegrityStatus {
+            val key = runCatching { getExistingKeyOrNull() }.getOrElse {
+                return ArchiveIntegrityStatus.KEY_UNAVAILABLE
+            } ?: return ArchiveIntegrityStatus.KEY_UNAVAILABLE
+            return try {
+                val cipher = Cipher.getInstance(TRANSFORMATION)
+                cipher.init(
+                    Cipher.DECRYPT_MODE,
+                    key,
+                    GCMParameterSpec(GCM_TAG_BITS, ByteArray(GCM_IV_BYTES)),
+                )
+                ArchiveIntegrityStatus.READY
+            } catch (_: android.security.keystore.KeyPermanentlyInvalidatedException) {
+                ArchiveIntegrityStatus.KEY_INVALIDATED
+            } catch (_: Throwable) {
+                ArchiveIntegrityStatus.KEY_UNAVAILABLE
+            }
+        }
+
         override fun encrypt(plain: ByteArray): ByteArray {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
@@ -153,10 +198,12 @@ object LanguageArchiveStore {
 
         override fun decrypt(blob: ByteArray): ByteArray {
             require(blob.size > GCM_IV_BYTES) { "Corrupted archive ciphertext" }
+            val key = getExistingKeyOrNull()
+                ?: throw IllegalStateException("Archive Keystore key unavailable")
             val iv = blob.copyOfRange(0, GCM_IV_BYTES)
             val ct = blob.copyOfRange(GCM_IV_BYTES, blob.size)
             val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
+            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
             cipher.updateAAD(AAD_LOCAL)
             return cipher.doFinal(ct)
         }
@@ -169,6 +216,40 @@ object LanguageArchiveStore {
     internal fun metaFile(context: Context): File = File(storageDir(context), META_FILE)
 
     internal fun logFile(context: Context): File = File(storageDir(context), LOG_FILE)
+
+    internal fun checkpointFile(context: Context): File = File(storageDir(context), CHECKPOINT_FILE)
+
+    fun logFileLength(context: Context): Long = synchronized(ioLock) {
+        val file = logFile(context)
+        if (file.isFile) file.length() else 0L
+    }
+
+    fun loadMeta(context: Context): ArchivePersistedMeta = synchronized(ioLock) {
+        loadMetaInternal(context)
+    }
+
+    fun inspectIntegrityStatus(context: Context): ArchiveIntegrityStatus = synchronized(ioLock) {
+        val file = logFile(context)
+        if (!file.isFile || file.length() == 0L) return ArchiveIntegrityStatus.READY
+        activeCipher().inspectKeyStatusForDecrypt()
+    }
+
+    fun isLogFrameBoundaryValid(context: Context, byteOffset: Long): Boolean = synchronized(ioLock) {
+        if (byteOffset < 0L) return false
+        val file = logFile(context)
+        if (!file.isFile) return byteOffset == 0L
+        val len = file.length()
+        if (byteOffset > len) return false
+        if (byteOffset == 0L || byteOffset == len) return true
+        return runCatching {
+            FileInputStream(file).use { fis ->
+                skipExact(fis, byteOffset)
+                val magicBuf = ByteArray(FRAME_MAGIC.size)
+                val n = fis.read(magicBuf)
+                n == FRAME_MAGIC.size && magicBuf.contentEquals(FRAME_MAGIC)
+            }
+        }.getOrDefault(false)
+    }
 
     fun storageBytes(context: Context): Long {
         val dir = storageDir(context)
@@ -197,11 +278,17 @@ object LanguageArchiveStore {
         context: Context,
         records: List<LanguageArchiveLogRecord>,
         metrics: LanguageArchiveMetrics? = null,
-    ): Boolean = synchronized(ioLock) {
-        if (records.isEmpty()) return true
-        val dir = storageDir(context)
-        if (!dir.exists() && !dir.mkdirs()) return false
+    ): Boolean = appendRecordsWithOffset(context, records, metrics).first
+
+    fun appendRecordsWithOffset(
+        context: Context,
+        records: List<LanguageArchiveLogRecord>,
+        metrics: LanguageArchiveMetrics? = null,
+    ): Pair<Boolean, Long> = synchronized(ioLock) {
         val log = logFile(context)
+        if (records.isEmpty()) return true to (if (log.isFile) log.length() else 0L)
+        val dir = storageDir(context)
+        if (!dir.exists() && !dir.mkdirs()) return false to (if (log.isFile) log.length() else 0L)
         val cipher = activeCipher()
 
         return runCatching {
@@ -216,8 +303,10 @@ object LanguageArchiveStore {
                 }
                 fos.fd.sync()
             }
-            true
-        }.getOrDefault(false)
+            true to log.length()
+        }.getOrElse {
+            false to (if (log.isFile) log.length() else 0L)
+        }
     }
 
     fun rewriteAllRecords(
@@ -248,6 +337,7 @@ object LanguageArchiveStore {
     }
 
     fun loadAll(context: Context): ArchiveLoadResult = synchronized(ioLock) {
+        fullLoadCountForTest.incrementAndGet()
         val meta = loadMetaInternal(context)
         val file = logFile(context)
         if (!file.isFile) {
@@ -316,6 +406,268 @@ object LanguageArchiveStore {
             records = records,
             corruptedFramesSkipped = corrupted,
         )
+    }
+
+    fun readPage(
+        context: Context,
+        cursor: LanguageArchiveReadCursor = LanguageArchiveReadCursor(),
+        limit: Int = 200,
+    ): ArchivePageResult = synchronized(ioLock) {
+        val boundedLimit = limit.coerceAtLeast(1)
+        val file = logFile(context)
+        if (!file.isFile || file.length() == 0L || cursor.nextByteOffset >= file.length()) {
+            return ArchivePageResult(
+                records = emptyList(),
+                nextCursor = cursor.copy(endReached = true),
+                corruptedFramesSkipped = 0L,
+                integrityStatus = ArchiveIntegrityStatus.READY,
+            )
+        }
+        val cipher = activeCipher()
+        val keyStatus = cipher.inspectKeyStatusForDecrypt()
+        if (keyStatus == ArchiveIntegrityStatus.KEY_INVALIDATED ||
+            keyStatus == ArchiveIntegrityStatus.KEY_UNAVAILABLE
+        ) {
+            return ArchivePageResult(
+                records = emptyList(),
+                nextCursor = cursor.copy(endReached = true),
+                corruptedFramesSkipped = 0L,
+                integrityStatus = keyStatus,
+            )
+        }
+
+        val pageRecords = ArrayList<LanguageArchiveLogRecord>(minOf(boundedLimit, 256))
+        var corrupted = 0L
+        var bytesAdvanced = 0L
+        var reachedEof = false
+        var status = ArchiveIntegrityStatus.READY
+
+        runCatching {
+            DataInputStream(BufferedInputStream(FileInputStream(file))).use { dis ->
+                skipExact(dis, cursor.nextByteOffset)
+                val magicBuf = ByteArray(FRAME_MAGIC.size)
+                while (pageRecords.size < boundedLimit) {
+                    val firstByte = dis.read()
+                    if (firstByte == -1) {
+                        reachedEof = true
+                        break
+                    }
+                    magicBuf[0] = firstByte.toByte()
+                    try {
+                        dis.readFully(magicBuf, 1, FRAME_MAGIC.size - 1)
+                    } catch (_: EOFException) {
+                        corrupted++
+                        reachedEof = true
+                        break
+                    }
+                    if (!magicBuf.contentEquals(FRAME_MAGIC)) {
+                        corrupted++
+                        status = ArchiveIntegrityStatus.RECOVERY_REQUIRED
+                        reachedEof = true
+                        break
+                    }
+                    val len: Int
+                    val expectedCrc: Long
+                    val payload: ByteArray
+                    try {
+                        len = dis.readInt()
+                        if (len <= 0 || len > MAX_FRAME_BYTES) {
+                            corrupted++
+                            status = ArchiveIntegrityStatus.RECOVERY_REQUIRED
+                            reachedEof = true
+                            break
+                        }
+                        expectedCrc = dis.readInt().toLong() and 0xFFFFFFFFL
+                        payload = ByteArray(len)
+                        dis.readFully(payload)
+                    } catch (_: EOFException) {
+                        corrupted++
+                        reachedEof = true
+                        break
+                    }
+                    bytesAdvanced += (FRAME_MAGIC.size + 8 + len).toLong()
+
+                    val crc = CRC32().apply { update(payload) }.value
+                    if (crc != expectedCrc) {
+                        corrupted++
+                        status = ArchiveIntegrityStatus.CORRUPTED_FRAMES_SKIPPED
+                        continue
+                    }
+                    val plain = runCatching { cipher.decrypt(payload) }.getOrNull()
+                    if (plain == null) {
+                        corrupted++
+                        status = ArchiveIntegrityStatus.CORRUPTED_FRAMES_SKIPPED
+                        continue
+                    }
+                    val obj = runCatching { JSONObject(String(plain, Charsets.UTF_8)) }.getOrNull()
+                    val rec = obj?.let { runCatching { decodeRecordJson(it) }.getOrNull() }
+                    if (rec == null) {
+                        corrupted++
+                        status = ArchiveIntegrityStatus.CORRUPTED_FRAMES_SKIPPED
+                        continue
+                    }
+                    pageRecords += rec
+                }
+            }
+        }.onFailure {
+            status = ArchiveIntegrityStatus.RECOVERY_REQUIRED
+            reachedEof = true
+        }
+
+        val nextOffset = cursor.nextByteOffset + bytesAdvanced
+        if (nextOffset >= file.length()) {
+            reachedEof = true
+        }
+        while (true) {
+            val prev = maxDecryptedPageSizeForTest.get()
+            if (pageRecords.size <= prev || maxDecryptedPageSizeForTest.compareAndSet(prev, pageRecords.size)) {
+                break
+            }
+        }
+        if (pageRecords.isEmpty() && corrupted > 0L && status == ArchiveIntegrityStatus.CORRUPTED_FRAMES_SKIPPED) {
+            status = ArchiveIntegrityStatus.RECOVERY_REQUIRED
+        }
+        return ArchivePageResult(
+            records = pageRecords,
+            nextCursor = LanguageArchiveReadCursor(
+                nextByteOffset = nextOffset,
+                nextRecordIndex = cursor.nextRecordIndex + pageRecords.size,
+                endReached = reachedEof,
+            ),
+            corruptedFramesSkipped = corrupted,
+            integrityStatus = status,
+        )
+    }
+
+    fun iterateEvents(
+        context: Context,
+        pageSize: Int = 200,
+        startByteOffset: Long = 0L,
+        onPage: (ArchivePageResult) -> Boolean,
+    ): ArchiveIntegrityStatus {
+        var cursor = LanguageArchiveReadCursor(nextByteOffset = startByteOffset.coerceAtLeast(0L))
+        var overallStatus = ArchiveIntegrityStatus.READY
+        while (true) {
+            val page = readPage(context, cursor, pageSize)
+            if (page.integrityStatus != ArchiveIntegrityStatus.READY) {
+                overallStatus = page.integrityStatus
+            }
+            val shouldContinue = onPage(page)
+            if (!shouldContinue || page.nextCursor.endReached) {
+                break
+            }
+            if (page.nextCursor.nextByteOffset <= cursor.nextByteOffset) {
+                break
+            }
+            cursor = page.nextCursor
+        }
+        return overallStatus
+    }
+
+    fun readEventsAfter(
+        context: Context,
+        afterSequence: Long,
+        startByteOffset: Long = 0L,
+        pageSize: Int = 200,
+    ): List<LanguageArchiveLogRecord> {
+        val collected = ArrayList<LanguageArchiveLogRecord>()
+        iterateEvents(context, pageSize = pageSize, startByteOffset = startByteOffset) { page ->
+            for (rec in page.records) {
+                if (rec.sequence > afterSequence) {
+                    collected += rec
+                }
+            }
+            true
+        }
+        return collected
+    }
+
+    fun readEventsInRange(
+        context: Context,
+        startSequence: Long,
+        endSequence: Long,
+        pageSize: Int = 200,
+    ): List<LanguageArchiveLogRecord> {
+        if (endSequence < startSequence) return emptyList()
+        val collected = ArrayList<LanguageArchiveLogRecord>()
+        iterateEvents(context, pageSize = pageSize) { page ->
+            for (rec in page.records) {
+                if (rec.sequence in startSequence..endSequence) {
+                    collected += rec
+                }
+            }
+            val lastSeq = page.records.lastOrNull()?.sequence
+            lastSeq == null || lastSeq <= endSequence
+        }
+        return collected
+    }
+
+    fun readEventsForSession(
+        context: Context,
+        sessionEntry: LanguageSessionIndexEntry,
+        pageSize: Int = 200,
+    ): List<LanguageArchiveLogRecord> =
+        readEventsInRange(context, sessionEntry.firstSequence, sessionEntry.lastSequence, pageSize)
+
+    fun saveCheckpoint(context: Context, checkpoint: LanguageArchiveCheckpoint): Boolean = synchronized(ioLock) {
+        val dir = storageDir(context)
+        if (!dir.exists() && !dir.mkdirs()) return false
+        val jsonBytes = encodeCheckpointJson(checkpoint).toString().toByteArray(Charsets.UTF_8)
+        val cipher = activeCipher()
+        val encrypted = runCatching { cipher.encrypt(jsonBytes) }.getOrNull() ?: return false
+        val target = checkpointFile(context)
+        val tmp = File(dir, "$CHECKPOINT_FILE.tmp")
+        val ok = runCatching {
+            FileOutputStream(tmp, false).use { fos ->
+                fos.write(encrypted)
+                fos.fd.sync()
+            }
+            val verifyDecrypted = cipher.decrypt(tmp.readBytes())
+            val verifiedObj = JSONObject(String(verifyDecrypted, Charsets.UTF_8))
+            if (verifiedObj.optLong("last_durable_sequence", -1L) != checkpoint.lastDurableSequence) {
+                return@runCatching false
+            }
+            if (!tmp.renameTo(target)) {
+                tmp.copyTo(target, overwrite = true)
+                tmp.delete()
+            }
+            true
+        }.onFailure {
+            runCatching { tmp.delete() }
+        }.getOrDefault(false)
+        if (ok) {
+            checkpointWriteCountForTest.incrementAndGet()
+        }
+        ok
+    }
+
+    fun loadCheckpoint(context: Context): LanguageArchiveCheckpoint? = synchronized(ioLock) {
+        val file = checkpointFile(context)
+        if (!file.isFile) return null
+        val blob = runCatching { file.readBytes() }.getOrNull() ?: return null
+        if (blob.isEmpty()) return null
+        val plain = runCatching { activeCipher().decrypt(blob) }.getOrNull() ?: return null
+        val json = runCatching { JSONObject(String(plain, Charsets.UTF_8)) }.getOrNull() ?: return null
+        return runCatching { decodeCheckpointJson(json) }.getOrNull()
+    }
+
+    fun deleteCheckpoint(context: Context): Boolean = synchronized(ioLock) {
+        val file = checkpointFile(context)
+        if (file.exists()) file.delete() else true
+    }
+
+    private fun skipExact(stream: InputStream, bytesToSkip: Long) {
+        var remaining = bytesToSkip
+        while (remaining > 0L) {
+            val skipped = stream.skip(remaining)
+            if (skipped > 0L) {
+                remaining -= skipped
+            } else {
+                val b = stream.read()
+                if (b == -1) break
+                remaining--
+            }
+        }
     }
 
     fun deleteAll(context: Context): Boolean = synchronized(ioLock) {
@@ -552,6 +904,155 @@ object LanguageArchiveStore {
             inputMode = json.optString("input_mode", ""),
             affectedChars = affected,
             isClearAll = json.optBoolean("is_clear_all", false),
+        )
+    }
+
+    internal fun encodeCheckpointJson(cp: LanguageArchiveCheckpoint): JSONObject = JSONObject().apply {
+        put("schema_version", cp.schemaVersion)
+        put("archive_generation_id", cp.archiveGenerationId)
+        put("last_durable_sequence", cp.lastDurableSequence)
+        put("last_processed_event_id", cp.lastProcessedEventId)
+        put("log_byte_offset", cp.logByteOffset)
+        put("total_event_count", cp.totalEventCount)
+        put("total_commit_count", cp.totalCommitCount)
+        put("total_char_count", cp.totalCharCount)
+        put("session_count", cp.sessionCount)
+        put("latest_event_timestamp_ms", cp.latestEventTimestampMs)
+        if (cp.latestRecordedDate != null) put("latest_recorded_date", cp.latestRecordedDate)
+        put("incomplete_reconstruction_count", cp.incompleteReconstructionCount)
+        put("checkpoint_timestamp_ms", cp.checkpointTimestampMs)
+        put("active_editor_token", cp.activeEditorToken)
+        put("active_last_timestamp_ms", cp.activeLastTimestampMs)
+        put("stats", JSONObject().apply {
+            put("total_events", cp.stats.totalEvents)
+            put("total_sessions", cp.stats.totalSessions)
+            put("total_chars", cp.stats.totalChars)
+            put("chinese_chars", cp.stats.chineseChars)
+            put("english_words", cp.stats.englishWords)
+            put("chinese_proportion", cp.stats.chineseProportion)
+            put("english_proportion", cp.stats.englishProportion)
+            put("recording_days", cp.stats.recordingDays)
+            put("incomplete_sessions", cp.stats.incompleteSessions)
+            put("edited_sessions", cp.stats.editedSessions)
+            put("storage_bytes", cp.stats.storageBytes)
+            put("dropped_events", cp.stats.droppedEvents)
+            put("corrupted_frames_skipped", cp.stats.corruptedFramesSkipped)
+            if (cp.stats.firstRecordedDate != null) put("first_recorded_date", cp.stats.firstRecordedDate)
+            if (cp.stats.lastRecordedDate != null) put("last_recorded_date", cp.stats.lastRecordedDate)
+        })
+        put("available_dates", JSONArray().apply { cp.availableDates.forEach { put(it) } })
+        put("active_session_records", JSONArray().apply {
+            cp.activeSessionRecords.forEach { put(encodeRecordJson(it)) }
+        })
+        put("session_index", JSONArray().apply {
+            cp.sessionIndex.forEach { s ->
+                put(JSONObject().apply {
+                    put("session_id", s.sessionId)
+                    put("local_date", s.localDate)
+                    put("start_minute_iso", s.startMinuteIso)
+                    put("end_minute_iso", s.endMinuteIso)
+                    put("first_sequence", s.firstSequence)
+                    put("last_sequence", s.lastSequence)
+                    put("commit_count", s.commitCount)
+                    put("delete_count", s.deleteCount)
+                    put("cursor_move_count", s.cursorMoveCount)
+                    put("char_count", s.charCount)
+                    put("chinese_char_count", s.chineseCharCount)
+                    put("english_word_count", s.englishWordCount)
+                    put("reconstruction_status", s.reconstructionStatus.name)
+                    put("length_bucket", s.lengthBucket.name)
+                    put("language_profile", s.languageProfile.name)
+                    put("technical_signal", s.technicalSignal)
+                })
+            }
+        })
+    }
+
+    internal fun decodeCheckpointJson(json: JSONObject): LanguageArchiveCheckpoint? {
+        val schemaVersion = json.optInt("schema_version", -1)
+        if (schemaVersion <= 0) return null
+        val statsObj = json.optJSONObject("stats") ?: JSONObject()
+        val stats = LanguageArchiveStats(
+            totalEvents = statsObj.optInt("total_events", 0),
+            totalSessions = statsObj.optInt("total_sessions", 0),
+            totalChars = statsObj.optInt("total_chars", 0),
+            chineseChars = statsObj.optInt("chinese_chars", 0),
+            englishWords = statsObj.optInt("english_words", 0),
+            chineseProportion = statsObj.optDouble("chinese_proportion", 0.0),
+            englishProportion = statsObj.optDouble("english_proportion", 0.0),
+            recordingDays = statsObj.optInt("recording_days", 0),
+            incompleteSessions = statsObj.optInt("incomplete_sessions", 0),
+            editedSessions = statsObj.optInt("edited_sessions", 0),
+            storageBytes = statsObj.optLong("storage_bytes", 0L),
+            droppedEvents = statsObj.optLong("dropped_events", 0L),
+            corruptedFramesSkipped = statsObj.optLong("corrupted_frames_skipped", 0L),
+            firstRecordedDate = statsObj.optString("first_recorded_date", "").ifEmpty { null },
+            lastRecordedDate = statsObj.optString("last_recorded_date", "").ifEmpty { null },
+        )
+        val datesArr = json.optJSONArray("available_dates") ?: JSONArray()
+        val dates = ArrayList<String>(datesArr.length())
+        for (i in 0 until datesArr.length()) {
+            datesArr.optString(i).takeIf { it.isNotEmpty() }?.let { dates += it }
+        }
+        val activeArr = json.optJSONArray("active_session_records") ?: JSONArray()
+        val activeRecs = ArrayList<LanguageArchiveLogRecord>(activeArr.length())
+        for (i in 0 until activeArr.length()) {
+            val obj = activeArr.optJSONObject(i) ?: continue
+            decodeRecordJson(obj)?.let { activeRecs += it }
+        }
+        val idxArr = json.optJSONArray("session_index") ?: JSONArray()
+        val indexEntries = ArrayList<LanguageSessionIndexEntry>(idxArr.length())
+        for (i in 0 until idxArr.length()) {
+            val o = idxArr.optJSONObject(i) ?: continue
+            val sid = o.optString("session_id").ifEmpty { return null }
+            val recon = runCatching {
+                SessionReconstructionStatus.valueOf(o.optString("reconstruction_status"))
+            }.getOrNull() ?: return null
+            val lenBucket = runCatching {
+                SessionLengthBucket.valueOf(o.optString("length_bucket"))
+            }.getOrDefault(SessionLengthBucket.SHORT)
+            val langProf = runCatching {
+                SessionLanguageProfile.valueOf(o.optString("language_profile"))
+            }.getOrDefault(SessionLanguageProfile.OTHER)
+            indexEntries += LanguageSessionIndexEntry(
+                sessionId = sid,
+                localDate = o.optString("local_date", ""),
+                startMinuteIso = o.optString("start_minute_iso", ""),
+                endMinuteIso = o.optString("end_minute_iso", ""),
+                firstSequence = o.optLong("first_sequence", 0L),
+                lastSequence = o.optLong("last_sequence", 0L),
+                commitCount = o.optInt("commit_count", 0),
+                deleteCount = o.optInt("delete_count", 0),
+                cursorMoveCount = o.optInt("cursor_move_count", 0),
+                charCount = o.optInt("char_count", 0),
+                chineseCharCount = o.optInt("chinese_char_count", 0),
+                englishWordCount = o.optInt("english_word_count", 0),
+                reconstructionStatus = recon,
+                lengthBucket = lenBucket,
+                languageProfile = langProf,
+                technicalSignal = o.optBoolean("technical_signal", false),
+            )
+        }
+        return LanguageArchiveCheckpoint(
+            schemaVersion = schemaVersion,
+            archiveGenerationId = json.optString("archive_generation_id", ""),
+            lastDurableSequence = json.optLong("last_durable_sequence", 0L),
+            lastProcessedEventId = json.optString("last_processed_event_id", ""),
+            logByteOffset = json.optLong("log_byte_offset", 0L),
+            totalEventCount = json.optInt("total_event_count", 0),
+            totalCommitCount = json.optInt("total_commit_count", 0),
+            totalCharCount = json.optInt("total_char_count", 0),
+            sessionCount = json.optInt("session_count", 0),
+            latestEventTimestampMs = json.optLong("latest_event_timestamp_ms", 0L),
+            latestRecordedDate = json.optString("latest_recorded_date", "").ifEmpty { null },
+            incompleteReconstructionCount = json.optInt("incomplete_reconstruction_count", 0),
+            stats = stats,
+            availableDates = dates,
+            activeSessionRecords = activeRecs,
+            activeEditorToken = json.optString("active_editor_token", ""),
+            activeLastTimestampMs = json.optLong("active_last_timestamp_ms", Long.MIN_VALUE),
+            sessionIndex = indexEntries,
+            checkpointTimestampMs = json.optLong("checkpoint_timestamp_ms", 0L),
         )
     }
 }

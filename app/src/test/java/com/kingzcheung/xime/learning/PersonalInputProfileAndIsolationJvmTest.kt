@@ -122,8 +122,8 @@ class PersonalInputProfileAndIsolationJvmTest {
     fun `single app metadata and privacy exclusions and AES-GCM encrypted store work cleanly`() {
         val ctx = ApplicationProvider.getApplicationContext<Application>()
         assertEquals("com.volare.ime", BuildConfig.APPLICATION_ID)
-        assertEquals("2.2.0", BuildConfig.VERSION_NAME)
-        assertEquals(10611, BuildConfig.VERSION_CODE)
+        assertEquals("2.2.1", BuildConfig.VERSION_NAME)
+        assertEquals(10612, BuildConfig.VERSION_CODE)
         assertFalse(SpellingPatches.doublePinyinCorrection(ctx))
         assertEquals(PersonalizationMode.SHADOW_ONLY, PersonalizationMode.fromPref(null))
         assertEquals(XiaoheCorrectionEngine.CorrectionMode.SHADOW_ONLY, XiaoheCorrectionEngine.mode)

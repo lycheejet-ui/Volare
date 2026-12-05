@@ -1,8 +1,11 @@
 package com.kingzcheung.xime.archive
 
+import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.BufferedWriter
 import java.io.OutputStream
+import java.io.OutputStreamWriter
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -57,6 +60,392 @@ object LanguageArchiveExporter {
             estimatedBytes = estimatedBytes,
             recommendedChunkedZip = recommendZip,
         )
+    }
+
+    fun previewExportFromIndex(
+        sessionIndex: List<LanguageSessionIndexEntry>,
+        filter: ArchiveExportFilter,
+        maxPartBytes: Long = DEFAULT_MAX_PART_BYTES,
+        maxPartEvents: Int = DEFAULT_MAX_PART_EVENTS,
+    ): ArchiveExportPreview {
+        val filtered = sessionIndex.filter { s ->
+            val inStart = filter.startDate.isNullOrBlank() || s.localDate >= filter.startDate
+            val inEnd = filter.endDate.isNullOrBlank() || s.localDate <= filter.endDate
+            val inSel = filter.selectedSessionIds == null || s.sessionId in filter.selectedSessionIds
+            inStart && inEnd && inSel
+        }
+        val totalEvents = filtered.sumOf { it.commitCount }
+        val totalChars = filtered.sumOf { it.charCount }
+        val incomplete = filtered.count { it.reconstructionStatus != SessionReconstructionStatus.CONTIGUOUS }
+        val minDate = filtered.minOfOrNull { it.localDate }
+        val maxDate = filtered.maxOfOrNull { it.localDate }
+        val estimatedBytes = totalEvents.toLong() * 240L + totalChars.toLong() * 3L
+        val recommendZip = estimatedBytes > maxPartBytes || totalEvents > maxPartEvents
+        return ArchiveExportPreview(
+            eventCount = totalEvents,
+            sessionCount = filtered.size,
+            totalChars = totalChars,
+            incompleteSessionCount = incomplete,
+            minDate = minDate,
+            maxDate = maxDate,
+            estimatedBytes = estimatedBytes,
+            recommendedChunkedZip = recommendZip,
+        )
+    }
+
+    /**
+     * Bounded-memory streaming export directly from [LanguageArchiveStore.iterateEvents].
+     * Never calls `loadAll()` and never holds all decrypted events/sessions in memory.
+     */
+    fun exportStreamingFromStore(
+        context: Context,
+        filter: ArchiveExportFilter,
+        format: ArchiveExportFormat,
+        output: OutputStream,
+        appVersionName: String,
+        appVersionCode: Int,
+        exportDate: String = currentDateIso(),
+        maxPartBytes: Long = DEFAULT_MAX_PART_BYTES,
+        maxPartEvents: Int = DEFAULT_MAX_PART_EVENTS,
+        pageSize: Int = 200,
+    ): ArchiveExportManifest {
+        val dateStamp = exportDate.replace("-", "")
+        var totalEvents = 0
+        var totalSessions = 0
+        var totalChars = 0
+        var incompleteCount = 0
+        var minDate: String? = null
+        var maxDate: String? = null
+
+        fun recordSessionMetrics(s: LanguageSession) {
+            totalEvents += s.commitCount
+            totalSessions++
+            totalChars += s.charCount
+            if (s.reconstructionStatus != SessionReconstructionStatus.CONTIGUOUS) incompleteCount++
+            if (minDate == null || s.localDate < minDate!!) minDate = s.localDate
+            if (maxDate == null || s.localDate > maxDate!!) maxDate = s.localDate
+        }
+
+        return when (format) {
+            ArchiveExportFormat.JSONL -> {
+                var bytesWritten = 0L
+                val bw = BufferedWriter(OutputStreamWriter(output, Charsets.UTF_8))
+                streamFilteredSessions(context, filter, pageSize) { s ->
+                    recordSessionMetrics(s)
+                    for (ev in s.events) {
+                        val line = serializeEventJsonLine(ev) + "\n"
+                        bw.write(line)
+                        bytesWritten += line.toByteArray(Charsets.UTF_8).size.toLong()
+                    }
+                }
+                bw.flush()
+                output.flush()
+                ArchiveExportManifest(
+                    exportSchemaVersion = ArchiveSchema.CURRENT_VERSION,
+                    appVersionName = appVersionName,
+                    appVersionCode = appVersionCode,
+                    exportDate = exportDate,
+                    format = format,
+                    eventCount = totalEvents,
+                    sessionCount = totalSessions,
+                    totalChars = totalChars,
+                    dateRangeStart = minDate,
+                    dateRangeEnd = maxDate,
+                    incompleteReconstructionCount = incompleteCount,
+                    truncated = false,
+                    parts = listOf(
+                        ArchiveExportManifestPart(
+                            filename = "volare_language_archive_$dateStamp.jsonl",
+                            partIndex = 1,
+                            eventCount = totalEvents,
+                            sessionCount = totalSessions,
+                            charCount = totalChars,
+                            bytes = bytesWritten,
+                        ),
+                    ),
+                )
+            }
+            ArchiveExportFormat.MARKDOWN -> {
+                val bw = BufferedWriter(OutputStreamWriter(output, Charsets.UTF_8))
+                var bytesWritten = 0L
+                fun writeAndCount(str: String) {
+                    bw.write(str)
+                    bytesWritten += str.toByteArray(Charsets.UTF_8).size.toLong()
+                }
+                val header = buildString {
+                    appendLine("# Volare Personal Writing Corpus")
+                    appendLine("- Schema Version: ${ArchiveSchema.CURRENT_VERSION}")
+                    appendLine("- App Version: $appVersionName ($appVersionCode)")
+                    appendLine("- Export Date: $exportDate")
+                    appendLine()
+                    appendLine("> Note: Text reflects actual committed input fragments without automatic rewriting or host reading. Sessions marked EDITED or INCOMPLETE_RECONSTRUCTION involved backspace or cursor movement.")
+                    appendLine()
+                    appendLine("---")
+                    appendLine()
+                }
+                writeAndCount(header)
+                streamFilteredSessions(context, filter, pageSize) { s ->
+                    recordSessionMetrics(s)
+                    writeAndCount(formatSingleSessionMarkdown(s))
+                }
+                bw.flush()
+                output.flush()
+                ArchiveExportManifest(
+                    exportSchemaVersion = ArchiveSchema.CURRENT_VERSION,
+                    appVersionName = appVersionName,
+                    appVersionCode = appVersionCode,
+                    exportDate = exportDate,
+                    format = format,
+                    eventCount = totalEvents,
+                    sessionCount = totalSessions,
+                    totalChars = totalChars,
+                    dateRangeStart = minDate,
+                    dateRangeEnd = maxDate,
+                    incompleteReconstructionCount = incompleteCount,
+                    truncated = false,
+                    parts = listOf(
+                        ArchiveExportManifestPart(
+                            filename = "volare_personal_writing_corpus_$dateStamp.md",
+                            partIndex = 1,
+                            eventCount = totalEvents,
+                            sessionCount = totalSessions,
+                            charCount = totalChars,
+                            bytes = bytesWritten,
+                        ),
+                    ),
+                )
+            }
+            ArchiveExportFormat.ZIP_JSONL -> {
+                val parts = ArrayList<ArchiveExportManifestPart>()
+                ZipOutputStream(output).use { zos ->
+                    var partIndex = 1
+                    val partBuf = StringBuilder()
+                    var partBytes = 0L
+                    var partEventCount = 0
+                    val partSessionIds = LinkedHashSet<String>()
+                    var partCharCount = 0
+
+                    fun flushPart() {
+                        if (partEventCount == 0 && parts.isNotEmpty()) return
+                        val filename = String.format(Locale.US, "volare_language_archive_%s_part%03d.jsonl", dateStamp, partIndex)
+                        val data = partBuf.toString().toByteArray(Charsets.UTF_8)
+                        zos.putNextEntry(ZipEntry(filename))
+                        zos.write(data)
+                        zos.closeEntry()
+                        parts += ArchiveExportManifestPart(
+                            filename = filename,
+                            partIndex = partIndex,
+                            eventCount = partEventCount,
+                            sessionCount = partSessionIds.size,
+                            charCount = partCharCount,
+                            bytes = data.size.toLong(),
+                        )
+                        partIndex++
+                        partBuf.setLength(0)
+                        partBytes = 0L
+                        partEventCount = 0
+                        partSessionIds.clear()
+                        partCharCount = 0
+                    }
+
+                    streamFilteredSessions(context, filter, pageSize) { s ->
+                        recordSessionMetrics(s)
+                        for (ev in s.events) {
+                            val line = serializeEventJsonLine(ev) + "\n"
+                            val lineBytes = line.toByteArray(Charsets.UTF_8).size.toLong()
+                            if (partEventCount > 0 && (partBytes + lineBytes > maxPartBytes || partEventCount >= maxPartEvents)) {
+                                flushPart()
+                            }
+                            partBuf.append(line)
+                            partBytes += lineBytes
+                            partEventCount++
+                            partSessionIds += ev.sessionId
+                            partCharCount += ev.text.codePointCount(0, ev.text.length)
+                        }
+                    }
+                    if (partEventCount > 0 || parts.isEmpty()) flushPart()
+
+                    val manifest = ArchiveExportManifest(
+                        exportSchemaVersion = ArchiveSchema.CURRENT_VERSION,
+                        appVersionName = appVersionName,
+                        appVersionCode = appVersionCode,
+                        exportDate = exportDate,
+                        format = format,
+                        eventCount = totalEvents,
+                        sessionCount = totalSessions,
+                        totalChars = totalChars,
+                        dateRangeStart = minDate,
+                        dateRangeEnd = maxDate,
+                        incompleteReconstructionCount = incompleteCount,
+                        truncated = false,
+                        parts = parts,
+                    )
+                    zos.putNextEntry(ZipEntry("manifest.json"))
+                    zos.write(encodeManifestJson(manifest).toString(2).toByteArray(Charsets.UTF_8))
+                    zos.closeEntry()
+                    zos.flush()
+                    return manifest
+                }
+            }
+            ArchiveExportFormat.ZIP_MARKDOWN -> {
+                val parts = ArrayList<ArchiveExportManifestPart>()
+                ZipOutputStream(output).use { zos ->
+                    var partIndex = 1
+                    val currentGroup = ArrayList<LanguageSession>()
+                    var groupEvents = 0
+                    var approxBytes = 0L
+
+                    fun flushPart() {
+                        if (currentGroup.isEmpty() && parts.isNotEmpty()) return
+                        val filename = String.format(Locale.US, "volare_personal_writing_corpus_%s_part%03d.md", dateStamp, partIndex)
+                        val md = formatMarkdownCorpus(
+                            sessions = currentGroup,
+                            appVersionName = appVersionName,
+                            appVersionCode = appVersionCode,
+                            exportDate = exportDate,
+                            partLabel = "part$partIndex",
+                        )
+                        val data = md.toByteArray(Charsets.UTF_8)
+                        zos.putNextEntry(ZipEntry(filename))
+                        zos.write(data)
+                        zos.closeEntry()
+                        parts += ArchiveExportManifestPart(
+                            filename = filename,
+                            partIndex = partIndex,
+                            eventCount = currentGroup.sumOf { it.commitCount },
+                            sessionCount = currentGroup.size,
+                            charCount = currentGroup.sumOf { it.charCount },
+                            bytes = data.size.toLong(),
+                        )
+                        partIndex++
+                        currentGroup.clear()
+                        groupEvents = 0
+                        approxBytes = 0L
+                    }
+
+                    streamFilteredSessions(context, filter, pageSize) { s ->
+                        recordSessionMetrics(s)
+                        val est = s.reconstructedText.toByteArray(Charsets.UTF_8).size.toLong() + s.events.size * 120L + 256L
+                        if (currentGroup.isNotEmpty() && (approxBytes + est > maxPartBytes || groupEvents + s.commitCount > maxPartEvents)) {
+                            flushPart()
+                        }
+                        currentGroup += s
+                        groupEvents += s.commitCount
+                        approxBytes += est
+                    }
+                    if (currentGroup.isNotEmpty() || parts.isEmpty()) flushPart()
+
+                    val manifest = ArchiveExportManifest(
+                        exportSchemaVersion = ArchiveSchema.CURRENT_VERSION,
+                        appVersionName = appVersionName,
+                        appVersionCode = appVersionCode,
+                        exportDate = exportDate,
+                        format = format,
+                        eventCount = totalEvents,
+                        sessionCount = totalSessions,
+                        totalChars = totalChars,
+                        dateRangeStart = minDate,
+                        dateRangeEnd = maxDate,
+                        incompleteReconstructionCount = incompleteCount,
+                        truncated = false,
+                        parts = parts,
+                    )
+                    zos.putNextEntry(ZipEntry("manifest.json"))
+                    zos.write(encodeManifestJson(manifest).toString(2).toByteArray(Charsets.UTF_8))
+                    zos.closeEntry()
+                    zos.flush()
+                    return manifest
+                }
+            }
+        }
+    }
+
+    private fun streamFilteredSessions(
+        context: Context,
+        filter: ArchiveExportFilter,
+        pageSize: Int,
+        onSession: (LanguageSession) -> Unit,
+    ) {
+        val active = ArrayList<LanguageArchiveLogRecord>()
+        var currentSessionIdx = 0
+        var activeEditorToken = ""
+        var lastTimestampMs = Long.MIN_VALUE
+
+        fun flushActive() {
+            if (active.none { it.kind == ArchiveRecordKind.COMMIT }) {
+                active.clear()
+                return
+            }
+            currentSessionIdx++
+            val sid = String.format(Locale.US, "session-%06d", currentSessionIdx)
+            val built = LanguageSessionAssembler.buildSingleSession(sid, active)
+            active.clear()
+            val inStart = filter.startDate.isNullOrBlank() || built.localDate >= filter.startDate
+            val inEnd = filter.endDate.isNullOrBlank() || built.localDate <= filter.endDate
+            val inSel = filter.selectedSessionIds == null || built.sessionId in filter.selectedSessionIds
+            if (inStart && inEnd && inSel) {
+                onSession(built)
+            }
+        }
+
+        val status = LanguageArchiveStore.iterateEvents(context, pageSize = pageSize) { page ->
+            for (rec in page.records) {
+                if (rec.kind == ArchiveRecordKind.SESSION_BOUNDARY) {
+                    flushActive()
+                    activeEditorToken = rec.editorSessionToken
+                    lastTimestampMs = rec.timestampMs
+                    continue
+                }
+                val editorChanged = active.isNotEmpty() &&
+                    rec.editorSessionToken.isNotEmpty() &&
+                    activeEditorToken.isNotEmpty() &&
+                    rec.editorSessionToken != activeEditorToken
+                val gapExceeded = active.isNotEmpty() &&
+                    lastTimestampMs != Long.MIN_VALUE &&
+                    (rec.timestampMs - lastTimestampMs) > LanguageSessionAssembler.DEFAULT_IDLE_GAP_MS
+                if (editorChanged || gapExceeded) {
+                    flushActive()
+                }
+                if (rec.editorSessionToken.isNotEmpty()) {
+                    activeEditorToken = rec.editorSessionToken
+                }
+                lastTimestampMs = rec.timestampMs
+                active += rec
+            }
+            true
+        }
+        if (status == ArchiveIntegrityStatus.KEY_INVALIDATED ||
+            status == ArchiveIntegrityStatus.KEY_UNAVAILABLE
+        ) {
+            throw IllegalStateException("Language archive decryption blocked: $status")
+        }
+        flushActive()
+    }
+
+    private fun formatSingleSessionMarkdown(s: LanguageSession): String = buildString {
+        val statusBadge = when (s.reconstructionStatus) {
+            SessionReconstructionStatus.CONTIGUOUS -> "CONTIGUOUS"
+            SessionReconstructionStatus.EDITED -> "EDITED (含退格修改，不保证与最终文档完全一致)"
+            SessionReconstructionStatus.INCOMPLETE_RECONSTRUCTION -> "INCOMPLETE_RECONSTRUCTION (含光标移动或大幅编辑，仅作片段参考)"
+        }
+        appendLine("## ${s.sessionId} | ${s.startMinuteIso} .. ${s.endMinuteIso}")
+        appendLine("- Status: `$statusBadge` | Language: `${s.languageProfile.name}` | Length: `${s.lengthBucket.name}` | Technical: `${s.technicalSignal}` | Commits: `${s.commitCount}` | Deletes: `${s.deleteCount}` | CursorMoves: `${s.cursorMoveCount}`")
+        appendLine()
+        appendLine(s.reconstructedText)
+        if (s.reconstructionStatus != SessionReconstructionStatus.CONTIGUOUS) {
+            appendLine()
+            appendLine("<details><summary>Original Commit Fragments (${s.events.size})</summary>")
+            appendLine()
+            for (ev in s.events) {
+                val escaped = ev.text.replace("\n", "\\n")
+                appendLine("- #${ev.sequence} `${ev.commitType.name}` (${ev.authorshipOrigin.name}): `$escaped`")
+            }
+            appendLine()
+            appendLine("</details>")
+        }
+        appendLine()
+        appendLine("---")
+        appendLine()
     }
 
     fun serializeEventJsonLine(event: LanguageCommitEvent): String {
