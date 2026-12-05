@@ -328,6 +328,7 @@ data class PersonalInputExportDocument(
     val app: RecordedAppMetadata,
     val recording_session: RecordedSessionMetadata,
     val profile_summary: PersonalInputExportProfileSummary,
+    val evaluation_summary: PersonalizationEvaluationSummary? = null,
     val events: List<PersonalInputEvent>,
 )
 

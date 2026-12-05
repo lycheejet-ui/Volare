@@ -957,6 +957,7 @@ object PersonalInputJsonExporter {
         exportedAtMs: Long = System.currentTimeMillis(),
         partIndex: Int = 1,
         totalParts: Int = 1,
+        evaluationSummary: PersonalizationEvaluationSummary? = null,
     ): PersonalInputExportDocument = PersonalInputExportDocument(
         schema_version = PERSONAL_INPUT_SCHEMA_VERSION,
         exported_at = formatIsoTimestamp(exportedAtMs),
@@ -968,6 +969,7 @@ object PersonalInputJsonExporter {
         ),
         recording_session = session,
         profile_summary = profile.toExportSummary(),
+        evaluation_summary = evaluationSummary,
         events = events,
     )
 

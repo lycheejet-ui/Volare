@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kingzcheung.xime.learning.EvaluationEvidenceStatus
 import com.kingzcheung.xime.learning.PersonalInputJsonExporter
 import com.kingzcheung.xime.learning.PersonalInputRecorder
 import com.kingzcheung.xime.learning.PersonalInputStoreStatus
@@ -427,6 +428,42 @@ fun PersonalInputLearningScreen(
                 LearningMetricRow(
                     "Base U5 vs 个性化 Shadow",
                     "评估 ${prof.base_vs_personalized_evaluated} 次 · 差异 ${prof.base_vs_personalized_diverged} 次",
+                )
+            }
+
+            // Card 3.5: Personalization Shadow Evaluation Consumer (observational aggregate only)
+            LearningCard(title = "个性化学习效果") {
+                val evalAll = summary.evaluationSummary.allTime
+                val maturity = summary.evaluationSummary.profileMaturity
+                val evalEvidenceLabel = when {
+                    summary.evaluationSummary.storeBlockedForIntegrity -> "存储已保护锁定（暂不统计）"
+                    evalAll.evidenceStatus == EvaluationEvidenceStatus.EMPTY -> "暂无评估数据"
+                    evalAll.evidenceStatus == EvaluationEvidenceStatus.INSUFFICIENT_DATA ->
+                        "数据不足（有效对比 ${evalAll.eligibleComparisonSampleCount} / ${com.kingzcheung.xime.learning.PersonalizationEvaluationClassifier.MIN_ELIGIBLE_COMPARISON_SAMPLES}）"
+                    else -> "证据充足（近7天 ${summary.evaluationSummary.last7Days.eligibleComparisonSampleCount} 条）"
+                }
+                LearningMetricRow(
+                    "当前学习与评估状态",
+                    "$evalEvidenceLabel · 成熟模式 ${maturity.patternsWithSufficientEvidenceCount}/${maturity.learnedInputPatternsCount}",
+                )
+                LearningMetricRow("有效对比评估数", evalAll.validPersonalizedEvalCount.toString())
+                LearningMetricRow("Base 与个性化建议一致", evalAll.baseAndPersonalizedAgreeCount.toString())
+                LearningMetricRow("个性化修改建议次数", evalAll.personalizedChangedSuggestionCount.toString())
+                LearningMetricRow("实际选词匹配 Base", evalAll.commitMatchesBaseCount.toString())
+                LearningMetricRow("实际选词匹配个性化", evalAll.commitMatchesPersonalizedCount.toString())
+                LearningMetricRow(
+                    "排除或未标注样本数",
+                    (evalAll.excludedPartialOrAmbiguousCount +
+                        evalAll.staleOrInvalidCorrelationCount +
+                        evalAll.insufficientProfileEvidenceCount +
+                        evalAll.unavailablePersonalizedCount).toString(),
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "以上数据反映算法建议与实际选词之间的关系。用户选择不等于真实意图，因此这些指标不代表算法准确率。",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    lineHeight = 16.sp,
                 )
             }
 

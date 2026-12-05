@@ -83,6 +83,7 @@ data class PersonalInputUiSummary(
     val persistenceFailureCount: Long = 0L,
     val lastPersistenceErrorKind: PersistenceErrorKind = PersistenceErrorKind.NONE,
     val durableOpSeq: Long = 0L,
+    val evaluationSummary: PersonalizationEvaluationSummary = PersonalizationEvaluationSummary(),
 )
 
 object PersonalInputPrivacyGate {
@@ -180,6 +181,7 @@ object PersonalInputRecorder {
 
     private val storedEvents = LinkedHashMap<String, PersonalInputEvent>()
     private val profileBuilder = PersonalInputProfileAnalyzer.IncrementalPersonalProfileBuilder()
+    private val evaluationConsumer = IncrementalPersonalizationEvaluator()
     private var correlationManager = PersonalInputCorrelationManager { clockMillisProvider() }
 
     @Volatile
@@ -624,6 +626,7 @@ object PersonalInputRecorder {
             currentProfile = PersonalInputProfile(resetGeneration = currentProfile.resetGeneration + 1L)
             storedEvents.clear()
             profileBuilder.reset(currentProfile.resetGeneration, 0L)
+            evaluationConsumer.reset()
             durableOpSeq = 0L
             uncheckpointedDurableOps = 0
             firstUncheckpointedAtMs = 0L
@@ -664,8 +667,14 @@ object PersonalInputRecorder {
             }
         }
         val eventsCopy: List<PersonalInputEvent>
+        val evalSummary: PersonalizationEvaluationSummary
         synchronized(stateLock) {
             eventsCopy = storedEvents.values.toList()
+            evalSummary = evaluationConsumer.snapshot(
+                nowMs = nowMs,
+                profile = currentProfile,
+                storeBlockedForIntegrity = storeIntegrityBlocked,
+            )
         }
         val profileSnapshot = currentProfile
         var fullCount = 0
@@ -738,6 +747,7 @@ object PersonalInputRecorder {
             persistenceFailureCount = persistenceFailureCounter.get(),
             lastPersistenceErrorKind = lastPersistenceErrorKind,
             durableOpSeq = durableOpSeq,
+            evaluationSummary = evalSummary,
         )
     }
 
@@ -765,10 +775,17 @@ object PersonalInputRecorder {
         val eventsCopy: List<PersonalInputEvent>
         val meta: RecordedSessionMetadata
         val prof: PersonalInputProfile
+        val nowMs = clockMillisProvider()
+        val evalSummary: PersonalizationEvaluationSummary
         synchronized(stateLock) {
             eventsCopy = storedEvents.values.toList()
             meta = currentSession
             prof = currentProfile
+            evalSummary = evaluationConsumer.snapshot(
+                nowMs = nowMs,
+                profile = prof,
+                storeBlockedForIntegrity = storeIntegrityBlocked,
+            )
         }
         return PersonalInputJsonExporter.buildExportDocument(
             appVersionName = BuildConfig.VERSION_NAME,
@@ -776,7 +793,8 @@ object PersonalInputRecorder {
             session = meta,
             profile = prof,
             events = eventsCopy,
-            exportedAtMs = clockMillisProvider(),
+            exportedAtMs = nowMs,
+            evaluationSummary = evalSummary,
         )
     }
 
@@ -825,6 +843,7 @@ object PersonalInputRecorder {
             initializing.set(false)
             storedEvents.clear()
             profileBuilder.reset(0L, 0L)
+            evaluationConsumer.reset()
             durableOpSeq = 0L
             uncheckpointedDurableOps = 0
             firstUncheckpointedAtMs = 0L
@@ -850,6 +869,7 @@ object PersonalInputRecorder {
             initializing.set(false)
             storedEvents.clear()
             profileBuilder.reset(0L, 0L)
+            evaluationConsumer.reset()
             durableOpSeq = 0L
             uncheckpointedDurableOps = 0
             firstUncheckpointedAtMs = 0L
@@ -952,6 +972,9 @@ object PersonalInputRecorder {
 
         if (!isBlocked) {
             profileBuilder.seedFromEvents(loadRes.events.values, resetGen, resetAfterMs)
+            evaluationConsumer.seedFromEvents(loadRes.events.values)
+        } else {
+            evaluationConsumer.reset()
         }
 
         val checkpointExact = !isBlocked &&
@@ -1108,12 +1131,15 @@ object PersonalInputRecorder {
                             val oldestKey = storedEvents.entries.firstOrNull()?.key ?: break
                             storedEvents.remove(oldestKey)
                             profileBuilder.removeEvent(oldestKey)
+                            evaluationConsumer.removeEvent(oldestKey)
                         }
                         profileBuilder.upsertEvent(ev)
+                        evaluationConsumer.upsertEvent(ev)
                     }
                     EventWriteOpType.DELETE -> {
                         storedEvents.remove(item.eventId)
                         profileBuilder.removeEvent(item.eventId)
+                        evaluationConsumer.removeEvent(item.eventId)
                     }
                 }
             }
@@ -1196,6 +1222,7 @@ object PersonalInputRecorder {
         )
         synchronized(stateLock) {
             profileBuilder.seedFromEvents(eventsCopy, resetGen, resetAfterMs)
+            evaluationConsumer.seedFromEvents(eventsCopy)
             durableOpSeq = eventsCopy.size.toLong()
             currentProfile = rebuilt
             uncheckpointedDurableOps = 1
