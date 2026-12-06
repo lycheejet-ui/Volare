@@ -7,6 +7,15 @@
 -keep class com.kingzcheung.xime.rime.** { *; }
 -keep class com.kingzcheung.xime.**Jni** { *; }
 
+# Keep kotlinx.serialization models & generated serializers for personalization/archive/touch/ai
+-keep @kotlinx.serialization.Serializable class com.kingzcheung.xime.** { *; }
+-keepclassmembers class com.kingzcheung.xime.** {
+    *** Companion;
+}
+-keepclasseswithmembers class com.kingzcheung.xime.**$Companion {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+
 -keepattributes SourceFile,LineNumberTable
 
 -dontwarn javax.script.**

@@ -9,7 +9,7 @@ val chineseArchiveSha = "85c66668255de755b51d3513ecdc612eada0e0b8d4ea27716a04625
 val chineseRoot = layout.buildDirectory.dir("generated/chinese-assets/rime_ice")
 val chineseTopFiles = setOf("LICENSE", "README.md", "rime_ice.schema.yaml", "rime_ice.dict.yaml",
     "double_pinyin_flypy.schema.yaml", "melt_eng.schema.yaml", "melt_eng.dict.yaml",
-    "radical_pinyin.schema.yaml", "radical_pinyin.dict.yaml", "symbols_v.yaml", "symbols_caps_v.yaml")
+    "symbols_v.yaml", "symbols_caps_v.yaml")
 fun chineseSha(file: File): String {
     val md = MessageDigest.getInstance("SHA-256")
     file.inputStream().use { input ->
@@ -409,8 +409,11 @@ val prepareChineseDictionaries by tasks.registering {
         singleSyllable.copyTo(File(root, "lua/cyime_single_syllable.lua"), overwrite = true)
         // 中英混输（nihaohello → 你好hello），Rime 选项 cyime_mixed_input 打开才出候选；设置默认关。
         mixedInput.copyTo(File(root, "lua/cyime_mixed_input.lua"), overwrite = true)
-        // 生僻字（瀺 chan…），Rime 选项 cyime_rare_chars 打开才出候选；设置默认关。表在下面生成。
-        rareChars.copyTo(File(root, "lua/cyime_rare_chars.lua"), overwrite = true)
+        // Volare 3.0 M3-B: 移除不再需要的长尾 Lua 管线（lunar / uuid / calc_translator / cyime_rare_chars）与拆字词典。
+        listOf(
+            "lua/lunar.lua", "lua/lunar.db", "lua/uuid.lua", "lua/calc_translator.lua",
+            "lua/cyime_rare_chars.lua", "radical_pinyin.schema.yaml", "radical_pinyin.dict.yaml",
+        ).forEach { File(root, it).delete() }
         // 打希腊字母名出希腊字母（xita → θ），Rime 选项 cyime_greek_letters 打开才插入；设置默认关。
         greekLetters.copyTo(File(root, "lua/cyime_greek_letters.lua"), overwrite = true)
         // 时间日期快捷码（sj rq xq dt nl）不再占满第一屏：第一个格式第 2 位，其余在后面 3 个词之后，简拼词照常出。
@@ -784,11 +787,18 @@ val prepareChineseDictionaries by tasks.registering {
             // 2026-11-17 host engine, exact instruction counts over 546 keys: 4.8% of a key; the Lua heap goes from
             // 0.78 to 0.98 MB, the process +0.4 MB (median), the candidates are the same on every key.
             .also { check(it.contains("\n    - lua_translator@*force_gc")) { "Upstream rime_ice translator list changed" } }
-            .lineSequence().filterNot { it.contains("- lua_filter@*long_word_filter") || it.contains("- lua_translator@*force_gc") }
+            .lineSequence().filterNot {
+                it.contains("- lua_filter@*long_word_filter") ||
+                    it.contains("- lua_translator@*force_gc") ||
+                    it.contains("- lua_translator@*lunar") ||
+                    it.contains("- lua_translator@*uuid") ||
+                    it.contains("- lua_translator@*calc_translator") ||
+                    it.contains("- lua_translator@*cyime_rare_chars") ||
+                    it.contains("radical_lookup")
+            }
             .flatMap { if (it.contains("- lua_filter@*autocap_filter")) sequenceOf(it, "    - lua_filter@*cyime_shortcut_order", "    - lua_filter@*cyime_acronym_filter",
                 "    - lua_filter@*cyime_single_syllable", "    - lua_filter@*cyime_en_memory")
-                else if (it == "    - script_translator") sequenceOf(it, "    - lua_translator@*cyime_mixed_input",
-                    "    - lua_translator@*cyime_rare_chars") else sequenceOf(it) }
+                else if (it == "    - script_translator") sequenceOf(it, "    - lua_translator@*cyime_mixed_input") else sequenceOf(it) }
             .joinToString("\n")
             .replace("  filters:\n", "  filters:\n    - cyime_candidate_policy\n")
             // ü typed as u (nusheng 女生, luxing 旅行, meinu 美女): nü and lü also read nu and lu as a fuzzy spelling
@@ -906,7 +916,7 @@ val prepareChineseDictionaries by tasks.registering {
             // With CyLM started while Rime builds its sentence most keys find it done; a key waits at most 6 ms.
             "  budget_ms: 6\n"
         check(baseSchema.contains("cyime_neighbor_correction: true"))
-        check(baseSchema.contains("    - lua_translator@*cyime_mixed_input\n    - lua_translator@*cyime_rare_chars\n")) {
+        check(baseSchema.contains("    - lua_translator@*cyime_mixed_input\n")) {
             "Upstream rime_ice translator list changed"
         }
         // The 14-key and 注音 schemas (assets/rime_chinese) repeat these sentence rules; keep them the same list.
@@ -1027,7 +1037,7 @@ val prepareChineseDictionaries by tasks.registering {
             // through this scheme's preedit_format; DoublePinyinScheme copies both lines into every generated scheme.
             .let { schema ->
                 check(schema.split("    - script_translator\n").size == 2) { "Upstream double_pinyin_flypy translator list changed" }
-                schema.replace("    - script_translator\n", "    - script_translator\n    - lua_translator@*cyime_rare_chars\n") +
+                schema +
                     "\ncyime_rare_double_pinyin: true\n" +
                     "\nt9:\n  sentence_rescore: true\n  rescore_keys_per_syllable: 2\n  ngram_model: t9_ngram\n" +
                     "  ngram_sentence_start: false\n  rescore_rime_weight: 0\n"

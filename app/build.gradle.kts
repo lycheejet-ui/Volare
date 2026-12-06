@@ -219,6 +219,9 @@ android {
         "CyimeTWPhrases.ocd2", "CyimeSurnames.txt", "CyimeUserKeep.txt",
         "cyime_s2tw.json", "cyime_s2tw_user.json", "cyime_t2s.json",
         "s2hk.json", "s2t.json", "s2tw.json",
+        "cyime_rare.txt", "cyime_rare_readings.txt", "cyime_rare_chars.lua",
+        "lunar.lua", "lunar.db", "uuid.lua", "calc_translator.lua",
+        "radical_pinyin.dict.yaml", "radical_pinyin.schema.yaml",
         "*.command",
     ).forEach { androidResources.ignoreAssetsPatterns.add(it) }
     packaging.jniLibs.excludes.add("**/libopencv_java4.so")
@@ -354,6 +357,9 @@ dependencies {
 
     // GMS SMS User Consent API (one-tap OTP extraction without READ_SMS/RECEIVE_SMS)
     implementation("com.google.android.gms:play-services-auth-api-phone:18.1.0")
+
+    // Baseline Profile installer for faster cold start & 26-key Compose hot path AOT
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 

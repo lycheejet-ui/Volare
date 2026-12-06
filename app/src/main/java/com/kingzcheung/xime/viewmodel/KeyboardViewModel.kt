@@ -42,6 +42,7 @@ data class SchemaSwitchUiState(
     val currentIndex: Int = 0,
 )
 
+@androidx.compose.runtime.Immutable
 data class KeyboardUiState(
     val rejectedCommitText: String? = null,
     val isAsciiMode: Boolean = false,

@@ -79,6 +79,15 @@ val prepareRimeManifest by tasks.registering {
             "s2hk.json",
             "s2t.json",
             "s2tw.json",
+            "cyime_rare.txt",
+            "cyime_rare_readings.txt",
+            "cyime_rare_chars.lua",
+            "lunar.lua",
+            "lunar.db",
+            "uuid.lua",
+            "calc_translator.lua",
+            "radical_pinyin.dict.yaml",
+            "radical_pinyin.schema.yaml",
         )
         for ((assetRoot, root) in roots) root.walkTopDown().filter { it.isFile }.forEach { source ->
             val relative = source.relativeTo(root).invariantSeparatorsPath

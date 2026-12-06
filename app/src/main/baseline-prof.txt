@@ -1,0 +1,14 @@
+# Volare 3.0 Baseline Profile (AOT hot-path hints for cold start & 26-key typing)
+HSPLcom/kingzcheung/xime/XimeApplication;->**(**)**
+HSPLcom/kingzcheung/xime/service/XimeInputMethodService;->**(**)**
+HSPLcom/kingzcheung/xime/service/ImeKeyRouter;->**(**)**
+HSPLcom/kingzcheung/xime/service/ImeSessionController;->**(**)**
+HSPLcom/kingzcheung/xime/service/CandidateTransformCoordinator;->**(**)**
+HSPLcom/kingzcheung/xime/rime/RimeEngine;->**(**)**
+HSPLcom/kingzcheung/xime/rime/RimeBridge;->**(**)**
+HSPLcom/kingzcheung/xime/viewmodel/KeyboardViewModel;->**(**)**
+HSPLcom/kingzcheung/xime/ui/keyboard/KeyboardViewKt;->**(**)**
+HSPLcom/kingzcheung/xime/ui/keyboard/KeyboardLayoutKt;->**(**)**
+HSPLcom/kingzcheung/xime/ui/keyboard/KeyButtonKt;->**(**)**
+HSPLcom/kingzcheung/xime/ui/keyboard/CandidateBarKt;->**(**)**
+HSPLcom/kingzcheung/xime/personalization/PersonalizationController;->**(**)**

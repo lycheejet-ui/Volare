@@ -293,7 +293,16 @@
   - 模拟器（`emulator-5554`）：安装并启动 `IconOriginal` 通过，`logcat` 零 `VerifyError` / `FileNotFoundException` / `FATAL EXCEPTION`。
   - 真机（vivo Android 16）：`UNKNOWN`（留待 M3-B 后统一真机验证）。
 
-### M3-A（已完成，待提交）
+### M3-A（已完成，commit `bd8aedd`）
 - **持续本地记录与统一 V3 迁移**：移除 `PersonalInputRecorder` 7 天自动过期与进程重启自动暂停；在 `PersonalizationController.initialize()` 中新增 `KEY_PERSONALIZATION_V3_MIGRATION_VERSION = 1` 一次性迁移，协调 `PersonalInputRecorder.migrateToV3DefaultActive()` 与 `LanguageArchiveRecorder.migrateToV3DefaultActive()`（全新安装与旧版 `ACTIVE`/`EXPIRED`/重启自动暂停迁移为持续记录，显式 `STOPPED` 与手动 `PAUSED` 严格保留）；更新 `PersonalInputLearningScreen.kt`、`AGENTS.md` 与 `VOLARE_PERSONAL_INTELLIGENCE_SPEC.md`。
 - **验证**：`personalization.*`（含新增 `VolareM3PersonalizationMigrationTest`）、`PersonalInputCaptureAndCorrelationJvmTest`、`archive.*` 共 24 个 JVM 单测全部通过（0 失败）。
+
+### M3-B（已完成，待提交；M4 前暂停）
+- **Rime 构建期裁剪（零修改受保护子模块）**：在 `app/build-logic/tasks-chinese.gradle.kts` 移除 `cyime_rare_chars`、`lunar`（含 `lunar.db`）、`uuid`、`calc_translator`、`radical_pinyin`，并同步写入 `app/build.gradle.kts`（`ignoreAssetsPatterns`）与 `app/build-logic/tasks-rime-manifest.gradle.kts`（`ignoredBasenames`）；`:app:prepareChineseDictionaries :app:prepareRimeManifest` 验证通过，4 个受保护子模块零改动。
+- **26 键热路径与 R8 / Baseline Profile**：为 `KeyboardUiState` 补充 `@Immutable` 稳定性注解；引入 `androidx.profileinstaller:1.4.1` 与 `app/src/main/baseline-prof.txt`；在 `app/proguard-rules.pro` 补齐 `kotlinx.serialization` 保留规则。
+- **产物与验证**：
+  - Debug & AndroidTest：`:app:compileDebugAndroidTestKotlin :app:assembleDebug` 通过（`Volare-2.2.2-debug-arm64-v8a.apk`，57 MB，20 DEX）。
+  - Release（R8，`-PallowDebugSignedRelease=true`）：`:app:assembleRelease` 通过（`Volare-2.2.2-arm64-v8a.apk`，**30 MB**，**1 DEX**，已打包 `assets/dexopt/baseline.prof` 13,177 B + `baseline.profm` 1,552 B）。
+  - 模拟器（`emulator-5554`）：`v2.2.2` Debug APK 覆盖升级至 M3-B Release（Debug-signed）APK 安装并启动 `IconOriginal` 通过，`logcat` 零崩溃异常。
+  - 真机（vivo Android 16）：全部真机性能与手感指标为 `UNKNOWN`（按计划在 M4 前暂停，保持 `versionName = "2.2.2"` / `versionCode = 10613`，等待用户用 `app/build/outputs/apk/release/Volare-2.2.2-arm64-v8a.apk` 真机覆盖安装验收后再推进 M4 封版 `3.0.0`）。
 
