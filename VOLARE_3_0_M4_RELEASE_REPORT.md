@@ -1,10 +1,11 @@
 # Volare 3.0 — M4 Release Candidate & Device Verification Report
 
-> **最终验收结论：`VOLARE 3.0 BLOCKED`**
+> **最终验收结论：`VOLARE 3.0 PARTIALLY COMPLETE — PHYSICAL DEVICE VERIFICATION PENDING`**
+> （`Volare 3.0 部分完成——等待真机验证`）
 >
-> **阻塞原因（严格依据 M4 §14 标准）**：
-> 1. **正式 Release 签名缺失（P0）**：本机无 `app/keystore.properties`，当前 RC APK 经由 `-PallowDebugSignedRelease=true` 使用 Android Debug 密钥签名（与归档 `Volare-2.2.2-debug-arm64-v8a.apk` 证书一致，可直接覆盖测试，但**不是**正式发布密钥，且未开启 v1 JAR 签名）。
-> 2. **vivo Android 16 真机验证未执行（P0）**：当前 `adb devices` 仅连接模拟器 `emulator-5554`，未连接物理 vivo Android 16 设备，所有真机输入手感与真机延迟指标均为 `UNKNOWN / BLOCKED`。
+> **状态说明**：
+> 1. **签名策略已确认（非阻断）**：Volare 为私人自用 Android APK（非公开商店发行），继续沿用与 `2.2.2` 一致的现有 Debug 签名身份（`CN=Android Debug`，v2 签名），已验证可直接 `adb install -r` 覆盖升级且无需卸载旧版。
+> 2. **唯一剩余项（`PENDING`）**：物理 vivo Android 16 真机验证尚未执行（当前 `adb devices` 仅连接 `emulator-5554`），真机输入手感、主观视觉与真机延迟指标保持 `PENDING / UNKNOWN`。
 
 ---
 
@@ -21,7 +22,7 @@
 | APK 大小 | `31,169,544` bytes（`29.73 MiB` / `30 MB`），`1` 个 DEX，`librime_jni.so` `7,895,592` bytes |
 | Baseline Profile | 已打包 `assets/dexopt/baseline.prof`（`13,176` B）+ `baseline.profm`（`1,552` B） |
 | SHA-256 | `b9308d1af8363c0ea66d2cd2df0aae5a0ae2f386a2032efd4d73bad30eb4e683` |
-| 签名状态 | **Debug-signed internal RC**（`CN=Android Debug`，SHA-256 `d14756d93580a4c2156e23473087f610ecb02aac41fb4d1ca08af3c621325a9d`，v2=`true`，v1=`false`；与归档 `v2.2.2` Debug APK 证书完全一致，可用于 `adb install -r` 覆盖升级；若在 vivo OriginOS 文件管理器直接点击安装可能需正式 v1+v2 keystore） |
+| 签名状态 | **私人自用固定签名身份（Debug Keystore，已确认）**：`CN=Android Debug`，SHA-256 `d14756d93580a4c2156e23473087f610ecb02aac41fb4d1ca08af3c621325a9d`，v2=`true`（Android 16 支持）；与归档 `v2.2.2` 证书完全一致，可直接 `adb install -r` 覆盖升级（若文件管理器安装遇限，直接用 ADB 覆盖安装，不更换签名身份） |
 
 ---
 
@@ -52,7 +53,7 @@
   - 全新安装 `3.0.0-rc.1`：`Success`，启动 `IconOriginal` 成功（`TotalTime: 1366 ms`），`logcat` **0 错误**。
   - IME 注册校验：`ime list -a` 确认 `com.volare.ime/com.kingzcheung.xime.service.XimeInputMethodService` 正常注册（`mShowInInputMethodPicker=true`、`mInlineSuggestionsEnabled=true`）。
 
-### 2. 物理真机验证（vivo Android 16）— `BLOCKED / PENDING`
+### 2. 物理真机验证（vivo Android 16）— `PENDING（待完成）`
 - **状态**：未连接 ADB（`adb devices` 仅见 `emulator-5554`），**未用模拟器结果冒充真机结果**。
 - **用户真机验证清单（请在 vivo Android 16 上执行）**：
   1. 使用 `adb install -r Volare-3.0.0-rc.1-arm64-v8a.apk` 覆盖现有 `v2.2.2`（切勿卸载，避免丢失原数据）。
@@ -97,8 +98,7 @@
 
 | 等级 | 问题 | 状态 | 说明 |
 |---|---|---|---|
-| **P0 (阻断)** | 缺少正式 Release keystore (`app/keystore.properties`) | 未解决 | 当前 RC APK 为 Debug-signed（v2 only，无 v1 JAR 签名）；需提供正式签名配置后重新签名构建正式版 |
-| **P0 (阻断)** | vivo Android 16 真机回归与性能实测未执行 | 待用户执行 | 真机未连接 ADB，需用户按 §C 清单实测 |
+| **PENDING** | vivo Android 16 真机回归与性能实测未执行 | 待完成（唯一剩余项） | 真机未连接 ADB，连接后按 §C 清单执行 `adb install -r` 覆盖升级并由用户实测 |
 | **P2 (既有)** | `VolareRemediationWiringTest.kt:165` 断言 `DeepSeekConfig.sendContextEnabled` 默认 `true` 失败 | 未改动（既有用例） | AI-1 已将默认改为 `false`，M4 遵守冻结边界未修改 `DeepSeekConfig` 或弱化测试 |
 | **P2 (说明)** | 当前保留 6 套扁平主题（含 `hhkb_classic` 与 `mint_green`） | 按既有设计保留 | 4 套核心主题（雾青、HHKB 静雪、灰樱、无刻）全部完整可用 |
 
@@ -119,7 +119,7 @@
 
 ## H. Remaining Risks & Final Verdict
 
-- **剩余风险**：
-  1. 尚未在物理 vivo Android 16 真机上实测按键延迟、Rime 实输选词、无刻主题视觉与通讯录/短信验证码端到端交互。
-  2. Debug 签名未开启 v1 JAR 签名，vivo OriginOS 本地文件管理器直接安装可能提示缺少开发者证书（使用 `adb install -r` 或正式 v1+v2 keystore 可避免）。
-- **最终结论**：**`VOLARE 3.0 BLOCKED`**（待补齐正式 Release 签名配置并完成 vivo Android 16 真机验收后，即可解除阻塞并封版 `3.0.0`）。
+- **剩余待验证项**：
+  1. 尚未在物理 vivo Android 16 真机上实测按键延迟、Rime 实输选词、无刻主题视觉、按键手感与通讯录/短信验证码端到端交互。
+  2. 如通过系统文件管理器侧载遇限，使用 `adb install -r` 覆盖安装即可（不更换现有签名身份）。
+- **最终结论**：**`VOLARE 3.0 PARTIALLY COMPLETE — PHYSICAL DEVICE VERIFICATION PENDING`**（`Volare 3.0 部分完成——等待真机验证`）。当前 RC 已可交付用户在物理 vivo Android 16 手机上覆盖安装试用。

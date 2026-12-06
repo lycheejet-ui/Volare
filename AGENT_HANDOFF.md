@@ -306,8 +306,9 @@
   - 模拟器（`emulator-5554`）：`v2.2.2` Debug APK 覆盖升级至 M3-B Release（Debug-signed）APK 安装并启动 `IconOriginal` 通过，`logcat` 零崩溃异常。
   - 真机（vivo Android 16）：全部真机性能与手感指标为 `UNKNOWN`（按计划在 M4 前暂停，保持 `versionName = "2.2.2"` / `versionCode = 10613`，等待用户用 `app/build/outputs/apk/release/Volare-2.2.2-arm64-v8a.apk` 真机覆盖安装验收后再推进 M4 封版 `3.0.0`）。
 
-### M4（RC 已构建，结论：`VOLARE 3.0 BLOCKED`）
+### M4（RC 已构建，结论：`VOLARE 3.0 PARTIALLY COMPLETE — PHYSICAL DEVICE VERIFICATION PENDING`）
 - **版本与产物**：`versionName = "3.0.0-rc.1"`、`versionCode = 10614`；RC APK 位于 `app/build/outputs/apk/release/Volare-3.0.0-rc.1-arm64-v8a.apk`（`31,169,544` bytes / `29.73 MiB`，`1` DEX，含 `assets/dexopt/baseline.prof`，SHA-256：`b9308d1af8363c0ea66d2cd2df0aae5a0ae2f386a2032efd4d73bad30eb4e683`）。
+- **签名策略（最终确认）**：Volare 为私人自用 APK，沿用与 `2.2.2` 一致的 Debug 签名身份（v2 签名），不新建 Release Keystore，不卸载旧应用，直接 `adb install -r` 覆盖升级。
 - **验收报告**：详见 `VOLARE_3_0_M4_RELEASE_REPORT.md`。
-- **阻断项**：① 本机无 `app/keystore.properties`（当前为 Debug-signed 内部 RC，可用于 `adb install -r` 覆盖现有 Debug `2.2.2`）；② vivo Android 16 真机未连接 ADB，真机实测与延迟指标待用户完成。
+- **唯一剩余项**：连接物理 vivo Android 16 真机执行覆盖升级、数据完整性检查与实机输入验收（`PENDING`）。
 
