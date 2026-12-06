@@ -209,4 +209,49 @@ class VolareCleanupAndPersonalizationTest {
         assertTrue(RecentUsageStore.get(context, RecentUsageStore.KEY_RECENT_SYMBOLS).isEmpty())
         assertEquals(0, AssociationManager.learningData(context).uniqueSequences)
     }
+
+    @Test
+    fun bundledRimeManifestExcludesAllIgnoredRimeAndOpenccAssets() {
+        val repoRoot = generateSequence(java.io.File(System.getProperty("user.dir") ?: ".")) { it.parentFile }
+            .firstOrNull { java.io.File(it, "app/build.gradle.kts").isFile }
+            ?: error("Cannot locate repo root from user.dir=${System.getProperty("user.dir")}")
+        val buildGradle = java.io.File(repoRoot, "app/build.gradle.kts").readText()
+        val manifestTask = java.io.File(repoRoot, "app/build-logic/tasks-rime-manifest.gradle.kts").readText()
+
+        val excludedInGradle = Regex("\"([^\"]+\\.(?:yaml|txt|ocd2|json|lua|vocab))\"")
+            .findAll(buildGradle)
+            .map { it.groupValues[1] }
+            .filter {
+                it in setOf(
+                    "cyime_aux_zrm.schema.yaml", "cyime_cangjie.schema.yaml", "cyime_quick.schema.yaml",
+                    "cyime_zhuyin.schema.yaml", "stroke.schema.yaml", "stroke_phrase.schema.yaml",
+                    "double_pinyin_flypy_14jian.schema.yaml", "cyime_k14_english.schema.yaml",
+                    "cyime_t9_english.schema.yaml", "cyime_digit_edit.schema.yaml", "cyime_digit_tap.schema.yaml",
+                    "STPhrases.ocd2", "STCharacters.ocd2", "TSCharacters.ocd2", "TSPhrases.ocd2",
+                    "STPhrases_GeneratedFromRegionalPhrases.ocd2", "CJK_Compatibility_Ideographs.ocd2",
+                    "HKVariants.ocd2", "HKVariantsPhrases.ocd2", "TWVariants.ocd2", "TWVariantsPhrases.ocd2",
+                    "CyimeTWPhrases.ocd2", "CyimeSurnames.txt", "CyimeUserKeep.txt",
+                    "cyime_s2tw.json", "cyime_s2tw_user.json", "cyime_t2s.json",
+                    "s2hk.json", "s2t.json", "s2tw.json",
+                )
+            }
+            .toSet()
+        assertEquals(30, excludedInGradle.size)
+        for (name in excludedInGradle) {
+            assertTrue(
+                "Missing $name in tasks-rime-manifest.gradle.kts ignoredBasenames",
+                manifestTask.contains("\"$name\""),
+            )
+        }
+        val generatedManifest = java.io.File(repoRoot, "app/build/generated/rime-manifest/rime-bundled-manifest.tsv")
+        if (generatedManifest.isFile) {
+            val manifestLines = generatedManifest.readLines()
+            for (name in excludedInGradle) {
+                assertFalse(
+                    "Generated rime-bundled-manifest.tsv must not contain excluded asset $name",
+                    manifestLines.any { line -> line.substringAfterLast('\t').substringAfterLast('/') == name },
+                )
+            }
+        }
+    }
 }

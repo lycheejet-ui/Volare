@@ -2233,95 +2233,26 @@ fun KeyboardView(
         // "正在加载词库" and a progress bar on every keyboard open. The plain panel still covers the
         // keys at once (input stays gated by InputReadiness); the words and bar follow only when
         // loading really takes a while, or right away for an error.
-        var deployNoticeVisible by remember { mutableStateOf(false) }
-        LaunchedEffect(state.isDeploying) {
-            deployNoticeVisible = false
-            if (state.isDeploying) {
-                kotlinx.coroutines.delay(DEPLOY_NOTICE_DELAY_MS)
-                deployNoticeVisible = true
-            }
-        }
-        if (state.isDeploying) {
-            val isError = state.deploymentMessage.contains("超时") || state.deploymentMessage.contains("失败")
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight()
-                    // 不透明的键盘底色：玻璃下面板几乎透明，挡不住下面的按键和文字。
-                    .background(keyboardBgColor.copy(alpha = 0.97f))
-                    .testTag("deploy-overlay")
-                    .clickable {},
-                contentAlignment = Alignment.Center
-            ) {
-                if (deployNoticeVisible || isError) Column(
-                    modifier = Modifier.padding(horizontal = 24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = "正在加载词库",
-                        color = keyTextColor,
-                        style = androidx.compose.material3.MaterialTheme.typography.titleMedium
-                    )
-                    if (!isError) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        androidx.compose.material3.LinearProgressIndicator(
-                            modifier = Modifier.width(180.dp).testTag("deploy-progress"),
-                            color = keyTextColor, trackColor = keyTextColor.copy(alpha = 0.18f))
-                        Spacer(modifier = Modifier.height(10.dp))
-                    }
-                    Text(
-                        text = state.deploymentMessage.ifEmpty { "正在初始化..." },
-                        color = keyTextColor.copy(alpha = 0.85f),
-                        textAlign = TextAlign.Center,
-                        style = androidx.compose.material3.MaterialTheme.typography.bodyMedium
-                    )
-                    if (isError) {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = "正在自动处理，未就绪前无法输入",
-                            color = keyTextColor.copy(alpha = 0.5f),
-                            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                            textAlign = TextAlign.Center
-                        )
-                    } else {
-                        Text(
-                            text = "首次使用或更新后需要一点时间，完成后自动恢复键盘；期间的按键不会补输入",
-                            color = keyTextColor.copy(alpha = 0.7f),
-                            textAlign = TextAlign.Center,
-                            style = androidx.compose.material3.MaterialTheme.typography.bodyMedium
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        TextButton(onClick = { callbacks.onSwitchKeyboard?.invoke() }) {
-                            Text("切换输入法", color = keyTextColor)
-                        }
-                        TextButton(onClick = { callbacks.onHideKeyboard?.invoke() }) {
-                            Text("收起", color = keyTextColor)
-                        }
-                    }
-                }
-            }
-        }
+        KeyboardDeployOverlay(
+            isDeploying = state.isDeploying,
+            deploymentMessage = state.deploymentMessage,
+            keyboardBgColor = keyboardBgColor,
+            keyTextColor = keyTextColor,
+            onSwitchKeyboard = callbacks.onSwitchKeyboard,
+            onHideKeyboard = callbacks.onHideKeyboard,
+        )
 
         // 长按候选忘掉学习记录：键盘视图内确认覆盖层（同窗口不夺焦点，
         // 避免焦点型弹窗导致 IME 被系统收起）；确认后按来源分发——
         // 候选栏走当前页索引，展开页走全局索引。
         deletePending?.let { pending ->
-            ForgetLearningConfirm(pending.word, pending.message, Modifier.matchParentSize(),
-                onCancel = { onHapticFeedback?.invoke(); deletePending = null },
-                onConfirm = { onHapticFeedback?.invoke(); deletePending = null; pending.onConfirm() },
-                pinned = pending.pin?.pinned,
-                onPin = { onHapticFeedback?.invoke(); deletePending = null; pending.pin?.apply?.invoke() },
-                pinnedPlace = pending.pin?.pinnedPlace ?: 0,
-                placeHere = pending.pin?.placeHere ?: 0,
-                onPinHere = { onHapticFeedback?.invoke(); deletePending = null; pending.pin?.applyHere?.invoke() },
-                parts = pending.parts?.words,
-                onPart = { part ->
-                    onHapticFeedback?.invoke(); deletePending = null
-                    pending.parts?.reselect?.invoke(part)
-                    // 重选这个词：收起展开页，候选栏就是这个词的其它写法。
-                    viewModel.setCandidatePageExpanded(false)
-                })
+            KeyboardDeletePendingOverlay(
+                pending = pending,
+                modifier = Modifier.matchParentSize(),
+                onHapticFeedback = onHapticFeedback,
+                onDismiss = { deletePending = null },
+                onCollapseCandidatePage = { viewModel.setCandidatePageExpanded(false) },
+            )
         }
 
         // A route change replaces only the panel content, never restarts the reveal host.
@@ -2662,6 +2593,116 @@ private fun KeyboardResizeControlsHost(
     ) {
         Box(Modifier.fillMaxSize()) { controls() }
     }
+}
+
+/** 词库加载与错误遮罩：从 KeyboardView 主体拆出，避免单个 Compose lambda 寄存器溢出引发 ART VerifyError。 */
+@Composable
+private fun KeyboardDeployOverlay(
+    isDeploying: Boolean,
+    deploymentMessage: String,
+    keyboardBgColor: Color,
+    keyTextColor: Color,
+    onSwitchKeyboard: (() -> Unit)?,
+    onHideKeyboard: (() -> Unit)?,
+) {
+    var deployNoticeVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(isDeploying) {
+        deployNoticeVisible = false
+        if (isDeploying) {
+            kotlinx.coroutines.delay(DEPLOY_NOTICE_DELAY_MS)
+            deployNoticeVisible = true
+        }
+    }
+    if (!isDeploying) return
+    val isError = deploymentMessage.contains("超时") || deploymentMessage.contains("失败")
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .fillMaxHeight()
+            // 不透明的键盘底色：玻璃下面板几乎透明，挡不住下面的按键和文字。
+            .background(keyboardBgColor.copy(alpha = 0.97f))
+            .testTag("deploy-overlay")
+            .clickable {},
+        contentAlignment = Alignment.Center
+    ) {
+        if (deployNoticeVisible || isError) Column(
+            modifier = Modifier.padding(horizontal = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = "正在加载词库",
+                color = keyTextColor,
+                style = androidx.compose.material3.MaterialTheme.typography.titleMedium
+            )
+            if (!isError) {
+                Spacer(modifier = Modifier.height(10.dp))
+                androidx.compose.material3.LinearProgressIndicator(
+                    modifier = Modifier.width(180.dp).testTag("deploy-progress"),
+                    color = keyTextColor, trackColor = keyTextColor.copy(alpha = 0.18f))
+                Spacer(modifier = Modifier.height(10.dp))
+            }
+            Text(
+                text = deploymentMessage.ifEmpty { "正在初始化..." },
+                color = keyTextColor.copy(alpha = 0.85f),
+                textAlign = TextAlign.Center,
+                style = androidx.compose.material3.MaterialTheme.typography.bodyMedium
+            )
+            if (isError) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "正在自动处理，未就绪前无法输入",
+                    color = keyTextColor.copy(alpha = 0.5f),
+                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                    textAlign = TextAlign.Center
+                )
+            } else {
+                Text(
+                    text = "首次使用或更新后需要一点时间，完成后自动恢复键盘；期间的按键不会补输入",
+                    color = keyTextColor.copy(alpha = 0.7f),
+                    textAlign = TextAlign.Center,
+                    style = androidx.compose.material3.MaterialTheme.typography.bodyMedium
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextButton(onClick = { onSwitchKeyboard?.invoke() }) {
+                    Text("切换输入法", color = keyTextColor)
+                }
+                TextButton(onClick = { onHideKeyboard?.invoke() }) {
+                    Text("收起", color = keyTextColor)
+                }
+            }
+        }
+    }
+}
+
+/** 长按候选确认覆盖层：独立 Composable 作用域，防止可空 Boolean 参数与外层 lambda 共用寄存器触发 ART VerifyError。 */
+@Composable
+private fun KeyboardDeletePendingOverlay(
+    pending: DeletePendingWord,
+    modifier: Modifier,
+    onHapticFeedback: (() -> Unit)?,
+    onDismiss: () -> Unit,
+    onCollapseCandidatePage: () -> Unit,
+) {
+    ForgetLearningConfirm(
+        word = pending.word,
+        message = pending.message,
+        modifier = modifier,
+        onCancel = { onHapticFeedback?.invoke(); onDismiss() },
+        onConfirm = { onHapticFeedback?.invoke(); onDismiss(); pending.onConfirm() },
+        pinned = pending.pin?.pinned,
+        onPin = { onHapticFeedback?.invoke(); onDismiss(); pending.pin?.apply?.invoke() },
+        pinnedPlace = pending.pin?.pinnedPlace ?: 0,
+        placeHere = pending.pin?.placeHere ?: 0,
+        onPinHere = { onHapticFeedback?.invoke(); onDismiss(); pending.pin?.applyHere?.invoke() },
+        parts = pending.parts?.words,
+        onPart = { part ->
+            onHapticFeedback?.invoke()
+            onDismiss()
+            pending.parts?.reselect?.invoke(part)
+            onCollapseCandidatePage()
+        },
+    )
 }
 
 /**

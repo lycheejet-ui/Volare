@@ -5,6 +5,17 @@
 
 ---
 
+## [2.2.2] — 修复键盘无法弹出 / 点击「显示键盘」闪退与内置资源清单同步（2026-12-06）
+
+### Fixed
+- **修复输入法键盘无法弹出与「显示键盘」直接 FC（`VerifyError`）**：
+  - [KeyboardView.kt](file:///Users/JethroLai/agy-test/vol%C4%81re/volare-dev/app/src/main/java/com/kingzcheung/xime/ui/keyboard/KeyboardView.kt) 主渲染 lambda 在高寄存器压力下与 D8 寄存器分配冲突，导致 `ForgetLearningConfirm` 的可空 `Boolean` 参数（`pinned`）被分配到 `Object` 类型寄存器并在 ART 类校验阶段抛出 `java.lang.VerifyError`。现将词库加载遮罩与长按候选确认覆盖层拆分为独立私有的 `@Composable` 函数 `KeyboardDeployOverlay` 与 `KeyboardDeletePendingOverlay`。
+- **修复全新安装/资源校验时内置 Rime 资源清单缺失导致 `FileNotFoundException`**：
+  - 将 `2.2.1` 中 [app/build.gradle.kts](file:///Users/JethroLai/agy-test/vol%C4%81re/volare-dev/app/build.gradle.kts) `androidResources.ignoreAssetsPatterns` 新增的 30 项停用方案与 OpenCC 文件同步排除出 [tasks-rime-manifest.gradle.kts](file:///Users/JethroLai/agy-test/vol%C4%81re/volare-dev/app/build-logic/tasks-rime-manifest.gradle.kts) `ignoredBasenames`，确保 `assets/rime-bundled-manifest.tsv` 与 APK 内真实资产 100% 一致，并在 [VolareCleanupAndPersonalizationTest.kt](file:///Users/JethroLai/agy-test/vol%C4%81re/volare-dev/app/src/test/java/com/kingzcheung/xime/personalization/VolareCleanupAndPersonalizationTest.kt) 增加回归校验。
+
+### Changed & Verified
+- 版本号由 `2.2.1`（`versionCode = 10612`）升级至 `2.2.2`（`versionCode = 10613`）。
+
 ## [2.2.1] — 输入系统收敛、多余选项清理与「个人化输入」统一（2026-12-06）
 
 ### Changed & Removed
