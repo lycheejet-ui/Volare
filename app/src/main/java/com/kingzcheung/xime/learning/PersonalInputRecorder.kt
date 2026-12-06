@@ -320,30 +320,51 @@ object PersonalInputRecorder {
     }
 
     fun isRecordingActive(): Boolean {
-        val session = currentSession
-        if (session.status != RecordingSessionStatus.ACTIVE) return false
-        val now = clockMillisProvider()
-        if (session.expires_at_ms > 0L && now >= session.expires_at_ms) {
-            transitionToExpired(now)
-            return false
-        }
-        return true
+        return currentSession.status == RecordingSessionStatus.ACTIVE
     }
 
-    private fun transitionToExpired(nowMs: Long) {
-        val updatedMeta: RecordedSessionMetadata
-        synchronized(stateLock) {
-            val cur = currentSession
-            if (cur.status != RecordingSessionStatus.ACTIVE) return
-            updatedMeta = cur.copy(
-                status = RecordingSessionStatus.EXPIRED,
-                ended_at_ms = cur.expires_at_ms.takeIf { it > 0L } ?: nowMs,
-            )
-            currentSession = updatedMeta
-            correlationManager.onCompositionResetOrEnded()
+    /**
+     * Volare 3.0 迁移：默认启用持续本地记录，同时严格保留用户显式 STOPPED 或手动 PAUSED 的退出选择。
+     * - 全新安装（null / OFF）-> 启动持续 ACTIVE 会话
+     * - 旧版 ACTIVE / EXPIRED / 进程重启自动 PAUSED -> 迁移为持续 ACTIVE（保留 session_id 与开始时间）
+     * - 旧版显式 STOPPED / 手动 PAUSED -> 原样保留
+     */
+    fun migrateToV3DefaultActive(context: Context): RecordedSessionMetadata {
+        val appCtx = context.applicationContext ?: context
+        val store = storeRef.get() ?: PersonalInputEventStore(PersonalInputEventStore.defaultDir(appCtx)).also { storeRef.compareAndSet(null, it) }
+        val loadedMeta = store.loadSessionMetadata()
+        val nowMs = clockMillisProvider()
+        val migrated = when {
+            loadedMeta == null || loadedMeta.status == RecordingSessionStatus.OFF -> {
+                RecordedSessionMetadata(
+                    session_id = "session-${UUID.randomUUID().toString().replace("-", "").take(12)}",
+                    status = RecordingSessionStatus.ACTIVE,
+                    session_day = 1,
+                    started_at = PersonalInputJsonExporter.formatIsoTimestamp(nowMs),
+                    started_at_ms = nowMs,
+                    expires_at_ms = 0L,
+                    ended_at_ms = 0L,
+                    paused_by_process_restart = false,
+                )
+            }
+            loadedMeta.status == RecordingSessionStatus.ACTIVE ||
+                loadedMeta.status == RecordingSessionStatus.EXPIRED ||
+                (loadedMeta.status == RecordingSessionStatus.PAUSED && loadedMeta.paused_by_process_restart) -> {
+                loadedMeta.copy(
+                    status = RecordingSessionStatus.ACTIVE,
+                    expires_at_ms = 0L,
+                    ended_at_ms = 0L,
+                    paused_by_process_restart = false,
+                )
+            }
+            else -> loadedMeta
         }
-        enqueueOp(WorkerOp.PersistSessionMeta(updatedMeta))
+        synchronized(stateLock) {
+            currentSession = migrated
+        }
+        store.saveSessionMetadata(migrated)
         uiStateVersion.update { it + 1L }
+        return migrated
     }
 
     fun startSevenDaySession(context: Context): RecordedSessionMetadata {
@@ -355,7 +376,7 @@ object PersonalInputRecorder {
             session_day = 1,
             started_at = PersonalInputJsonExporter.formatIsoTimestamp(nowMs),
             started_at_ms = nowMs,
-            expires_at_ms = nowMs + SEVEN_DAYS_MILLIS,
+            expires_at_ms = 0L,
             ended_at_ms = 0L,
             paused_by_process_restart = false,
         )
@@ -393,12 +414,10 @@ object PersonalInputRecorder {
         synchronized(stateLock) {
             val cur = currentSession
             updated = when {
-                cur.status == RecordingSessionStatus.PAUSED && cur.expires_at_ms > nowMs ->
-                    cur.copy(status = RecordingSessionStatus.ACTIVE, paused_by_process_restart = false)
                 cur.status == RecordingSessionStatus.PAUSED ->
                     cur.copy(
-                        status = RecordingSessionStatus.EXPIRED,
-                        ended_at_ms = cur.expires_at_ms,
+                        status = RecordingSessionStatus.ACTIVE,
+                        expires_at_ms = 0L,
                         paused_by_process_restart = false,
                     )
                 else -> cur
@@ -656,12 +675,7 @@ object PersonalInputRecorder {
         val nowMs = clockMillisProvider()
         val sessionSnapshot = currentSession.let { s ->
             if (s.status == RecordingSessionStatus.ACTIVE || s.status == RecordingSessionStatus.PAUSED) {
-                if (s.expires_at_ms in 1L..nowMs && s.status == RecordingSessionStatus.ACTIVE) {
-                    transitionToExpired(nowMs)
-                    currentSession
-                } else {
-                    s.copy(session_day = PersonalInputCorrelationManager.computeSessionDay(s, nowMs))
-                }
+                s.copy(session_day = PersonalInputCorrelationManager.computeSessionDay(s, nowMs))
             } else {
                 s
             }
@@ -946,22 +960,20 @@ object PersonalInputRecorder {
                 session_id = "",
                 status = RecordingSessionStatus.OFF,
             )
-            // §8.3: Never auto-restart active capture across process restart; pause safely or mark expired.
+            // Volare 3.0: 进程重启保持 ACTIVE 连续性，不再自动暂停或按 7 天过期。
             loadedMeta.status == RecordingSessionStatus.ACTIVE -> {
-                val nextStatus = if (loadedMeta.expires_at_ms > 0L && nowMs >= loadedMeta.expires_at_ms) {
-                    RecordingSessionStatus.EXPIRED
+                if (loadedMeta.expires_at_ms > 0L || loadedMeta.paused_by_process_restart) {
+                    val continuous = loadedMeta.copy(
+                        expires_at_ms = 0L,
+                        paused_by_process_restart = false,
+                    )
+                    if (!isBlocked) {
+                        store.saveSessionMetadata(continuous)
+                    }
+                    continuous
                 } else {
-                    RecordingSessionStatus.PAUSED
+                    loadedMeta
                 }
-                val paused = loadedMeta.copy(
-                    status = nextStatus,
-                    ended_at_ms = if (nextStatus == RecordingSessionStatus.EXPIRED) loadedMeta.expires_at_ms else loadedMeta.ended_at_ms,
-                    paused_by_process_restart = nextStatus == RecordingSessionStatus.PAUSED,
-                )
-                if (!isBlocked) {
-                    store.saveSessionMetadata(paused)
-                }
-                paused
             }
             else -> loadedMeta
         }

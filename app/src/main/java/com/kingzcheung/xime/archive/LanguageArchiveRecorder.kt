@@ -154,6 +154,40 @@ object LanguageArchiveRecorder {
         thread.start()
     }
 
+    /**
+     * Volare 3.0 迁移：全新安装或从未显式开启/停止过的默认 STOPPED 状态自动开启持续记录；
+     * 已显式停止（recordingStartedAtMs > 0L 且 STOPPED）或手动 PAUSED 的用户严格保留退出状态。
+     */
+    fun migrateToV3DefaultActive(context: Context): ArchiveRecordingState {
+        val app = context.applicationContext ?: context
+        val meta = LanguageArchiveStore.loadMeta(app)
+        return when {
+            meta.recordingState == ArchiveRecordingState.RECORDING -> {
+                recordingState = ArchiveRecordingState.RECORDING
+                ArchiveRecordingState.RECORDING
+            }
+            meta.recordingState == ArchiveRecordingState.PAUSED -> {
+                recordingState = ArchiveRecordingState.PAUSED
+                ArchiveRecordingState.PAUSED
+            }
+            meta.recordingState == ArchiveRecordingState.STOPPED && meta.recordingStartedAtMs > 0L -> {
+                recordingState = ArchiveRecordingState.STOPPED
+                ArchiveRecordingState.STOPPED
+            }
+            else -> {
+                val now = System.currentTimeMillis()
+                val updated = meta.copy(
+                    recordingState = ArchiveRecordingState.RECORDING,
+                    recordingStartedAtMs = if (meta.recordingStartedAtMs == 0L) now else meta.recordingStartedAtMs,
+                    recordingStartedDate = meta.recordingStartedDate ?: LanguageSessionAssembler.formatLocalDate(now),
+                )
+                LanguageArchiveStore.saveMeta(app, updated)
+                recordingState = ArchiveRecordingState.RECORDING
+                ArchiveRecordingState.RECORDING
+            }
+        }
+    }
+
     fun initializeAsync(context: Context) {
         val app = context.applicationContext ?: context
         appContextRef = app

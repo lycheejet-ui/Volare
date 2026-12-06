@@ -293,3 +293,7 @@
   - 模拟器（`emulator-5554`）：安装并启动 `IconOriginal` 通过，`logcat` 零 `VerifyError` / `FileNotFoundException` / `FATAL EXCEPTION`。
   - 真机（vivo Android 16）：`UNKNOWN`（留待 M3-B 后统一真机验证）。
 
+### M3-A（已完成，待提交）
+- **持续本地记录与统一 V3 迁移**：移除 `PersonalInputRecorder` 7 天自动过期与进程重启自动暂停；在 `PersonalizationController.initialize()` 中新增 `KEY_PERSONALIZATION_V3_MIGRATION_VERSION = 1` 一次性迁移，协调 `PersonalInputRecorder.migrateToV3DefaultActive()` 与 `LanguageArchiveRecorder.migrateToV3DefaultActive()`（全新安装与旧版 `ACTIVE`/`EXPIRED`/重启自动暂停迁移为持续记录，显式 `STOPPED` 与手动 `PAUSED` 严格保留）；更新 `PersonalInputLearningScreen.kt`、`AGENTS.md` 与 `VOLARE_PERSONAL_INTELLIGENCE_SPEC.md`。
+- **验证**：`personalization.*`（含新增 `VolareM3PersonalizationMigrationTest`）、`PersonalInputCaptureAndCorrelationJvmTest`、`archive.*` 共 24 个 JVM 单测全部通过（0 失败）。
+

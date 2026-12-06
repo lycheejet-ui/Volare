@@ -101,10 +101,10 @@ fun PersonalInputLearningScreen(
     if (showStartConsentDialog) {
         AlertDialog(
             onDismissRequest = { showStartConsentDialog = false },
-            title = { Text("开启 7 天个人输入学习") },
+            title = { Text("开启个人输入学习") },
             text = {
                 Text(
-                    "开启后将在未来 7 天内仅在本机记录符合条件的小鹤双拼输入、原始候选词顺序、U5 评估结论与您的实际上屏结果。" +
+                    "开启后将持续仅在本机记录符合条件的小鹤双拼输入、原始候选词顺序、U5 评估结论与您的实际上屏结果。" +
                         "数据以 Android Keystore AES-256-GCM 加密保存在应用私有目录，不会自动上传。" +
                         "当前版本中 U5 与本地偏好均保持 Shadow 对照模式，绝不改变候选顺序或自动上屏。",
                 )
@@ -114,7 +114,7 @@ fun PersonalInputLearningScreen(
                     onClick = {
                         showStartConsentDialog = false
                         PersonalInputRecorder.startSevenDaySession(context)
-                        statusMessage = "已开始 7 天个人输入学习记录（Shadow 对照模式）"
+                        statusMessage = "已开始个人输入学习记录（持续本地记录）"
                     },
                     modifier = Modifier.testTag("pil_confirm_start_button"),
                 ) {
@@ -309,24 +309,20 @@ fun PersonalInputLearningScreen(
                 }
             }
 
-            // Card 1: 7-day Recording Controls
-            LearningCard(title = "记录控制（7 天授权周期）") {
+            // Card 1: Continuous Local Recording Controls
+            LearningCard(title = "记录控制（持续本地记录）") {
                 val statusLabel = when (session.status) {
-                    RecordingSessionStatus.OFF -> "未开启（默认 OFF）"
+                    RecordingSessionStatus.OFF -> "未开启"
                     RecordingSessionStatus.ACTIVE -> "记录中（Shadow 对照，不改候选）"
-                    RecordingSessionStatus.PAUSED -> if (session.paused_by_process_restart) {
-                        "已暂停（应用重启后需手动继续）"
-                    } else {
-                        "已暂停"
-                    }
+                    RecordingSessionStatus.PAUSED -> "已暂停"
                     RecordingSessionStatus.STOPPED -> "已停止"
-                    RecordingSessionStatus.EXPIRED -> "7 天周期已自动结束（数据仍保留）"
+                    RecordingSessionStatus.EXPIRED -> "已结束（数据仍保留）"
                 }
                 LearningMetricRow("当前记录状态", statusLabel)
                 LearningMetricRow("开始时间", session.started_at ?: "未开始")
                 LearningMetricRow(
-                    "会话天数",
-                    if (session.session_day > 0) "第 ${session.session_day} / 7 天" else "0 / 7",
+                    "已记录天数",
+                    if (session.session_day > 0) "第 ${session.session_day} 天" else "0 天",
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(
@@ -340,7 +336,7 @@ fun PersonalInputLearningScreen(
                             onClick = { showStartConsentDialog = true },
                             modifier = Modifier.weight(1f).testTag("pil_start_7day_button"),
                         ) {
-                            Text("开始 7 天记录")
+                            Text("开始记录")
                         }
                     } else if (session.status == RecordingSessionStatus.ACTIVE) {
                         OutlinedButton(
@@ -365,7 +361,7 @@ fun PersonalInputLearningScreen(
                         Button(
                             onClick = {
                                 PersonalInputRecorder.resumeRecording(context)
-                                statusMessage = "已恢复 7 天个人输入记录"
+                                statusMessage = "已恢复个人输入记录"
                             },
                             modifier = Modifier.weight(1f).testTag("pil_resume_button"),
                         ) {

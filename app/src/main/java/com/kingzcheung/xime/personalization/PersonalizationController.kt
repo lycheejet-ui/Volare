@@ -1,9 +1,11 @@
 package com.kingzcheung.xime.personalization
 
 import android.content.Context
+import com.kingzcheung.xime.archive.LanguageArchiveRecorder
 import com.kingzcheung.xime.association.AssociationManager
 import com.kingzcheung.xime.association.PersonalLearningData
 import com.kingzcheung.xime.data.RecentUsageStore
+import com.kingzcheung.xime.learning.PersonalInputRecorder
 import com.kingzcheung.xime.rime.PersonalEntityStore
 import com.kingzcheung.xime.rime.PersonalizationMode
 import com.kingzcheung.xime.settings.SettingsPreferences
@@ -23,6 +25,10 @@ import kotlinx.coroutines.flow.asStateFlow
  * 2. 候选排序个性化（[PersonalizationMode] -> `ContextualCandidateReranker` / `PersonalEntityStore`）
  */
 object PersonalizationController {
+
+    const val KEY_PERSONALIZATION_V3_MIGRATION_VERSION = "volare_personalization_v3_migration_version"
+    const val CURRENT_V3_MIGRATION_VERSION = 1
+    private const val PREFS_NAME = "kime_settings"
 
     enum class RunMode {
         DISABLED,
@@ -98,15 +104,24 @@ object PersonalizationController {
     }
 
     /**
-     * 启动时初始化唯一触点模型存储，并把用户已保存的运行模式（含老用户的 active）和学习状态
-     * 同步到 [PersonalTouchRecorder]，绝不覆盖已有数据或把 active 降级为 shadow/off。
+     * 启动时初始化唯一触点模型存储，执行 Volare 3.0 一次性状态迁移（默认开启持续本地记录，
+     * 同时保留用户显式 STOPPED / 手动 PAUSED 选择），并把用户已保存的运行模式（含老用户的 active）
+     * 和学习状态同步到 [PersonalTouchRecorder]、[PersonalInputRecorder] 与 [LanguageArchiveRecorder]。
      */
     fun initialize(context: Context): PersonalizationState {
         val app = context.applicationContext ?: context
+        val prefs = app.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (prefs.getInt(KEY_PERSONALIZATION_V3_MIGRATION_VERSION, 0) < CURRENT_V3_MIGRATION_VERSION) {
+            PersonalInputRecorder.migrateToV3DefaultActive(app)
+            LanguageArchiveRecorder.migrateToV3DefaultActive(app)
+            prefs.edit().putInt(KEY_PERSONALIZATION_V3_MIGRATION_VERSION, CURRENT_V3_MIGRATION_VERSION).apply()
+        }
         val current = currentState(app)
         _state.value = current
         PersonalTouchRecorder.initializeAsync(app)
         syncTouchRecorder(app, current)
+        PersonalInputRecorder.ensureInitialized(app)
+        LanguageArchiveRecorder.initializeAsync(app)
         return current
     }
 

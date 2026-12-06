@@ -54,3 +54,8 @@ Volare 2.x 在单一主应用（`com.volare.ime`、单一系统输入法入口�
    - `P-01`：vivo 纯净模式 / 系统安全拦截与覆盖安装兼容（同签名 `keystore.properties` 验证）。
    - `P-02`：vivo 后台进程冻结/保活策略下各异步持久化线程刷盘可靠性验证。
    - `P-03`：物理线性马达按键震动与抬手反馈手感实测。
+
+## Volare 3.0 持续本地记录与 V3 迁移规则（M3-A）
+- **个人输入学习（`learning/`）**：移除 7 天自动过期与进程重启自动暂停；全新安装及旧版 `ACTIVE` / `EXPIRED` / 进程重启自动 `PAUSED` 状态在 `PersonalizationController.initialize()` 中通过 `KEY_PERSONALIZATION_V3_MIGRATION_VERSION = 1` 一次性迁移为持续 `ACTIVE`，用户显式 `STOPPED` 或手动 `PAUSED` 严格保留。
+- **个人语言档案（`archive/`）**：全新安装或从未显式开启/停止过的默认状态在 V3 迁移中自动开启持续 `RECORDING`；用户显式 `STOPPED`（`recordingStartedAtMs > 0`）或手动 `PAUSED` 严格保留。
+- **模块隔离**：`learning/`、`touch/`、`archive/`、`ai/` 保持各自独立的加密存储与隐私门禁，绝不混合数据或向日志打印原文。

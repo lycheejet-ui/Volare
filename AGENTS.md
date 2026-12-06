@@ -34,3 +34,7 @@
 - Relevant unit tests + `VolareArchitectureInvariantsTest` pass.
 - `:app:assembleDebug` succeeds when code/resources change.
 - Changes are staged explicitly with zero submodule or unrelated file pollution.
+
+## Volare 3.0 Personalization State Policy (M3-A)
+- Personal Input Learning and Personal Language Archive default to continuous local recording (`ACTIVE` / `RECORDING`), with no 7-day auto-expiry and no process-restart auto-pause.
+- `PersonalizationController.initialize()` runs a one-time `KEY_PERSONALIZATION_V3_MIGRATION_VERSION = 1` migration: fresh installs and legacy `ACTIVE`/`EXPIRED`/process-restart-`PAUSED` states migrate to continuous `ACTIVE`/`RECORDING`, while explicit user `STOPPED` or manual `PAUSED` opt-outs are strictly preserved.
