@@ -163,12 +163,9 @@ fun CommonSymbolKeyboardLayout(
         )
     }
 
-    val gapLight = rememberKeyGapLight()
-
     CompositionLocalProvider(
         LocalKeyCornerRadius provides keyCornerRadius,
         LocalLongPressMenuKeyboard provides longPressMenuKeyboard,
-        LocalKeyGapLight provides gapLight,
         LocalKeyboardPunctuation provides null,
     ) {
     Box(
@@ -180,7 +177,6 @@ fun CommonSymbolKeyboardLayout(
                 liveKeyboardBounds.coordinates = coordinates
             },
     ) {
-        KeyGapLightLayer(gapLight, Modifier.matchParentSize())
         KeyboardSwipeBubbleOverlay(swipeBubble, bubbleBackgroundColor, keyTextColor, specialKeyTextColor, keyboardBounds.width)
         Column(Modifier.fillMaxSize()) {
         LocalKeyboardInputPreferences.current.symbolsFor(SideSymbolTarget.COMMON)?.let { symbols ->

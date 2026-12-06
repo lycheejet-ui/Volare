@@ -146,23 +146,15 @@ object PerformanceCosts {
     private fun t9FuzzyOf(item: Item): SpellingPatches.Fuzzy? =
         SpellingPatches.Fuzzy.entries.firstOrNull { T9_PREFIX + "fuzzy_" + it.id == item.id }
 
-    /** 键缝动效的分项：返回它的设置键（和 id 相同）；不是分项返回 null。 */
-    private fun gapLightEventOf(item: Item): String? = item.id.takeIf { it in KeyGapLightPreferences.eventKeys }
+    private fun gapLightEventOf(item: Item): String? = null
 
-    /** 「液态玻璃强度」后两档各自存的值（[com.kingzcheung.xime.ui.theme.LiquidGlassStrength.id]）；不是这两项返回 null。 */
-    private fun liquidStrengthOf(item: Item): String? = when (item) {
-        Item.LIQUID_GLASS_STRONG -> "strong"
-        Item.LIQUID_GLASS_STRONGEST -> "strongest"
-        else -> null
-    }
-    private val liquidStrengthIds = setOf(Item.LIQUID_GLASS_STRONG.id, Item.LIQUID_GLASS_STRONGEST.id)
+    private fun liquidStrengthOf(item: Item): String? = null
+    private val liquidStrengthIds = emptySet<String>()
 
     fun isOn(context: Context, item: Item): Boolean {
         fuzzyOf(item)?.let { return it in SpellingPatches.fuzzy(context) }
         t9FuzzyOf(item)?.let { return SpellingPatches.fuzzyT9Digits(context) && it in SpellingPatches.fuzzy(context) }
         val prefs = SettingsPreferences.getPrefsPublic(context)
-        gapLightEventOf(item)?.let { return KeyGapLightPreferences.eventEnabled(prefs, it) }
-        liquidStrengthOf(item)?.let { return isOn(context, Item.LIQUID_GLASS) && SettingsPreferences.glassLiquidStrength(context) == it }
         val input by lazy { KeyboardInputPreferences.read(context) }
         return when (item) {
             Item.NEIGHBOR_CORRECTION -> input.neighborCorrection
@@ -183,19 +175,19 @@ object PerformanceCosts {
             Item.SYMBOL_NAMES -> input.symbolNames
             Item.GREEK_LETTERS -> input.greekLetters
             Item.PREDICTION -> SettingsPreferences.isSmartPredictionEnabled(context)
-            Item.GLASS -> FrostedGlassPreferences.readProfiles(context).dark.enabled
+            Item.GLASS -> false
             Item.KEY_ANIMATION -> KeyEffectPreferences.animationEnabled(prefs)
             Item.KEY_GLOW -> KeyEffectPreferences.glowEnabled(prefs)
-            Item.KEY_GAP_LIGHT -> KeyGapLightPreferences.enabled(prefs)
+            Item.KEY_GAP_LIGHT -> false
             Item.LANGUAGE_KEY_IME_PICKER -> input.languageKeyImePicker
             Item.HIDE_FUNCTION_KEY_HINTS -> input.hideFunctionKeyHints
-            Item.LIQUID_GLASS -> FrostedGlassPreferences.readProfiles(context).dark.enabled && SettingsPreferences.glassLiquid(context)
+            Item.LIQUID_GLASS -> false
             Item.PRESS_BUBBLE -> SettingsPreferences.shouldShowPressBubble(context)
             Item.DOUBLE_PINYIN_KEY_HINTS -> input.doublePinyinKeyHints
             Item.DELETE_RECOVERY -> SettingsPreferences.isDeleteRecovery(context)
             Item.TYPING_STATS -> com.kingzcheung.xime.stats.TypingStats.isEnabled(context)
             Item.DIGIT_PHRASES -> com.kingzcheung.xime.service.DigitPhrases.isEnabled(context)
-            Item.BACKGROUND_MOTION -> BackgroundMotionPreferences.read(context).enabled
+            Item.BACKGROUND_MOTION -> false
             else -> false
         }
     }
@@ -215,19 +207,6 @@ object PerformanceCosts {
             return
         }
         val prefs = SettingsPreferences.getPrefsPublic(context)
-        // 同液态玻璃：开一种时总开关没开就一起开；关只关这一种，总开关留给 KEY_GAP_LIGHT 那一项管。
-        gapLightEventOf(item)?.let { KeyGapLightPreferences.setEvent(prefs, it, on); return }
-        // 开一档时液态玻璃（连同玻璃）没开就一起开；关只在现在正是这一档时退回标准，液态玻璃留给 LIQUID_GLASS 那一项管。
-        liquidStrengthOf(item)?.let {
-            if (on) {
-                FrostedGlassPreferences.saveProfiles(context, FrostedGlassPreferences.readProfiles(context).withEnabled(true))
-                SettingsPreferences.setGlassLiquid(context, true)
-                SettingsPreferences.setGlassLiquidStrength(context, it)
-            } else if (SettingsPreferences.glassLiquidStrength(context) == it) {
-                SettingsPreferences.setGlassLiquidStrength(context, SettingsPreferences.GLASS_LIQUID_STRENGTH_DEFAULT)
-            }
-            return
-        }
         val input = KeyboardInputPreferences.read(context)
         when (item) {
             Item.NEIGHBOR_CORRECTION -> input.copy(neighborCorrection = on).save(context)
@@ -252,23 +231,19 @@ object PerformanceCosts {
             Item.SYMBOL_NAMES -> input.copy(symbolNames = on).save(context)
             Item.GREEK_LETTERS -> input.copy(greekLetters = on).save(context)
             Item.PREDICTION -> SettingsPreferences.setSmartPredictionEnabled(context, on)
-            Item.GLASS -> FrostedGlassPreferences.saveProfiles(context, FrostedGlassPreferences.readProfiles(context).withEnabled(on))
+            Item.GLASS -> Unit
             Item.KEY_ANIMATION -> KeyEffectPreferences.setAnimationEnabled(prefs, on)
             Item.KEY_GLOW -> KeyEffectPreferences.setGlowEnabled(prefs, on)
-            Item.KEY_GAP_LIGHT -> KeyGapLightPreferences.setEnabled(prefs, on)
+            Item.KEY_GAP_LIGHT -> Unit
             Item.LANGUAGE_KEY_IME_PICKER -> input.copy(languageKeyImePicker = on).save(context)
             Item.HIDE_FUNCTION_KEY_HINTS -> input.copy(hideFunctionKeyHints = on).save(context)
-            // 和主题页一样：开液态玻璃时玻璃没开就一起开；关只关液态这一层，玻璃留给 GLASS 那一项管。
-            Item.LIQUID_GLASS -> {
-                if (on) FrostedGlassPreferences.saveProfiles(context, FrostedGlassPreferences.readProfiles(context).withEnabled(true))
-                SettingsPreferences.setGlassLiquid(context, on)
-            }
+            Item.LIQUID_GLASS -> Unit
             Item.PRESS_BUBBLE -> SettingsPreferences.setShowPressBubble(context, on)
             Item.DOUBLE_PINYIN_KEY_HINTS -> input.copy(doublePinyinKeyHints = on).save(context)
             Item.DELETE_RECOVERY -> SettingsPreferences.setDeleteRecovery(context, on)
             Item.TYPING_STATS -> com.kingzcheung.xime.stats.TypingStats.setEnabled(context, on)
             Item.DIGIT_PHRASES -> com.kingzcheung.xime.service.DigitPhrases.setEnabled(context, on)
-            Item.BACKGROUND_MOTION -> BackgroundMotionPreferences.setEnabled(context, on)
+            Item.BACKGROUND_MOTION -> Unit
             else -> Unit
         }
     }
@@ -690,7 +665,7 @@ object PerformanceCosts {
             value(settings) && (id != Item.LIQUID_GLASS.id || Item.GLASS.id in on)
         }.keys
         val next = if (Item.LIQUID_GLASS.id in tiered) tiered else tiered - liquidStrengthIds
-        return if (Item.KEY_GAP_LIGHT.id in next) next else next - KeyGapLightPreferences.eventKeys
+        return next
     }
 
     /**

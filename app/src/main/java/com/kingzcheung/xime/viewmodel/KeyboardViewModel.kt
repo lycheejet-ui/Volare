@@ -52,7 +52,7 @@ data class KeyboardUiState(
     val enterKeyText: String = "发送",
     val isDarkTheme: Boolean = false,
     val darkMode: Int = 2,
-    val themeId: String = com.kingzcheung.xime.ui.theme.VolareDesignSystem.CLEAN_THEME_ID,
+    val themeId: String = com.kingzcheung.xime.ui.theme.SoftBlueTheme.ID,
     val clipboardImagesExpanded: Boolean = false,
     val keyboardHeightDp: Int = 0,
     val keyboardBottomPaddingDp: Int = 0,

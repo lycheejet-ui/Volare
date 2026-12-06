@@ -28,9 +28,6 @@ class SettingsRoundTripTest {
     private val cases: List<Case<*>> = listOf(
         Case("底部圆角", true, false, S::setRoundedKeyboardBottom, S::roundedKeyboardBottom),
         Case("顶部圆角", false, true, S::setRoundedKeyboardTop, S::roundedKeyboardTop),
-        Case("玻璃柔化顶部边缘", true, false, S::setGlassSoftTopEdge, S::glassSoftTopEdge),
-        Case("液态玻璃", true, false, S::setGlassLiquid, S::glassLiquid),
-        Case("液态玻璃强度", "strong", "strongest", S::setGlassLiquidStrength, S::glassLiquidStrength),
         Case("数字框自动数字键盘", false, true, S::setAutoNumberKeyboardEnabled, S::isAutoNumberKeyboardEnabled),
         Case("分体键盘", true, false, S::setSplitKeyboardEnabled, S::isSplitKeyboardEnabled),
         Case("右半边也放 G 键", true, false, S::setSplitRightGEnabled, S::isSplitRightGEnabled),
@@ -92,7 +89,7 @@ class SettingsRoundTripTest {
         changed.save(context)
         val read = KeyboardInputPreferences.read(context)
         // 玻璃、炫光、分体等由各自的设置函数保存，不经 save()；只比 save() 负责的字段。
-        assertEquals(changed, read.copy(frostedGlass = changed.frostedGlass, keyGlowEnabled = changed.keyGlowEnabled,
+        assertEquals(changed, read.copy(keyGlowEnabled = changed.keyGlowEnabled,
             keyAnimationEnabled = changed.keyAnimationEnabled, showPressBubble = changed.showPressBubble,
             splitKeyboardEnabled = changed.splitKeyboardEnabled, splitGapPortrait = changed.splitGapPortrait,
             splitGapLandscape = changed.splitGapLandscape, sideSymbols = changed.sideSymbols))

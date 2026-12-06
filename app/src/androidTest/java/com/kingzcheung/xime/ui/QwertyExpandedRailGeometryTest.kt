@@ -17,7 +17,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
-import com.kingzcheung.xime.settings.FrostedGlassConfig
 import com.kingzcheung.xime.settings.KeysConfigHelper
 import com.kingzcheung.xime.ui.keyboard.*
 import com.kingzcheung.xime.viewmodel.KeyboardUiState
@@ -37,8 +36,7 @@ class QwertyExpandedRailGeometryTest {
         var glass by mutableStateOf(false)
         rule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(.5f),
-                LocalKeyboardInputPreferences provides KeyboardInputPreferences(
-                    frostedGlass = FrostedGlassConfig(enabled = glass))) {
+                LocalKeyboardInputPreferences provides KeyboardInputPreferences()) {
                 MaterialTheme {
                     // Keep the Android host fixed while only the keyboard viewport changes.
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -85,8 +83,7 @@ class QwertyExpandedRailGeometryTest {
             CompositionLocalProvider(LocalDensity provides Density(.5f),
                 LocalKeyboardExplicitWidth provides window.explicit,
                 LocalKeyboardInputPreferences provides KeyboardInputPreferences(
-                    splitKeyboardEnabled = window.split,
-                    frostedGlass = FrostedGlassConfig(enabled = window.glass))) {
+                    splitKeyboardEnabled = window.split)) {
                 MaterialTheme {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     val modifier = Modifier.requiredSize(window.width.dp, window.height.dp).testTag("comparison-body")

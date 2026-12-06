@@ -35,34 +35,6 @@ object SettingsPreferences {
     fun setRoundedKeyboardTop(context: Context, enabled: Boolean) {
         getPrefs(context).edit().putBoolean(KEY_ROUNDED_KEYBOARD_TOP, enabled).apply()
     }
-    /**
-     * 玻璃「柔化顶部边缘」：固定键盘上沿一小段里模糊和底色渐变出来，不再一刀切；默认关（原样）。
-     * 和顶部圆角互斥（圆角缺口里没法渐变），两个开关在设置页互锁。
-     */
-    const val KEY_GLASS_SOFT_TOP_EDGE = "glass_soft_top_edge"
-    fun glassSoftTopEdge(context: Context): Boolean =
-        getPrefs(context).getBoolean(KEY_GLASS_SOFT_TOP_EDGE, false)
-    fun setGlassSoftTopEdge(context: Context, enabled: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_GLASS_SOFT_TOP_EDGE, enabled).apply()
-    }
-    /** 玻璃「液态玻璃」：按键边缘一道细亮线，按住变亮；默认关（原样）。见 ui/theme/LiquidGlass.kt。 */
-    const val KEY_GLASS_LIQUID = "glass_liquid"
-    fun glassLiquid(context: Context): Boolean =
-        getPrefs(context).getBoolean(KEY_GLASS_LIQUID, false)
-    fun setGlassLiquid(context: Context, enabled: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_GLASS_LIQUID, enabled).apply()
-    }
-    /**
-     * 「液态玻璃强度」：standard（默认，就是加这一项之前的样子）／strong／strongest，
-     * 见 ui/theme/LiquidGlassStrength.kt。只在液态玻璃开着时起作用；没存过或认不得的值按 standard。
-     */
-    const val KEY_GLASS_LIQUID_STRENGTH = "glass_liquid_strength"
-    const val GLASS_LIQUID_STRENGTH_DEFAULT = "standard"
-    fun glassLiquidStrength(context: Context): String =
-        getPrefs(context).getString(KEY_GLASS_LIQUID_STRENGTH, null) ?: GLASS_LIQUID_STRENGTH_DEFAULT
-    fun setGlassLiquidStrength(context: Context, id: String) {
-        getPrefs(context).edit().putString(KEY_GLASS_LIQUID_STRENGTH, id).apply()
-    }
     const val KEY_PUNCTUATION_FULL_WIDTH = "punctuation_full_width"
     fun punctuationFullWidth(context: Context, default: Boolean): Boolean =
         getPrefs(context).getBoolean(KEY_PUNCTUATION_FULL_WIDTH, default)
@@ -168,7 +140,7 @@ object SettingsPreferences {
     
     /** 默认主题 ID，可从 xime.yaml 的 style.color_scheme 初始化。 */
     @JvmStatic
-    var defaultKeyboardTheme: String = com.kingzcheung.xime.ui.theme.VolareDesignSystem.CLEAN_THEME_ID
+    var defaultKeyboardTheme: String = com.kingzcheung.xime.ui.theme.SoftBlueTheme.ID
 
     /** 默认显示模式，可从 xime.yaml 的 style.dark_mode 初始化。 */
     @JvmStatic
@@ -1004,14 +976,7 @@ object SettingsPreferences {
     fun getKeyboardTheme(context: Context): String {
         val prefs = getPrefs(context)
         val stored = prefs.getString(KEY_KEYBOARD_THEME, defaultKeyboardTheme) ?: defaultKeyboardTheme
-        // 莫奈取色只在 Android 12+ 有；更早的系统上（如备份恢复过来的选择）改用柔和蓝。
-        if (stored == com.kingzcheung.xime.ui.theme.DynamicThemes.THEME_ID &&
-            !com.kingzcheung.xime.ui.theme.DynamicThemes.isSupported()) {
-            prefs.edit().putString(KEY_KEYBOARD_THEME, com.kingzcheung.xime.ui.theme.SoftBlueTheme.ID).apply()
-            return com.kingzcheung.xime.ui.theme.SoftBlueTheme.ID
-        }
-        if (stored == "858AdvanceColor") {
-            // 已移除主题仍沿用原兼容映射，不随新安装默认配色改变。
+        if (stored !in com.kingzcheung.xime.ui.theme.KeyboardThemes.VALID_THEME_IDS) {
             prefs.edit().putString(KEY_KEYBOARD_THEME, com.kingzcheung.xime.ui.theme.SoftBlueTheme.ID).apply()
             return com.kingzcheung.xime.ui.theme.SoftBlueTheme.ID
         }
@@ -1020,12 +985,11 @@ object SettingsPreferences {
 
     const val KEY_VISUAL_STYLE = "cyime_visual_style"
 
-    /** 选过「流光玻璃」「毛玻璃」的按「原有外观」读（[com.kingzcheung.xime.ui.theme.VisualStyle.offered]）；存的值不改。 */
-    fun getVisualStyle(context: Context) = com.kingzcheung.xime.ui.theme.VisualStyle.forKeyboard(
-        com.kingzcheung.xime.ui.theme.VisualStyle.fromId(getPrefs(context).getString(KEY_VISUAL_STYLE, null)))
+    fun getVisualStyle(context: Context) = com.kingzcheung.xime.ui.theme.VisualStyle.ORIGINAL
 
     fun setVisualStyle(context: Context, style: com.kingzcheung.xime.ui.theme.VisualStyle) {
-        com.kingzcheung.xime.ui.theme.IconAppearance.setKeyboardStyle(context, style)
+        getPrefs(context).edit().putString(KEY_VISUAL_STYLE, com.kingzcheung.xime.ui.theme.VisualStyle.ORIGINAL.id).apply()
+        com.kingzcheung.xime.ui.theme.VisualStyles.current = com.kingzcheung.xime.ui.theme.VisualStyle.ORIGINAL
     }
 
     const val KEY_KEY_SHAPE = "cyime_key_shape"
@@ -1038,11 +1002,13 @@ object SettingsPreferences {
         com.kingzcheung.xime.ui.theme.KeyShapes.current = shape
     }
 
-    
     fun setKeyboardTheme(context: Context, themeId: String) {
-        getPrefs(context).edit().putString(KEY_KEYBOARD_THEME, themeId).apply()
-        // 桌面图标（开启“跟随主题色”时）和字幕快捷方式随主题换色。
-        com.kingzcheung.xime.ui.theme.IconAppearance.onKeyboardThemeChanged(context, themeId)
+        val normalized = if (themeId in com.kingzcheung.xime.ui.theme.KeyboardThemes.VALID_THEME_IDS) {
+            themeId
+        } else {
+            com.kingzcheung.xime.ui.theme.SoftBlueTheme.ID
+        }
+        getPrefs(context).edit().putString(KEY_KEYBOARD_THEME, normalized).apply()
     }
     
     fun isSmartPredictionEnabled(context: Context): Boolean {

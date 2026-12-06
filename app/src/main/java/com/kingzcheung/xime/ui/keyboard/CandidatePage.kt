@@ -274,14 +274,8 @@ private fun CandidatePageContent(
         pageScrollEvents?.collect { direction -> scrollPage(direction) }
     }
 
-    // 与候选栏同一规则：玻璃太薄时候选字垫反色光晕（侧栏键帽本身已够清楚，不生晕）。
-    val glass = LocalKeyboardInputPreferences.current.frostedGlass
-    val halo = remember(glass, state.backgroundColor, state.textColor) {
-        if (glass.enabled) glassTextHalo(listOf(state.textColor), state.backgroundColor.copy(alpha = 1f),
-            glass.normalized().backgroundOpacity) else null
-    }
     val surface = modifier.fillMaxSize()
-    Column((if (paintBackground) surface.keyboardPanelBackground(state.backgroundColor) else surface).glassTextHalo(halo)) {
+    Column(if (paintBackground) surface.keyboardPanelBackground(state.backgroundColor) else surface) {
         BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
             val t9 = state.matchT9Geometry
             val qwerty = state.qwertyGeometry
@@ -913,7 +907,7 @@ private fun CandidateRailSymbolKey(
             }
             .clip(shape)
             .background(frostedKeyColor(
-                keyBg, textColor, LocalKeyboardInputPreferences.current.frostedGlass,
+                keyBg, textColor,
                 legacyStateColor = if (isPressed) keyBg.copy(alpha = 0.7f) else keyBg,
                 pressed = isPressed,
             ))
@@ -971,14 +965,13 @@ private fun RailKey(
             .padding(visualPadding)
             .clip(RoundedCornerShape(KeyShapes.current.radius(cornerRadius)))
             .background(frostedKeyColor(
-                keyBg, textColor, LocalKeyboardInputPreferences.current.frostedGlass,
+                keyBg, textColor,
                 legacyStateColor = when {
                     !enabled -> keyBg.copy(alpha = 0.4f)
                     isPressed -> keyBg.copy(alpha = 0.7f)
                     else -> keyBg
                 },
                 pressed = isPressed,
-                opacityScale = opacityScale * if (enabled) 1f else 0.4f,
             ))
             .visualMaterial(VisualStyles.current, cornerRadius),
         contentAlignment = Alignment.Center,
@@ -1023,7 +1016,7 @@ private fun SizedExpandedLeftRail(state: CandidatePageState, callbacks: Candidat
     Column(modifier) {
         BoxWithConstraints(Modifier.weight(3f).fillMaxWidth().padding(scaledKeyVisualPadding())
             .clip(RoundedCornerShape(LocalKeyCornerRadius.current))
-            .background(frostedKeyColor(keyBg, state.textColor, LocalKeyboardInputPreferences.current.frostedGlass))) {
+            .background(frostedKeyColor(keyBg, state.textColor))) {
             val rowHeight = if (state.choosingMergedLetter && items.isNotEmpty()) maxHeight / items.size else 40.dp
             val pinyin = state.railPinyinOptions.isNotEmpty() && !state.choosingMergedLetter
             LazyColumn(Modifier.fillMaxSize().testTag("expanded-pinyin-options")) {

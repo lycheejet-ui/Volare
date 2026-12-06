@@ -105,16 +105,11 @@ class InputGesturePresetsTest {
         assertEquals(false, InputGestureLocks.withSymbolInputMode(base, SymbolInputMode.SWIPE_UP).t9FlickLetters)
     }
 
-    @Test fun `keyboard top style reads the two old switches the way the keyboard draws`() {
-        assertEquals(KeyboardTopStyle.ROUNDED, KeyboardTopStyle.of(roundedTop = true, softTopEdge = false, glass = true))
-        // 圆角开着时柔化本来就不生效（圆角缺口里没法渐变）。
-        assertEquals(KeyboardTopStyle.ROUNDED, KeyboardTopStyle.of(roundedTop = true, softTopEdge = true, glass = true))
-        assertEquals(KeyboardTopStyle.SOFT, KeyboardTopStyle.of(roundedTop = false, softTopEdge = true, glass = true))
-        // 没开玻璃时柔化不起作用，看到的是直角。
-        assertEquals(KeyboardTopStyle.SQUARE, KeyboardTopStyle.of(roundedTop = false, softTopEdge = true, glass = false))
-        assertEquals(KeyboardTopStyle.SQUARE, KeyboardTopStyle.of(roundedTop = false, softTopEdge = false, glass = true))
+    @Test fun `keyboard top style reads the rounded top switch`() {
+        assertEquals(KeyboardTopStyle.ROUNDED, KeyboardTopStyle.of(roundedTop = true))
+        assertEquals(KeyboardTopStyle.SQUARE, KeyboardTopStyle.of(roundedTop = false))
         for (style in KeyboardTopStyle.entries) {
-            assertEquals(style, KeyboardTopStyle.of(style.roundedTop, style.softTopEdge, glass = true))
+            assertEquals(style, KeyboardTopStyle.of(style.roundedTop))
         }
     }
 }

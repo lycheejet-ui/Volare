@@ -15,11 +15,6 @@ internal fun rememberRoundedKeyboardBottom(): Boolean =
 internal fun rememberRoundedKeyboardTop(): Boolean =
     rememberBooleanChoice(SettingsPreferences.KEY_ROUNDED_KEYBOARD_TOP, SettingsPreferences::roundedKeyboardTop)
 
-/** 玻璃「柔化顶部边缘」开关，同一种读法（设置页改了键盘立刻跟）。 */
-@Composable
-internal fun rememberGlassSoftTopEdge(): Boolean =
-    rememberBooleanChoice(SettingsPreferences.KEY_GLASS_SOFT_TOP_EDGE, SettingsPreferences::glassSoftTopEdge)
-
 @Composable
 internal fun rememberInlineQuickActionEditing(): Boolean =
     rememberBooleanChoice(SettingsPreferences.KEY_INLINE_QUICK_ACTION_EDITING, SettingsPreferences::inlineQuickActionEditing)
@@ -49,16 +44,11 @@ internal fun useDarkNavigationIcons(rounded: Boolean, systemDark: Boolean, keyTe
  * 存的仍是「顶部圆角」「柔化顶部边缘」两个值，老用户不用迁移；[of] 和键盘实际画法一致：
  * 圆角优先（圆角缺口里没法渐变），柔化只在玻璃开着、顶部直角时生效。
  */
-internal enum class KeyboardTopStyle(val label: String, val roundedTop: Boolean, val softTopEdge: Boolean) {
-    ROUNDED("圆角", roundedTop = true, softTopEdge = false),
-    SQUARE("直角", roundedTop = false, softTopEdge = false),
-    SOFT("柔化", roundedTop = false, softTopEdge = true);
+internal enum class KeyboardTopStyle(val label: String, val roundedTop: Boolean) {
+    ROUNDED("圆角", roundedTop = true),
+    SQUARE("直角", roundedTop = false);
 
     companion object {
-        fun of(roundedTop: Boolean, softTopEdge: Boolean, glass: Boolean): KeyboardTopStyle = when {
-            roundedTop -> ROUNDED
-            softTopEdge && glass -> SOFT
-            else -> SQUARE
-        }
+        fun of(roundedTop: Boolean): KeyboardTopStyle = if (roundedTop) ROUNDED else SQUARE
     }
 }

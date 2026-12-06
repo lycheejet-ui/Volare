@@ -132,7 +132,7 @@ internal fun BoxScope.KeyFlickIcon(
     Icon(
         painter = icon,
         contentDescription = preview.text,
-        tint = keyHintColor(color, LocalKeyboardInputPreferences.current.frostedGlass, color.alpha * (0.6f + 0.4f * progress)),
+        tint = keyHintColor(color, color.alpha * (0.6f + 0.4f * progress)),
         modifier = Modifier.align(Alignment.Center).size(size.dp).testTag("key-flick-preview").graphicsLayer {
             val x = ((widthDp - size) / 2f - 2f).coerceAtLeast(0f).dp.toPx() * (1f - progress)
             val y = ((heightDp - size) / 2f - 2f).coerceAtLeast(0f).dp.toPx() * (1f - progress)
@@ -170,7 +170,7 @@ internal fun BoxScope.KeyFlickLabel(
     var textSize by remember(label) { mutableStateOf(IntSize.Zero) }
     Text(
         text = label,
-        color = keyHintColor(color, LocalKeyboardInputPreferences.current.frostedGlass, color.alpha * (0.6f + 0.4f * progress)),
+        color = keyHintColor(color, color.alpha * (0.6f + 0.4f * progress)),
         fontSize = fontSize.sp,
         lineHeight = (fontSize * 1.2f).sp,
         fontWeight = FontWeight.Normal,

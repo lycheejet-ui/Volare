@@ -3,7 +3,6 @@ package com.kingzcheung.xime.ui.keyboard
 import com.kingzcheung.xime.ui.theme.KeyShapes
 import com.kingzcheung.xime.ui.theme.VisualStyles
 import com.kingzcheung.xime.ui.theme.visualMaterial
-import com.kingzcheung.xime.ui.theme.liquidGlassCap
 
 import android.annotation.SuppressLint
 import android.widget.Toast
@@ -431,18 +430,9 @@ fun KeyboardLayout(
 
 
 
-    // 键缝动效的光层（默认关，关着时是 null）；蜂窝布局没有横平竖直的键缝，不画。
-    val gapLight = rememberKeyGapLight(allowed = !honeycomb)
-    // 大小写的显示一变就扩开或收回一次；只看状态，按下、松开不会各触发一次。
-    KeyGapLightCase(gapLight, isShifted)
-    // 按住符号键当 Ctrl：键面换成快捷键时从符号键扩开，换回字母时收回；中英、语言切换时从语言键扩开（用户 11-14）。
-    KeyGapLightMode(gapLight, shiftSlideTargets.ctrlFaces, on = shiftSlideTargets.ctrlFaces)
-    KeyGapLightMode(gapLight, isAsciiMode to uiState.currentSchemaId)
-    // 换了一块新键盘、收起符号页时，从刚才点的切换键扩开（用户 11-22，见 KeyGapLightHandoff）。
-    KeyGapLightUncover(gapLight)
+    val blankKeycaps = KeyboardThemes.getThemeById(uiState.themeId).isBlankLegend
 
     CompositionLocalProvider(
-        LocalKeyGapLight provides gapLight,
         LocalFourteenKeyLayout provides fourteenKey,
         LocalLetterGeometry provides geometry,
         LocalEvenMergedKeys provides evenMergedKeys,
@@ -469,8 +459,6 @@ fun KeyboardLayout(
             }
 
     ) {
-        // 最先画 = 在所有键帽底下，只从键缝里露出来。
-        KeyGapLightLayer(gapLight, Modifier.matchParentSize())
         KeyboardSwipeBubbleOverlay(swipeBubble, bubbleBgColor, keyTextColor, specialKeyTextColor, keyboardBounds.width)
                 Column(
                     modifier = Modifier
@@ -528,56 +516,60 @@ fun KeyboardLayout(
                     if (numberKeys.isNotEmpty()) {
                         val numberSplitAt = numberRowSplitAt(numberKeys.size, splitKeyboard)
                         Box(modifier = Modifier.weight(numberRowWeight)) {
-                            NumberKeyRow(
-                                keys = numberKeys,
-                                splitAt = numberSplitAt,
-                                splitGap = splitGapDp,
-                                keyBackgroundColor = keyBackgroundColor,
-                                keyTextColor = keyTextColor,
-                                shadowEnabled = shadowEnabled,
-                                shadowElevation = shadowElevation,
-                                shadowShapeRadius = shadowShapeRadius,
-                                onInput = { text -> (onCommitText ?: onKeyPress)(text) },
-                                onKeyPressDown = onKeyPressDown,
-                                onKeyRelease = onKeyRelease,
-                                onSwipeStateChange = { state, bounds -> processSwipeState(state, bounds) },
-                            )
+                            CompositionLocalProvider(LocalBlankKeycaps provides blankKeycaps) {
+                                NumberKeyRow(
+                                    keys = numberKeys,
+                                    splitAt = numberSplitAt,
+                                    splitGap = splitGapDp,
+                                    keyBackgroundColor = keyBackgroundColor,
+                                    keyTextColor = keyTextColor,
+                                    shadowEnabled = shadowEnabled,
+                                    shadowElevation = shadowElevation,
+                                    shadowShapeRadius = shadowShapeRadius,
+                                    onInput = { text -> (onCommitText ?: onKeyPress)(text) },
+                                    onKeyPressDown = onKeyPressDown,
+                                    onKeyRelease = onKeyRelease,
+                                    onSwipeStateChange = { state, bounds -> processSwipeState(state, bounds) },
+                                )
+                            }
                         }
                     }
 
                     // 第一行
                     Box(modifier = Modifier.weight(1f)) {
                         val row0 = renderRows.getOrElse(0) { listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p") }
-                        KeyboardRowWithConfig(
-                            keys = row0,
-                            keySpans = renderSpans?.getOrNull(0),
-                            edgeInset = if (honeycomb) (splitCellDp / 2f).dp else 0.dp,
-                            onKeyPress = onKeyPress,
-                            config = KeyboardRowConfig(
-                                keyBackgroundColor = keyBackgroundColor,
-                                keyTextColor = keyTextColor,
-                                keyboardBackgroundColor = keyboardBackgroundColor,
-                                shadowEnabled = shadowEnabled,
-                                shadowElevation = shadowElevation,
-                                shadowShapeRadius = shadowShapeRadius,
-                            ),
-                            isShifted = isShifted,
-                            isAsciiMode = isAsciiMode,
-                            onSwipeStateChange = { state, bounds ->
-                                processSwipeState(
-                                    state,
-                                    bounds
-                                )
-                            },
-                            onKeyPressDown = onKeyPressDown,
-                            onKeyRelease = onKeyRelease,
-                            swipeDownHintsEnabled = swipeDownHintsEnabled,
-                            swipeUpHintsEnabled = swipeUpHintsEnabled,
-                            onCommitText = onCommitText,
-                            onGestureAction = onGestureAction,
-                            configVersion = cfgVer,
-                            splitAt = splitAt0, splitGap = splitGapDp, splitRow = 0,
-                        )
+                        CompositionLocalProvider(LocalBlankKeycaps provides blankKeycaps) {
+                            KeyboardRowWithConfig(
+                                keys = row0,
+                                keySpans = renderSpans?.getOrNull(0),
+                                edgeInset = 0.dp,
+                                onKeyPress = onKeyPress,
+                                config = KeyboardRowConfig(
+                                    keyBackgroundColor = keyBackgroundColor,
+                                    keyTextColor = keyTextColor,
+                                    keyboardBackgroundColor = keyboardBackgroundColor,
+                                    shadowEnabled = shadowEnabled,
+                                    shadowElevation = shadowElevation,
+                                    shadowShapeRadius = shadowShapeRadius,
+                                ),
+                                isShifted = isShifted,
+                                isAsciiMode = isAsciiMode,
+                                onSwipeStateChange = { state, bounds ->
+                                    processSwipeState(
+                                        state,
+                                        bounds
+                                    )
+                                },
+                                onKeyPressDown = onKeyPressDown,
+                                onKeyRelease = onKeyRelease,
+                                swipeDownHintsEnabled = swipeDownHintsEnabled,
+                                swipeUpHintsEnabled = swipeUpHintsEnabled,
+                                onCommitText = onCommitText,
+                                onGestureAction = onGestureAction,
+                                configVersion = cfgVer,
+                                splitAt = splitAt0, splitGap = splitGapDp, splitRow = 0,
+                            )
+                        }
                     }
 
                     // 第二行
@@ -587,7 +579,8 @@ fun KeyboardLayout(
                                 ?: if (row1.size > 9) 0.dp else 16.dp
                             val (row1Start, row1End) = fourteenHomeRowInsets(fourteenKey, evenMergedKeys,
                                 row1Inset.value, (standardRowEndInset ?: row1Inset).value)
-                            KeyboardRowWithConfig(
+                            CompositionLocalProvider(LocalBlankKeycaps provides blankKeycaps) {
+                                KeyboardRowWithConfig(
                                 keys = row1,
                                 keySpans = renderSpans?.getOrNull(1),
                                 onKeyPress = onKeyPress,
@@ -620,6 +613,7 @@ fun KeyboardLayout(
                                 splitAt = splitAt1, splitGap = splitGapDp, splitRow = 1,
                                 splitRightG = splitRightG,
                             )
+                            }
                         }
 
                     // 第三行
@@ -657,7 +651,7 @@ fun KeyboardLayout(
                                 .weight(1f)
                                 .fillMaxHeight(),
                         ) {
-                            if (shiftKeyShown) CompositionLocalProvider(LocalHoneycombEdge provides if (honeycomb) HoneycombEdge.START else null) {
+                            if (shiftKeyShown) {
                             val shiftSlot = Modifier.weight(letterSideKeyWeight)
                             SemicolonShiftKey(
                                 ingActive = null,
@@ -706,6 +700,7 @@ fun KeyboardLayout(
                                     fourteenMBorrowedWeight(frameSideKeyWeight, letterDeleteKeyWeight) else 0f
                                 val bottomSegments = listOf(bottomKeys)
                                 bottomSegments.forEachIndexed { _, segmentKeys ->
+                                CompositionLocalProvider(LocalBlankKeycaps provides blankKeycaps) {
                                 Row(
                                     modifier = Modifier
                                         .weight(if (splitAt2 < 0) letterBottomWeight + fourteenMExtra else segmentKeys
@@ -825,10 +820,9 @@ fun KeyboardLayout(
                                 }
                             }
                             }
-
-                            CompositionLocalProvider(LocalHoneycombEdge provides if (honeycomb) HoneycombEdge.END else null) {
-                            deleteKey(Modifier.weight(letterDeleteKeyWeight - fourteenMExtra))
                             }
+
+                            deleteKey(Modifier.weight(letterDeleteKeyWeight - fourteenMExtra))
                         }
                     }
 
@@ -891,7 +885,7 @@ fun KeyboardLayout(
                     @Composable
                     fun RowScope.PunctuationKey(key: SpacePunctuationKey, tag: String, split: Boolean = false) =
                         // 主副字符已按全角/半角写定并原样上屏；键面不能再转一次，否则角标与副字符的宽度相反。
-                        CompositionLocalProvider(LocalKeyboardPunctuation provides null) {
+                        CompositionLocalProvider(LocalKeyboardPunctuation provides null, LocalBlankKeycaps provides blankKeycaps) {
                         SwipeableKeyButton(
                             layoutMode = KeysConfigHelper.getButtonLayout(isAsciiMode),
                             // 带分词的标点键不跟角标方向翻：' 画在左下角就下滑分词、副标点上滑（11-24 反馈「中文逗号下滑分词失效」）。
@@ -1457,14 +1451,12 @@ internal fun ShiftCapsKeyButton(
     val currentRelease by rememberUpdatedState(keyReleaseOrShared(null, onKeyPressDown != null))
     val currentKey by rememberUpdatedState(onKeyPress)
     val currentTapKey by rememberUpdatedState(tapKey)
-    val currentGapLight by rememberUpdatedState(LocalKeyGapLight.current)
     // 「点一下 Shift 锁定大写」（默认关）：开着时点按直接锁定/解锁，见 [shiftTapAction]。
     val currentTapLocks by rememberUpdatedState(LocalKeyboardInputPreferences.current.shiftTapLocks)
     var bounds by remember { mutableStateOf(Rect.Zero) }
 
-    val frostedGlass = LocalKeyboardInputPreferences.current.frostedGlass
-    val shadowModifier = remember(shadowEnabled, shadowElevation, shadowShapeRadius, KeyShapes.current, density, backgroundColor, frostedGlass.enabled) {
-        if (shadowEnabled && !frostedGlass.enabled) {
+    val shadowModifier = remember(shadowEnabled, shadowElevation, shadowShapeRadius, KeyShapes.current, density, backgroundColor) {
+        if (shadowEnabled) {
             val offsetPx = with(density) { shadowElevation.toPx() }
             val cornerPx = with(density) { KeyShapes.current.radius(shadowShapeRadius).toPx() }
             val color = crispShadowColor(backgroundColor)
@@ -1479,14 +1471,7 @@ internal fun ShiftCapsKeyButton(
         } else Modifier
     }
     val keyCornerRadius = LocalKeyCornerRadius.current
-    val honeycombEdge = LocalHoneycombEdge.current
-    val keyClipShape = remember(keyCornerRadius, honeycombEdge) {
-        honeycombEdge?.let(::HalfHexagonShape) ?: RoundedCornerShape(keyCornerRadius)
-    }
-    // 液态玻璃：和字母键（keyGlow）同一条件，开着时 Shift 键帽也画玻璃亮边，不再只画视觉样式（11-19 用户「Shift 键还是没有液态玻璃」）。
-    // 以前 Shift 不经过 keyGlow，只改过底色，玻璃边从来没画上。蜂窝布局照旧不画。
-    val liquidCap = frostedGlass.enabled && honeycombEdge == null &&
-        com.kingzcheung.xime.ui.theme.LiquidGlass.enabled(androidx.compose.ui.platform.LocalContext.current)
+    val keyClipShape = remember(keyCornerRadius) { RoundedCornerShape(keyCornerRadius) }
 
     fun darkenColor(color: Color, factor: Float = 0.15f): Color {
         return Color(
@@ -1497,13 +1482,11 @@ internal fun ShiftCapsKeyButton(
     }
 
     val colors = shiftKeyColors(backgroundColor, iconColor, accentColor, panelColor,
-        frostedGlass, shiftMode, isPressed,
+        shiftMode, isPressed,
         legacyStateColor = if (isPressed) darkenColor(backgroundColor, 0.1f)
         else if (shiftMode == ShiftMode.CAPS) darkenColor(backgroundColor, 0.2f)
         else if (shiftMode == ShiftMode.SINGLE) darkenColor(backgroundColor, 0.1f)
-        else backgroundColor,
-        opacityScale = glassFunctionKeyScale(backgroundColor),
-        functionDepth = glassFunctionKeyDepth(backgroundColor))
+        else backgroundColor)
 
     Box(
         modifier = modifier
@@ -1548,10 +1531,6 @@ internal fun ShiftCapsKeyButton(
                                 upTime = change.uptimeMillis
                                 // 这个键松手要生效了（分词、切大小写）：比它早按下、还没抬的字母先出。
                                 KeyPressOrder.settleAll()
-                                // 键缝动效：从 Shift 拖到字母上松手，大写收到那个字母上（换成按键区里的位置）。
-                                if (dragged && target != null && targets != null && targets.keyboardBounds.contains(target.bounds.center)) {
-                                    currentGapLight?.aim(target.bounds.center - targets.keyboardBounds.topLeft)
-                                }
                                 if (dragged) target?.commit?.invoke()
                                 break
                             }
@@ -1583,12 +1562,9 @@ internal fun ShiftCapsKeyButton(
                 }
             }
             .padding(scaledKeyVisualPadding())
-            // 键缝动效：Shift 自己按下不画线，只登记位置，大写出现时从它扩开。
-            .then(keyGapLightSource(GapLightKind.NONE, caseAnchor = true))
-            .then(if (liquidCap) Modifier.liquidGlassCap(shadowModifier.clip(keyClipShape).background(colors.background), keyCornerRadius)
-                else (if (honeycombEdge != null) Modifier.honeycombCap() else shadowModifier)
-                    .clip(keyClipShape)
-                    .background(colors.background).visualMaterial(VisualStyles.current, keyCornerRadius, com.kingzcheung.xime.ui.theme.MaterialLevel.RAISED)),
+            .then(shadowModifier)
+            .clip(keyClipShape)
+            .background(colors.background),
         contentAlignment = Alignment.Center
     ) {
         // 空心箭头＝小写，实心＝下一个字母大写，实心加底横线＝大写锁定。

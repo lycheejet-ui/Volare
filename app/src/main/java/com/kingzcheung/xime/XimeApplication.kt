@@ -60,13 +60,6 @@ class XimeApplication : Application() {
         com.kingzcheung.xime.settings.LanguagePreferences.initialize(this)
         com.kingzcheung.xime.ui.theme.VisualStyles.current = SettingsPreferences.getVisualStyle(this)
         com.kingzcheung.xime.ui.theme.KeyShapes.current = SettingsPreferences.getKeyShape(this)
-        com.kingzcheung.xime.ui.theme.IconAppearance.reload(this)
-        try {
-            com.kingzcheung.xime.ui.theme.LauncherIcons.apply(this, com.kingzcheung.xime.ui.theme.IconAppearance.effective)
-        } catch (e: RuntimeException) {
-            // A launcher failure must not prevent typing. The explicit settings action reports it too.
-            FileLogger.e(TAG, "Unable to synchronize launcher icon", e)
-        }
         AppFonts.initialize(this)
 
         // 从 xime.yaml 加载配色方案

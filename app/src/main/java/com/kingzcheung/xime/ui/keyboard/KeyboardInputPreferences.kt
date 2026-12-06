@@ -6,8 +6,6 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import com.kingzcheung.xime.settings.FrostedGlassConfig
-import com.kingzcheung.xime.settings.FrostedGlassPreferences
 import com.kingzcheung.xime.settings.SchemaInfo
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.settings.KeyEffectPreferences
@@ -80,8 +78,6 @@ data class KeyboardInputPreferences(
     val fixedSymbols: String = "",
     val keyGlowEnabled: Boolean = false,
     val keyAnimationEnabled: Boolean = false,
-    /** 键缝动效（默认关）；各项细调见 [com.kingzcheung.xime.settings.KeyGapLightConfig]。 */
-    val gapLight: com.kingzcheung.xime.settings.KeyGapLightConfig = com.kingzcheung.xime.settings.KeyGapLightConfig(),
     val showPressBubble: Boolean = false,
     val showPreeditPreview: Boolean = true,
     /** 候选滑到头回弹展开（默认关）：关着时展开页里左右划不收回，同 1.15.101，见 [SettingsPreferences.isCandidateSwipeExpand]。 */
@@ -122,7 +118,7 @@ data class KeyboardInputPreferences(
     val qwertyStaggerCustom: Float = 0.5f,
     /** 空格左侧逗号键、右侧句号键。 */
     val qwertyCommaKey: Boolean = true,
-    val qwertyPeriodKey: Boolean = true,
+    val qwertyPeriodKey: Boolean = false,
     /** 空格两侧标点键、数字键盘点键的角标固定上滑/长按（11-09 起默认开：键在屏幕底边，往下滑不出去）。 */
     val bottomPunctuationSwipeUp: Boolean = true,
     val englishSentenceCaps: Boolean = false,
@@ -176,7 +172,6 @@ data class KeyboardInputPreferences(
     /** 打希腊字母名出希腊字母（xita θ、pi π、alpha α），别人请求，默认关；Rime 选项 cyime_greek_letters，见 app/data/cyime_greek_letters.lua。 */
     val greekLetters: Boolean = false,
     val cylmLongAlternative: Boolean = false,
-    val frostedGlass: FrostedGlassConfig = FrostedGlassConfig(),
     val symbolInputMode: SymbolInputMode = SymbolInputMode.SWIPE_UP,
     /** 「长按输入」角标的触发时长，见 [normalizeSymbolLongPressSeconds]；只在角标为长按输入（含被 26 键滑行锁成长按）时起作用。 */
     val symbolLongPressSeconds: Float = 0.5f,
@@ -338,16 +333,15 @@ data class KeyboardInputPreferences(
                 "space_hold_action", "cursor_gesture_mode", "cursor_hold_seconds", "neighbor_correction", com.kingzcheung.xime.settings.SpellingPatches.DOUBLE_PINYIN_CORRECTION_KEY, MIXED_INPUT_KEY, CANDIDATE_EMOJI_KEY, DATETIME_CANDIDATES_KEY, "symbol_input_mode", "symbol_long_press_seconds", "symbol_long_press_seconds_v2", "cursor_step_dp", "cursor_swipe_lines", "cursor_step_haptic", "cursor_step_sound", "key_text_scale", CORNER_HINT_OPACITY_KEY, HIDE_FUNCTION_KEY_HINTS_KEY, UPPERCASE_KEY_LABELS_KEY, CHINESE_UPPERCASE_KEY_LABELS_KEY, "fixed_symbols",
                 "fourteen_letter_swipe", "fourteen_letter_swipe_dp", SYMBOL_SWIPE_DP_KEY, "reverse_symbol_swipe", CLEAR_ALL_WHILE_COMPOSING_KEY, CLEAR_BEFORE_CURSOR_ONLY_KEY, SWIPE_DISTANCE_DELETE_KEY, com.kingzcheung.xime.keyboard.DeleteRepeatSpeed.KEY, REVERSE_DELETE_SWIPE_KEY, CLEAR_SWIPE_PERCENT_KEY, "syllable_split_key", "shift_syllable_split", SHIFT_TAP_LOCKS_KEY, "kana_direction_hints", "flick_direction_disc", "flick_direction_disc_v2",
                 "letter_long_press_menu", "t9_flick_letters", "language_key_hold_seconds", "language_key_hold_seconds_v2", LANGUAGE_KEY_IME_PICKER_KEY, "symbol_key_hold_seconds", "t9_candidate_drag_percent", T9_MERGE_ZERO_ENTER_KEY, STROKE_MERGE_ZERO_ENTER_KEY, T9_SPACE_UP_ZERO_KEY,
-                "qwerty_stagger_mode", "qwerty_stagger_custom", "qwerty_comma_key", "qwerty_period_key", "qwerty_period_key_v2", "bottom_punctuation_swipe_up_v3", com.kingzcheung.xime.service.ENGLISH_SENTENCE_CAPS,
+                "qwerty_stagger_mode", "qwerty_stagger_custom", "qwerty_comma_key", "qwerty_period_key", "qwerty_period_key_v3", "bottom_punctuation_swipe_up_v3", com.kingzcheung.xime.service.ENGLISH_SENTENCE_CAPS,
                 DOUBLE_PINYIN_KEY_HINTS_KEY, DOUBLE_PINYIN_KEY_HINTS_WITH_CORNERS_KEY,
                 com.kingzcheung.xime.settings.SpellingPatches.AUX_CODE_KEY,
                 SettingsPreferences.KEY_SWIPE_UP_HINTS_ENABLED, SettingsPreferences.KEY_SWIPE_DOWN_HINTS_ENABLED,
                 *SideSymbolTarget.entries.map { it.prefKey }.toTypedArray(),
-                BOTTOM_LIFT_CURSOR_KEY, EDGE_GESTURE_EXCLUSION_KEY) + FrostedGlassPreferences.keys +
-                com.kingzcheung.xime.settings.KeyGapLightPreferences.keys
+                BOTTOM_LIFT_CURSOR_KEY, EDGE_GESTURE_EXCLUSION_KEY)
         }
 
-        fun read(context: Context, isDark: Boolean = FrostedGlassPreferences.isDark(context)): KeyboardInputPreferences {
+        fun read(context: Context, isDark: Boolean = false): KeyboardInputPreferences {
             val prefs = SettingsPreferences.getPrefsPublic(context)
             // 语言键旧默认 0.1 秒迁移为 0.15 秒；其他已设时长保留。
             val legacyLanguageHold = prefs.getFloat("language_key_hold_seconds", 0.15f)
@@ -360,10 +354,6 @@ data class KeyboardInputPreferences(
             return KeyboardInputPreferences(
                 keyGlowEnabled = KeyEffectPreferences.glowEnabled(prefs),
                 keyAnimationEnabled = KeyEffectPreferences.animationEnabled(prefs),
-                gapLight = com.kingzcheung.xime.settings.KeyGapLightPreferences.read(prefs),
-                // 过透时自动加深到在白底和黑底上都看得清键面文字。
-                frostedGlass = FrostedGlassPreferences.read(context, isDark)
-                    .legibleForTheme(SettingsPreferences.getKeyboardTheme(context), isDark),
                 showPressBubble = SettingsPreferences.shouldShowPressBubble(context),
                 showPreeditPreview = SettingsPreferences.showPreeditPreview(context),
                 candidateSwipeExpand = SettingsPreferences.isCandidateSwipeExpand(context),
@@ -392,9 +382,7 @@ data class KeyboardInputPreferences(
                 bottomPunctuationSwipeUp = prefs.getBoolean("bottom_punctuation_swipe_up_v3", true),
                 englishSentenceCaps = prefs.getBoolean(com.kingzcheung.xime.service.ENGLISH_SENTENCE_CAPS, false),
                 qwertyCommaKey = prefs.getBoolean("qwerty_comma_key", true),
-                // 句号键 10-19 起默认开。旧键会被 save() 连同其他设置一起写成旧默认 false，
-                // 分不出是不是用户自己关的，所以只认新键；没有新键就是默认开。
-                qwertyPeriodKey = prefs.getBoolean("qwerty_period_key_v2", true),
+                qwertyPeriodKey = prefs.getBoolean("qwerty_period_key_v3", false),
                 syllableSplitKey = prefs.getBoolean("syllable_split_key", false),
                 shiftSyllableSplit = prefs.getBoolean("shift_syllable_split", false),
                 shiftTapLocks = prefs.getBoolean(SHIFT_TAP_LOCKS_KEY, false),
@@ -532,7 +520,7 @@ data class KeyboardInputPreferences(
             .putBoolean("bottom_punctuation_swipe_up_v3", bottomPunctuationSwipeUp)
             .putBoolean(com.kingzcheung.xime.service.ENGLISH_SENTENCE_CAPS, englishSentenceCaps)
             .putBoolean("qwerty_comma_key", qwertyCommaKey)
-            .putBoolean("qwerty_period_key_v2", qwertyPeriodKey)
+            .putBoolean("qwerty_period_key_v3", qwertyPeriodKey)
             .putBoolean("syllable_split_key", syllableSplitKey)
             .putBoolean("shift_syllable_split", shiftSyllableSplit)
             .putBoolean(SHIFT_TAP_LOCKS_KEY, shiftTapLocks)
@@ -565,15 +553,13 @@ data class KeyboardInputActions(
 )
 
 val LocalKeyboardInputPreferences = staticCompositionLocalOf { KeyboardInputPreferences() }
-/** Transient resize material draft; never writes user settings until the resize is confirmed. */
-internal val LocalFrostedGlassPreview = compositionLocalOf<com.kingzcheung.xime.settings.FrostedGlassProfiles?> { null }
 val LocalKeyboardInputActions = staticCompositionLocalOf { KeyboardInputActions() }
 
 @Composable
 fun rememberKeyboardInputPreferences(isDark: Boolean? = null): KeyboardInputPreferences {
     val context = LocalContext.current
     val systemAppearance = LocalConfiguration.current.uiMode
-    fun readSettings() = KeyboardInputPreferences.read(context, isDark ?: FrostedGlassPreferences.isDark(context))
+    fun readSettings() = KeyboardInputPreferences.read(context, isDark ?: false)
     var settings by remember(context, isDark, systemAppearance) { mutableStateOf(readSettings()) }
     DisposableEffect(context, isDark, systemAppearance) {
         val prefs = SettingsPreferences.getPrefsPublic(context)
@@ -584,10 +570,5 @@ fun rememberKeyboardInputPreferences(isDark: Boolean? = null): KeyboardInputPref
         prefs.registerOnSharedPreferenceChangeListener(listener)
         onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
-    val preview = LocalFrostedGlassPreview.current
-    return if (preview != null) {
-        val dark = isDark ?: FrostedGlassPreferences.isDark(context)
-        settings.copy(frostedGlass = preview.forAppearance(dark)
-            .legibleForTheme(SettingsPreferences.getKeyboardTheme(context), dark))
-    } else settings
+    return settings
 }

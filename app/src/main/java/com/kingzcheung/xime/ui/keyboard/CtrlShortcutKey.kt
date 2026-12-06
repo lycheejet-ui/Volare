@@ -29,7 +29,6 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kingzcheung.xime.keyboard.CtrlShortcuts
-import com.kingzcheung.xime.settings.FrostedGlassConfig
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -106,7 +105,6 @@ internal const val CTRL_FACE_FADE_MS = 250
 internal fun BoxScope.CtrlShortcutFace(
     letter: Char,
     textColor: Color,
-    frostedGlass: FrostedGlassConfig,
     labelSp: Float,
     hintSize: TextUnit,
     hintsVisible: Boolean,
@@ -117,7 +115,7 @@ internal fun BoxScope.CtrlShortcutFace(
     val action = CtrlShortcuts.label(letter)
     val fontScale = LocalDensity.current.fontScale
     if (action == null) {
-        Text(letter.uppercase(), Modifier.align(Alignment.Center), color = keyHintColor(textColor, frostedGlass, 0.45f),
+        Text(letter.uppercase(), Modifier.align(Alignment.Center), color = keyHintColor(textColor, 0.45f),
             fontSize = labelSp.sp, maxLines = 1, textAlign = TextAlign.Center, fontFamily = fontFamily)
         return
     }
@@ -126,7 +124,7 @@ internal fun BoxScope.CtrlShortcutFace(
     Text(action, Modifier.align(Alignment.Center), color = textColor, fontSize = actionSp.sp,
         lineHeight = (actionSp * 1.2f).sp, fontWeight = FontWeight.Medium, maxLines = 1, textAlign = TextAlign.Center)
     if (hintsVisible) Text(cornerLabel, Modifier.align(Alignment.TopStart).padding(start = 5.dp, top = 2.dp),
-        color = keyHintColor(textColor, frostedGlass, 0.6f), fontSize = hintSize,
+        color = keyHintColor(textColor, 0.6f), fontSize = hintSize,
         lineHeight = (hintSize.value * 1.2f).sp, maxLines = 1, fontFamily = fontFamily)
 }
 

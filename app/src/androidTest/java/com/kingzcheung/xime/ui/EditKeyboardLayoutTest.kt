@@ -28,7 +28,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.kingzcheung.xime.ui.keyboard.EditKeyboardLayout
 import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
 import com.kingzcheung.xime.ui.keyboard.LocalKeyboardInputPreferences
-import com.kingzcheung.xime.settings.FrostedGlassConfig
 import com.kingzcheung.xime.ui.theme.LocalMaterialPalette
 import com.kingzcheung.xime.ui.theme.MaterialPalette
 import com.kingzcheung.xime.ui.theme.VisualStyle
@@ -192,8 +191,7 @@ class EditKeyboardLayoutTest {
             CompositionLocalProvider(
                 LocalDensity provides Density(1f, 1f),
                 LocalMaterialPalette provides MaterialPalette(palette.background, palette.accent),
-                LocalKeyboardInputPreferences provides KeyboardInputPreferences(
-                    frostedGlass = FrostedGlassConfig(enabled = true, backgroundOpacity = .65f, keyOpacity = .35f)),
+                LocalKeyboardInputPreferences provides KeyboardInputPreferences(),
             ) {
                 Box(Modifier.fillMaxSize().background(Color(0xFF637382)), contentAlignment = Alignment.Center) {
                     EditKeyboardLayout({}, {}, palette.background, palette.text, palette.accent, palette.key,

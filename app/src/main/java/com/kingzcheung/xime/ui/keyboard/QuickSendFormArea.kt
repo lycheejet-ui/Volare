@@ -48,11 +48,8 @@ fun QuickSendFormArea(
     showCode: Boolean = false,
     onRetake: (() -> Unit)? = null,
 ) {
-    val glass = LocalKeyboardInputPreferences.current.frostedGlass.enabled
-    // Drafts overlay other content, so they need their own opaque theme surface and matching text.
-    val popupBackground = if (glass) MaterialTheme.colorScheme.surface.copy(alpha = 1f)
-        else if (backgroundColor.alpha > 0f) backgroundColor else cardBgColor
-    val popupText = if (glass) MaterialTheme.colorScheme.onSurface.copy(alpha = 1f) else textColor
+    val popupBackground = if (backgroundColor.alpha > 0f) backgroundColor else cardBgColor
+    val popupText = textColor
     val currentOnFocusChange by rememberUpdatedState(onFocusChange)
     val currentOnCodeFocusChange by rememberUpdatedState(onCodeFocusChange)
     val density = LocalDensity.current
@@ -99,7 +96,7 @@ fun QuickSendFormArea(
                 // Gradient/image themes paint the theme backdrop like the keyboard panels; a solid
                 // theme keeps its colour. Never glass: the editor floats over the app without a
                 // blur window, so it stays opaque and readable.
-                .keyboardPanelBackground(popupBackground, com.kingzcheung.xime.settings.FrostedGlassConfig(enabled = false))
+                .keyboardPanelBackground(popupBackground)
                 .testTag("clipboard-text-editor")
                 .padding(12.dp)) {
                 if (title != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

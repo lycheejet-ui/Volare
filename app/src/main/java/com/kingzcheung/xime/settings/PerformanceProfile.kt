@@ -71,9 +71,9 @@ object PerformanceProfile {
         val prefs = SettingsPreferences.getPrefsPublic(context)
         return PerformanceSettings(
             KeyEffectPreferences.animationEnabled(prefs), KeyEffectPreferences.glowEnabled(prefs),
-            liquidGlass = FrostedGlassPreferences.readProfiles(context).dark.enabled && SettingsPreferences.glassLiquid(context),
+            liquidGlass = false,
             pressBubble = SettingsPreferences.shouldShowPressBubble(context),
-            keyGapLight = KeyGapLightPreferences.enabled(prefs))
+            keyGapLight = false)
     }
 
     /** 空闲释放时间的几个档：1、5、10、30、60 分钟和“永不”（0）。 */

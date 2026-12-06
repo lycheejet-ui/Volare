@@ -162,7 +162,7 @@ fun EmojiButton(
             .then(if (cellHeightDp == null) Modifier.aspectRatio(1f) else Modifier)
             .clip(RoundedCornerShape(4.dp))
             .tolerantClick(onLongClick = onLongClick, onClick = onClick)
-            .keyGlow(Modifier.clip(RoundedCornerShape(4.dp)), liquid = false),
+            .keyGlow(Modifier.clip(RoundedCornerShape(4.dp))),
         contentAlignment = Alignment.Center,
     ) {
         Text(

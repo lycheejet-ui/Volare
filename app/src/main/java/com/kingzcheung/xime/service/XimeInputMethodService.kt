@@ -480,128 +480,14 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     /** Between onWindowShown and onWindowHidden; the stall watchdog runs only then. */
     private var imeWindowShown = false
     private val hardwareToolbarBounds = mutableStateOf<android.graphics.Rect?>(null)
-    private val glassBlurWindows = mutableMapOf<String, ImeGlassBlurWindow>()
-    private val glassSurfaceBounds = mutableMapOf<String, android.graphics.Rect>()
-    /** Where [keyboardContainer] sat in the IME window when each of [glassSurfaceBounds] was measured. */
-    private val glassSurfaceOrigins = mutableMapOf<String, androidx.compose.ui.unit.IntOffset>()
     internal val editorInputPolicy = EditorSessionInputPolicy()
-    private var glassConfig = com.kingzcheung.xime.settings.FrostedGlassConfig()
-    private var glassWindowVisible = false
-    private var glassSurfaceMode = ""
-    // 整块键盘透明度与玻璃材质相乘：模糊窗口随按键一起淡出，而不是始终满强度地糊住宿主。
-    private var glassOpacity = 1f
-    /** 「柔化顶部边缘」的细条模糊窗口各自的透明度系数（乘在 [glassOpacity] 上）；其他窗口是 1。 */
-    private val glassAlphaScale = mutableMapOf<String, Float>()
-    /** 「柔化顶部边缘」此刻是否适用（玻璃、固定键盘、顶部直角，见 Compose 里的 SideEffect）。 */
-    private var glassTopFeatherOn = false
-    /** 生效时固定卡片上沿在窗口里的 y：Compose 的玻璃底色按它渐隐，和下面的细条模糊对齐。 */
-    private val glassTopFeatherTop = mutableStateOf<Float?>(null)
 
-    /** The keyboard view's place in the IME window; blur bounds are measured relative to it. */
-    private fun glassAnchorOrigin(): androidx.compose.ui.unit.IntOffset? {
-        if (!::keyboardContainer.isInitialized || !keyboardContainer.isAttachedToWindow) return null
-        val location = IntArray(2)
-        keyboardContainer.getLocationInWindow(location)
-        return androidx.compose.ui.unit.IntOffset(location[0], location[1])
-    }
-
-    /**
-     * Blur windows follow measured content bounds; they never determine keyboard geometry.
-     * [measuredAt] is [glassAnchorOrigin] when [bounds] was measured (now, for a fresh report).
-     */
     private fun updateGlassSurface(name: String, bounds: android.graphics.Rect?,
-        measuredAt: androidx.compose.ui.unit.IntOffset? = glassAnchorOrigin()) {
-        if (bounds == null || bounds.isEmpty) {
-            glassSurfaceBounds.remove(name)
-            glassSurfaceOrigins.remove(name)
-        } else {
-            glassSurfaceBounds[name] = android.graphics.Rect(bounds)
-            if (measuredAt == null) glassSurfaceOrigins.remove(name) else glassSurfaceOrigins[name] = measuredAt
-        }
-        val surface = glassBlurWindows[name] ?: if (glassConfig.enabled && bounds != null) {
-            ImeGlassBlurWindow(this, name, anchorOrigin = { glassAnchorOrigin() }) { window.window?.decorView }
-                .also { glassBlurWindows[name] = it }
-        } else return
-        val density = resources.displayMetrics.density
-        // 固定键盘关了顶部圆角时卡片顶边是直角，模糊也用直角，顶角不露出没模糊的应用。
-        val squareTop = !uiState.value.isFloatingMode && !SettingsPreferences.roundedKeyboardTop(this)
-        surface.configure(glassConfig.enabled, (glassConfig.blurRadiusDp * density).roundToInt(),
-            if (name == "navigation" || squareTop && name.startsWith("keyboard")) 0f
-            else 16f * density)
-        surface.setOpacity(glassOpacity * (glassAlphaScale[name] ?: 1f))
-        surface.setRegion(glassSurfaceBounds[name], glassSurfaceOrigins[name])
-        surface.setVisible(glassWindowVisible)
-    }
+        measuredAt: androidx.compose.ui.unit.IntOffset? = null) = Unit
 
-    /**
-     * 「填满留空处」时固定卡片两侧也是键盘：卡片那块模糊放宽到整宽，和整宽键盘一样只有一块。
-     * 原来两侧另开直角模糊、卡片那块按 16dp 圆角，卡片顶角处露出一小块没模糊的应用。
-     */
-    private fun withFilledSides(card: android.graphics.Rect?): android.graphics.Rect? {
-        if (card == null || uiState.value.isFloatingMode ||
-            !::keyboardContainer.isInitialized || !SettingsPreferences.isKeyboardBlankFilled(this)) return card
-        val width = keyboardContainer.width
-        if (width <= 0) return card
-        val host = IntArray(2)
-        keyboardContainer.getLocationInWindow(host)
-        return android.graphics.Rect(minOf(host[0], card.left), card.top, maxOf(host[0] + width, card.right), card.bottom)
-    }
-
-    private fun updateKeyboardGlass() {
-        val card = withFilledSides(keyboardGlassCard)
-        val origin = keyboardGlassCardOrigin
-        updateTopGlass(card, origin)
-        updateGlassSurface("keyboard-left", null)
-        updateGlassSurface("keyboard-right", null)
-    }
-
-    /**
-     * 卡片最上面那块模糊。「柔化顶部边缘」开着时上沿 16dp 切成几条细窗口，透明度一级级升到满，
-     * 那块整的从这段下面开始；Compose 里的玻璃底色按同一段渐隐（GlassTopFeather.kt）。
-     */
-    private fun updateTopGlass(rect: android.graphics.Rect?, origin: androidx.compose.ui.unit.IntOffset?) {
-        val featherPx = (com.kingzcheung.xime.ui.theme.GLASS_TOP_FEATHER_HEIGHT.value * resources.displayMetrics.density).roundToInt()
-        val bands = if (glassTopFeatherOn && rect != null) com.kingzcheung.xime.ui.theme.glassTopFeatherBands(
-            rect.left, rect.top, rect.right, rect.bottom, featherPx) else emptyList()
-        glassTopFeatherTop.value = if (bands.isEmpty()) null else rect!!.top.toFloat()
-        updateGlassSurface("keyboard", if (bands.isEmpty()) rect
-            else android.graphics.Rect(rect!!.left, rect.top + featherPx, rect.right, rect.bottom), origin)
-        for (i in 0 until com.kingzcheung.xime.ui.theme.GLASS_TOP_FEATHER_STEPS) {
-            val name = "keyboard-edge-$i"
-            val band = bands.getOrNull(i)
-            if (band == null) glassAlphaScale.remove(name) else glassAlphaScale[name] = band.alpha
-            if (band != null || glassBlurWindows.containsKey(name) || glassSurfaceBounds.containsKey(name)) {
-                updateGlassSurface(name, band?.let { android.graphics.Rect(it.left, it.top, it.right, it.bottom) }, origin)
-            }
-        }
-    }
-
-    private fun updateGlassTopFeather(on: Boolean) {
-        if (glassTopFeatherOn == on) return
-        glassTopFeatherOn = on
-        updateKeyboardGlass()
-    }
+    private fun updateKeyboardGlass() = Unit
 
     internal fun splitKeyboardActive(state: InputUIState): Boolean = false
-
-    private fun updateGlassOpacity(opacity: Float) {
-        if (glassOpacity == opacity) return
-        glassOpacity = opacity
-        glassBlurWindows.forEach { (name, surface) -> surface.setOpacity(opacity * (glassAlphaScale[name] ?: 1f)) }
-    }
-
-    private fun updateGlassConfiguration(config: com.kingzcheung.xime.settings.FrostedGlassConfig, mode: String) {
-        if (glassSurfaceMode != mode) {
-            glassSurfaceMode = mode
-            glassSurfaceBounds.clear()
-            glassSurfaceOrigins.clear()
-            glassBlurWindows.values.forEach { it.setRegion(null) }
-        }
-        glassConfig = config.normalized()
-        (glassSurfaceBounds.keys + glassBlurWindows.keys).toSet().forEach { name ->
-            updateGlassSurface(name, glassSurfaceBounds[name], glassSurfaceOrigins[name])
-        }
-    }
     /** 当前输入框是否受限（密码/终端/NO_SUGGESTIONS，见 EditorInfoClassifier）。
      *  主线程写（onStartInput）、key-processing 线程读（英文联想短路），volatile 保证可见性。 */
     @Volatile
@@ -982,9 +868,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                     com.kingzcheung.xime.ui.theme.KeyShapes.current = SettingsPreferences.getKeyShape(this@XimeInputMethodService)
                 }
                 // 卡片顶角由 Compose 跟着改；模糊窗的圆角要在这里重新配一次。
-                SettingsPreferences.KEY_ROUNDED_KEYBOARD_TOP, SettingsPreferences.KEY_FILL_KEYBOARD_BLANK -> updateKeyboardGlass()
+                SettingsPreferences.KEY_ROUNDED_KEYBOARD_TOP, SettingsPreferences.KEY_FILL_KEYBOARD_BLANK -> Unit
                 SettingsPreferences.KEY_VISUAL_STYLE, SettingsPreferences.KEY_ROUNDED_KEYBOARD_BOTTOM,
-                com.kingzcheung.xime.settings.FrostedGlassPreferences.KEY_ENABLED,
                 "dark_mode", "keyboard_theme", "show_bottom_buttons", "keyboard_height_dp", "keyboard_height_dp_landscape", "keyboard_bottom_padding_dp", "keyboard_opacity" -> {
                     com.kingzcheung.xime.ui.theme.VisualStyles.current = SettingsPreferences.getVisualStyle(this@XimeInputMethodService)
                     loadDarkModePreference()
@@ -1421,34 +1306,13 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 // when the active input profile and stored dimensions remain unchanged.
                 KeysConfigHelper.configVersion.collectAsState().value
                 val keyboardPrefs = com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences(isDarkTheme())
-                val frostedGlass = keyboardPrefs.frostedGlass
-                // 尺寸调整中的透明度控制整块键盘；玻璃表面参数仍由独立设置管理。
                 val keyboardLayerOpacity = state.keyboardOpacity
                 val page by keyboardViewModel.page.collectAsState(com.kingzcheung.xime.keyboard.KeyboardPage.Main(com.kingzcheung.xime.keyboard.MainType.FULL))
                 val clipboardPanelOpen = clipboardPanelCanExpand(page, state.showKeyboardResize, false)
                 val imagePanelExpanded = clipboardPanelOpen && state.clipboardImagesExpanded
                 val isDarkTheme = isDarkTheme()
                 val roundedKeyboardBottom = com.kingzcheung.xime.ui.keyboard.rememberRoundedKeyboardBottom()
-                // 「柔化顶部边缘」只给固定键盘、顶部直角时（顶部圆角的缺口里没法渐变；设置页两者互锁）。
-                val softTopEdge = com.kingzcheung.xime.ui.keyboard.rememberGlassSoftTopEdge()
                 val roundedKeyboardTop = com.kingzcheung.xime.ui.keyboard.rememberRoundedKeyboardTop()
-                val glassTopFeather = frostedGlass.enabled && softTopEdge && !roundedKeyboardTop &&
-                    !state.isFloatingMode && !state.showKeyboardResize
-                // A see-through keyboard showing a panel (clipboard, emoji, symbols, editing, clipboard
-                // search) blurs the app behind it, so the panel's text is not read through the app's.
-                val panelBackdrop = com.kingzcheung.xime.ui.theme.panelNeedsBackdropBlur(frostedGlass.enabled,
-                    page is KeyboardPage.Overlay || state.clipboardSearchVisible, keyboardLayerOpacity)
-                SideEffect {
-                    updateGlassOpacity(if (panelBackdrop) 1f else keyboardLayerOpacity)
-                    updateGlassConfiguration(if (panelBackdrop) frostedGlass.copy(enabled = true) else frostedGlass, when {
-                        state.isFloatingMode -> "floating"
-                        else -> "fixed"
-                    })
-                    if (state.isFloatingMode || roundedKeyboardBottom) {
-                        updateGlassSurface("navigation", null)
-                    }
-                    updateGlassTopFeather(glassTopFeather)
-                }
                 val screenHeightDp = resources.configuration.screenHeightDp
                 val physicalScreenDp = (resources.displayMetrics.heightPixels / resources.displayMetrics.density).roundToInt()
                 val statusBarHeightDp = tryGetStatusBarHeightDp(this@XimeInputMethodService, window.window)
@@ -1533,40 +1397,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 val navigationStripCard = remember(state.isFloatingMode, state.showKeyboardResize) {
                     mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
                 }
-                // 动态背景（主题与外观 › 背景图片）：只动图片背景；游戏、系统省电、系统关了动画时不动，键盘收起时停。
-                val backgroundMotionSettings = com.kingzcheung.xime.ui.theme.rememberBackgroundMotionSettings()
-                // 轮播：「我的图片」主图在前，加上还在的轮播图片；不到两张不轮播。
-                val backgroundSlidesContext = androidx.compose.ui.platform.LocalContext.current
-                val backgroundSlides = remember(backgroundMotionSettings.slides, rootTheme.keyboardBackground) {
-                    rootTheme.keyboardBackground?.takeIf { com.kingzcheung.xime.ui.theme.CustomImageTheme.isCustomImage(it) }?.src
-                        ?.let { main -> (listOf(main) + com.kingzcheung.xime.ui.theme.CustomImageTheme.slides(
-                            backgroundSlidesContext, backgroundMotionSettings.slides)).distinct() }
-                        ?.takeIf { it.size > 1 } ?: emptyList()
-                }
-                val backgroundMotion = com.kingzcheung.xime.ui.theme.rememberKeyboardBackgroundMotion(
-                    backgroundMotionSettings,
-                    allowed = com.kingzcheung.xime.ui.theme.BackgroundMotionGate.allowed(
-                        enabled = backgroundMotionSettings.enabled,
-                        imageBackground = rootTheme.keyboardBackground?.type == "image",
-                        game = backgroundMotionGame.value,
-                        systemAllows = com.kingzcheung.xime.ui.theme.rememberSystemAllowsBackgroundMotion(backgroundMotionSettings.enabled),
-                        surface = true,
-                    ),
-                    running = backgroundMotionWindowShown.value,
-                    slides = backgroundSlides,
-                )
                 XimeTheme(darkTheme = isDarkTheme, themeId = state.themeId) {
-                    com.kingzcheung.xime.ui.theme.KeyboardBackdropHost(
-                        enabled = frostedGlass.enabled && !state.isFloatingMode && !roundedKeyboardBottom,
-                        background = rootTheme.keyboardBackground, isDark = isDark,
-                        fallback = cardBg, glass = frostedGlass,
-                        backdropHeight = (contentHeight + contentBottomPaddingDp + activeBottomDp).dp,
-                        modifier = Modifier.fillMaxSize(),
-                        clipboardInMotion = clipboardExpansion?.isInMotion == true,
-                        topFeather = glassTopFeatherTop,
-                        fixedCard = navigationStripCard.takeUnless { state.showKeyboardResize },
-                        motion = backgroundMotion,
-                    ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
                         // Sync FrameLayout height with Compose content height
                         val totalDp = if (state.showKeyboardResize || state.isFloatingMode) effectiveScreenH
                             else contentHeight + contentBottomPaddingDp + activeBottomDp
@@ -1726,8 +1558,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                 onHapticFeedback = { feedbackManager.hapticFeedback(hapticView) },
                                 onCardPositioned = { left: Int, top: Int, right: Int, bottom: Int ->
                                     keyboardGlassCard = android.graphics.Rect(left, top, right, bottom)
-                                    keyboardGlassCardOrigin = glassAnchorOrigin()
-                                    updateKeyboardGlass()
+                                    keyboardGlassCardOrigin = null
                                     navigationStripCard.value = androidx.compose.ui.geometry.Rect(
                                         left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat())
                                     val cardHeightPx = bottom - top
@@ -2390,9 +2221,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         wakeHiddenKeyboard()
         if (!imeWindowShown) mainHandler.postDelayed(quietHiddenKeyboard, HIDDEN_QUIET_DELAY_MS)
         KeyboardPanelLaunch.previewVisible = settingsPreviewEditor
-        // 动态背景开着才查应用类别（每个包名只查一次）。
-        backgroundMotionGame.value = com.kingzcheung.xime.settings.BackgroundMotionPreferences.read(this).enabled &&
-            isGamePackage(info?.packageName)
         KeyLatencyProbe.refresh(window.window)
         CandidateLatencyTracker.refreshLoggable()
         sessionController.ensurePersonalizationStoresLoaded()
@@ -2667,17 +2495,9 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                         win.isNavigationBarContrastEnforced = SettingsPreferences.roundedKeyboardBottom(this)
                     }
                     if (AndroidPlatform.navBarColorIgnored) {
-                        // Android 15 起（targetSdk 35）这个颜色系统不再画，导航区照旧由 Compose 画；只是把键盘底色报出去，
-                        // 小米「输入法全面屏优化」（含 LSP 模块开的）用它给键盘下面那条系统栏上色，不报就是系统默认色（#144）。
-                        // 图片/渐变背景没有单一颜色可报，玻璃效果（半透明）及底部圆角都需要保持透明导航栏。
-                        val bgType = theme.keyboardBackground?.type
-                        val glass = com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(this, isDark).frostedGlass
                         val rounded = SettingsPreferences.roundedKeyboardBottom(this)
-                        val iosGradient = state.themeId == com.kingzcheung.xime.ui.theme.TransparentGlassTheme.ID
-                        val transparentNav = glass.enabled || rounded || bgType == "image" || (bgType == "gradient" && !iosGradient)
-                        win.setNavigationBarColor(if (transparentNav) android.graphics.Color.TRANSPARENT
-                            else (if (iosGradient) com.kingzcheung.xime.ui.theme.resolveKeyboardPalette(state.themeId, isDark).surface else bgColor)
-                                .copy(alpha = 1f).toArgb())
+                        win.setNavigationBarColor(if (rounded) android.graphics.Color.TRANSPARENT
+                            else bgColor.copy(alpha = 1f).toArgb())
                     } else {
                         win.setNavigationBarColor(android.graphics.Color.TRANSPARENT)
                     }
@@ -2843,11 +2663,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         com.kingzcheung.xime.association.AssociationManager.flushLearning()
     }
 
-    /** 键盘收起后真正拆掉玻璃模糊窗口；见 [onWindowHidden]。 */
-    private val hideGlassBlurWindows = Runnable {
-        glassWindowVisible = false
-        glassBlurWindows.values.forEach { it.setVisible(false) }
-    }
+    private val hideGlassBlurWindows = Runnable { }
 
     override fun onWindowHidden() {
         super.onWindowHidden()
@@ -2894,12 +2710,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         HeapReclaim.onKeyboardShown()
         CpuUsageLog.onKeyboardShown(this)
         KeyboardPanelLaunch.previewVisible = settingsPreviewEditor
-        mainHandler.removeCallbacks(hideGlassBlurWindows)
-        glassWindowVisible = true
-        glassBlurWindows.values.forEach { it.setVisible(true) }
-        // 键盘弹出时对比系统取色与缓存的动态主题色，壁纸取色变化则重建主题并热更新 UI。
-        // 每次弹出只做两次资源读取对比，取色未变时零成本。
-        KeyboardThemes.refreshDynamicSchemes(this)
         // 短信弹窗里点「复制」时键盘被盖住，回来时输入框没变、不走 onStartInput，键盘重新显示时补读那一条。
         if (::clipboardManager.isInitialized) runCatching { clipboardManager.readMissedCopy() }
     }
@@ -3284,10 +3094,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         if (com.kingzcheung.xime.ui.keyboard.CursorLineMetrics.requester === cursorLineRequester)
             com.kingzcheung.xime.ui.keyboard.CursorLineMetrics.requester = null
         mainHandler.removeCallbacks(hideGlassBlurWindows)
-        glassBlurWindows.values.forEach { it.dispose() }
-        glassBlurWindows.clear()
-        glassSurfaceBounds.clear()
-        glassSurfaceOrigins.clear()
         inputStallWatchdog?.stop()
         com.kingzcheung.xime.association.AssociationManager.flushLearning()
         com.kingzcheung.xime.clipboard.SmsOtpConsentManager.disarm(this)

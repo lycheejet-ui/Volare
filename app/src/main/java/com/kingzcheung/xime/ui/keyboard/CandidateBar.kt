@@ -9,9 +9,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 
 import com.kingzcheung.xime.ui.theme.VisualStyles
 import com.kingzcheung.xime.ui.theme.visualMaterial
-import com.kingzcheung.xime.ui.theme.drawUnderTopFeather
-import com.kingzcheung.xime.ui.theme.liquidGlassEdge
-import com.kingzcheung.xime.ui.theme.withSharedBackdropMotion
 
 import com.kingzcheung.xime.service.PredictionManager
 import android.annotation.SuppressLint
@@ -252,28 +249,10 @@ fun CandidateBar(
     inlinePreeditEditor: (@Composable () -> Unit)? = null,
     showIdleHideButton: Boolean = true,
 ) {
-    val glass = LocalKeyboardInputPreferences.current.frostedGlass
-    val glassEnabled = glass.enabled
     val themeSurface = com.kingzcheung.xime.ui.theme.LocalMaterialPalette.current?.surface
         ?: visuals.preeditBackgroundColor.takeUnless { it == Color.Unspecified || it.alpha == 0f }
         ?: if (visuals.isDarkTheme) Color(0xFF202020) else Color(0xFFF2F2F2)
-    val themeKey = com.kingzcheung.xime.ui.theme.LocalKeyboardPalette.current?.key ?: themeSurface
-    val shadowRadius = with(LocalDensity.current) { 1.dp.toPx() }
-    // 候选栏/工具栏这一条跟按键一样厚：浅色玻璃默认底色 20%、按键 80%，栏里原来只有 20% 底色，
-    // 后面是深色应用时整条透出应用的深底，深字只能靠白光晕撑着（GitHub #40/#55，平板 11-01 复现）。
-    // 按键比底色厚时给这一条补一层同样的底色，补到按键的厚度；深色玻璃（底色比按键厚）和不透明主题都不变。
-    val glassNormalized = glass.normalized()
-    val panelOpacity = com.kingzcheung.xime.ui.theme.LocalSharedKeyboardBackdrop.current?.opacity
-        ?: glassNormalized.backgroundOpacity
-    // 浅色页亲手调过背景不透明度时，工具栏跟着键盘底色走，不再单独补厚（用户反馈 11-03）。
-    val stripBoost = if (glassEnabled && !glass.lightPanelCustom) glassStripBoostAlpha(panelOpacity, glassNormalized.keyOpacity) else 0f
-    val stripGlass = if (stripBoost > 0f)
-        glass.copy(backgroundOpacity = maxOf(panelOpacity, glassNormalized.keyOpacity)) else glass
-    val textSurface = remember(stripGlass, themeSurface, themeKey, shadowRadius, visuals.textColor, visuals.selectedTextColor, visuals.accentColor) {
-        if (glassEnabled) resolveFrostedTextSurface(themeSurface, visuals.textColor,
-            visuals.selectedTextColor, visuals.accentColor, stripGlass, themeKey, shadowRadius) else null
-    }
-    val protectedVisuals = visuals.withTextSurface(textSurface)
+    val protectedVisuals = visuals
     val configuration = LocalConfiguration.current
     val isLandscape = !isFloatingMode && configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     val horizontalPadding = 8.dp
@@ -502,31 +481,23 @@ fun CandidateBar(
             }
             .shiftDragOverlay({ barDragOrigin }, protectedVisuals.accentColor)
             .background(
-                if (glassEnabled) Color.Transparent else protectedVisuals.backgroundColor,
+                protectedVisuals.backgroundColor,
                 RoundedCornerShape(topStart = cardTopCorner, topEnd = cardTopCorner),
             )
             .drawBehind {
-                if (!glassEnabled) {
-                    val stroke = 0.5.dp.toPx()
-                    val y = size.height - stroke / 2f
-                    drawLine(
-                        color = protectedVisuals.dividerColor.copy(alpha = if (protectedVisuals.isDarkTheme) 0.45f else 0.55f),
-                        start = androidx.compose.ui.geometry.Offset(0f, y),
-                        end = androidx.compose.ui.geometry.Offset(size.width, y),
-                        strokeWidth = stroke,
-                    )
-                }
-            }
-            .then(if (stripBoost > 0f) Modifier.glassStripBoost(stripBoost) else Modifier)
-            // Glass rails inherit the keyboard background; only individual controls get a material.
-            // 描边的上两角跟键盘卡片同一圆角，否则直角描边在卡片圆角处被切掉（用户 10-31）。
-            .then(if (glassEnabled) Modifier else Modifier.visualMaterial(VisualStyles.current, cardTopCorner,
-                level = if (state is CandidateBarState.Idle) com.kingzcheung.xime.ui.theme.MaterialLevel.FLOATING
-                    else com.kingzcheung.xime.ui.theme.MaterialLevel.BASE, bottomRadius = 0.dp)),
+                val stroke = 0.5.dp.toPx()
+                val y = size.height - stroke / 2f
+                drawLine(
+                    color = protectedVisuals.dividerColor.copy(alpha = if (protectedVisuals.isDarkTheme) 0.45f else 0.55f),
+                    start = androidx.compose.ui.geometry.Offset(0f, y),
+                    end = androidx.compose.ui.geometry.Offset(size.width, y),
+                    strokeWidth = stroke,
+                )
+            },
     ) {
     if (stripRowHeight > 0.dp) {
         // 留着的这一行一直在（不是打字时才有），免得每打一个词键盘和应用就上下跳一次；没在打字时是空的一截键盘。
-        Box(Modifier.fillMaxWidth().height(stripRowHeight).glassTextHalo(textSurface?.halo).testTag("preedit-strip-row")) {
+        Box(Modifier.fillMaxWidth().height(stripRowHeight).testTag("preedit-strip-row")) {
             if (stripInRow && pinyinTabMode) {
                 val (label, corrected) = preeditLineLabel(state, preeditText, protectedVisuals.textColor, protectedVisuals.accentColor)
                 PreeditStripRow(label,
@@ -540,9 +511,7 @@ fun CandidateBar(
             .fillMaxWidth()
             .then(if (state is CandidateBarState.ClipboardDisplay) Modifier.heightIn(min = 44.dp)
                 else Modifier.height(44.dp))
-            .padding(horizontal = horizontalPadding)
-            // 玻璃太薄时字和图标垫反色光晕，宿主是黑是白都看得清（用户 10-31 黑色背景截图）。
-            .glassTextHalo(textSurface?.halo),
+            .padding(horizontal = horizontalPadding),
         verticalArrangement = Arrangement.Center,
     ) {
         // 气泡：默认；选了小签但悬浮键盘转了角度时也用气泡（「候选栏左侧」11-20 他要求去掉）。
@@ -554,7 +523,7 @@ fun CandidateBar(
         PreeditBubbleHost(pinyinTabMode && !stripInRow) { hidden ->
             // 首选是纠错来的：小签显示纠正后的读音，改动的字母标红。
             val tabColor = preeditTabColor(themeSurface)
-            val tabText = readableThemeText(protectedVisuals.textColor, tabColor.copy(alpha = 1f))
+            val tabText = protectedVisuals.textColor
             val (tabLabel, corrected) = preeditLineLabel(state, preeditText, tabText, protectedVisuals.accentColor)
             PreeditTab(tabLabel,
                 tabText, tabColor, previewPrefs.preeditStyle, previewPrefs.preeditAlign, horizontalPadding, cardTopCorner,
@@ -997,16 +966,7 @@ internal fun ToolbarActionButton(
     // Hover/focus events must not cancel a release fade and leave a permanent glow.
     val pressAlpha by animateFloatAsState(if (pressed) 1f else 0f,
         animationSpec = tween(if (pressed) 0 else 300), label = "toolbar-press")
-    val glassActiveFill = visuals.glassControlBackground?.takeIf { action.active }?.let { fill ->
-        val surface = fill.copy(alpha = 1f)
-        if (textContrast(visuals.accentColor, surface) >= 3f) visuals.accentColor.copy(alpha = 1f) else tint.copy(alpha = 1f)
-    }
-    val iconTint = when {
-        glassActiveFill != null -> if (glassActiveFill.luminance() > 0.5f) Color.Black else Color.White
-        action.active -> visuals.accentColor
-        else -> tint
-    }
-    val liquidEdge = com.kingzcheung.xime.ui.theme.LiquidGlass.surfacesOn()
+    val iconTint = if (action.active) visuals.accentColor else tint
     BoxWithConstraints(
         modifier.widthIn(min = 36.dp).height(40.dp).inlineQuickActionTarget(action.item.id)
             .graphicsLayer { alpha = if (inlineEditor?.dragging == action.item.id) 0f else 1f }
@@ -1018,14 +978,11 @@ internal fun ToolbarActionButton(
         Modifier.inlineQuickActionMotion(action.item.id).testTag("toolbar-visual:${action.item.id}")
             .size(toolbarPillSize(maxWidth))
             .clip(CircleShape)
-            .background(glassActiveFill ?: visuals.glassControlBackground?.let { fill ->
-                if (action.active) androidx.compose.ui.graphics.lerp(fill, visuals.accentColor, 0.18f).copy(alpha = fill.alpha)
-                else fill.copy(alpha = fill.alpha * pressAlpha)
-            } ?: if (action.active) visuals.accentColor.copy(alpha = 0.28f)
+            .background(
+                if (action.active) visuals.accentColor.copy(alpha = 0.28f)
                 else if (visuals.isDarkTheme) Color.White.copy(alpha = 0.25f * pressAlpha)
-                else Color(0xFFE0E0E0).copy(alpha = pressAlpha))
-            .then(if (liquidEdge) Modifier.liquidGlassEdge(CAPSULE_RADIUS) { if (action.active) 1f else pressAlpha }
-                else Modifier),
+                else Color(0xFFE0E0E0).copy(alpha = pressAlpha)
+            ),
         contentAlignment = Alignment.Center,
     ) {
         ToolbarButtonIcon(action.item, tint = iconTint, modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current), active = action.active)
@@ -1058,13 +1015,10 @@ private fun ClipboardPreviewBar(
     val verticalTextPadding = with(density) { ((44.dp - tallestPreviewPx.toDp()) / 2).coerceIn(0.dp, 7.dp) }
     val capsuleColor = visuals.preeditBackgroundColor.takeIf { it != Color.Unspecified }
         ?: MaterialTheme.colorScheme.surfaceContainer
-    val liquidEdge = com.kingzcheung.xime.ui.theme.LiquidGlass.surfacesOn()
     val capsuleModifier = Modifier.heightIn(min = 36.dp)
         .clip(CircleShape)
         .background(capsuleColor)
-        // 液态玻璃：强调色描边换成按键同款细亮边。
-        .then(if (liquidEdge) Modifier.liquidGlassEdge(CAPSULE_RADIUS)
-            else Modifier.border(1.dp, visuals.accentColor.copy(alpha = 0.45f), CircleShape))
+        .border(1.dp, visuals.accentColor.copy(alpha = 0.45f), CircleShape)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         KeyboardBackButton({ callbacks.onDismissClipboardPreview?.invoke() },
             iconButtonContainer, visuals.textColor, label = "返回工具栏")
@@ -1570,57 +1524,6 @@ private fun CandidateExpansionButton(
  * 候选栏这一条在键盘玻璃底色上再补多少同样的底色，才和按键一样厚：
  * 1 − (1 − 底色)(1 − 补) = 按键 ⇒ 补 = 1 − (1 − 按键)/(1 − 底色)。底色不比按键薄（深色玻璃、「我的图片」）时不补。
  */
-internal fun glassStripBoostAlpha(panelOpacity: Float, keyOpacity: Float): Float {
-    val panel = panelOpacity.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: return 0f
-    val key = keyOpacity.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: return 0f
-    if (key <= panel || panel >= 1f) return 0f
-    return (1f - (1f - key) / (1f - panel)).coerceIn(0f, 1f)
-}
-
-/**
- * 给候选栏这一条补底色：画的是键盘同一张玻璃底图（同一窗口坐标），只是再叠 [alpha]，
- * 所以纯色、渐变、图片主题都还是原来的样子，只是不再透出后面的应用。「柔化顶部边缘」照样渐隐。
- */
-@Composable
-private fun Modifier.glassStripBoost(alpha: Float): Modifier {
-    val shared = com.kingzcheung.xime.ui.theme.LocalSharedKeyboardBackdrop.current
-    val root = LocalView.current.rootView
-    val backdrop = shared?.takeIf { it.windowRoot === root }
-    val feather = com.kingzcheung.xime.ui.theme.LocalGlassTopFeather.current?.takeIf { it.windowRoot === root }
-    val fallback = backdrop?.fallback ?: com.kingzcheung.xime.ui.theme.LocalMaterialPalette.current?.surface
-    var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
-    val surfaceKey = remember { Any() }
-    if (backdrop != null) DisposableEffect(backdrop.reportSurfaceTop, surfaceKey) {
-        onDispose { backdrop.reportSurfaceTop(surfaceKey, null) }
-    }
-    if (fallback == null) return this
-    return onGloballyPositioned {
-        origin = it.positionInWindow()
-        backdrop?.reportSurfaceTop?.invoke(surfaceKey, origin.y)
-    }.then(com.kingzcheung.xime.ui.theme.motionRedrawIsolation(backdrop?.motion)).drawBehind {
-        drawUnderTopFeather(feather?.top?.value?.minus(origin.y), feather?.heightPx ?: 0f) {
-            val image = backdrop?.image?.takeIf { backdrop.frame.size.width > 0 && backdrop.frame.size.height > 0 }
-            if (image == null) drawRect(fallback.copy(alpha = 1f), alpha = alpha)
-            else {
-                val offset = backdrop.frame.offsetIn(origin)
-                clipRect(offset.x, offset.y, offset.x + backdrop.frame.size.width,
-                    offset.y + backdrop.frame.size.height, androidx.compose.ui.graphics.ClipOp.Difference) {
-                    drawRect(fallback.copy(alpha = 1f), alpha = alpha)
-                }
-                clipRect {
-                    // 动态背景：和键盘本体同一个样子动。
-                    withSharedBackdropMotion(backdrop, offset) {
-                        translate(offset.x, offset.y) {
-                            drawImage(image, dstSize = backdrop.frame.size, alpha = alpha,
-                                filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
 private val NonFocusablePreeditPopupProperties = PopupProperties(
     focusable = false,
     dismissOnBackPress = false,
@@ -1631,23 +1534,14 @@ private val NonFocusablePreeditPopupProperties = PopupProperties(
 /** 非聚焦窗口提供真实触控区域，点击编码不会抢走宿主编辑框焦点。 */
 @Composable
 private fun PreeditPreview(text: String, visuals: CandidateBarVisuals, onEdit: ((Int?) -> Unit)?, bubbleColor: Color,
-    /** 编码刚清空、窗口还没拆：气泡画成全透明，不能点，模糊也同时调成全透明（见 [PreeditBubbleHost]）。 */
     hidden: Boolean = false,
-    /** 靠左（默认，和原来一样）、居中、靠右（用户 11-21：四种样式都能选左中右）。 */
     align: String = SettingsPreferences.PREEDIT_ALIGN_LEFT) {
     val density = LocalDensity.current
-    // 放大后的候选栏里 dp 变大了，按屏宽限宽要换回同样的像素宽度。
     val screenWidth = (LocalConfiguration.current.screenWidthDp / LocalCandidateBarScale.current).dp
     val margin = with(density) { 4.dp.roundToPx() }
     val gap = with(density) { 2.dp.roundToPx() }
-    // 气泡在键盘外面（上方），键盘的玻璃模糊盖不到它：开玻璃时给气泡单独垫一块同样的实时模糊（用户反馈 10-31
-    // 「字母显示栏的模糊会消失」：气泡底色和按键一样半透明，后面却是没模糊的应用）。区域按气泡在输入法窗口里的位置算。
-    val glass = LocalKeyboardInputPreferences.current.frostedGlass.normalized()
-    val blurBehind = floatingPreeditBlurBehind(glass)
-    val bubbleBounds = remember { mutableStateOf<IntRect?>(null) }
     val lastBoundsRef = remember { arrayOfNulls<IntRect>(1) }
-    // 气泡默认贴着键盘左边（用户 10-20 要求恢复）：不跟光标，所有应用位置一样；11-21 起可选居中、靠右。
-    val positionProvider = remember(margin, gap, align, blurBehind) {
+    val positionProvider = remember(margin, gap, align) {
         object : PopupPositionProvider {
             override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize,
                 layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
@@ -1664,16 +1558,9 @@ private fun PreeditPreview(text: String, visuals: CandidateBarVisuals, onEdit: (
                 ).also { offset ->
                     val bounds = IntRect(offset, popupContentSize)
                     lastBoundsRef[0] = bounds
-                    if (blurBehind && bubbleBounds.value != bounds) bubbleBounds.value = bounds
                 }
             }
         }
-    }
-    if (blurBehind) {
-        // 气泡内容最少 44dp 高、上下各留 6dp，真正的底色块在中间，圆角 4dp（见下面 PreeditLabel）。
-        val inset = with(density) { 6.dp.roundToPx() }
-        PreeditBubbleBlur(bubbleBounds.value?.let { IntRect(it.left, it.top + inset, it.right, it.bottom - inset) },
-            glass.blurRadiusDp, with(density) { 4.dp.toPx() }, hidden)
     }
     val origin = LocalPreeditOrigin.current
     val fontSp = PreeditStyle.FontSize.value
@@ -1747,9 +1634,6 @@ private fun PreeditTab(text: androidx.compose.ui.text.AnnotatedString, textColor
     // 轮廓（11-21 他：「有什么区别?」）：底色和键盘一样，深色主题下键盘色又和应用底色差不多，小签、方块、顶上一行
     // 只剩一行字，看不出形状。沿上边和两侧描一圈细线（底边接着键盘，不描），三种形状一眼分得出。
     val outline = textColor.copy(alpha = PREEDIT_TAB_OUTLINE_ALPHA)
-    val glass = LocalKeyboardInputPreferences.current.frostedGlass.normalized()
-    if (floatingPreeditBlurBehind(glass)) PreeditBubbleBlur(tabBounds.value, glass.blurRadiusDp,
-        if (strip) cardCornerPx else if (block) 0f else 8f * platformDensity, hidden)
     val sizeSp = (if (block) 18f else PREEDIT_TAB_TEXT_SP) * LocalCandidateSizeFactor.current
     val size = sizeSp.sp
     val height = if (block) PREEDIT_BLOCK_HEIGHT else PREEDIT_TAB_HEIGHT
@@ -1873,9 +1757,7 @@ internal val PreeditPopupBoundsKey = androidx.compose.ui.semantics.SemanticsProp
 @Composable
 internal fun preeditTabColor(fallbackSurface: Color): Color {
     val surface = com.kingzcheung.xime.ui.theme.LocalMaterialPalette.current?.surface ?: fallbackSurface
-    val glass = LocalKeyboardInputPreferences.current.frostedGlass
-    return if (glass.enabled) floatingPreeditColor(surface, Color.Unspecified)
-        else preeditBubbleColor(surface, Color.Unspecified, blurBehind = false)
+    return preeditBubbleColor(surface, Color.Unspecified, blurBehind = false)
 }
 
 /**
@@ -1902,18 +1784,8 @@ private const val PREEDIT_BUBBLE_CLEAR_FRAMES = 3
 /** 透明且没有语义节点：测试和无障碍都当气泡已经没了。 */
 private val HiddenPreeditBubble = Modifier.alpha(0f).clearAndSetSemantics {}
 
-/** 半透明拼音底色上的字要不要垫光晕：实底或没有底色时不垫。 */
-internal fun floatingPreeditHalo(text: Color, background: Color?): GlassTextHalo? =
-    background?.takeIf { it.alpha < 1f }?.let { glassTextHalo(listOf(text), it.copy(alpha = 1f), it.alpha) }
-
-/** 拼音气泡最多排几行；再长就在气泡里上下滚，始终露出光标所在的那行（没有光标时露出最后一行）。 */
 private const val PREEDIT_BUBBLE_MAX_LINES = 3
 
-/**
- * 拼音气泡的底色：按键颜色叠在键盘底色上、不透明，和键盘上的按键一个样（用户 10-31：原来是按键色再打六折，
- * 应用画面在气泡后面时拼音看不清；三星、Gboard 的气泡都是实底）。开着玻璃、气泡下面垫了实时模糊时最多 0.9。
- * [opacity] 是设置里的「拼音气泡不透明度」（默认 1，喜欢透的可以调低，用户 11-01）。
- */
 internal fun preeditBubbleColor(surface: Color, key: Color, blurBehind: Boolean, opacity: Float = 1f): Color {
     val base = surface.copy(alpha = 1f)
     val solid = if (key == Color.Unspecified || key.alpha == 0f) base
@@ -1924,46 +1796,10 @@ internal fun preeditBubbleColor(surface: Color, key: Color, blurBehind: Boolean,
 
 internal const val PREEDIT_BUBBLE_GLASS_ALPHA = 0.9f
 
-/** 开着玻璃且模糊半径够大时，浮在应用上的拼音气泡、拼音编辑条下面都垫一块实时模糊。 */
-internal fun floatingPreeditBlurBehind(glass: com.kingzcheung.xime.settings.FrostedGlassConfig): Boolean =
-    glass.normalized().let { it.enabled && it.blurRadiusDp >= 1f }
-
-/**
- * 浮在应用上面的拼音底色：键盘上方的拼音气泡和点开后的拼音编辑条用同一个颜色、同一个不透明度
- * （设置里的「拼音气泡不透明度」，默认 80%），点拼音编辑时不会从实底忽然变透（用户 11-16）。
- */
 @Composable
 internal fun floatingPreeditColor(surface: Color, key: Color): Color {
     val prefs = LocalKeyboardInputPreferences.current
-    return preeditBubbleColor(surface, key, floatingPreeditBlurBehind(prefs.frostedGlass), prefs.preeditBubbleOpacity)
-}
-
-/**
- * 编码清空、气泡变透明的那几帧里模糊窗口的透明度。模糊也是单独的小窗口，原来这一刻就拆掉，
- * 系统拿它最后一帧放退出动画，模糊比拼音晚一拍才没（用户 11-08 转来的反馈）。现在同一帧调成全透明，
- * 跟气泡窗口一起拆，退出动画播的也是空白。
- */
-internal fun preeditBubbleBlurAlpha(hidden: Boolean): Float = if (hidden) 0f else 1f
-
-/** 拼音气泡下面的实时模糊：和键盘卡片的玻璃同一种子窗口，放在输入法窗口下面，只模糊气泡那一块应用画面。 */
-@Composable
-internal fun PreeditBubbleBlur(region: IntRect?, blurRadiusDp: Float, cornerRadiusPx: Float, hidden: Boolean = false) {
-    val view = LocalView.current
-    val context = LocalContext.current
-    // 模糊半径按屏幕真实密度算，和键盘卡片那块一样；候选栏放大只放大气泡，不改模糊强度。
-    val radiusPx = (blurRadiusDp * context.resources.displayMetrics.density).roundToInt().coerceAtLeast(1)
-    val blur = remember(view) {
-        com.kingzcheung.xime.service.ImeGlassBlurWindow(context, "preedit-bubble") { view.rootView }
-    }
-    DisposableEffect(blur) {
-        blur.setVisible(true)
-        onDispose { blur.dispose() }
-    }
-    SideEffect {
-        blur.setOpacity(preeditBubbleBlurAlpha(hidden))
-        blur.configure(true, radiusPx, cornerRadiusPx)
-        blur.setRegion(region?.let { android.graphics.Rect(it.left, it.top, it.right, it.bottom) })
-    }
+    return preeditBubbleColor(surface, key, false, prefs.preeditBubbleOpacity)
 }
 
 /**
@@ -2031,13 +1867,10 @@ internal fun PreeditLabel(text: String, visuals: CandidateBarVisuals,
         Modifier.heightIn(min = PreeditStyle.SurfaceHeight).clip(RoundedCornerShape(4.dp)).background(it)
             .padding(horizontal = 8.dp)
     } ?: Modifier.preeditSurface(background)
-    val textColor = solidBackground?.let { readableThemeText(visuals.textColor, it.copy(alpha = 1f)) }
-        ?: visuals.textColor.copy(alpha = if (visuals.opaqueComments) 1f else 0.9f)
-    // 半透明的气泡：后面是白是黑都按最坏情况算，拼音不够 4.5:1 时垫和候选栏玻璃同一种柔光托底。
-    val halo = remember(textColor, solidBackground) { floatingPreeditHalo(textColor, solidBackground) }
+    val textColor = visuals.textColor.copy(alpha = if (visuals.opaqueComments) 1f else 0.9f)
     val tap = remember { PreeditTapPoint() }
     val slop = with(LocalDensity.current) { PreeditTapSlop.toPx() }
-    Box(modifier.then(surface).glassTextHalo(halo)
+    Box(modifier.then(surface)
         .testTag("candidate-preedit")
         .then(if (onEdit != null) tap.record().clickable(role = Role.Button,
             onClickLabel = "编辑拼音", onClick = { onEdit(tap.lettersBefore(slop)) }) else Modifier),

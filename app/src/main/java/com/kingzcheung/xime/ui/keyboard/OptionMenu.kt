@@ -104,22 +104,17 @@ internal fun OptionMenuCard(
     /** 选项显示成什么（存的值 → 显示的字，如「自动检测」→「自」）；没有的照原值画。 */
     labels: Map<String, String> = emptyMap(),
 ) {
-    val glass = LocalKeyboardInputPreferences.current.frostedGlass
-    // 弹窗是另一个窗口，后面没有实时模糊：按不透明画，盖住下面按键的字。
     val colors = languageMenuColors(LocalKeyboardPalette.current, MaterialTheme.colorScheme.surface,
-        MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.primary, glass, blurBehind = false)
+        MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.primary)
     val accent = colors.accent
     val selectedBackground = lerp(colors.surface, accent.copy(alpha = 1f), 0.22f)
     val focusIndex = highlighted ?: options.indexOf(selected).takeIf { it >= 0 }
     val shown = options.map { labels[it] ?: it }
-    // 选项都是一两个字（翻译栏的「自、英、日」）时列表也窄，不占半个键盘
-    // 窄列表要放下两个字：卡片内边距 6×2 + 行内边距 12×2 + 给勾留的 20×2 + 两个 14sp 字约 32，共 108。
-    // 原来 88 只剩 12dp，一个字都放不下，列表里全画成「…」。
     val menuWidth = width ?: if (shown.all { it.length <= 2 }) 108.dp else 148.dp
     Surface(
         shape = CompactMenuStyle.Shape, tonalElevation = 0.dp, shadowElevation = CompactMenuStyle.Elevation,
         color = colors.surface, contentColor = colors.text,
-        border = if (glass.enabled) BorderStroke(1.dp, colors.text.copy(alpha = 0.14f)) else null,
+        border = null,
         modifier = modifier.width(menuWidth).testTag("option-menu"),
     ) {
         Column(Modifier.padding(6.dp)) {

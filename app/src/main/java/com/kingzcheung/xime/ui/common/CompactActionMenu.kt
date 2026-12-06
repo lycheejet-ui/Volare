@@ -93,7 +93,6 @@ internal fun CompactActionMenu(
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val style = LocalTextStyle.current.merge(TextStyle(fontSize = CompactMenuStyle.FontSize, lineHeight = CompactMenuStyle.LineHeight))
-    val glass = LocalKeyboardInputPreferences.current.frostedGlass
     val palette = com.kingzcheung.xime.ui.theme.LocalKeyboardPalette.current
     val menuText = palette?.text ?: colors.onSurface
     // 输入法窗口没有返回键分发器（系统返回由 IME 自己处理）；无条件调用 BackHandler 会直接崩溃。
@@ -133,8 +132,7 @@ internal fun CompactActionMenu(
             Surface(Modifier.cyPopupEnter(origin).testTag(tag), shape = CompactMenuStyle.Shape,
                 // This overlay covers existing records, so it is opaque; it uses the keyboard palette so
                 // it matches the keys of every theme instead of a (possibly white) Material surface.
-                color = palette?.key?.copy(alpha = 1f)
-                    ?: if (glass.enabled) colors.surface.copy(alpha = 1f) else colors.surfaceContainerHigh,
+                color = palette?.key?.copy(alpha = 1f) ?: colors.surfaceContainerHigh,
                 shadowElevation = CompactMenuStyle.Elevation, tonalElevation = 0.dp) {
                 Column(Modifier.testTag(surfaceTag)
                     .verticalScroll(rememberScrollState()).padding(vertical = CompactMenuStyle.SurfacePadding)) {

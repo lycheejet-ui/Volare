@@ -48,7 +48,6 @@ import com.kingzcheung.xime.ui.keyboard.letterKeyboardFrame
 import com.kingzcheung.xime.ui.keyboard.letterKeySpan
 import com.kingzcheung.xime.ui.keyboard.numberPadRows
 import com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences
-import com.kingzcheung.xime.ui.theme.liquidGlassEdge
 import kotlin.math.roundToInt
 
 /** 布局、方案两行卡片的横向位置和打开时的滑入：见 [rememberChoiceRowScroll]。 */
@@ -176,8 +175,6 @@ internal fun PreviewChoiceCard(label: String, chosen: Boolean, width: Dp, previe
     /** 灰卡片的原因：写在缩略图上，字不跟着变淡；缩略图和名字照旧变淡。 */
     note: String? = null,
     preview: @Composable BoxScope.() -> Unit) {
-    // 同方案卡片：键盘里开着液态玻璃时，没选中的卡片用细亮边代替灰描边。
-    val liquid = !chosen && com.kingzcheung.xime.ui.theme.LiquidGlass.surfacesOn()
     val explained = unavailable && note != null
     Surface(modifier = when {
             explained -> Modifier.semantics { stateDescription = note!!.replace("\n", "，") }
@@ -185,9 +182,9 @@ internal fun PreviewChoiceCard(label: String, chosen: Boolean, width: Dp, previe
             else -> Modifier
         },
         shape = RoundedCornerShape(14.dp), color = containerColor,
-        border = if (liquid) null else BorderStroke(if (chosen) 1.5.dp else 1.dp,
+        border = BorderStroke(if (chosen) 1.5.dp else 1.dp,
             if (chosen) accentColor else contentColor.copy(alpha = idleBorderAlpha(containerColor)))) {
-        Column(Modifier.then(if (liquid) Modifier.liquidGlassEdge(14.dp) else Modifier).width(width).testTag(tag).then(if (isAction) Modifier.clickable(role = Role.Button, onClick = onSelect)
+        Column(Modifier.width(width).testTag(tag).then(if (isAction) Modifier.clickable(role = Role.Button, onClick = onSelect)
             else Modifier.selectable(chosen, role = Role.RadioButton, onClick = onSelect))) {
             Box(Modifier.fillMaxWidth().height(previewHeight).padding(4.dp), contentAlignment = Alignment.Center) {
                 if (explained) {

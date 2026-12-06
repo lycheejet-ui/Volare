@@ -31,16 +31,13 @@ import com.kingzcheung.xime.keyboard.MainType
 import com.kingzcheung.xime.keyboard.OverlayRoute
 import com.kingzcheung.xime.keyboard.PanelType
 import com.kingzcheung.xime.service.CandidateState
-import com.kingzcheung.xime.settings.FrostedGlassConfig
-import com.kingzcheung.xime.settings.FrostedGlassPreferences
 import com.kingzcheung.xime.settings.KeysConfigHelper
 import com.kingzcheung.xime.settings.SchemaInfo
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.ui.keyboard.KeyboardCallbacks
 import com.kingzcheung.xime.ui.keyboard.KeyboardView
-import com.kingzcheung.xime.ui.theme.PureBlackTheme
+import com.kingzcheung.xime.ui.theme.BlankKeycapsTheme
 import com.kingzcheung.xime.ui.theme.SoftBlueTheme
-import com.kingzcheung.xime.ui.theme.TransparentGlassTheme
 import com.kingzcheung.xime.ui.theme.XimeTheme
 import com.kingzcheung.xime.viewmodel.KeyboardUiState
 import com.kingzcheung.xime.viewmodel.KeyboardViewModel
@@ -76,9 +73,9 @@ class DeployOverlaySurveyTest {
         KeysConfigHelper.setActiveKeyboardSchema(SettingsPreferences.getCurrentSchema(app))
     }
 
-    @Test fun ios() = survey(TransparentGlassTheme.ID)
-    @Test fun black() = survey(PureBlackTheme.ID)
-    @Test fun lavender() = survey("lavender_purple")
+    @Test fun snow() = survey("hhkb_snow")
+    @Test fun blank() = survey(BlankKeycapsTheme.ID)
+    @Test fun sakura() = survey("sakura_pink")
     @Test fun blue() = survey(SoftBlueTheme.ID)
 
     private fun survey(themeId: String) {
@@ -94,10 +91,7 @@ class DeployOverlaySurveyTest {
                 orientation = Configuration.ORIENTATION_PORTRAIT; screenWidthDp = 400; screenHeightDp = 800
             }
             CompositionLocalProvider(LocalContext provides context, LocalDensity provides Density(2f),
-                LocalConfiguration provides configuration,
-                com.kingzcheung.xime.ui.keyboard.LocalFrostedGlassPreview provides
-                    com.kingzcheung.xime.settings.FrostedGlassProfiles(FrostedGlassConfig.defaults(false, enabled = glass.value),
-                        FrostedGlassConfig.defaults(true, enabled = glass.value))) {
+                LocalConfiguration provides configuration) {
                 XimeTheme(darkTheme = dark, themeId = themeId) {
                     Box(Modifier.requiredSize(400.dp, 300.dp).background(Brush.horizontalGradient(
                         listOf(Color(0xFFE53935), Color(0xFFFDD835), Color(0xFF43A047), Color(0xFF1E88E5))))) {

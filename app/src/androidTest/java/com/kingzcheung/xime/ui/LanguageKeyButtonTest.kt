@@ -11,11 +11,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.test.platform.app.InstrumentationRegistry
 import com.kingzcheung.xime.SharedPreferencesTestRule
-import com.kingzcheung.xime.settings.FrostedGlassConfig
-import com.kingzcheung.xime.settings.FrostedGlassPreferences
-import com.kingzcheung.xime.settings.FrostedGlassProfiles
 import com.kingzcheung.xime.settings.SettingsPreferences
-import com.kingzcheung.xime.ui.keyboard.LocalFrostedGlassPreview
 import com.kingzcheung.xime.ui.theme.LocalKeyboardPalette
 import com.kingzcheung.xime.ui.theme.resolveKeyboardPalette
 import androidx.compose.foundation.layout.Box
@@ -127,22 +123,17 @@ class LanguageKeyButtonTest {
             setOf(com.kingzcheung.xime.settings.InputLanguage.CHINESE.id,
                 com.kingzcheung.xime.settings.InputLanguage.JAPANESE.id,
                 com.kingzcheung.xime.settings.InputLanguage.ENGLISH.id)).commit()
-        SettingsPreferences.setKeyboardTheme(context, "transparent_glass")
-        val saved = FrostedGlassProfiles(FrostedGlassConfig(true, 7f, .31f, .68f),
-            FrostedGlassConfig(true, 23f, .68f, .31f))
-        FrostedGlassPreferences.saveProfiles(context, saved)
+        SettingsPreferences.setKeyboardTheme(context, "soft_blue")
         var dark by mutableStateOf(false)
         var opacity by mutableStateOf(0f)
         var beneath by mutableStateOf(Color.Black)
         val lightSurface = Color(0xFFF2F2F2)
         val darkSurface = Color(0xFF191C22)
         rule.setContent {
-            val glass = FrostedGlassConfig(true, 10f, opacity, .29f)
             CompositionLocalProvider(LocalContext provides context,
                 LocalDensity provides androidx.compose.ui.unit.Density(1f),
-                LocalFrostedGlassPreview provides FrostedGlassProfiles(glass, glass),
                 // A custom gradient's representative first color can be bright in dark appearance.
-                LocalKeyboardPalette provides resolveKeyboardPalette("transparent_glass", dark)
+                LocalKeyboardPalette provides resolveKeyboardPalette("soft_blue", dark)
                     .copy(background = Color(0xFF9CACCC)),
                 LocalKeyboardInputActions provides KeyboardInputActions(
                     schemas = listOf(SchemaInfo("first", "中文九键", "", "", "",
@@ -195,8 +186,7 @@ class LanguageKeyButtonTest {
                             expected, image.getPixel(x, y))
                     }
                 }
-                assertEquals("transparent_glass", SettingsPreferences.getKeyboardTheme(context))
-                assertEquals(saved, FrostedGlassPreferences.readProfiles(context))
+                assertEquals("soft_blue", SettingsPreferences.getKeyboardTheme(context))
             } finally {
                 rule.onNodeWithTag("language-key").performTouchInput { cancel() }
                 rule.mainClock.advanceTimeByFrame()

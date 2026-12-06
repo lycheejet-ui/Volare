@@ -21,7 +21,7 @@ import com.kingzcheung.xime.service.CandidateAction
 import com.kingzcheung.xime.settings.IncognitoState
 import com.kingzcheung.xime.settings.PersonalDictManager
 import com.kingzcheung.xime.settings.SettingsPreferences
-import com.kingzcheung.xime.ui.theme.VolareDesignSystem
+import com.kingzcheung.xime.ui.theme.SoftBlueTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -229,8 +229,8 @@ class VolareRemediationWiringTest {
     fun freshInstallDefaultsToVolareCleanTheme() {
         val prefs = SettingsPreferences.getPrefsPublic(context)
         prefs.edit().clear().commit()
-        SettingsPreferences.defaultKeyboardTheme = VolareDesignSystem.CLEAN_THEME_ID
+        SettingsPreferences.defaultKeyboardTheme = SoftBlueTheme.ID
         SettingsPreferences.applyForkThemeDefaults(context)
-        assertEquals("volare_clean", SettingsPreferences.getKeyboardTheme(context))
+        assertEquals(SoftBlueTheme.ID, SettingsPreferences.getKeyboardTheme(context))
     }
 }

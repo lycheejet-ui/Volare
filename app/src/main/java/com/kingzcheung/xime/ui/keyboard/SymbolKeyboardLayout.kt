@@ -118,16 +118,13 @@ fun SymbolKeyboardLayout(
     // The spacing scope hands back a fresh modifier; keep the host's glass inheritance marker,
     // otherwise the panel paints a second keyboard background over the glass.
     val inheritBackground = modifier.inheritsKeyboardBackground()
-    // 键缝动效的光层（默认关，关着时是 null）：点符号键打开这一页时从符号键的位置扩开（用户 11-22），
-    // 和数字页、常用符号页一样点按也有键缝光。
-    val gapLight = rememberKeyGapLight()
     KeyboardKeySpacingScope(modifier.padding(bottom = bottomPaddingDp.dp),
         policy = KeyVisualPolicy.Qwerty, allowShrink = isFloatingMode, applyGutter = true,
         growthSpacing = keySpacing) { bodyModifier ->
     CompositionLocalProvider(LocalKeyVisualPadding provides PaddingValues(
         horizontal = keySpacing.first?.dp ?: 2.dp,
         vertical = keySpacing.second?.dp ?: 2.dp,
-    ), LocalKeyGapLight provides gapLight) {
+    )) {
     Box(
         modifier = bodyModifier
             .fillMaxWidth()
@@ -135,8 +132,6 @@ fun SymbolKeyboardLayout(
             .keyboardPanelBackground(backgroundColor)
             .padding(bottom = KeyboardGridBottomMargin)
     ) {
-    // 最先画 = 在所有键帽底下，只从键缝里露出来。
-    KeyGapLightLayer(gapLight, Modifier.matchParentSize())
     Column(modifier = Modifier.fillMaxSize()) {
         // 内容区：符号网格 + HorizontalPager
         BoxWithConstraints(
@@ -250,11 +245,7 @@ fun SymbolKeyboardLayout(
                 // The rail uses the same footer and key inset as the adjacent actions.
                 // Only tab width is capped; a tablet must not get a shorter category row.
                 val tabWidth = (maxHeight * 1.1f).coerceIn(48.dp, 88.dp)
-                val glass = LocalKeyboardInputPreferences.current.frostedGlass
-                // Under glass the rail is a translucent keycap like its neighbours, not a solid bar.
-                // A light tint over whatever is below (solid colour, gradient or glass); on a solid
-                // background this equals the former lerp(background, text, 0.05).
-                val categoryColor = frostedKeyColor(lerp(backgroundColor, textColor, 0.05f), textColor, glass,
+                val categoryColor = frostedKeyColor(lerp(backgroundColor, textColor, 0.05f), textColor,
                     legacyStateColor = textColor.copy(alpha = 0.05f))
                 Row(
                     Modifier.fillMaxSize().padding(scaledKeyVisualPadding())
@@ -332,8 +323,7 @@ private fun SymbolButton(
             )
             .padding(scaledKeyVisualPadding())
             .keyGlow(Modifier.clip(RoundedCornerShape(LocalKeyCornerRadius.current))
-                .background(frostedKeyColor(backgroundColor, textColor,
-                    LocalKeyboardInputPreferences.current.frostedGlass, pressed = isPressed))),
+                .background(frostedKeyColor(backgroundColor, textColor, pressed = isPressed))),
         contentAlignment = Alignment.Center
     ) {
         Text(

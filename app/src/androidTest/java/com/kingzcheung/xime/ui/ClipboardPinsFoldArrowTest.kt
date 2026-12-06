@@ -23,7 +23,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import com.kingzcheung.xime.clipboard.ClipboardItem
-import com.kingzcheung.xime.settings.FrostedGlassConfig
 import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
 import com.kingzcheung.xime.ui.keyboard.LocalKeyboardInputPreferences
 import com.kingzcheung.xime.ui.menubar.ClipboardBoardView
@@ -43,8 +42,7 @@ class ClipboardPinsFoldArrowTest {
         var glass by mutableStateOf(false)
         rule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(2f),
-                LocalKeyboardInputPreferences provides KeyboardInputPreferences(
-                    frostedGlass = FrostedGlassConfig.defaults(dark, enabled = glass))) {
+                LocalKeyboardInputPreferences provides KeyboardInputPreferences()) {
                 MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
                     Box(Modifier.requiredSize(360.dp, 300.dp).background(if (glass) Brush.horizontalGradient(
                         listOf(Color(0xFFE53935), Color(0xFF43A047), Color(0xFF1E88E5)))

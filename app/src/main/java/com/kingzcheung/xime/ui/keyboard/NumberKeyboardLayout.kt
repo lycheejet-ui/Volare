@@ -122,11 +122,7 @@ fun NumberKeyboardLayout(
         )
     }
 
-    // 键缝动效的光层（默认关，关着时是 null）。
-    val gapLight = rememberKeyGapLight()
-
     CompositionLocalProvider(LocalKeyCornerRadius provides keyCornerRadius, LocalLongPressMenuKeyboard provides longPressMenuKeyboard,
-        LocalKeyGapLight provides gapLight,
         LocalKeyboardPunctuation provides LocalKeyboardPunctuation.current?.copy(numberPanel = true)) {
     Box(
         modifier = bodyModifier
@@ -135,8 +131,6 @@ fun NumberKeyboardLayout(
                 liveKeyboardBounds.coordinates = coordinates
             }
     ) {
-        // 键缝动效的光层：最先画 = 在所有键帽底下，只从键缝里露出来。
-        KeyGapLightLayer(gapLight, Modifier.matchParentSize())
         KeyboardSwipeBubbleOverlay(swipeBubble, bubbleBackgroundColor, keyTextColor, specialKeyTextColor, keyboardBounds.width)
         run {
             CompositionLocalProvider(
@@ -203,9 +197,7 @@ private fun NumberRows(
                 backgroundColor = keyBackgroundColor, textColor = keyTextColor, fontSize = symFontSize,
                 shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius,
                 modifier = Modifier.weight(NineGridFrame.SIDE).fillMaxHeight().testTag("number-operators")
-                    .padding(scaledKeyVisualPadding())
-                    // 键缝动效：左栏不是键，按它不画；登记位置是为了线能绕着它走。
-                    .then(keyGapLightSource(GapLightKind.NONE)))
+                    .padding(scaledKeyVisualPadding()))
             Column(Modifier.weight(NineGridFrame.MAIN).fillMaxHeight()) {
                 digitRows.forEach { row ->
                     Row(Modifier.fillMaxWidth().weight(1f)) {
@@ -300,10 +292,9 @@ private fun NumberSymbolRail(
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
-    val frostedGlass = LocalKeyboardInputPreferences.current.frostedGlass
     val shapes = KeyShapes.current
-    val shadowModifier = remember(shadowEnabled, shadowElevation, shadowShapeRadius, shapes, density, backgroundColor, frostedGlass.enabled) {
-        if (shadowEnabled && !frostedGlass.enabled) {
+    val shadowModifier = remember(shadowEnabled, shadowElevation, shadowShapeRadius, shapes, density, backgroundColor) {
+        if (shadowEnabled) {
             val offsetPx = with(density) { shadowElevation.toPx() }
             val cornerPx = with(density) { shapes.radius(shadowShapeRadius).toPx() }
             val color = crispShadowColor(backgroundColor)
@@ -315,7 +306,7 @@ private fun NumberSymbolRail(
     BoxWithConstraints(modifier
         .then(shadowModifier)
         .clip(RoundedCornerShape(LocalKeyCornerRadius.current))
-        .background(frostedKeyColor(backgroundColor, textColor, frostedGlass))) {
+        .background(frostedKeyColor(backgroundColor, textColor))) {
         val rowHeight = maxHeight / NineGridFrame.SIDE_VISIBLE_SLOTS
         val railState = rememberLazyListState()
         LazyColumn(state = railState, modifier = Modifier.fillMaxSize().testTag("number-symbol-rail")
@@ -352,10 +343,9 @@ private fun NumberSymbolKey(
     // 和字母键一样松手也给「按键抬起震动」（用户 11-23：九键抬起震动无效）。
     val currentOnRelease by rememberUpdatedState(keyReleaseOrShared(null, onPress != null))
     val density = LocalDensity.current
-    val frostedGlass = LocalKeyboardInputPreferences.current.frostedGlass
     BoxWithConstraints(
         modifier = modifier
-            .background(if (isPressed) frostedKeyColor(backgroundColor, textColor, frostedGlass,
+            .background(if (isPressed) frostedKeyColor(backgroundColor, textColor,
                 legacyStateColor = backgroundColor.copy(alpha = 0.7f), pressed = true) else Color.Transparent)
             .pointerInput(Unit) {
                 detectTapGestures(onPress = {

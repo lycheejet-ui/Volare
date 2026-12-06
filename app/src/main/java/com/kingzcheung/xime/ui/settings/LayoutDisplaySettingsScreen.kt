@@ -959,20 +959,15 @@ internal fun KeyboardAppearanceSettings() {
                     }
                 })
                 SettingsSection(title = "键盘顶部样式", content = {
-                    // 11-01：主题页「柔化顶部边缘」并进来成三选一；存的还是「顶部圆角」「柔化顶部边缘」两个值，见 KeyboardTopStyle。
                     val roundedTop = com.kingzcheung.xime.ui.keyboard.rememberRoundedKeyboardTop()
-                    val softTopEdge = com.kingzcheung.xime.ui.keyboard.rememberGlassSoftTopEdge()
-                    val glassOn = com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences().frostedGlass.enabled
-                    val topStyle = com.kingzcheung.xime.ui.keyboard.KeyboardTopStyle.of(roundedTop, softTopEdge, glassOn)
+                    val topStyle = com.kingzcheung.xime.ui.keyboard.KeyboardTopStyle.of(roundedTop)
                     Column(Modifier.settingsSearchAnchor("键盘顶部样式").fillMaxWidth().padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(Modifier.fillMaxWidth().choiceCardRowHeight(110.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             com.kingzcheung.xime.ui.keyboard.KeyboardTopStyle.entries.forEach { style ->
-                                val enabled = style != com.kingzcheung.xime.ui.keyboard.KeyboardTopStyle.SOFT || glassOn
-                                IllustratedChoiceCard(style.label, topStyle == style, enabled = enabled,
+                                IllustratedChoiceCard(style.label, topStyle == style, enabled = true,
                                     onClick = {
                                         SettingsPreferences.setRoundedKeyboardTop(context, style.roundedTop)
-                                        SettingsPreferences.setGlassSoftTopEdge(context, style.softTopEdge)
                                     },
                                     modifier = Modifier.weight(1f), tag = "keyboard-top-style:${style.name}") {
                                     KeyboardTopStyleIllustration(style)
@@ -980,12 +975,10 @@ internal fun KeyboardAppearanceSettings() {
                             }
                         }
                         Text(when (topStyle) {
-                            com.kingzcheung.xime.ui.keyboard.KeyboardTopStyle.ROUNDED -> "固定键盘顶部两角是圆角。"
-                            com.kingzcheung.xime.ui.keyboard.KeyboardTopStyle.SQUARE -> "固定键盘顶部是直角。"
-                            com.kingzcheung.xime.ui.keyboard.KeyboardTopStyle.SOFT -> "固定键盘上沿渐变过渡。"
-                        } + "悬浮键盘不受影响。", style = MaterialTheme.typography.bodySmall,
+                            com.kingzcheung.xime.ui.keyboard.KeyboardTopStyle.ROUNDED -> "键盘顶部两角是圆角。"
+                            com.kingzcheung.xime.ui.keyboard.KeyboardTopStyle.SQUARE -> "键盘顶部是直角。"
+                        }, style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (!glassOn) SettingsNote("「柔化」要先打开「材质效果 › 玻璃效果」", jumps = listOf("材质效果 › 玻璃效果"))
                     }
                 })
                 SettingsSection(title = "键盘底部样式", content = {

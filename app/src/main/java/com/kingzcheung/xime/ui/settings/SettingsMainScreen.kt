@@ -472,11 +472,10 @@ internal data class MainEntryStatus(
 
 internal fun readMainEntryStatus(context: android.content.Context): MainEntryStatus {
     val theme = com.kingzcheung.xime.ui.theme.KeyboardThemes.getThemeById(SettingsPreferences.getKeyboardTheme(context)).name
-    val glass = com.kingzcheung.xime.settings.FrostedGlassPreferences.read(context).enabled
     return MainEntryStatus(
         imeEnabled = isCyimeEnabled(context),
         imeSelected = isCyimeSelected(context),
-        themeName = if (glass) context.getString(R.string.status_glass_suffix, theme) else theme,
+        themeName = theme,
     )
 }
 

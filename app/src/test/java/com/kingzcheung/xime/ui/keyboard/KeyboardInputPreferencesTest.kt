@@ -2,8 +2,6 @@ package com.kingzcheung.xime.ui.keyboard
 
 import android.content.Context
 import android.content.SharedPreferences
-import com.kingzcheung.xime.settings.FrostedGlassConfig
-import com.kingzcheung.xime.settings.FrostedGlassPreferences
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.settings.KeyEffectPreferences
 import org.junit.Assert.assertEquals
@@ -90,16 +88,14 @@ class KeyboardInputPreferencesTest {
         assertEquals(previous.neighborCorrection, restored.neighborCorrection)
     }
 
-    @Test fun `comma and period keys are both on by default and the old saved period default does not turn it off`() {
+    @Test fun `comma is on by default and period key defaults off via v3 key`() {
         val fresh = KeyboardInputPreferences.read(context)
         assertEquals(true, fresh.qwertyCommaKey)
-        assertEquals(true, fresh.qwertyPeriodKey)
-        // 旧版 save() 会把旧默认 false 连同其他设置一起写进 qwerty_period_key：不能因此关掉。
-        values["qwerty_period_key"] = false
-        assertEquals(true, KeyboardInputPreferences.read(context).qwertyPeriodKey)
-        // 用户在新版自己关掉后保持关。
-        KeyboardInputPreferences.read(context).copy(qwertyPeriodKey = false).save(context)
+        assertEquals(false, fresh.qwertyPeriodKey)
+        values["qwerty_period_key_v2"] = true
         assertEquals(false, KeyboardInputPreferences.read(context).qwertyPeriodKey)
+        KeyboardInputPreferences.read(context).copy(qwertyPeriodKey = true).save(context)
+        assertEquals(true, KeyboardInputPreferences.read(context).qwertyPeriodKey)
     }
 
     @Test fun `corner hint opacity defaults to today's look, persists and is bounded`() {
@@ -284,40 +280,6 @@ class KeyboardInputPreferencesTest {
         values[SettingsPreferences.KEY_SHOW_PRESS_BUBBLE] = false
         assertEquals(true, KeyboardInputPreferences.read(context).keyGlowEnabled)
         assertEquals(false, KeyboardInputPreferences.read(context).showPressBubble)
-    }
-
-    @Test fun `frosted glass is opt in and survives unrelated input preference saves`() {
-        assertEquals(FrostedGlassConfig(), KeyboardInputPreferences.read(context).frostedGlass)
-        val effect = FrostedGlassConfig(true, 18f, 0.7f, 0.3f)
-        FrostedGlassPreferences.save(context, effect)
-        // 保存的是用户值；键盘实际使用的值只会为可读性加深，不会更透。
-        fun assertKept() {
-            assertEquals(effect, FrostedGlassPreferences.read(context))
-            val shown = KeyboardInputPreferences.read(context).frostedGlass
-            assertEquals(effect.blurRadiusDp, shown.blurRadiusDp, 0f)
-            assertTrue(shown.enabled && shown.backgroundOpacity >= effect.backgroundOpacity &&
-                shown.keyOpacity >= effect.keyOpacity)
-        }
-        assertKept()
-        KeyboardInputPreferences(spaceHold = SpaceHoldAction.REPEAT).save(context)
-        assertKept()
-        assertEquals(false, KeyboardInputPreferences.read(context).keyGlowEnabled)
-    }
-
-    @Test fun `rendered appearance chooses its own glass controls despite saved display mode`() {
-        values["dark_mode"] = 0
-        // 浅色、深色各存各的：后存的浅色不改深色。
-        val dark = FrostedGlassConfig(true, 15f, 0.84f, 0.24f)
-        val light = FrostedGlassConfig(true, 11f, 0.30f, 0.84f)
-        FrostedGlassPreferences.save(context, dark, true)
-        FrostedGlassPreferences.save(context, light, false)
-        // 白色玻璃显示时底色补到 WHITE_GLASS_PANEL_OPACITY（保存的值不变）。
-        val shownLight = light.copy(backgroundOpacity = WHITE_GLASS_PANEL_OPACITY)
-        assertEquals(dark, KeyboardInputPreferences.read(context, true).frostedGlass)
-        assertEquals(shownLight, KeyboardInputPreferences.read(context, false).frostedGlass)
-        values["dark_mode"] = 1
-        assertEquals(shownLight, KeyboardInputPreferences.read(context, false).frostedGlass)
-        assertEquals(dark, KeyboardInputPreferences.read(context).frostedGlass)
     }
 
     @Test

@@ -92,20 +92,17 @@ fun SpaceKeyButton(
     val density = LocalDensity.current
     var pressed by remember { mutableStateOf(false) }
     var cursorActive by remember { mutableStateOf(false) }
-    // 键缝动效：空格真的输入了、移光标走了一格时告诉光层（关着时这些调用什么都不做）。
-    val gapLightTrigger = remember { KeyGapLightTrigger() }
     // 空格上滑（[onSwipeUp]）：往上走了多少（0~1，到点击容差为 1）和到没到位。到位后松手执行。
     var swipeUpProgress by remember { mutableFloatStateOf(0f) }
     var swipeUpArmed by remember { mutableStateOf(false) }
-    val frostedGlass = settings.frostedGlass
-    val shadow = remember(shadowEnabled, shadowElevation, shadowShapeRadius, KeyShapes.current, density, backgroundColor, frostedGlass.enabled) {
-        if (shadowEnabled && !frostedGlass.enabled) Modifier.drawBehind {
+    val shadow = remember(shadowEnabled, shadowElevation, shadowShapeRadius, KeyShapes.current, density, backgroundColor) {
+        if (shadowEnabled) Modifier.drawBehind {
             drawRoundRect(crispShadowColor(backgroundColor), topLeft = Offset(0f, shadowElevation.toPx()),
                 size = size, cornerRadius = CornerRadius(KeyShapes.current.radius(shadowShapeRadius).toPx()))
         } else Modifier
     }
     val keyFill = frostedKeyColor(
-        backgroundColor, textColor, frostedGlass,
+        backgroundColor, textColor,
         legacyStateColor = if (pressed) backgroundColor.copy(alpha = 0.7f) else backgroundColor,
         pressed = pressed,
     )
@@ -159,7 +156,6 @@ fun SpaceKeyButton(
                         when (holdAction) {
                             SpaceHoldAction.CURSOR -> {
                                 cursorActive = true
-                                gapLightTrigger.cursorAt(lastX)
                                 SpaceCursorShift.begin()
                                 CursorLineMetrics.request()
                                 onCursorMode?.invoke(true)
@@ -175,7 +171,6 @@ fun SpaceKeyButton(
                             settled = true
                             timer.cancel()
                             com.kingzcheung.xime.stats.TouchStats.count(com.kingzcheung.xime.stats.TouchStatsData.Count.EARLY_SPACE)
-                            gapLightTrigger.tap()
                             currentClick()
                         }
                     }
@@ -219,8 +214,6 @@ fun SpaceKeyButton(
                                 cursorSteps.stepPx = lineCursorStepPx(view.rootView.width / 2f, settings.cursorSwipeLines,
                                     CursorLineMetrics.charsPerLine, step, cursorUnitPx)
                                 val steps = cursorSteps.move(dx)
-                                gapLightTrigger.cursorAt(change.position.x)
-                                if (steps != 0) gapLightTrigger.cursorStep()
                                 if (steps != 0) onMove?.invoke(steps)
                                 val rows = verticalSteps.move(dy).coerceIn(-1, 1)
                                 if (rows != 0) onMoveVertical?.invoke(rows)
@@ -231,10 +224,8 @@ fun SpaceKeyButton(
                                 // 比空格早按下、还没抬的键先出字（按着最后一个字母就点了空格）。
                                 KeyPressOrder.settleOlderThan(press)
                                 if (swipeUp != null && swipeUpArmed && !held) {
-                                    gapLightTrigger.tap()
                                     swipeUp()
                                 } else if (!held && !movedBeforeHold && !guarded) {
-                                    gapLightTrigger.tap()
                                     currentClick()
                                 }
                                 break
@@ -246,7 +237,6 @@ fun SpaceKeyButton(
                             SpaceAfterCursorGuard.mark(android.os.SystemClock.uptimeMillis())
                             SpaceCursorShift.end()
                         }
-                        gapLightTrigger.cursorEnd()
                         timer.cancel()
                         swipeUpProgress = 0f
                         swipeUpArmed = false
@@ -260,9 +250,7 @@ fun SpaceKeyButton(
             .padding(scaledKeyVisualPadding())
             .keyGlow(Modifier.then(shadow)
             .clip(RoundedCornerShape(LocalKeyCornerRadius.current))
-            .background(keyFill),
-                // 键缝动效：空格真的输入了一下，一块光从空格往上走到顶边；按住移光标时色块跟着手指。
-                gapLight = GapLightKind.RISE, gapLightTrigger = gapLightTrigger),
+            .background(keyFill)),
         contentAlignment = Alignment.Center
     ) {
         val iconSize = keyIconSizeDp(maxWidth.value, maxHeight.value)
@@ -310,7 +298,7 @@ fun SpaceKeyButton(
         // 上滑写出大字、按住移光标时让开。
         if (cornerLabel != null && swipeUpProgress == 0f && !cursorActive) {
             val cornerSize = 10f * adaptiveHintScale(keyContentScale(maxWidth.value, maxHeight.value))
-            Text(cornerLabel, color = keyHintColor(textColor, frostedGlass, 0.5f, settings.cornerHintOpacity),
+            Text(cornerLabel, color = keyHintColor(textColor, 0.5f, settings.cornerHintOpacity),
                 fontSize = cornerSize.sp, lineHeight = (cornerSize * 1.2f).sp, maxLines = 1, softWrap = false,
                 fontFamily = AppFonts.keyFontFamily,
                 modifier = Modifier.align(Alignment.TopEnd)

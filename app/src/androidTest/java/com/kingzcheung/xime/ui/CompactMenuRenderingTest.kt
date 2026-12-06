@@ -7,7 +7,6 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import com.kingzcheung.xime.settings.FrostedGlassConfig
 import com.kingzcheung.xime.ui.common.CompactActionMenu
 import com.kingzcheung.xime.ui.common.CompactActionMenuEntry
 import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
@@ -53,8 +52,7 @@ class CompactMenuRenderingTest {
         val darkSurface = Color(0xFF191C22)
         rule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f),
-                LocalKeyboardInputPreferences provides KeyboardInputPreferences(
-                    frostedGlass = FrostedGlassConfig(true, 10f, opacity.value, .29f))) {
+                LocalKeyboardInputPreferences provides KeyboardInputPreferences()) {
                 MaterialTheme(colorScheme = if (dark.value) darkColorScheme(surface = darkSurface, onSurface = Color.White)
                     else lightColorScheme(surface = lightSurface, onSurface = Color(0xFF202020))) {
                     Box(Modifier.fillMaxSize().background(beneath.value)) {

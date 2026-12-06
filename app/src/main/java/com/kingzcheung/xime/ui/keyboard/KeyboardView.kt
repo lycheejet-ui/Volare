@@ -308,18 +308,11 @@ fun KeyboardView(
     val resizeControlDensity = LocalDensity.current
     val inputPreferences = rememberKeyboardInputPreferences(state.isDarkTheme).copy(splitKeyboardEnabled = false)
     val keyboardLayerOpacity = state.keyboardOpacity
-    val backgroundMotion = com.kingzcheung.xime.ui.theme.LocalKeyboardBackgroundMotion.current
-    val backgroundImageSlot = remember(backgroundMotion != null) {
-        if (backgroundMotion != null) com.kingzcheung.xime.ui.theme.BackgroundImageSlot() else null
-    }
-    if (backgroundMotion != null) SideEffect { backgroundMotion.covered = candidatePageExpanded || overlayVisible }
-    val contentModifier = if (backgroundMotion != null) Modifier.graphicsLayer() else Modifier
+    val contentModifier = Modifier
     val contentPaint = Modifier
-        .keyboardBackground(themeScheme.keyboardBackground, state.isDarkTheme, keyboardBgColor,
-            imageSlot = backgroundImageSlot)
+        .keyboardBackground(themeScheme.keyboardBackground, state.isDarkTheme, keyboardBgColor)
     val panelMaterial = Modifier.inheritKeyboardBackground(true)
-    val panelsSeeKeyboardBackground = panelSeesKeyboardBackground(inputPreferences.frostedGlass.enabled,
-        themeScheme.keyboardBackground)
+    val panelsSeeKeyboardBackground = false
     val inlineMotionScope = rememberCoroutineScope()
     val inlineEditor = remember(state.inputSessionId) { InlineQuickActionEditor(inlineMotionScope) }
     var showInlineSaveHint by remember(state.inputSessionId) { mutableStateOf(false) }
@@ -430,10 +423,6 @@ fun KeyboardView(
                     size.height / resizeControlDensity.density - renderedBottomPaddingDp)
             }
         }) {
-        if (backgroundMotion != null && backgroundImageSlot != null) {
-            KeyboardBackgroundMotionLayer(backgroundImageSlot, backgroundMotion,
-                glass = inputPreferences.frostedGlass.enabled, bleedPx = 0)
-        }
         // 长按候选删除自造词：确认覆盖层状态（键盘视图内渲染，不弹独立
         // 窗口——焦点型弹窗会抢焦点导致 IME 被系统收起）
         // 长按删除待确认项：词文本 + 确认后执行（候选栏/展开页共用同一确认覆盖层）
@@ -799,10 +788,7 @@ fun KeyboardView(
                         viewModel.closeOverlay()
                         callbacks.onFloatingModeChange?.invoke(!state.isFloatingMode)
                     })
-                    ToolbarButton.GLASS -> ({
-                        val glass = com.kingzcheung.xime.settings.FrostedGlassPreferences.read(quickContext)
-                        com.kingzcheung.xime.settings.FrostedGlassPreferences.save(quickContext, glass.copy(enabled = !glass.enabled))
-                    })
+                    ToolbarButton.GLASS -> ({ })
                     ToolbarButton.INCOGNITO -> ({
                         if (quickToggles.incognito) SettingsPreferences.setIncognito(quickContext, false)
                         else incognitoConfirm = true
@@ -828,7 +814,7 @@ fun KeyboardView(
                 ToolbarButton.SCHEMA -> (page as? KeyboardPage.Overlay)?.route == OverlayRoute.SchemaList
                 ToolbarButton.SOUND -> quickToggles.sound || quickToggles.vibration
                 ToolbarButton.FLOATING -> state.isFloatingMode
-                ToolbarButton.GLASS -> inputPreferences.frostedGlass.enabled
+                ToolbarButton.GLASS -> false
                 ToolbarButton.INCOGNITO -> quickToggles.incognito
                 in ToolbarButton.LAYOUT_GESTURES -> item.button.gestureOn(inputPreferences)
                 ToolbarButton.FULL_SHAPE -> widthSwitch?.let { it.states.getOrNull(it.currentIndex) == "全角" } == true
@@ -1094,12 +1080,7 @@ fun KeyboardView(
                 isFloatingMode = state.isFloatingMode,
                 toolbarActions = toolbarQuickActions,
                 visuals = CandidateBarVisuals(
-                    backgroundColor = when {
-                        inputPreferences.frostedGlass.enabled -> Color.Transparent
-                        themeScheme.keyboardBackground?.type in setOf("gradient", "image") ->
-                            palette.candidateBackground.copy(alpha = if (state.isDarkTheme) 0.26f else 0.34f)
-                        else -> palette.candidateBackground
-                    },
+                    backgroundColor = palette.candidateBackground,
                     textColor = candidateTextColor,
                     dividerColor = dividerColor,
                     accentColor = accentColor,
@@ -1639,8 +1620,7 @@ fun KeyboardView(
                 else -> null
             }
             Column(Modifier.clipboardUnderlaySize(clipboardPanel, state.keyboardHeightDp).fillMaxSize()
-                .then(if (state.themeId == com.kingzcheung.xime.ui.theme.TransparentGlassTheme.ID) Modifier
-                    else Modifier.cySwapFadeIn(underlaySwapKey, instantKey = listOf(state.isAsciiMode, state.inputProfile.language)))
+                .cySwapFadeIn(underlaySwapKey, instantKey = listOf(state.isAsciiMode, state.inputProfile.language))
                 // 展开候选页和按键是同一格、同样大（剪贴板拉高、全屏手写除外）：按它的进度在本层坐标里挖，铺满时整层不画，不靠量出来的窗口位置。
                 .excludeRevealedKeyboardPanels(panelsSeeKeyboardBackground, candidateReveal, overlayReveal,
                     covering = candidateReveal.takeIf { clipboardPanel == null }).then(
@@ -1730,8 +1710,6 @@ fun KeyboardView(
                         }
                         CompositionLocalProvider(
                             LocalSuppressCursorMove provides suppressCursorMove,
-                            // 符号页收起时主键盘从「返回」那个位置扩开（键缝动效的切换扩散，用户 11-22）。
-                            LocalKeyboardCoveredBySymbols provides symbolPageShown,
                         ) {
                             KeyboardLayoutScreen(
                                 keyboardState = keyboardState,
@@ -1922,9 +1900,8 @@ fun KeyboardView(
                 revealState = overlayReveal,
             ) {
             // 面板里换页（菜单进剪贴板、表情和符号互换等）新页快速淡入；符号页打开没有揭幕，打开本身也淡入。
-            Box(Modifier.fillMaxSize().then(if (state.themeId == com.kingzcheung.xime.ui.theme.TransparentGlassTheme.ID &&
-                retainedOverlay?.route is OverlayRoute.Symbol) Modifier else Modifier.cySwapFadeIn(retainedOverlay?.route?.let { it::class },
-                fadeOnFirst = symbolPageSwap))) {
+            Box(Modifier.fillMaxSize().cySwapFadeIn(retainedOverlay?.route?.let { it::class },
+                fadeOnFirst = symbolPageSwap)) {
             when (val p = retainedOverlay) {
                 is KeyboardPage.Overlay -> when (p.route) {
                     is OverlayRoute.Menu -> MenuBar(

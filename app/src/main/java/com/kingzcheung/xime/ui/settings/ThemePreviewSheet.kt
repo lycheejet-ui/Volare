@@ -8,13 +8,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.listSaver
-import com.kingzcheung.xime.settings.FrostedGlassConfig
-import com.kingzcheung.xime.settings.FrostedGlassProfiles
-import com.kingzcheung.xime.settings.FrostedGlassPreferences
 import com.kingzcheung.xime.ui.keyboard.LocalKeyboardInputPreferences
 import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
 import com.kingzcheung.xime.ui.keyboard.frostedKeyColor
-import com.kingzcheung.xime.ui.keyboard.legibleForTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -87,33 +83,7 @@ fun ThemePreviewSheet(
     onApply: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val context = LocalContext.current
-    val glass = remember(theme.id) { FrostedGlassPreferences.readProfiles(context) }
-    AppearancePreviewSheet(theme.name, theme, glass, onApply, onDismiss)
-}
-
-@Composable
-internal fun FrostedGlassSettingsSheet(
-    theme: KeyboardColorScheme,
-    onApply: (FrostedGlassProfiles) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val context = LocalContext.current
-    var glass by rememberSaveable(theme.id, stateSaver = listSaver<FrostedGlassProfiles, Any>(
-        save = { listOf(it.dark.enabled, it.light.blurRadiusDp, it.light.backgroundOpacity, it.light.keyOpacity,
-            it.dark.blurRadiusDp, it.dark.backgroundOpacity, it.dark.keyOpacity, it.light.lightPanelCustom) },
-        restore = { FrostedGlassProfiles(
-            light = FrostedGlassConfig(it[0] as Boolean, it[1] as Float, it[2] as Float, it[3] as Float,
-                lightPanelCustom = it.getOrNull(7) as? Boolean ?: false),
-            dark = FrostedGlassConfig(it[0] as Boolean, it[4] as Float, it[5] as Float, it[6] as Float),
-        ) },
-    )) { mutableStateOf(FrostedGlassPreferences.readProfiles(context)) }
-    AppearancePreviewSheet("透明度与模糊", theme, glass, { onApply(glass) }, onDismiss) { isDark ->
-        Spacer(Modifier.height(12.dp))
-        FrostedThemeControls(glass.forAppearance(isDark), isDark, themeId = theme.id) {
-            glass = glass.withAppearance(it, isDark)
-        }
-    }
+    AppearancePreviewSheet(theme.name, theme, onApply, onDismiss)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -121,13 +91,13 @@ internal fun FrostedGlassSettingsSheet(
 private fun AppearancePreviewSheet(
     title: String,
     theme: KeyboardColorScheme,
-    glass: FrostedGlassProfiles,
     onApply: () -> Unit,
     onDismiss: () -> Unit,
     controls: @Composable (isDark: Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
-    val pagerState = rememberPagerState(initialPage = if (FrostedGlassPreferences.isDark(context)) 1 else 0,
+    val initialDark = SettingsPreferences.getDarkMode(context) == 3
+    val pagerState = rememberPagerState(initialPage = if (initialDark) 1 else 0,
         pageCount = { PREVIEW_PAGES.size })
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -153,7 +123,7 @@ private fun AppearancePreviewSheet(
                 modifier = Modifier.padding(bottom = 16.dp),
             )
 
-            ThemePreviewPager(theme = theme, glass = glass, pagerState = pagerState)
+            ThemePreviewPager(theme = theme, pagerState = pagerState)
             controls(PREVIEW_PAGES[pagerState.currentPage].isDark)
 
             Spacer(modifier = Modifier.height(24.dp))
@@ -195,7 +165,6 @@ private val PREVIEW_PAGES = listOf(
 @Composable
 private fun ThemePreviewPager(
     theme: KeyboardColorScheme,
-    glass: FrostedGlassProfiles,
     pagerState: PagerState,
 ) {
     val scope = rememberCoroutineScope()
@@ -219,17 +188,11 @@ private fun ThemePreviewPager(
                 .height(240.dp),
         ) { page ->
             val preview = PREVIEW_PAGES[page]
-            // 与键盘相同：过透时按该主题加深到键面文字清楚（legibleForTheme）；
-            // 玻璃透出的是同明暗的页面，而不是设置页本身（浅色设置里看深色页会发灰）。
-            val previewGlass = glass.forAppearance(preview.isDark).legibleForTheme(theme.id, preview.isDark)
             Box(
-                modifier = Modifier.fillMaxSize()
-                    .then(if (previewGlass.enabled) Modifier.clip(RoundedCornerShape(12.dp))
-                        .background(glassPreviewHost(preview.isDark)) else Modifier),
+                modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
             ) {
-                CompositionLocalProvider(LocalKeyboardInputPreferences provides KeyboardInputPreferences(
-                    frostedGlass = previewGlass)) {
+                CompositionLocalProvider(LocalKeyboardInputPreferences provides KeyboardInputPreferences()) {
                     ThemeKeyboardPreview(
                         theme = theme,
                         isDark = preview.isDark,
@@ -301,12 +264,7 @@ internal fun ThemeKeyboardPreview(
     val enterTextColor = KeyboardThemes.getEnterKeyTextColor(colorThemeId, isDark)
     val candidateBarBg = if (isDark) theme.candidateBarBgDark else theme.candidateBarBgLight
     val dividerColor = if (isDark) theme.dividerColorDark else theme.dividerColorLight
-    val previewCandidateBg = when {
-        LocalKeyboardInputPreferences.current.frostedGlass.enabled -> Color.Transparent
-        theme.keyboardBackground?.type in setOf("gradient", "image") ->
-            candidateBarBg.copy(alpha = if (isDark) 0.26f else 0.34f)
-        else -> candidateBarBg
-    }
+    val previewCandidateBg = candidateBarBg
     val textColor = KeyboardThemes.getKeyTextColorOverride(colorThemeId, isDark)
         ?: if (isDark) longToColor(kbColors.keyTextColorDark) else longToColor(kbColors.keyTextColor)
     val keyColor = KeyboardThemes.getKeyBgColorOverride(colorThemeId, isDark)
@@ -327,7 +285,7 @@ internal fun ThemeKeyboardPreview(
         Box(
             modifier = modifier
                 .clip(RoundedCornerShape(12.dp))
-                .keyboardBackground(theme.keyboardBackground, isDark, bgColor, LocalKeyboardInputPreferences.current.frostedGlass),
+                .keyboardBackground(theme.keyboardBackground, isDark, bgColor),
         ) {
             Column(
                 modifier = Modifier
@@ -356,7 +314,7 @@ internal fun ThemeKeyboardPreview(
                         ) {
                             QWERTY_ROW0.forEach { key ->
                                 PreviewKey(
-                                    key,
+                                    if (theme.isBlankLegend) "" else key,
                                     keyColor,
                                     textColor,
                                     1f,
@@ -374,7 +332,7 @@ internal fun ThemeKeyboardPreview(
                         ) {
                             QWERTY_ROW1.forEach { key ->
                                 PreviewKey(
-                                    key,
+                                    if (theme.isBlankLegend) "" else key,
                                     keyColor,
                                     textColor,
                                     1f,
@@ -407,7 +365,7 @@ internal fun ThemeKeyboardPreview(
                         ) {
                             QWERTY_ROW2.forEach { key ->
                                 PreviewKey(
-                                    key,
+                                    if (theme.isBlankLegend) "" else key,
                                     keyColor,
                                     textColor,
                                     1f,
@@ -538,11 +496,10 @@ private fun RowScope.PreviewKey(
     fontSize: androidx.compose.ui.unit.TextUnit = 14.sp,
     extraModifier: Modifier = Modifier,
 ) {
-    val glass = LocalKeyboardInputPreferences.current.frostedGlass
     val shadow = KeysConfigHelper.getKeyboardShadow()
     val density = LocalDensity.current
-    val shadowModifier = remember(shadow, KeyShapes.current, density, color, glass.enabled) {
-        if (shadow.enabled && !glass.enabled) {
+    val shadowModifier = remember(shadow, KeyShapes.current, density, color) {
+        if (shadow.enabled) {
             val offsetPx = with(density) { shadow.elevation.dp.toPx() }
             val cornerPx = with(density) { KeyShapes.current.radius(shadow.shapeRadius).dp.toPx() }
             Modifier.drawBehind {
@@ -563,7 +520,7 @@ private fun RowScope.PreviewKey(
             .fillMaxWidth()
             .then(shadowModifier)
             .clip(RoundedCornerShape(LocalKeyCornerRadius.current))
-            .background(frostedKeyColor(color, textColor, glass)),
+            .background(frostedKeyColor(color, textColor)),
         contentAlignment = Alignment.Center,
     ) {
         if (icon != null) {

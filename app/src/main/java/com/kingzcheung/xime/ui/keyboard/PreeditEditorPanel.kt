@@ -160,9 +160,8 @@ internal fun PreeditEditorBar(
     // 气泡是实底、一点拼音编辑条就变透，不统一）。放在键盘内（inline）时仍是原来的键帽色淡底。
     val floatingColor = if (inline) null else floatingPreeditColor(
         com.kingzcheung.xime.ui.theme.LocalMaterialPalette.current?.surface ?: keyColor, keyColor)
-    val codeColor = floatingColor?.let { readableThemeText(textColor, it.copy(alpha = 1f)) } ?: textColor.copy(alpha = 0.9f)
-    val iconColor = floatingColor?.let { codeColor } ?: textColor
-    val halo = remember(codeColor, floatingColor) { floatingPreeditHalo(codeColor, floatingColor) }
+    val codeColor = textColor.copy(alpha = 0.9f)
+    val iconColor = textColor
     val editorBounds = remember { mutableStateOf<IntRect?>(null) }
     val position = remember(gap, origin) { object : PopupPositionProvider {
         override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize,
@@ -190,7 +189,7 @@ internal fun PreeditEditorBar(
             val surfaceColor = floatingColor?.let { target ->
                 origin?.let { androidx.compose.ui.graphics.lerp(it.color, target, t) } ?: target }
             val rowSurface = if (surfaceColor == null) Modifier
-                else Modifier.clip(RoundedCornerShape(4.dp)).background(surfaceColor).glassTextHalo(halo)
+                else Modifier.clip(RoundedCornerShape(4.dp)).background(surfaceColor)
             val placed = editorBounds.value.takeIf { !inline }
             Row(Modifier.width(lerp(startWidth, width, t)).height(lerp(startHeight, 44.dp, t)).testTag("preedit-editor")
                 .then(if (placed != null) Modifier.semantics { this[PreeditPopupBoundsKey] = placed } else Modifier)
@@ -243,18 +242,6 @@ internal fun PreeditEditorBar(
         val width = maxWidth
         if (inline) content(width)
         else {
-            val glass = LocalKeyboardInputPreferences.current.frostedGlass.normalized()
-            if (floatingPreeditBlurBehind(glass)) {
-                // 底色块＝整行去掉内边距（左 8、右 4、上下各 6dp），圆角 4dp，和上面 rowSurface 一致。
-                // 长大途中内边距跟着从 0 长到原样。
-                val t = if (origin == null) 1f else grow.value
-                val start = with(density) { (8.dp * t).roundToPx() }
-                val end = with(density) { (4.dp * t).roundToPx() }
-                val vertical = with(density) { (6.dp * t).roundToPx() }
-                PreeditBubbleBlur(editorBounds.value?.let {
-                    IntRect(it.left + start, it.top + vertical, it.right - end, it.bottom - vertical)
-                }, glass.blurRadiusDp, with(density) { 4.dp.toPx() })
-            }
             Popup(popupPositionProvider = position,
                 properties = PopupProperties(focusable = false, dismissOnBackPress = false, dismissOnClickOutside = false)) {
                 content(width)

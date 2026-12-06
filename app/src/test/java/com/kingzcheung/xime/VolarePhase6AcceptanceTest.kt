@@ -26,7 +26,7 @@ import com.kingzcheung.xime.settings.KeyEffectPreferences
 import com.kingzcheung.xime.settings.PersonalDictManager
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.ui.theme.KeyboardThemes
-import com.kingzcheung.xime.ui.theme.VolareDesignSystem
+import com.kingzcheung.xime.ui.theme.SoftBlueTheme
 import kotlinx.coroutines.Dispatchers
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -95,13 +95,10 @@ class VolarePhase6AcceptanceTest {
 
     @Test
     fun designSystemTokensAndIndependentFeedbackAndHeightPersistence() {
-        val clean = VolareDesignSystem.cleanThemeScheme()
-        assertEquals("volare_clean", clean.id)
-        assertTrue(clean in KeyboardThemes.themes)
-        assertFalse(VolareDesignSystem.CleanDefaults.glassDefault)
-        assertFalse(VolareDesignSystem.CleanDefaults.glowDefault)
-        assertFalse(VolareDesignSystem.CleanDefaults.neonDefault)
-        assertTrue(VolareDesignSystem.DimensionTokens.candidateBarHeightDp <= 44f)
+        val defaultTheme = KeyboardThemes.getThemeById(SoftBlueTheme.ID)
+        assertEquals(SoftBlueTheme.ID, defaultTheme.id)
+        assertTrue(defaultTheme in KeyboardThemes.themes)
+        assertEquals(6, KeyboardThemes.themes.size)
 
         val prefs = SettingsPreferences.getPrefsPublic(context)
         prefs.edit().clear().apply()

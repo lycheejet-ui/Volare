@@ -525,7 +525,6 @@ EditorInfo 自带光标前后文字	EditorInfo carries text around the cursor
 RenderEffect（玻璃文字托底）	RenderEffect (glass text backing)
 列表拉伸回弹（键盘里统一关掉，见 NoKeyboardOverscroll）	List stretch overscroll (turned off in the keyboard, see NoKeyboardOverscroll)
 系统取色主题	System color theme
-AGSL 着色器（液态玻璃折射）	AGSL shaders (liquid glass refraction)
 能查马达支持的原语/预设效果	Can query motor primitives/preset effects
 VibratorManager 取默认马达	VibratorManager default motor
 按触摸用途振动，跟随系统触摸强度	Vibrate by touch usage, following system touch strength
@@ -538,7 +537,6 @@ MediaStore 写公共下载/图片目录	MediaStore writes to public Downloads/Pi
 通话模式回调、通话音频设备	Call mode callback, call audio devices
 读芯片厂商和型号	Read chip vendor and model
 应用内单独选界面语言	Per-app UI language
-一次切换多个启动图标	Switch several launcher icons at once
 快捷开关用 PendingIntent 打开页面	Quick Settings tiles open pages via PendingIntent
 读安装来源（F-Droid 装的不在应用里更新）	Read install source (F-Droid installs don't update in-app)
 异步 Trace 段	Async trace sections
@@ -982,9 +980,6 @@ AI 模型	AI models
 文字识别	Text recognition
 九键模糊音 uan 和 uang	9-key fuzzy uan and uang
 滑行时实时显示词	Show words live while gliding
-液态玻璃	Liquid glass
-液态玻璃：加强	Liquid glass: strong
-液态玻璃：最强	Liquid glass: strongest
 双拼键位提示	Shuangpin key hints
 删字后给同音字	Homophones after deleting
 记录打字统计	Record typing stats
@@ -1697,7 +1692,6 @@ Firefox 翻译模型	Firefox translation models
 设计参考	Design references
 三星键盘	Samsung Keyboard
 键盘交互和外观	Keyboard interaction and look
-蜂窝六边形布局	Honeycomb hexagon layout
 首道双拼键位	Shoudao Shuangpin key map
 小鹤双拼键位	Xiaohe Shuangpin key map
 开发基础	Foundation
@@ -1972,8 +1966,6 @@ Ctrl + .：切换中英文标点(英文模式固定半角)。\nCtrl + 回车：�
 恢复原有图标	Restore original icon
 图标切换失败，未保存此次选择，请重试	Icon switch failed and this choice wasn't saved. Please try again
 图标设置	Icon settings
-桌面图标	Launcher icon
-字幕的桌面图标在「字幕 › 桌面显示“字幕”图标」。	The Captions launcher icon is under “Captions › Show “Captions” icon on home screen”.
 字幕 › 桌面显示“字幕”图标	Captions › Show “Captions” icon on home screen
 桌面图标底板	Icon background
 带底板	With background
@@ -2743,7 +2735,6 @@ CommentDisplayCard - 显示注释	=
 好 浩 豪	=
 候选栏空着	Candidate bar empty
 键上只有字母，滑动照样能输入符号	Keys show only letters; swiping still types symbols
-液态玻璃强度	Liquid glass strength
 原来的样子：按键一道细亮边。	Original look: a thin bright edge on keys.
 亮边更粗更亮，边里面多一圈厚度；图片背景在边缘折射得更宽。	Thicker, brighter edges with an extra band of depth inside; image backgrounds refract wider at the edges.
 亮边、厚度和图片背景的折射都再加一档。	Edges, depth and image background refraction all go up one more level.
@@ -2840,7 +2831,6 @@ CommentDisplayCard - 显示注释	=
 亮色	=
 日间	Day
 玻璃	Glass
-毛玻璃	Frosted glass
 磨砂	=
 透明	Transparent
 半透明	Translucent
@@ -4082,7 +4072,6 @@ Rime 官方五笔86，支持拼音反查。	Official Rime Wubi 86 with pinyin lo
 学到的词在候选右上角显示小铅笔	Show a small pencil at the top right of learned words
 发完消息后在同一个输入框里接着听	Keep listening in the same text field after you send a message
 暂停播放：有的应用说完后不会接着放，这时选「压低音量」。	Pause: some apps don't resume afterwards; choose “Lower volume” for those.
-键盘变成半透明玻璃，换主题时保留	Makes the keyboard frosted glass; kept when you switch themes
 自动同步复制的文字，暂不同步图片。	Copied text syncs automatically; images don't sync yet.
 经典	Classic
 右侧收起	Hide on right

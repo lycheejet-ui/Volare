@@ -103,9 +103,8 @@ internal fun SideRailEditItem(target: SideSymbolTarget, textColor: Color, backgr
     val currentOnPress by rememberUpdatedState(onPress)
     // 和字母键一样松手也给「按键抬起震动」（用户 11-23：九键抬起震动无效）。
     val currentOnRelease by rememberUpdatedState(keyReleaseOrShared(null, onPress != null))
-    val frosted = LocalKeyboardInputPreferences.current.frostedGlass
     Box(modifier
-        .background(if (pressed) frostedKeyColor(backgroundColor, textColor, frosted,
+        .background(if (pressed) frostedKeyColor(backgroundColor, textColor,
             legacyStateColor = backgroundColor.copy(alpha = 0.7f), pressed = true) else Color.Transparent)
         .pointerInput(target) {
             detectTapGestures(onPress = {

@@ -31,8 +31,7 @@ internal fun ToolTab(
     val foreground = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant
     Box(modifier.heightIn(min = if (compact) 40.dp else 44.dp)
         .clip(RoundedCornerShape(if (compact) 8.dp else 22.dp))
-        .background(if (compact) frostedKeyColor(fill, foreground,
-            LocalKeyboardInputPreferences.current.frostedGlass) else fill)
+        .background(if (compact) frostedKeyColor(fill, foreground) else fill)
         .semantics { this.selected = selected }.clickable(onClick = onClick)
         .padding(horizontal = if (compact) 10.dp else 16.dp, vertical = if (compact) 6.dp else 10.dp), contentAlignment = Alignment.Center) {
         Text(label, color = foreground,

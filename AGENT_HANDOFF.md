@@ -276,3 +276,20 @@
 2. 不破坏、不清空用户既有 `learning/`、`touch/`、`archive/`、`PersonalEntityStore`、`RecentUsageStore` 与 Rime userdb 数据。
 3. 小鹤双拼、全拼、英文、个人化输入统一控制中心、个人语言档案口令备份导出、本地 SAF 方案导入与用户主动 AI 选中动作必须完整可用。
 
+---
+
+## Volare 3.0 执行进度记录（M1 → M3-B）
+
+### M1（已完成，commit `baf220d`）
+- 删除九键/14 键/笔画/自建布局、日韩注音仓颉五笔遗留、在线方案市场/远程下载、悬浮/分体键盘、图片剪贴板、颜文字与复杂 Emoji 搜索；保留通讯录、Google Play 短信验证码、本地 SAF 导入、普通文本剪贴板、基础 Emoji 与 AI 选区动作。
+- 验证：156 个核心 JVM 单测通过；`:app:compileDebugAndroidTestKotlin :app:assembleDebug` 通过；`emulator-5554` 冒烟通过。
+
+### M2（已完成，待提交）
+- **主题精简与无刻主题**：保留 6 套扁平主题（`soft_blue`、`hhkb_snow`、`sakura_pink`、`blank_keycaps`、`hhkb_classic`、`mint_green`，未知 ID 回退 `soft_blue`）；新增 `BlankKeycapsTheme` 与局部 `LocalBlankKeycaps`（仅作用于主 26 键区域），保留无障碍 `contentDescription`。
+- **视觉特效清理**：删除 30 个毛玻璃/液态玻璃/缝隙光效/蜂窝键帽/动态背景/多图标切换源文件及 1 个背景图资源，清理 72 个过时单测、16 个过时 `androidTest` 与 `en.tsv` 中 11 条旧词条；`KeyButton` 按下反馈下沉到绘制阶段；新增 `OpticalPunctuationCentering.kt` 优化中文标点视觉居中；空格左侧逗号改为纯逗号（`alternate = ""`），`qwerty_period_key_v3` 默认 `false`。
+- **验证**：
+  - JVM：`:app:compileDebugKotlin`、`:app:compileDebugUnitTestKotlin` 0 错误；定向核心 + M2 单测 214/216 通过（`VolareM2ThemeAndPunctuationTest`、`QwertyRowOptionsTest`、`KeyboardInputPreferencesTest` 及单独运行的 `PersonalInputCaptureAndCorrelationJvmTest` 全部通过；唯一残留失败为既有的 `VolareRemediationWiringTest.kt:165`，因 AI-1 已将 `DeepSeekConfig.sendContextEnabled` 默认改为 `false`，M2 未改动该文件）。
+  - AndroidTest & Debug APK：`:app:compileDebugAndroidTestKotlin :app:assembleDebug` 通过（`Volare-2.2.2-debug-arm64-v8a.apk`，58 MB）。
+  - 模拟器（`emulator-5554`）：安装并启动 `IconOriginal` 通过，`logcat` 零 `VerifyError` / `FileNotFoundException` / `FATAL EXCEPTION`。
+  - 真机（vivo Android 16）：`UNKNOWN`（留待 M3-B 后统一真机验证）。
+
