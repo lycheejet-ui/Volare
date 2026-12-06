@@ -16,10 +16,10 @@ fun modeSlotTarget(page: KeyboardInputPage, slot: Int, textLabel: String): Keybo
 }
 
 /**
- * 两个模式键从左往右的排法：默认 !@# 在左、123 在右；开了「123 和 !@# 对调」（#499，默认关）就反过来。
+ * 两个模式键从左往右的固定排法：!@# 在左、123 在右。
  * 主键盘、符号页、数字页同一个排法，所以点哪个键进去，返回键就在同一个位置。
  */
-fun modeSlotOrder(swapped: Boolean): List<Int> = if (swapped) listOf(2, 1) else listOf(1, 2)
+fun modeSlotOrder(): List<Int> = listOf(1, 2)
 
 /** Secondary pages never become the text destination, including nested tool overlays. */
 fun KeyboardPage.textMainType(): MainType = when (this) {

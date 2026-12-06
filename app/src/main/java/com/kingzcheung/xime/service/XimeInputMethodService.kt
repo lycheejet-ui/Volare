@@ -1029,16 +1029,11 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 }
                 // 候选开关（繁体输出、表情、时间日期、符号名、希腊字母、生僻字、日文汉字、韩文汉字、粤语字、中英混输）：工具栏、菜单按钮或设置页一改就写进引擎，
                 // 正在打的拼音当场按新设置出候选，不用等下一个字母键（以前关了繁体直接点候选或空格，上屏的还是繁体）。
-                com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.TRADITIONAL_OUTPUT_KEY,
                 com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.CANDIDATE_EMOJI_KEY,
                 com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.DATETIME_CANDIDATES_KEY,
                 com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.SYMBOL_NAMES_KEY,
                 com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.GREEK_LETTERS_KEY,
                 com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.CYLM_LONG_ALTERNATIVE_KEY,
-                com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.RARE_CHARACTERS_KEY,
-                com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.JAPANESE_KANJI_KEY,
-                com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.KOREAN_HANJA_KEY,
-                com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.CANTONESE_CHARACTERS_KEY,
                 com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.MIXED_INPUT_KEY -> {
                     sessionController.candidateOptionsDirty = true
                     inputCommands.submit {
@@ -1115,7 +1110,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         ImeServiceLiveness.alive = true
         if (BuildConfig.DEV_TOOLS) EnterProbe.service = java.lang.ref.WeakReference(this)
         com.kingzcheung.xime.stats.TypingStats.init(this)
-        com.kingzcheung.xime.touch.PersonalTouchRecorder.initializeAsync(this)
+        com.kingzcheung.xime.personalization.PersonalizationController.initialize(this)
         com.kingzcheung.xime.archive.LanguageArchiveRecorder.initializeAsync(this)
         com.kingzcheung.xime.ui.keyboard.CursorLineMetrics.requester = cursorLineRequester
         com.kingzcheung.xime.ui.keyboard.ImeHighRefresh.apply = highRefreshVote
@@ -1203,10 +1198,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         predictionManager.getPrediction(contextText, afterWholeWord, chained)
     }
 
-    /** 中文输出字形：拼音、双拼、仓颉、注音都跟「繁体输出」这一个开关。 */
-    internal fun traditionalChineseOutput(): Boolean =
-        SettingsPreferences.getPrefsPublic(this)
-            .getBoolean(com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.TRADITIONAL_OUTPUT_KEY, false)
+    /** 中文默认保持简体输出（已移除繁体输出开关）。 */
+    internal fun traditionalChineseOutput(): Boolean = false
     
     private var rimeInitializationJob: kotlinx.coroutines.Job? = null
 
@@ -4302,10 +4295,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     /** 打出来的汉字按当前输入语言的写法标上（和键盘上一样，见 inputTextLocaleTag）；粘贴的原文不标。 */
     private fun withTextLocale(text: String): CharSequence {
         val profile = uiState.value.inputProfile
-        val traditional = SettingsPreferences.getPrefsPublic(this)
-            .getBoolean(com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.TRADITIONAL_OUTPUT_KEY, false)
         return com.kingzcheung.xime.ui.keyboard.withTextLocale(text,
-            com.kingzcheung.xime.ui.keyboard.inputTextLocaleTag(profile.language, profile.scheme, traditional))
+            com.kingzcheung.xime.ui.keyboard.inputTextLocaleTag(profile.language, profile.scheme, false))
     }
 
     /** 打字统计按输入方式分类：只看当前状态，不看文字。 */

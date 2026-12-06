@@ -132,6 +132,8 @@ class VolareArchitectureInvariantsTest {
             "AsrInferenceService.kt",
             "HandwritingKeyboardLayout.kt",
             "AiAssistantPanel.kt",
+            "TouchAdaptationModel.kt",
+            "TouchAdaptationStore.kt",
         )
         val existingNames = srcRoot.walkTopDown().filter { it.isFile }.map { it.name }.toSet()
         for (name in forbiddenFiles) {

@@ -200,23 +200,13 @@ fun KeyboardLayout(
             doublePinyinKeyHints(scheme).let { hints -> if (scheme.ownLayout == null) hints else hints.mapValues { it.value.copy(initial = null) } }
         }
     } else null
-    // 「ing 放在 Shift 键上」（默认关）：第二排不补分号键（KeysConfigHelper.setSemicolonOnShift，KeyboardView 交给它），
-    // 微软双拼打了声母等韵母时，左下角的 Shift 键换成 ing（SemicolonShiftKey）。
-    val semicolonOnShift = LocalKeyboardInputPreferences.current.doublePinyinSemicolonOnShift
-    val schemeUsesSemicolon = remember(uiState.currentSchemaId, cfgVer) {
-        com.kingzcheung.xime.settings.DoublePinyinSchemes.find(uiState.currentSchemaId)?.usesSemicolon == true
-    }
-    val ingOnShift = if (semicolonOnShift && schemeUsesSemicolon && doublePinyin && !isAsciiMode && !fourteenKey &&
-        candidateState != null) remember(candidateState) {
-        androidx.compose.runtime.derivedStateOf { awaitsDoublePinyinFinal(candidateState.value.inputText) }
-    } else null
     // 双拼辅助码（双拼方案 › 辅助码，默认关）：打拼音时 Shift 键变成「辅」，点它再打形码筛候选。
     // 只认补丁真写进当前方案的（RimeEngine.auxCodeActive，按键队列第一键就读到），14 键、合并键布局没有。
     val auxOnShift = if (LocalKeyboardInputPreferences.current.doublePinyinAuxCode && doublePinyin && !isAsciiMode &&
         !fourteenKey && candidateState != null) remember(candidateState, uiState.currentSchemaId) {
         androidx.compose.runtime.derivedStateOf {
             val input = candidateState.value.inputText
-            auxCodeKeyShown(input, ingOnShift?.value == true) && com.kingzcheung.xime.rime.RimeEngine.isInitialized() &&
+            auxCodeKeyShown(input, false) && com.kingzcheung.xime.rime.RimeEngine.isInitialized() &&
                 com.kingzcheung.xime.rime.RimeEngine.getInstance().auxCodeActive(uiState.currentSchemaId)
         }
     } else null
@@ -707,7 +697,7 @@ fun KeyboardLayout(
                             if (shiftKeyShown) CompositionLocalProvider(LocalHoneycombEdge provides if (honeycomb) HoneycombEdge.START else null) {
                             val shiftSlot = Modifier.weight(letterSideKeyWeight)
                             SemicolonShiftKey(
-                                ingActive = ingOnShift,
+                                ingActive = null,
                                 auxActive = auxOnShift,
                                 onKeyPress = onKeyPress,
                                 onKeyPressDown = onKeyPressDown,

@@ -13,8 +13,11 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.kingzcheung.xime.personalization.PersonalizationController
+import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.ui.settings.PersonalTouchModelScreen
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -68,30 +71,39 @@ class PersonalTouchModelScreenComposeTest {
         composeRule.onNodeWithTag("ptm_contour_P90").performClick()
         composeRule.onNodeWithTag("ptm_canvas").assertExists()
 
-        // 验证自适应开关默认关闭，打开后再关闭
-        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("ptm_adaptive_switch"))
-        composeRule.onNodeWithTag("ptm_adaptive_switch").assertIsOff().performClick()
+        // 验证「个人化输入」统一控制模式与暂停学习开关（无重复独立开关）
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("ptm_learning_paused_switch"))
+        composeRule.onNodeWithText("启用自适应").performClick()
         composeRule.waitForIdle()
         assertTrue(PersonalTouchRecorder.adaptiveHitboxEnabled)
-        composeRule.onNodeWithTag("ptm_adaptive_switch").performClick()
-        composeRule.waitForIdle()
-        assertFalse(PersonalTouchRecorder.adaptiveHitboxEnabled)
-
-        // 验证开始/暂停/停止采集按钮
-        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("ptm_record_start"))
-        composeRule.onNodeWithTag("ptm_record_start").performClick()
-        composeRule.waitForIdle()
+        assertTrue(PersonalTouchRecorder.shadowComparisonEnabled)
         assertTrue(PersonalTouchRecorder.recordingState == TouchRecordingState.RECORDING)
-        composeRule.onNodeWithTag("ptm_record_pause").performClick()
+
+        composeRule.onNodeWithTag("ptm_learning_paused_switch").assertIsOff().performClick()
         composeRule.waitForIdle()
         assertTrue(PersonalTouchRecorder.recordingState == TouchRecordingState.PAUSED)
+        assertTrue(PersonalTouchRecorder.adaptiveHitboxEnabled)
 
-        // 验证重置确认弹窗
+        composeRule.onNodeWithText("仅对照").performClick()
+        composeRule.waitForIdle()
+        assertFalse(PersonalTouchRecorder.adaptiveHitboxEnabled)
+        assertTrue(PersonalTouchRecorder.shadowComparisonEnabled)
+
+        composeRule.onNodeWithTag("ptm_learning_paused_switch").performClick()
+        composeRule.waitForIdle()
+        assertTrue(PersonalTouchRecorder.recordingState == TouchRecordingState.RECORDING)
+
+        // 验证重置触点模型弹窗仅清空触点数据，不破坏当前运行模式
         composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("ptm_reset_button"))
         composeRule.onNodeWithTag("ptm_reset_button").performClick()
         composeRule.onNodeWithText("确认重置个人触点模型？").assertExists()
         composeRule.onNodeWithTag("ptm_reset_confirm").performClick()
         composeRule.waitForIdle()
-        assertTrue(PersonalTouchRecorder.recordingState == TouchRecordingState.STOPPED)
+        assertTrue(PersonalTouchRecorder.recordingState == TouchRecordingState.RECORDING)
+        assertTrue(PersonalTouchRecorder.shadowComparisonEnabled)
+        assertEquals(
+            PersonalizationController.RunMode.SHADOW,
+            PersonalizationController.currentState(context).runMode,
+        )
     }
 }

@@ -52,8 +52,10 @@ class DoublePinyinCaretMapTest {
         assertEquals(5, typed.rawOffset(10))
     }
 
-    @Test fun otherSchemesUseTheirOwnKeys() {
-        val scheme = DoublePinyinScheme.BUILTINS.first { it.id == DoublePinyinScheme.ZIRANMA_ID }
+    @Test fun customSchemesUseTheirOwnKeys() {
+        val scheme = DoublePinyinScheme.fresh(flypy, "我的双拼").let {
+            it.copy(initials = it.initials + ("sh" to 'e'))
+        }
         val keys = scheme.code("shuang")!! + scheme.code("pin")!!
         val map = DoublePinyinCaretMap.build("shuang'pin", keys, scheme)!!
         assertEquals(2, map.rawOffset(6))

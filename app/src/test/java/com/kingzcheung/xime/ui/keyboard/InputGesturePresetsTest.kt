@@ -90,19 +90,12 @@ class InputGesturePresetsTest {
         }
         assertEquals("已被「按键角标的符号和数字：长按输入」锁定", InputGestureLocks.lockFor(everything,
             InputGestureLock.Option.T9_FLICK_LETTERS, false)?.message)
-        // Shift：先开的锁住另一个。
-        assertEquals("已被「ing 放在 Shift 键上」锁定", InputGestureLocks.lockFor(base.copy(doublePinyinSemicolonOnShift = true),
-            InputGestureLock.Option.SHIFT_SYLLABLE_SPLIT, true)?.message)
-        assertEquals("已被「Shift 键分词」锁定", InputGestureLocks.lockFor(base.copy(shiftSyllableSplit = true),
-            InputGestureLock.Option.SEMICOLON_ON_SHIFT, true)?.message)
-        assertNull(InputGestureLocks.lockFor(base, InputGestureLock.Option.SHIFT_SYLLABLE_SPLIT, true))
-        assertNull(InputGestureLocks.lockFor(base, InputGestureLock.Option.SEMICOLON_ON_SHIFT, true))
         // 双拼辅助码打字时把 Shift 键变成「辅」，和 Shift 键分词互锁；辅助码开着时它说了算。
-        assertEquals("已被「双拼辅助码」锁定", InputGestureLocks.lockFor(base.copy(doublePinyinAuxCode = true),
+        assertEquals("已被「辅助码」锁定", InputGestureLocks.lockFor(base.copy(doublePinyinAuxCode = true),
             InputGestureLock.Option.SHIFT_SYLLABLE_SPLIT, true)?.message)
         assertEquals("已被「Shift 键分词」锁定", InputGestureLocks.lockFor(base.copy(shiftSyllableSplit = true),
             InputGestureLock.Option.DOUBLE_PINYIN_AUX_CODE, true)?.message)
-        assertEquals("已被「双拼辅助码」锁定", InputGestureLocks.lockFor(base.copy(doublePinyinAuxCode = true, shiftSyllableSplit = true),
+        assertEquals("已被「辅助码」锁定", InputGestureLocks.lockFor(base.copy(doublePinyinAuxCode = true, shiftSyllableSplit = true),
             InputGestureLock.Option.SHIFT_SYLLABLE_SPLIT, true)?.message)
         assertNull(InputGestureLocks.lockFor(base, InputGestureLock.Option.DOUBLE_PINYIN_AUX_CODE, true))
     }

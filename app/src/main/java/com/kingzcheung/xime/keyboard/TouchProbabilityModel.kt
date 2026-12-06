@@ -1,9 +1,7 @@
 package com.kingzcheung.xime.keyboard
 
-import com.kingzcheung.xime.rime.PersonalizationMode
 import kotlin.math.exp
 import kotlin.math.ln
-import kotlin.math.max
 
 /**
  * 物理触摸坐标概率模型（与语言模型解耦）：
@@ -148,80 +146,6 @@ object TouchProbabilityModel {
             rawScores.add(ch to logLike)
         }
         return normalizeTopK(typed, rawScores, topK, config.minCandidateLogRatio, ikiMs, overlapped, driftNorm)
-    }
-
-    /**
-     * 结合 [TouchAdaptationModel] 的个人触点偏移与混淆先验对落点进行评分：
-     * - [PersonalizationMode.OFF]: 直接返回基线 [scoreTouch]
-     * - [PersonalizationMode.SHADOW_ONLY]: 后台计算适应结果并更新对照统计，但仍返回基线观察
-     * - [PersonalizationMode.ACTIVE]: 返回融合个人几何偏移与混淆先验后的观察
-     */
-    fun scoreTouchAdapted(
-        typedKey: Char,
-        touchX: Float,
-        touchY: Float,
-        rects: Map<Char, LetterKeyRect>,
-        posture: InputPosture,
-        adaptation: TouchAdaptationModel,
-        mode: PersonalizationMode = PersonalizationMode.SHADOW_ONLY,
-        topK: Int = SpatialModelConfig.CALIBRATED_V1.topK,
-        config: SpatialModelConfig = SpatialModelConfig.CALIBRATED_V1,
-        ikiMs: Long = -1L,
-        overlapped: Boolean = false,
-        driftNorm: Double = 0.0,
-    ): TouchObservation {
-        val baseline = scoreTouch(
-            typedKey = typedKey,
-            touchX = touchX,
-            touchY = touchY,
-            rects = rects,
-            topK = topK,
-            config = config,
-            ikiMs = ikiMs,
-            overlapped = overlapped,
-            driftNorm = driftNorm,
-        )
-        if (mode == PersonalizationMode.OFF) return baseline
-
-        val typed = typedKey.lowercaseChar()
-        if (typed !in 'a'..'z' || !touchX.isFinite() || !touchY.isFinite() || rects.isEmpty()) {
-            return baseline
-        }
-        val validRects = rects.entries.filter { (ch, r) ->
-            ch in 'a'..'z' && r.width > 0f && r.height > 0f && r.x.isFinite() && r.y.isFinite()
-        }
-        if (validRects.isEmpty()) return baseline
-
-        val minCenterY = validRects.minOf { it.value.y + it.value.height * 0.5f }
-        val maxCenterY = validRects.maxOf { it.value.y + it.value.height * 0.5f }
-        val spanY = maxCenterY - minCenterY
-        val refSx = config.rowSigmaScaleX[1].coerceAtLeast(1e-3)
-        val refSy = config.rowSigmaScaleY[1].coerceAtLeast(1e-3)
-
-        val rawScores = ArrayList<Pair<Char, Double>>(validRects.size)
-        for ((ch, rect) in validRects) {
-            val row = inferKeyRow(ch, rect, minCenterY, spanY)
-            val prior = adaptation.effectiveKeyPrior(posture, ch)
-            val adaptW = max(prior.postureWeight, prior.globalWeight).coerceIn(0.0, 1.0)
-            val scaleX = (adaptW * prior.sigmaScaleX + (1.0 - adaptW) * config.rowSigmaScaleX[row]).coerceAtLeast(1e-3)
-            val scaleY = (adaptW * prior.sigmaScaleY + (1.0 - adaptW) * config.rowSigmaScaleY[row]).coerceAtLeast(1e-3)
-            val cx = rect.x + rect.width * (0.5 + prior.meanDx)
-            val cy = rect.y + rect.height * (0.5 + prior.meanDy + (1.0 - adaptW) * config.rowCenterBiasY[row])
-            val sx = (rect.width * scaleX).coerceAtLeast(1e-3)
-            val sy = (rect.height * scaleY).coerceAtLeast(1e-3)
-            val dx = (touchX - cx) / sx
-            val dy = (touchY - cy) / sy
-            val normPenalty = ln((scaleX * scaleY) / (refSx * refSy))
-            val logLike = -0.5 * (dx * dx + dy * dy) - normPenalty + adaptation.confusionLogPrior(posture, typed, ch)
-            rawScores.add(ch to logLike)
-        }
-        if (rawScores.isEmpty()) return baseline
-        val adapted = normalizeTopK(typed, rawScores, topK, config.minCandidateLogRatio, ikiMs, overlapped, driftNorm)
-        adaptation.recordShadowComparison(
-            baselineTop1 = baseline.candidates.firstOrNull()?.key,
-            adaptedTop1 = adapted.candidates.firstOrNull()?.key,
-        )
-        return if (mode == PersonalizationMode.ACTIVE) adapted else baseline
     }
 
     private fun normalizeTopK(

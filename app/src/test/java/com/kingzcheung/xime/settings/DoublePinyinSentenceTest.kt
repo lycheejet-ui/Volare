@@ -41,7 +41,10 @@ class DoublePinyinSentenceTest {
 
     @Test fun customDoublePinyinSchemesKeepTheSentenceSettings() {
         val base = File(generated, "double_pinyin_flypy.schema.yaml").readText()
-        val schema = DoublePinyinScheme.ZIRANMA.schema(base)
+        val customFlypy = DoublePinyinScheme.fresh(DoublePinyinScheme.FLYPY, "我的小鹤").let {
+            it.copy(initials = it.initials + ("sh" to 'e'))
+        }
+        val schema = customFlypy.schema(base)
         assertTrue(schema.contains("\n  max_sentences: 4\n"))
         assertTrue(schema.contains("\nt9:\n  sentence_rescore: true\n  rescore_keys_per_syllable: 2\n"))
     }

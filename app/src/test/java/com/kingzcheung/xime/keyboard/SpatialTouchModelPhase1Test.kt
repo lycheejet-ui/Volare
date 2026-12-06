@@ -175,7 +175,7 @@ class SpatialTouchModelPhase1Test {
             driftDyPx = 6f,
             overlapped = true,
         )
-        val overlapObs = VolareTouchSession.snapshotObservations("ni", InputPosture.PORTRAIT_TWO_HAND, PersonalizationMode.SHADOW_ONLY)
+        val overlapObs = VolareTouchSession.snapshotObservations("ni")
         assertEquals(2, overlapObs.size)
         assertTrue(overlapObs[0].overlapped)
         assertEquals(45L, overlapObs[1].ikiMs)
@@ -188,42 +188,10 @@ class SpatialTouchModelPhase1Test {
         val rU = rects.getValue('u')
         VolareTouchSession.recordKeyTap('u', rU.width * 0.5f, rU.height * 0.5f, rU.width, rU.height, InputPosture.PORTRAIT_TWO_HAND, downUptimeMs = 2000L)
         VolareTouchSession.recordKeyTap('u', rU.width * 0.52f, rU.height * 0.49f, rU.width, rU.height, InputPosture.PORTRAIT_TWO_HAND, downUptimeMs = 2042L)
-        val bounceObs = VolareTouchSession.snapshotObservations("uu", InputPosture.PORTRAIT_TWO_HAND, PersonalizationMode.SHADOW_ONLY)
+        val bounceObs = VolareTouchSession.snapshotObservations("uu")
         assertEquals(42L, bounceObs[1].ikiMs)
         assertFalse(bounceObs[1].overlapped)
         assertTrue(bounceObs[1].encode().contains("@dt=42,ov=0,"))
-    }
-
-    @Test
-    fun fiveClusterHierarchicalShrinkageTransfersToColdStartKey() {
-        val adaptation = TouchAdaptationModel()
-        var now = 1_700_000_000_000L
-        // Train only 'q' and 'w' in LEFT_TOP with consistent +0.22 right shift under PORTRAIT_ONE_HAND_RIGHT
-        repeat(8) { idx ->
-            val key = if (idx % 2 == 0) 'q' else 'w'
-            adaptation.recordCorrectionPicked(
-                posture = InputPosture.PORTRAIT_ONE_HAND_RIGHT,
-                typedKey = 'e',
-                intendedKey = key,
-                normalizedDx = 0.22,
-                normalizedDy = 0.0,
-                canLearn = true,
-                nowMs = now,
-            )
-            now += 70_000L
-        }
-        // Cold-start neighbor 'e' (0 direct samples in LEFT_TOP) must inherit cluster shift smoothly
-        val coldSameCluster = adaptation.effectiveKeyPrior(InputPosture.PORTRAIT_ONE_HAND_RIGHT, 'e')
-        val unshiftedOtherCluster = adaptation.effectiveKeyPrior(InputPosture.PORTRAIT_ONE_HAND_RIGHT, 'p')
-        assertTrue("Cold-start key in trained LEFT_TOP cluster should inherit +dx: ${coldSameCluster.meanDx}", coldSameCluster.meanDx > 0.05)
-        assertEquals(0.0, unshiftedOtherCluster.postureWeight, 1e-6)
-
-        val json = adaptation.toDesensitizedJson()
-        assertTrue(json.contains("\"schemaVersion\":1"))
-        assertTrue(json.contains("\"clusterOffsets\""))
-        val reloaded = TouchAdaptationModel()
-        assertTrue(reloaded.loadFromDesensitizedJson(json))
-        assertEquals(coldSameCluster.meanDx, reloaded.effectiveKeyPrior(InputPosture.PORTRAIT_ONE_HAND_RIGHT, 'e').meanDx, 1e-4)
     }
 
     @Test

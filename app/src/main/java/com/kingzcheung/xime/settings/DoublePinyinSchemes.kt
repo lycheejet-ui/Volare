@@ -75,8 +75,8 @@ object DoublePinyinSchemes {
             .filter { it.valid() && isCustom(it.id) }.distinctBy { it.id }.also { cached = it }
     }
 
-    /** 内置方案（小鹤、首道、自然码等，乱序十七排在内置最后）在前，可以复制成自己的方案（自带键盘的乱序十七除外）。 */
-    fun all(context: Context): List<DoublePinyinScheme> = DoublePinyinScheme.ALL_BUILTINS + load(context)
+    /** 仅保留小鹤双拼内置方案；不再加载或生成自定义/九键/14键双拼变体。 */
+    fun all(context: Context): List<DoublePinyinScheme> = DoublePinyinScheme.ALL_BUILTINS
 
     private fun decode(o: JSONObject): DoublePinyinScheme {
         fun keys(name: String) = o.getJSONObject(name).let { map -> map.keys().asSequence().associateWith { map.getString(it) } }
@@ -107,39 +107,22 @@ object DoublePinyinSchemes {
     }
 
     /**
-     * 写出一个方案的 Rime 配置（含九键、14 键版本）；内容没变时不写，避免触发重新部署。
-     * 小鹤双拼的 26 键和 14 键随应用内置，只写九键版本。
+     * Volare 仅保留小鹤双拼 26 键（及自建合并键布局变体，如有）；不再生成九键或 14 键双拼版本。
      */
     private fun writeSchema(rimeDir: File, scheme: DoublePinyinScheme, layouts: List<CustomKeyboardLayout>) {
         val base = File(rimeDir, "$BASE.schema.yaml")
         check(base.isFile) { "请先完成小鹤双拼部署" }
-        // 自带键盘的方案（乱序十七）只有它自己那一份：九键、14 键、自建布局的版本按 26 键双拼的键排，对它没有意义。
-        if (scheme.ownLayout != null) {
-            if (base.readText().contains(DoublePinyinScheme.pauseId(BASE)))
-                writeIfChanged(File(rimeDir, "${DoublePinyinScheme.pauseId(scheme.id)}.schema.yaml"), scheme.pauseSchema())
-            writeIfChanged(File(rimeDir, "${scheme.id}.schema.yaml"), scheme.schema(base.readText()))
-            val flypyTable = File(rimeDir, "en_dicts/cn_en_flypy.txt")
-            if (flypyTable.isFile) writeIfChanged(File(rimeDir, "en_dicts/${DoublePinyinScheme.cnEnName(scheme.id)}.txt"),
-                scheme.cnEnTable(flypyTable.readText()))
-            return
-        }
         writeLayoutVariants(rimeDir, scheme, base.readText(), layouts)
         if (scheme.id != BASE) {
-            // 停顿纠错索引先写：方案文件里把它列为依赖，部署时得已经在。小鹤方案还没带这项（旧安装包的文件）时不写。
             if (base.readText().contains(DoublePinyinScheme.pauseId(BASE)))
                 writeIfChanged(File(rimeDir, "${DoublePinyinScheme.pauseId(scheme.id)}.schema.yaml"), scheme.pauseSchema())
             writeIfChanged(File(rimeDir, "${scheme.id}.schema.yaml"), scheme.schema(base.readText()))
-            val base14 = File(rimeDir, "${DoublePinyinScheme.k14Id(BASE)}.schema.yaml")
-            // 14 键、九键没有分号键：ing 在分号上的方案（微软双拼）把分号并到 L 键（DoublePinyinScheme.k14Schema、t9Schema）。
-            if (base14.isFile) writeIfChanged(File(rimeDir, "${DoublePinyinScheme.k14Id(scheme.id)}.schema.yaml"),
-                scheme.k14Schema(base14.readText()))
             val flypyTable = File(rimeDir, "en_dicts/cn_en_flypy.txt")
             if (flypyTable.isFile) {
                 val table = File(rimeDir, "en_dicts/${DoublePinyinScheme.cnEnName(scheme.id)}.txt")
                 writeIfChanged(table, scheme.cnEnTable(flypyTable.readText()))
             }
         }
-        writeIfChanged(File(rimeDir, "${DoublePinyinScheme.t9Id(scheme.id)}.schema.yaml"), scheme.t9Schema())
     }
 
     /**
@@ -259,14 +242,30 @@ object DoublePinyinSchemes {
     private const val OLD_CORRECTION_PREFIX = "cyime_edit_"
     private const val OLD_CORRECTION_NAME = "双拼纠错索引"
 
-    /** 初始化时调用：小鹤双拼方案随版本更新后，其他内置、自定义方案和各九键、14 键、布局版本跟着更新。 */
+    private fun forgetRetiredBuiltinSchemas(context: Context) {
+        val saved = SchemaManager.readSavedEnabledSchemas(context) ?: return
+        val filtered = saved.filterNot(CyimeInputDefaults::isRetiredBuiltin)
+        val updated = if (filtered.isEmpty()) listOf(BASE) else filtered
+        if (updated != saved) {
+            SchemaManager.setEnabledSchemas(context, updated)
+        }
+        val current = SettingsPreferences.getCurrentSchema(context)
+        if (CyimeInputDefaults.isRetiredBuiltin(current)) {
+            val fallback = updated.firstOrNull { !CyimeInputDefaults.isDependency(it) } ?: BASE
+            SettingsPreferences.setCurrentSchema(context, fallback)
+        }
+    }
+
+    /** 初始化时调用：仅同步小鹤双拼与用户已导入方案的布局版本，并清理已退役内置方案的启用状态（不删用户词库）。 */
     @Synchronized fun install(context: Context, rimeDir: File) {
         retireOldCorrectionIndexes(rimeDir)
         runCatching { forgetOldCorrectionIndexes(context, rimeDir) }
             .onFailure { Log.w(TAG, "Cannot drop old correction indexes from the schema list", it) }
+        runCatching { forgetRetiredBuiltinSchemas(context) }
+            .onFailure { Log.w(TAG, "Cannot drop retired builtin schemas", it) }
         if (!File(rimeDir, "$BASE.schema.yaml").isFile) return
         val layouts = mergedLayouts(context)
-        for (scheme in DoublePinyinScheme.ALL_BUILTINS + runCatching { load(context) }.getOrDefault(emptyList())) {
+        for (scheme in DoublePinyinScheme.ALL_BUILTINS) {
             try { writeSchema(rimeDir, scheme, layouts) }
             catch (e: Exception) { Log.w(TAG, "Cannot generate ${scheme.id}", e) }
         }

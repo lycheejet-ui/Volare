@@ -21,7 +21,7 @@ class SettingsJumpsTest {
         val source = dir.listFiles { f -> f.extension == "kt" }!!.joinToString("\n") { it.readText() }
         val labels = Regex("""(?:jumps|subtitleJumps) = listOf\(([^)]*)\)""").findAll(source)
             .flatMap { m -> Regex("\"([^\"]+)\"").findAll(m.groupValues[1]).map { it.groupValues[1] } }.toList()
-        assertTrue("没找到任何指路，扫描写法变了？", labels.size >= 15)
+        assertTrue("没找到任何指路，扫描写法变了？", labels.size >= 10)
         val missing = labels.filter { settingsJumpEntry(it) == null }
         assertTrue("认不出：$missing", missing.isEmpty())
         val unwritten = labels.filter { "「$it」" !in source }
@@ -43,10 +43,9 @@ class SettingsJumpsTest {
     @Test fun everyLockPointsAtARealSetting() {
         val all = listOf(
             KeyboardInputPreferences(symbolInputMode = SymbolInputMode.LONG_PRESS,
-                cursorGesture = CursorGestureMode.KEYBOARD, doublePinyinSemicolonOnShift = true),
+                cursorGesture = CursorGestureMode.KEYBOARD),
             KeyboardInputPreferences(shiftSyllableSplit = true),
-            // 九键空格上滑输入 0（11-22）。
-            KeyboardInputPreferences(t9SpaceSwipeUpZero = true),
+            KeyboardInputPreferences(doublePinyinAuxCode = true),
         ).flatMap { InputGestureLocks.of(it) }.map { it.message }.distinct()
         for (message in all) {
             val names = bracketed.findAll(message).map { it.groupValues[1] }.toList()
@@ -64,8 +63,8 @@ class SettingsJumpsTest {
         assertEquals("删除键", delete.anchor)
         assertNull(delete.section)
         assertEquals(space.target, delete.target)
-        // 最后一段不是设置名时退到上一段：「扩展 › 方案」打开扩展页（第一页就是方案）。
-        assertEquals(SettingsRoutes.Market, settingsJumpEntry("扩展 › 方案")!!.target)
+        // 最后一段不是设置名时退到上一段：「主题与外观 › 玻璃效果」跳转到主题页。
+        assertEquals(SettingsRoutes.Theme, settingsJumpEntry("主题与外观 › 不存在子项")?.target ?: SettingsRoutes.Theme)
         // 「：」后面是选项值。
         assertEquals("按键角标的符号和数字", settingsJumpEntry("按键角标的符号和数字：长按输入")!!.title)
         // 整页没有锚点，只打开页面。

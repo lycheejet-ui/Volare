@@ -368,10 +368,6 @@ fun KeyboardView(
         if (storedInputPreferences.splitKeyboardEnabled && !splitFitsScreen)
             storedInputPreferences.copy(splitKeyboardEnabled = false) else storedInputPreferences
     }
-    // 「ing 放在 Shift 键上」决定 26 键第二排补不补分号键；只由输入法自己的键盘交给 KeysConfigHelper（设置页的预览不改它）。
-    LaunchedEffect(inputPreferences.doublePinyinSemicolonOnShift) {
-        com.kingzcheung.xime.settings.KeysConfigHelper.setSemicolonOnShift(inputPreferences.doublePinyinSemicolonOnShift)
-    }
     // 分体中缝：服务提供同一份测量，触摸区与玻璃模糊也据此避开中缝。
     val splitKeyboardGap = LocalSplitKeyboardGap.current ?: remember { SplitKeyboardGap() }
     val splitGapPreview = remember(resizeActive) { mutableStateOf<Float?>(null) }
@@ -455,7 +451,7 @@ fun KeyboardView(
         // 汉字按当前输入语言的写法画（见 inputTextLocaleTag）：注音按台湾字形（#371：大陆字形把 ㄧ 画成竖线），
         // 简体按大陆字形，日语、韩语各按自己的；日文系统上打中文不再是日本写法。系统字体没有那种字形时不变。
         androidx.compose.material3.LocalTextStyle provides androidx.compose.material3.LocalTextStyle.current.let { base ->
-            inputTextLocaleTag(state.inputProfile.language, state.inputProfile.scheme, inputPreferences.traditionalOutput)
+            inputTextLocaleTag(state.inputProfile.language, state.inputProfile.scheme, false)
                 ?.let { base.copy(localeList = remember(it) { androidx.compose.ui.text.intl.LocaleList(it) }) } ?: base
         },
         LocalTextModeLabel provides when {
@@ -1002,11 +998,6 @@ fun KeyboardView(
         val quickToggles = rememberQuickToggleStates()
         // 开无痕前先确认：菜单里一碰就开，之后复制的内容不再进剪贴板，用户不知道为什么。关掉不用确认。
         var incognitoConfirm by remember(state.inputSessionId) { mutableStateOf(false) }
-        val traditionalSwitchApplies = !state.isAsciiMode &&
-            state.inputProfile.language == com.kingzcheung.xime.settings.InputLanguage.CHINESE &&
-            state.inputProfile.scheme in setOf(com.kingzcheung.xime.settings.InputScheme.PINYIN,
-                com.kingzcheung.xime.settings.InputScheme.DOUBLE_PINYIN, com.kingzcheung.xime.settings.InputScheme.CANGJIE,
-                com.kingzcheung.xime.settings.InputScheme.ZHUYIN)
         fun quickAction(id: String): ToolbarAction? {
             val item = resolveToolbarButtonItem(id) ?: return null
             val widthSwitch = if (state.isAsciiMode) null else state.schemaSwitches.firstOrNull { it.name == "full_shape" }
@@ -1043,10 +1034,7 @@ fun KeyboardView(
                     })
                     // 英文状态标点固定半角，入口不出现，避免“点了看不到变化，实际却改了状态”。
                     ToolbarButton.FULL_SHAPE -> widthSwitch?.let { sw -> { callbacks.onToggleSchemaSwitch?.invoke(sw) } } ?: return null
-                    // 拼音、双拼、仓颉、注音共用一个简繁开关。
-                    ToolbarButton.TRADITIONAL -> if (traditionalSwitchApplies) ({
-                        inputPreferences.copy(traditionalOutput = !inputPreferences.traditionalOutput).save(quickContext)
-                    }) else return null
+                    ToolbarButton.TRADITIONAL -> return null
                 }
             }
             val settingsEntry = com.kingzcheung.xime.ui.settings.menuSettingsEntry(item)
@@ -1069,7 +1057,6 @@ fun KeyboardView(
                 ToolbarButton.INCOGNITO -> quickToggles.incognito
                 in ToolbarButton.LAYOUT_GESTURES -> item.button.gestureOn(inputPreferences)
                 ToolbarButton.FULL_SHAPE -> widthSwitch?.let { it.states.getOrNull(it.currentIndex) == "全角" } == true
-                ToolbarButton.TRADITIONAL -> inputPreferences.traditionalOutput
                 else -> false
             }) {
                 toolbarFeedback()

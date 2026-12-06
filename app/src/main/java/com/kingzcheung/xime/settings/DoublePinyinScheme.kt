@@ -533,81 +533,9 @@ data class DoublePinyinScheme(
                 "an" to "an", "en" to "en", "ang" to "ah", "eng" to "eg", "er" to "er"))
 
         /** 首道双拼：zh→V、ch→I、sh→E，零声母 12 组独立双键（口诀：美尊红票样，娃向团；恳求来年，搜到风怪）。 */
-        val SHOUDAO = DoublePinyinScheme(SHOUDAO_ID, "首道双拼", mapOf("zh" to 'v', "ch" to 'i', "sh" to 'e'),
-            mapOf("a" to 'a', "o" to 'o', "e" to 'e', "i" to 'i', "u" to 'u', "v" to 'v', "ai" to 'l', "ei" to 'm',
-                "ui" to 'v', "ao" to 'd', "ou" to 's', "iu" to 'q', "ie" to 'r', "ue" to 'l', "ve" to 'b', "an" to 'j',
-                "en" to 'k', "in" to 'c', "un" to 'z', "ang" to 'y', "eng" to 'f', "ing" to 'g', "ong" to 'h', "ia" to 'k',
-                "ua" to 'w', "uo" to 'o', "iao" to 'p', "ian" to 'n', "uan" to 't', "iang" to 'x', "uang" to 'x',
-                "iong" to 'h', "uai" to 'g'),
-            mapOf("a" to "aa", "o" to "oo", "e" to "ue", "ai" to "ai", "ei" to "ui", "ao" to "ao", "ou" to "ou",
-                "an" to "an", "en" to "en", "ang" to "ay", "eng" to "uf", "er" to "er"))
-
-        /** 自然码：zh→V、ch→I、sh→U；零声母取首字母加韵母键（ang→AH、eng→EG），a、o、e 双写。 */
-        val ZIRANMA = DoublePinyinScheme(ZIRANMA_ID, "自然码", mapOf("zh" to 'v', "ch" to 'i', "sh" to 'u'),
-            mapOf("a" to 'a', "o" to 'o', "e" to 'e', "i" to 'i', "u" to 'u', "v" to 'v', "ai" to 'l', "ei" to 'z',
-                "ui" to 'v', "ao" to 'k', "ou" to 'b', "iu" to 'q', "ie" to 'x', "ue" to 't', "ve" to 't', "an" to 'j',
-                "en" to 'f', "in" to 'n', "un" to 'p', "ang" to 'h', "eng" to 'g', "ing" to 'y', "ong" to 's', "ia" to 'w',
-                "ua" to 'w', "uo" to 'o', "iao" to 'c', "ian" to 'm', "uan" to 'r', "iang" to 'd', "uang" to 'd',
-                "iong" to 's', "uai" to 'y'),
-            mapOf("a" to "aa", "o" to "oo", "e" to "ee", "ai" to "ai", "ei" to "ei", "ao" to "ao", "ou" to "ou",
-                "an" to "an", "en" to "en", "ang" to "ah", "eng" to "eg", "er" to "er"))
-
-        /** 智能ABC双拼：zh→A、ch→E、sh→V；零声母一律以 O 开头再加韵母键（ai→OL、er→OR）。 */
-        val ZNABC = DoublePinyinScheme(ZNABC_ID, "智能ABC双拼", mapOf("zh" to 'a', "ch" to 'e', "sh" to 'v'),
-            mapOf("a" to 'a', "o" to 'o', "e" to 'e', "i" to 'i', "u" to 'u', "v" to 'v', "ai" to 'l', "ei" to 'q',
-                "ui" to 'm', "ao" to 'k', "ou" to 'b', "iu" to 'r', "ie" to 'x', "ue" to 'm', "ve" to 'm', "an" to 'j',
-                "en" to 'f', "in" to 'c', "un" to 'n', "ang" to 'h', "eng" to 'g', "ing" to 'y', "ong" to 's', "ia" to 'd',
-                "ua" to 'd', "uo" to 'o', "iao" to 'z', "ian" to 'w', "uan" to 'p', "iang" to 't', "uang" to 't',
-                "iong" to 's', "uai" to 'c'),
-            mapOf("a" to "oa", "o" to "oo", "e" to "oe", "ai" to "ol", "ei" to "oq", "ao" to "ok", "ou" to "ob",
-                "an" to "oj", "en" to "of", "ang" to "oh", "eng" to "og", "er" to "or"))
-
-        /** 拼音加加：zh→V、ch→U、sh→I；零声母 a、e 开头的双写首字母再加韵母键（ai→AS、er→EQ），o、ou 打 OO、OP。 */
-        val JIAJIA = DoublePinyinScheme(JIAJIA_ID, "拼音加加", mapOf("zh" to 'v', "ch" to 'u', "sh" to 'i'),
-            mapOf("a" to 'a', "o" to 'o', "e" to 'e', "i" to 'i', "u" to 'u', "v" to 'v', "ai" to 's', "ei" to 'w',
-                "ui" to 'v', "ao" to 'd', "ou" to 'p', "iu" to 'n', "ie" to 'm', "ue" to 'x', "ve" to 'x', "an" to 'f',
-                "en" to 'r', "in" to 'l', "un" to 'z', "ang" to 'g', "eng" to 't', "ing" to 'q', "ong" to 'y', "ia" to 'b',
-                "ua" to 'b', "uo" to 'o', "iao" to 'k', "ian" to 'j', "uan" to 'c', "iang" to 'h', "uang" to 'h',
-                "iong" to 'y', "uai" to 'x'),
-            mapOf("a" to "aa", "o" to "oo", "e" to "ee", "ai" to "as", "ei" to "ew", "ao" to "ad", "ou" to "op",
-                "an" to "af", "en" to "er", "ang" to "ag", "eng" to "et", "er" to "eq"))
-
-        /** 微软双拼：zh→V、ch→I、sh→U，ing 在分号键；零声母以 O 开头再加韵母键（爱 OL、而 OR），与 Windows 自带的微软拼音一致。 */
-        val MICROSOFT = DoublePinyinScheme(MICROSOFT_ID, "微软双拼", mapOf("zh" to 'v', "ch" to 'i', "sh" to 'u'),
-            mapOf("a" to 'a', "o" to 'o', "e" to 'e', "i" to 'i', "u" to 'u', "v" to 'y', "ai" to 'l', "ei" to 'z',
-                "ui" to 'v', "ao" to 'k', "ou" to 'b', "iu" to 'q', "ie" to 'x', "ue" to 't', "ve" to 't', "an" to 'j',
-                "en" to 'f', "in" to 'n', "un" to 'p', "ang" to 'h', "eng" to 'g', "ing" to ';', "ong" to 's', "ia" to 'w',
-                "ua" to 'w', "uo" to 'o', "iao" to 'c', "ian" to 'm', "uan" to 'r', "iang" to 'd', "uang" to 'd',
-                "iong" to 's', "uai" to 'y'),
-            mapOf("a" to "oa", "o" to "oo", "e" to "oe", "ai" to "ol", "ei" to "oz", "ao" to "ok", "ou" to "ob",
-                "an" to "oj", "en" to "of", "ang" to "oh", "eng" to "og", "er" to "or"))
-
-        val BUILTINS = listOf(FLYPY, SHOUDAO, ZIRANMA, ZNABC, JIAJIA, MICROSOFT)
-
-        /**
-         * 乱序十七（17 键乱序双拼，群友 11-22 整理的键位）：3 排 6/6/5 共 17 个键，每个键只出一个字母，
-         * 声母和韵母都换了位置，零声母一律先按 Q 再按韵母键。按 lxsq17 v4.2 的拼写规则逐条对过。
-         *   第一排 H(h p) S(sh en in) Z(zh ang iao) B(ao iong) X(o ü uai uan) M(s ie uo)
-         *   第二排 L(ai ue) D(u) Y(eng ing) W(z e) J(k i) N(r an)
-         *   第三排 C(ch ui iang) Q(零声母 ian uang) G(ei un) F(c iu ou) T(ong er)
-         */
-        val LXSQ17 = DoublePinyinScheme(LXSQ17_ID, "乱序十七", mapOf("zh" to 'z', "ch" to 'c', "sh" to 's'),
-            mapOf("a" to 'h', "o" to 'x', "e" to 'w', "i" to 'j', "u" to 'd', "v" to 'x', "ai" to 'l', "ei" to 'g',
-                "ui" to 'c', "ao" to 'b', "ou" to 'f', "iu" to 'f', "ie" to 'm', "ue" to 'l', "ve" to 'l', "an" to 'n',
-                "en" to 's', "in" to 's', "un" to 'g', "ang" to 'z', "eng" to 'y', "ing" to 'y', "ong" to 't', "ia" to 'h',
-                "ua" to 'h', "uo" to 'm', "iao" to 'z', "ian" to 'q', "uan" to 'x', "iang" to 'c', "uang" to 'q',
-                "iong" to 'b', "uai" to 'x'),
-            mapOf("a" to "qh", "o" to "qx", "e" to "qw", "ai" to "ql", "ei" to "qg", "ao" to "qb", "ou" to "qf",
-                "an" to "qn", "en" to "qs", "ang" to "qz", "eng" to "qy", "er" to "qt"),
-            plainInitials = mapOf('p' to 'h', 'k' to 'j', 'r' to 'n', 'z' to 'w', 'c' to 'f', 's' to 'm'),
-            ownLayout = "qwerty_lxsq17")
-
-        /**
-         * 自带键盘的内置双拼（乱序十七）：和 [BUILTINS] 一样随应用生成、在双拼方案页列出，但不算进默认补进方案栏的
-         * 那几种（[CyimeInputDefaults.doublePinyin]），也不在设置向导里问，用的人自己在双拼方案页打开。
-         */
-        val OWN_LAYOUT_BUILTINS = listOf(LXSQ17)
-        val ALL_BUILTINS = BUILTINS + OWN_LAYOUT_BUILTINS
+        val BUILTINS = listOf(FLYPY)
+        val OWN_LAYOUT_BUILTINS = emptyList<DoublePinyinScheme>()
+        val ALL_BUILTINS = BUILTINS
 
         /** 小鹤双拼编码 → 音节；lo 与 luo 同码时取 luo。 */
         private val FLYPY_DECODE: Map<String, String> = HashMap<String, String>().apply {

@@ -204,8 +204,8 @@ fun LanguageSettingsContent(onOpenSchemaResources: () -> Unit = {}, onOpenDouble
                         onClick = onImportSchema, showArrow = true)
                     SettingsItem(Icons.TwoTone.Inventory, "已安装的方案",
                         "启用、停用和排序输入方案", onClick = onOpenSchemaResources, showArrow = true)
-                    SettingsItem(Icons.TwoTone.ViewModule, "双拼方案",
-                        "选择双拼方案，或自建方案", onClick = onOpenDoublePinyin, showArrow = true)
+                    SettingsItem(Icons.TwoTone.ViewModule, "小鹤双拼",
+                        "查看小鹤双拼键位、简拼与辅助码", onClick = onOpenDoublePinyin, showArrow = true)
                 }
             }
             // 没写语言的导入方案（声笔等，GitHub #86）：在这里选一次语言，字母布局、语音、手写跟着走。
@@ -236,7 +236,7 @@ fun LanguageSettingsContent(onOpenSchemaResources: () -> Unit = {}, onOpenDouble
             // 中文输出、拼音纠错、模糊音和英文输入 11-02 各收进一页（原样搬过去，名字和存的值不变），这页只留入口。
             item(key = "input-settings") {
                 SettingsSection(title = "输入设置") {
-                    SettingsItem(Icons.TwoTone.Translate, "中文输入", "繁体、生僻字、拼音纠错、模糊音",
+                    SettingsItem(Icons.TwoTone.Translate, "中文输入", "候选扩展、拼音纠错、模糊音",
                         onClick = onOpenChineseInput, showArrow = true)
                     SettingsItem(Icons.TwoTone.Abc, "英文输入", "自动切英文、自动加空格、邮箱后缀",
                         onClick = onOpenEnglishInput, showArrow = true)

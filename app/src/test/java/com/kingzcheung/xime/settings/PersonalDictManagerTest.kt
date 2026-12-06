@@ -159,9 +159,6 @@ class PersonalDictManagerTest {
         assertEquals(listOf("xian"), PersonalDictManager.doublePinyinCodes(flypy, "xi'an"))
         assertEquals(listOf("fjgj", "fhan"), PersonalDictManager.doublePinyinCodes(flypy, "fangan"))
         assertEquals(listOf("lt"), PersonalDictManager.doublePinyinCodes(flypy, "lue"))
-        assertEquals(listOf("baj"), PersonalDictManager.doublePinyinCodes(DoublePinyinScheme.ZNABC, "bzhan"))
-        assertEquals(listOf("okyp"), PersonalDictManager.doublePinyinCodes(DoublePinyinScheme.MICROSOFT, "aoyun"))
-        assertEquals(listOf("x;"), PersonalDictManager.doublePinyinCodes(DoublePinyinScheme.MICROSOFT, "xing"))
         // 拆不成拼音的不换。
         assertEquals(emptyList<String>(), PersonalDictManager.doublePinyinCodes(flypy, "wifi"))
         assertEquals(emptyList<String>(), PersonalDictManager.doublePinyinCodes(flypy, "wifi1"))

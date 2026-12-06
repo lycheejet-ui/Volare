@@ -37,35 +37,6 @@ class DoublePinyinSchemeTest {
             assertEquals(syllable, flypySyllable(syllable), DoublePinyinScheme.FLYPY.code(syllable))
     }
 
-    @Test fun shoudaoFollowsItsKeyMap() {
-        val s = DoublePinyinScheme.SHOUDAO
-        assertEquals(emptyList<String>(), s.problems())
-        // 紫框：zh→V、ch→I、sh→E；零声母 12 组独立双键。
-        assertEquals(listOf("vi", "ii", "ei"), listOf("zhi", "chi", "shi").map { s.code(it) })
-        assertEquals(listOf("aa", "ai", "an", "ay", "ao", "ue", "ui", "en", "uf", "er", "oo", "ou"),
-            listOf("a", "ai", "an", "ang", "ao", "e", "ei", "en", "eng", "er", "o", "ou").map { s.code(it) })
-        // 口诀字所在的键：美尊红票样，娃（ua）向团；恳求来年，搜到风怪。
-        assertEquals(listOf("mm", "zz", "hh", "pp", "yy", "hw", "xx", "tt", "kk", "qq", "ll", "nn", "ss", "dd", "ff", "gg"),
-            listOf("mei", "zun", "hong", "piao", "yang", "hua", "xiang", "tuan", "ken", "qiu", "lai", "nian", "sou", "dao", "feng", "guai")
-                .map { s.code(it) })
-        // ue（jue）在 L，üe（lüe）在 B，ü 和 ui 在 V。
-        assertEquals(listOf("jl", "lb", "lv", "dv", "ju", "xh", "ex"),
-            listOf("jue", "lve", "lv", "dui", "ju", "xiong", "shuang").map { s.code(it) })
-        assertEquals(mapOf("dk" to listOf("dia", "den"), "lo" to listOf("luo", "lo")), s.collisions())
-        assertEquals("ex'pc", s.preview())
-    }
-
-    @Test fun shoudaoPreeditAndMixedEnglish() {
-        val s = DoublePinyinScheme.SHOUDAO
-        val rules = s.preeditFormat()
-        assertEquals("zhong guo", apply(rules, "vhgo"))
-        assertEquals("eng e ang ei er", apply(rules, "ufueayuier"))
-        assertEquals("lve jue", apply(rules, "lbjl"))
-        assertEquals("zhong sh", apply(rules, "vhe"))
-        val table = s.cnEnTable("#@/db_name\tcn_en_flypy.txt\nX光\tXgl\nB站\tbvj\n4S店\tsiSdm\n").lines()
-        assertEquals(listOf("#@/db_name\tcn_en_double_pinyin_shoudao.txt", "X光\tXgx", "B站\tbvj", "4S店\tsiSdn"), table.take(4))
-    }
-
     @Test fun algebraTurnsEverySyllableIntoItsCode() {
         for (scheme in DoublePinyinScheme.BUILTINS + custom) {
             val rules = scheme.algebra()
@@ -73,22 +44,13 @@ class DoublePinyinSchemeTest {
         }
     }
 
-    /**
-     * 反馈 11-09：首道双拼 ü 在 V 上，jv 打不出居。ju、qu、xu、yu 的 u 读 ü，也能按 ü 的键打，与 Rime 官方双拼方案和
-     * 内置小鹤双拼相同；lü、nü 和 lu、nu 不受影响，屏上编码显示 ju。
-     */
+    /** ju、qu、xu、yu 的 u 读 ü，也能按 ü 的键打，屏上编码显示 ju。 */
     @Test fun juCanAlsoBeTypedOnTheUmlautKey() {
-        val s = DoublePinyinScheme.SHOUDAO
+        val s = DoublePinyinScheme.FLYPY
         val rules = s.algebra()
         for (syllable in listOf("ju", "qu", "xu", "yu")) assertEquals(setOf(syllable, "${syllable[0]}v"), spellings(rules, syllable))
-        for (syllable in listOf("lv", "nv", "lu", "nu", "jue", "juan", "jun", "dui")) assertEquals(syllable, setOf(s.code(syllable)), spellings(rules, syllable))
         assertEquals("ju qu xu yu lv dui", apply(s.preeditFormat(), "jvqvxvyvlvdv"))
         assertEquals("ju", apply(s.preeditFormat(), "ju"))
-        // 自然码、智能ABC、拼音加加同样是 jv；微软双拼 ü 在 Y 上，是 jy。
-        for (scheme in listOf(DoublePinyinScheme.ZIRANMA, DoublePinyinScheme.ZNABC, DoublePinyinScheme.JIAJIA))
-            assertEquals(scheme.name, setOf("ju", "jv"), spellings(scheme.algebra(), "ju"))
-        assertEquals(setOf("ju", "jy"), spellings(DoublePinyinScheme.MICROSOFT.algebra(), "ju"))
-        assertEquals("ju xu", apply(DoublePinyinScheme.MICROSOFT.preeditFormat(), "jyxy"))
         // 自定义方案：ü 和 u 同键不多派生；j/q/x 加 ü 键已是别的字（ü 放到 ia 的 X 上，jx 是加）时只给 y 加。
         assertEquals(setOf("ju"), spellings(custom.copy(finals = custom.finals + ("v" to 'u')).algebra(), "ju"))
         val onX = custom.copy(finals = custom.finals + ("v" to 'x'))
@@ -340,7 +302,6 @@ class DoublePinyinSchemeTest {
         assertEquals(listOf("derive/^aa$/a'/", "derive/^oo$/o'/", "derive/^ee$/e'/", "abbrev/^(.).+$/${'$'}1'/"), flypy.separatorRules())
         assertEquals(setOf("aa", "a'"), spellings(shippedFlypy + flypy.separatorRules(), "a"))
         assertEquals(setOf("ve", "v'"), spellings(shippedFlypy + flypy.separatorRules(), "zhe"))
-        assertEquals("derive/^oa$/a'/", DoublePinyinScheme.MICROSOFT.separatorRules().first())
         // 内置小鹤双拼在打包时加同样几条（雾凇原文的规则不在 DoublePinyinScheme 里）。
         val gradle = java.io.File("build-logic/tasks-chinese.gradle.kts").readText().replace("\\${'$'}", "${'$'}")
         for (rule in flypy.separatorRules()) assertTrue(rule, gradle.contains("\"$rule\""))
@@ -376,7 +337,6 @@ class DoublePinyinSchemeTest {
             }
         }
         assertEquals("87", t9(DoublePinyinScheme.FLYPY.code("zhong")!!))
-        assertEquals("95", t9(DoublePinyinScheme.MICROSOFT.code("xing")!!))
         assertEquals("小鹤双拼九键", DoublePinyinScheme.FLYPY.t9Schema().substringAfter("  name: \"").substringBefore('"'))
     }
 
@@ -390,190 +350,11 @@ class DoublePinyinSchemeTest {
         assertEquals(8, table.size)
     }
 
-    /** Rime 官方 rime-double-pinyin 的拼写运算（自然码 double_pinyin、智能ABC double_pinyin_abc、拼音加加 double_pinyin_pyjj）。 */
-    private val upstream = mapOf(
-        DoublePinyinScheme.ZIRANMA to """
-            erase/^xx$/
-            derive/^([jqxy])u$/$1v/
-            derive/^([aoe])([ioun])$/$1$1$2/
-            xform/^([aoe])(ng)?$/$1$1$2/
-            xform/iu$/Q/
-            xform/[iu]a$/W/
-            xform/[uv]an$/R/
-            xform/[uv]e$/T/
-            xform/ing$|uai$/Y/
-            xform/^sh/U/
-            xform/^ch/I/
-            xform/^zh/V/
-            xform/uo$/O/
-            xform/[uv]n$/P/
-            xform/i?ong$/S/
-            xform/[iu]ang$/D/
-            xform/(.)en$/$1F/
-            xform/(.)eng$/$1G/
-            xform/(.)ang$/$1H/
-            xform/ian$/M/
-            xform/(.)an$/$1J/
-            xform/iao$/C/
-            xform/(.)ao$/$1K/
-            xform/(.)ai$/$1L/
-            xform/(.)ei$/$1Z/
-            xform/ie$/X/
-            xform/ui$/V/
-            xform/(.)ou$/$1B/
-            xform/in$/N/
-            xlit/QWRTYUIOPSDFGHMJCKLZXVBN/qwrtyuiopsdfghmjcklzxvbn/
-        """,
-        DoublePinyinScheme.ZNABC to """
-            erase/^xx$/
-            derive/^([jqxy])u$/$1v/
-            xform/^zh/A/
-            xform/^ch/E/
-            xform/^sh/V/
-            xform/^([aoe].*)$/O$1/
-            xform/ei$/Q/
-            xform/ian$/W/
-            xform/er$|iu$/R/
-            xform/[iu]ang$/T/
-            xform/ing$/Y/
-            xform/uo$/O/
-            xform/uan$/P/
-            xform/i?ong$/S/
-            xform/[iu]a$/D/
-            xform/en$/F/
-            xform/eng$/G/
-            xform/ang$/H/
-            xform/an$/J/
-            xform/iao$/Z/
-            xform/ao$/K/
-            xform/in$|uai$/C/
-            xform/ai$/L/
-            xform/ie$/X/
-            xform/ou$/B/
-            xform/un$/N/
-            xform/[uv]e$|ui$/M/
-            xlit/QWERTYOPASDFGHJKLZXCVBNM/qwertyopasdfghjklzxcvbnm/
-        """,
-        DoublePinyinScheme.JIAJIA to """
-            erase/^xx$/
-            derive/^([jqxy])u$/$1v/
-            derive/^([aoe].*)$/o$1/
-            xform/^([ae])(.*)$/$1$1$2/
-            xform/iu$/N/
-            xform/[iu]a$/B/
-            xform/er$|ing$/Q/
-            xform/[uv]an$/C/
-            xform/[uv]e$|uai$/X/
-            xform/^sh/I/
-            xform/^ch/U/
-            xform/^zh/V/
-            xform/uo$/O/
-            xform/[uv]n$/Z/
-            xform/i?ong$/Y/
-            xform/[iu]ang$/H/
-            xform/(.)en$/$1R/
-            xform/(.)eng$/$1T/
-            xform/(.)ang$/$1G/
-            xform/ian$/J/
-            xform/(.)an$/$1F/
-            xform/iao$/K/
-            xform/(.)ao$/$1D/
-            xform/(.)ai$/$1S/
-            xform/(.)ei$/$1W/
-            xform/ie$/M/
-            xform/ui$/V/
-            xform/(.)ou$/$1P/
-            xform/in$/L/
-            xlit/QWRTYUIOPSDFGHMJCKLZXVBN/qwrtyuiopsdfghmjcklzxvbn/
-        """,
-        DoublePinyinScheme.MICROSOFT to """
-            erase/^xx$/
-            derive/^([jqxy])u$/$1v/
-            derive/^([aoe].*)$/o$1/
-            xform/^([ae])(.*)$/$1$1$2/
-            xform/iu$/Q/
-            xform/[iu]a$/W/
-            xform/er$|[uv]an$/R/
-            xform/[uv]e$/T/
-            xform/v$|uai$/Y/
-            xform/^sh/U/
-            xform/^ch/I/
-            xform/^zh/V/
-            xform/uo$/O/
-            xform/[uv]n$/P/
-            xform/i?ong$/S/
-            xform/[iu]ang$/D/
-            xform/(.)en$/$1F/
-            xform/(.)eng$/$1G/
-            xform/(.)ang$/$1H/
-            xform/ian$/M/
-            xform/(.)an$/$1J/
-            xform/iao$/C/
-            xform/(.)ao$/$1K/
-            xform/(.)ai$/$1L/
-            xform/(.)ei$/$1Z/
-            xform/ie$/X/
-            xform/ui$/V/
-            derive/T$/V/
-            xform/(.)ou$/$1B/
-            xform/in$/N/
-            xform/ing$/;/
-            xlit/QWRTYUIOPSDFGHMJCKLZXVBN/qwrtyuiopsdfghmjcklzxvbn/
-        """,
-    ).mapValues { (_, rules) -> rules.trimIndent().lines().filter { it.isNotBlank() } }
-
-    @Test fun builtinsTypeWhatTheOfficialRimeSchemesType() {
-        for ((scheme, rules) in upstream) {
-            assertEquals(scheme.name, emptyList<String>(), scheme.problems())
-            for (syllable in DoublePinyinScheme.SYLLABLES) {
-                val official = spellings(rules, syllable)
-                assertTrue("${scheme.name} $syllable ${scheme.code(syllable)} $official", scheme.code(syllable) in official)
-            }
-            // 官方方案的 ju 也能按 ü 的键打（自然码 jv、微软 jy），生成的同样。
-            for (syllable in listOf("ju", "qu", "xu", "yu"))
-                assertEquals("${scheme.name} $syllable", spellings(rules, syllable), spellings(scheme.algebra(), syllable))
-        }
-        val z = DoublePinyinScheme.ZIRANMA
-        assertEquals(listOf("vs", "ih", "ud", "sr", "jp", "ly", "xy", "lz", "lv", "lt"),
-            listOf("zhong", "chang", "shuang", "suan", "jun", "ling", "xing", "lei", "lv", "lve").map { z.code(it) })
-        assertEquals("ud'pn", z.preview())
-        assertEquals(listOf("oa", "ol", "or"), listOf("a", "ai", "er").map { DoublePinyinScheme.ZNABC.code(it) })
-        assertEquals(listOf("as", "eq", "op"), listOf("ai", "er", "ou").map { DoublePinyinScheme.JIAJIA.code(it) })
-        val m = DoublePinyinScheme.MICROSOFT
-        assertTrue(m.usesSemicolon)
-        assertFalse(DoublePinyinScheme.BUILTINS.filter { it != m }.any { it.usesSemicolon })
-        assertEquals(listOf("l;", "x;", "ud", "vs", "ly", "lt", "iy", "ol", "or", "ob"),
-            listOf("ling", "xing", "shuang", "zhong", "lv", "lve", "chuai", "ai", "er", "ou").map { m.code(it) })
-        assertEquals("ud'pn", m.preview())
-        assertEquals(setOf("ing"), m.keyLabels().getValue(';').second.toSet())
-    }
-
-    @Test fun microsoftPreeditAndSchemaTakeTheSemicolon() {
-        val m = DoublePinyinScheme.MICROSOFT
-        val rules = m.preeditFormat()
-        assertEquals("ling xing", apply(rules, "l;x;"))
-        assertEquals("shuang'pin", apply(rules, "ud'pn"))
-        assertEquals("ai er ou", apply(rules, "ol or ob"))
-        assertEquals("zhong sh", apply(rules, "vsu"))
-        // 分号进字母表（引号里的也认），不进 initials；其他方案的字母表不变。
-        val base = "schema:\n  schema_id: double_pinyin_flypy\n  name: 小鹤双拼\n  description: |\n    x\n" +
-            "translator:\n  prism: double_pinyin_flypy\n  preedit_format:\n    - xform/a/b/\n" +
-            "speller:\n  alphabet: zyxwvutsrqponmlkjihgfedcbaZYXWVUTSRQPONMLKJIHGFEDCBA`  # 注释\n" +
-            "  initials: zyxwvutsrqponmlkjihgfedcba\n  algebra:\n    - erase/^xx$/\n"
-        val text = m.schema(base)
-        assertTrue(text.contains("  alphabet: zyxwvutsrqponmlkjihgfedcbaZYXWVUTSRQPONMLKJIHGFEDCBA`;  # 注释\n"))
-        assertTrue(text.contains("  initials: zyxwvutsrqponmlkjihgfedcba\n"))
-        assertTrue(m.schema(base.replace("alphabet: zyx", "alphabet: \"zyx").replace("`  #", "`\"  #")).contains("A`;\"  #"))
-        assertTrue(DoublePinyinScheme.ZIRANMA.schema(base).contains("A`  # 注释\n"))
-    }
-
-    @Test fun builtinPreeditShowsPinyin() {
-        val rules = DoublePinyinScheme.ZIRANMA.preeditFormat()
+    @Test fun flypyPreeditShowsPinyin() {
+        val rules = DoublePinyinScheme.FLYPY.preeditFormat()
         assertEquals("zhong guo", apply(rules, "vsgo"))
-        assertEquals("shuang'pin", apply(rules, "ud'pn"))
-        assertEquals("ang eng er", apply(rules, "aheger"))
+        assertEquals("shuang'pin", apply(rules, "ul'pb"))
         assertEquals("lve jue", apply(rules, "ltjt"))
-        assertEquals("zhong sh", apply(rules, "vsu"))
     }
 
     private val base14 = listOf("src/main/assets", "app/src/main/assets").map { java.io.File(it, "rime_chinese/double_pinyin_flypy_14jian.schema.yaml") }
@@ -613,9 +394,6 @@ class DoublePinyinSchemeTest {
                 assertEquals(syllable, expected, result)
             }
         }
-        // 自然码 zhong = VS：点 CV 键、AS 键，或侧滑出 V、S。
-        assertEquals("CA", DoublePinyinScheme.ZIRANMA.code("zhong")!!.map(::merged).joinToString(""))
-        assertTrue("Zl" in spellings(text14(DoublePinyinScheme.MICROSOFT), "xing"))
     }
 
     /** 自己排的 20 键（we、yu、op、as、jk、cv 合并）上的双拼：每一位都可以点合并键（送键上第一个字母）或长按选精确字母。 */
@@ -683,38 +461,16 @@ class DoublePinyinSchemeTest {
         }
     }
 
-    /**
-     * 乱序十七（群里 11-22 用的 lxsq17 v4.2）：每个音节的编码和它的拼写规则逐条算出来的一样（这里抄了几组有代表性的）；
-     * 普通声母也换了键（p→H、k→J、r→N、z→W、c→F、s→M），零声母先按 Q。
-     */
-    @Test fun lxsq17FollowsTheGroupsKeyMap() {
-        val s = DoublePinyinScheme.LXSQ17
-        assertEquals(emptyList<String>(), s.problems())
-        mapOf("shuang" to "sq", "pin" to "hs", "zhong" to "zt", "guo" to "gm", "ri" to "nj", "zi" to "wj", "ci" to "fj",
-            "si" to "mj", "kan" to "jn", "lv" to "lx", "lve" to "ll", "jue" to "jl", "chuang" to "cq", "xiong" to "xb",
-            "a" to "qh", "o" to "qx", "e" to "qw", "er" to "qt", "ang" to "qz", "ou" to "qf", "wo" to "wx", "ha" to "hh", "pa" to "hh")
-            .forEach { (syllable, code) -> assertEquals(syllable, code, s.code(syllable)) }
-        val rules = s.algebra()
-        for (syllable in DoublePinyinScheme.SYLLABLES) assertEquals(syllable, setOf(s.code(syllable)!!), spellings(rules, syllable))
-        // 17 个键之外的字母一个都用不到。
-        assertEquals("bcdfghjlmnqstwxyz".toSet(), DoublePinyinScheme.SYLLABLES.flatMap { s.code(it)!!.toList() }.toSet())
-        assertEquals("sq'hs", s.preview())
-        val format = s.preeditFormat()
-        assertEquals("zhong guo", apply(format, "ztgm"))
-        assertEquals("ni hao", apply(format, "njhb"))
-    }
-
-    /** 乱序十七自带 17 键：不进默认补进方案栏的那几种双拼，九键、14 键版本也不生成；小鹤等六种的规则一字不变。 */
-    @Test fun lxsq17IsBuiltinButNotADefaultDoublePinyin() {
-        assertFalse(DoublePinyinScheme.LXSQ17_ID in CyimeInputDefaults.doublePinyin)
-        assertEquals(DoublePinyinScheme.BUILTINS + DoublePinyinScheme.LXSQ17, DoublePinyinScheme.ALL_BUILTINS)
-        assertEquals(DoublePinyinScheme.LXSQ17, DoublePinyinSchemes.find(DoublePinyinScheme.LXSQ17_ID))
-        assertEquals("qwerty_lxsq17", DoublePinyinScheme.LXSQ17.ownLayout)
-        for (scheme in DoublePinyinScheme.BUILTINS) {
-            assertNull(scheme.ownLayout)
-            assertTrue(scheme.plainInitials.isEmpty())
-        }
-        assertEquals(InputScheme.DOUBLE_PINYIN, InputProfiles.builtin(DoublePinyinScheme.LXSQ17_ID).scheme)
-        assertEquals(InputLayout("qwerty_lxsq17", "乱序17键", LayoutKind.MERGED), InputProfiles.builtin(DoublePinyinScheme.LXSQ17_ID).layout)
+    /** 只保留小鹤双拼作为唯一内置双拼方案；其余历史内置双拼标记为 retired。 */
+    @Test fun flypyIsTheOnlyBuiltinDoublePinyin() {
+        assertEquals(listOf(DoublePinyinScheme.FLYPY), DoublePinyinScheme.BUILTINS)
+        assertEquals(listOf(DoublePinyinScheme.FLYPY), DoublePinyinScheme.ALL_BUILTINS)
+        assertEquals(DoublePinyinScheme.FLYPY, DoublePinyinSchemes.find(DoublePinyinScheme.FLYPY.id))
+        assertNull(DoublePinyinScheme.FLYPY.ownLayout)
+        assertTrue(DoublePinyinScheme.FLYPY.plainInitials.isEmpty())
+        assertTrue(CyimeInputDefaults.isRetiredBuiltin(DoublePinyinScheme.ZIRANMA_ID))
+        assertTrue(CyimeInputDefaults.isRetiredBuiltin(DoublePinyinScheme.MICROSOFT_ID))
+        assertTrue(CyimeInputDefaults.isRetiredBuiltin(DoublePinyinScheme.LXSQ17_ID))
+        assertFalse(CyimeInputDefaults.isRetiredBuiltin(DoublePinyinScheme.FLYPY.id))
     }
 }

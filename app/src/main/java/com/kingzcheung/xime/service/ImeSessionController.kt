@@ -40,7 +40,7 @@ internal fun pauseInputLetters(input: String, merged14: Boolean): Boolean =
     if (merged14) input.all { it in "QETUOADGJZCBlm" } else input.all { it in 'a'..'z' }
 
 /** 方案里也有、但由设置页开关决定的 Rime 开关：不从 user.yaml 恢复，见 [ImeSessionController.applyCandidateOptions]。 */
-private val SETTING_SWITCHES = setOf("traditionalization", "emoji")
+private val SETTING_SWITCHES = setOf("emoji")
 
 /**
  * 输入会话组合/UI 更新与方案开关。
@@ -438,8 +438,6 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         )
         val obs = com.kingzcheung.xime.keyboard.VolareTouchSession.snapshotObservations(
             effectiveInput,
-            com.kingzcheung.xime.keyboard.InputPosture.PORTRAIT_TWO_HAND,
-            com.kingzcheung.xime.rime.PersonalizationMode.SHADOW_ONLY,
         )
         shadowCoordinator.submit(
             com.kingzcheung.xime.rime.XiaoheShadowCoordinator.ShadowTask(
@@ -469,7 +467,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
     internal fun ensurePersonalizationStoresLoaded() {
         if (personalizationLoaded.compareAndSet(false, true)) {
             service.serviceScope.launch(Dispatchers.IO) {
-                com.kingzcheung.xime.keyboard.TouchAdaptationStore.load(service)
+                com.kingzcheung.xime.personalization.PersonalizationController.initialize(service)
                 com.kingzcheung.xime.rime.PersonalEntityStore.defaultInstance.load(service)
                 com.kingzcheung.xime.learning.PersonalInputRecorder.ensureInitialized(service.applicationContext ?: service)
             }
@@ -1514,48 +1512,32 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         if (!RimeEngine.isInitialized()) return false
         if (!persist && !candidateOptionsDirty && scheme == lastCandidateOptionsScheme) return false
         val prefs = SettingsPreferences.getPrefsPublic(service)
-        val traditional = prefs.getBoolean(KeyboardInputPreferences.TRADITIONAL_OUTPUT_KEY, false)
         // 日语长音键：默认 L 键就是 ー；选了单独的 ー 键时 L 是字母 l。翻译器读选项，显示与退格读同一个值。
         val lLetter = !com.kingzcheung.xime.ui.keyboard.JapaneseLongVowelKey.fromName(
             prefs.getString(KeyboardInputPreferences.JAPANESE_LONG_VOWEL_KEY, null)).lIsLongVowel
         com.kingzcheung.xime.rime.japaneseLIsLongVowel = !lLetter
         val options = buildList {
             add("cyime_mixed_input" to prefs.getBoolean(KeyboardInputPreferences.MIXED_INPUT_KEY, false))
-            add("traditionalization" to traditional)
-            if (scheme == InputScheme.CANGJIE) add("simplification" to !traditional)
-            if (scheme == InputScheme.ZHUYIN) {
-                add("zh_tw" to true) // 声调表使用台湾字形，简体输出在声调筛选后转换。
-                add("zhuyin_simplified" to !traditional) // 注音也跟「繁体输出」：关时转简体。
-            }
+            add("traditionalization" to false)
             add("_cyime_datetime_off" to !prefs.getBoolean(KeyboardInputPreferences.DATETIME_CANDIDATES_KEY, false))
             add("emoji" to prefs.getBoolean(KeyboardInputPreferences.CANDIDATE_EMOJI_KEY, false))
             add("cyime_symbol_names" to prefs.getBoolean(KeyboardInputPreferences.SYMBOL_NAMES_KEY, true))
             add("cyime_greek_letters" to prefs.getBoolean(KeyboardInputPreferences.GREEK_LETTERS_KEY, false))
             val cylmAlternative = prefs.getBoolean(KeyboardInputPreferences.CYLM_LONG_ALTERNATIVE_KEY, false)
             if (persist || cylmAlternative) add("cyime_cylm_alternative" to cylmAlternative)
-            add("cyime_rare_chars" to prefs.getBoolean(KeyboardInputPreferences.RARE_CHARACTERS_KEY, false))
-            // 日文汉字、韩文汉字、粤语字（11-20 从生僻字分出来），同一个 lua 按各自的选项查各自的表。
-            add("cyime_japanese_kanji" to KeyboardInputPreferences.splitFromRare(prefs, KeyboardInputPreferences.JAPANESE_KANJI_KEY))
-            add("cyime_korean_hanja" to KeyboardInputPreferences.splitFromRare(prefs, KeyboardInputPreferences.KOREAN_HANJA_KEY))
-            add("cyime_cantonese_chars" to KeyboardInputPreferences.splitFromRare(prefs, KeyboardInputPreferences.CANTONESE_CHARACTERS_KEY))
-            // 九键停一下后的数字纠错跟「拼音纠错」的开关走：按到上下左右的键跟邻键纠错，两个数字按反跟顺序纠错
-            // （设置页里它要先开邻键纠错），少按一个跟漏键纠错。选项为真 = 关，没写过时都开。
-            val neighbor = prefs.getBoolean("neighbor_correction", true)
-            add("_cyime_digit_tap_off" to !neighbor)
-            add("_cyime_digit_swap_off" to
-                !(neighbor && com.kingzcheung.xime.settings.SpellingPatches.typo(service, com.kingzcheung.xime.settings.SpellingPatches.Typo.TRANSPOSITION)))
-            add("_cyime_digit_omission_off" to
-                !com.kingzcheung.xime.settings.SpellingPatches.typo(service, com.kingzcheung.xime.settings.SpellingPatches.Typo.OMISSION))
+            add("cyime_rare_chars" to false)
+            add("cyime_japanese_kanji" to false)
+            add("cyime_korean_hanja" to false)
+            add("cyime_cantonese_chars" to false)
             // 双拼停一下后的纠错跟同样三个开关走：少打一个键跟漏键纠错，同一个键多按一下跟多键纠错，两个键打反跟顺序纠错
             // （后两个在设置页里要先开邻键纠错）。
+            val neighbor = prefs.getBoolean("neighbor_correction", true)
             add("_cyime_pause_omission_off" to
                 !com.kingzcheung.xime.settings.SpellingPatches.typo(service, com.kingzcheung.xime.settings.SpellingPatches.Typo.OMISSION))
             add("_cyime_pause_extra_off" to
                 !(neighbor && com.kingzcheung.xime.settings.SpellingPatches.typo(service, com.kingzcheung.xime.settings.SpellingPatches.Typo.EXTRA)))
             add("_cyime_pause_swap_off" to
                 !(neighbor && com.kingzcheung.xime.settings.SpellingPatches.typo(service, com.kingzcheung.xime.settings.SpellingPatches.Typo.TRANSPOSITION)))
-            // 14 键打字时的邻键纠错（固定键位表，见 pinyin_14jian 的 cyime_merged_key_neighbors）跟「邻键纠错」走。
-            add("_cyime_merged_neighbor_off" to !neighbor)
             add("_cyime_l_letter" to lLetter)
         }
         var changed = false

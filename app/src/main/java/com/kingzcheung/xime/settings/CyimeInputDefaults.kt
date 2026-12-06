@@ -7,17 +7,31 @@ object CyimeInputDefaults {
     /** Volare 首装提供小鹤双拼与全拼（均使用 QWERTY 布局）。 */
     fun firstDefaults(freshInstall: Boolean): List<String> = recommended
 
-    /**
-     * 「已安装的方案」里关着也直接列出、不收进「其他已安装方案（高级）」的。
-     * 英文单词方案（11-09）也在这里：关着也列在「语言与方案」英文的方案里，点了才启用，不加进默认启用。
-     */
-    val listedWhenOff: List<String> get() = recommended + "pinyin_14jian" + doublePinyin + shapeAndStroke + InputModes.ENGLISH_WORDS
+    private val RETIRED_BUILTIN_SCHEMAS = setOf(
+        "cyime_cangjie", "cyime_quick", "cyime_zhuyin", "stroke", "stroke_phrase",
+        "pinyin_14jian", "double_pinyin_flypy_14jian",
+        "t9", "t9_pinyin",
+        DoublePinyinScheme.SHOUDAO_ID,
+        "double_pinyin",
+        DoublePinyinScheme.ZIRANMA_ID,
+        DoublePinyinScheme.ZNABC_ID,
+        DoublePinyinScheme.JIAJIA_ID,
+        DoublePinyinScheme.MICROSOFT_ID,
+        DoublePinyinScheme.LXSQ17_ID,
+        InputModes.ENGLISH_WORDS,
+    )
+
+    fun isRetiredBuiltin(id: String): Boolean =
+        id in RETIRED_BUILTIN_SCHEMAS ||
+            DoublePinyinSchemes.isT9(id) ||
+            DoublePinyinSchemes.isK14(id)
 
     /**
-     * 形码、笔画、注音（用户 11-04：收在「其他已安装方案」里，以为没有）：随包的仓颉、速成、笔画、注音和下载后的五笔
-     * 关着也列在「语言与方案」的方案、布局里，点了才启用；不加进默认启用。
+     * 「已安装的方案」里关着也直接列出：仅保留小鹤双拼与全拼。
      */
-    val shapeAndStroke = listOf("wubi86", "wubi98", "flypy", "cyime_cangjie", "cyime_quick", "stroke", "cyime_zhuyin")
+    val listedWhenOff: List<String> get() = recommended
+
+    val shapeAndStroke = emptyList<String>()
     /**
      * 只给别的方案查表用的方案，不在方案列表里出现：双拼辅助码的形码表（SpellingPatches.AuxCode）、
      * 小鹤音形自带的单字反查和拼字表（flypydz、flypyok，CuratedRimeSchemes.flypy）。
@@ -92,7 +106,7 @@ object CyimeInputDefaults {
     }.distinct()
 
     fun visibleSchema(id: String, available: Set<String>): Boolean =
-        !isDependency(id) && canonicalIds(listOf(id), available).singleOrNull() == id
+        !isDependency(id) && !isRetiredBuiltin(id) && canonicalIds(listOf(id), available).singleOrNull() == id
 
     fun hasIndependentToggle(id: String, available: Set<String>) = !isCompanion(id) && visibleSchema(id, available)
 

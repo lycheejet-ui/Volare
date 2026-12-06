@@ -16,7 +16,6 @@ import com.kingzcheung.xime.data.EmojiSearchIndex
 import com.kingzcheung.xime.data.RecentUsageStore
 import com.kingzcheung.xime.keyboard.InputPosture
 import com.kingzcheung.xime.keyboard.LetterKeyRect
-import com.kingzcheung.xime.keyboard.TouchAdaptationModel
 import com.kingzcheung.xime.keyboard.TouchProbabilityModel
 import com.kingzcheung.xime.rime.ContextualCandidateReranker
 import com.kingzcheung.xime.rime.EditorScene
@@ -261,7 +260,6 @@ class VolarePhase6AcceptanceTest {
             val rects = ('a'..'z').mapIndexed { idx, ch ->
                 ch to LetterKeyRect(x = (idx % 10) * 100f, y = (idx / 10) * 140f, width = 96f, height = 136f)
             }.toMap()
-            val adaptation = TouchAdaptationModel()
             val entityStore = PersonalEntityStore()
             val cands = (0 until 6).map { i ->
                 ContextualCandidateReranker.RerankCandidateInput(text = "词$i", baseScore = 10.0 - i * 0.2)
@@ -270,14 +268,11 @@ class VolarePhase6AcceptanceTest {
             repeat(200) { i ->
                 val t0 = System.nanoTime()
                 val rectW = rects.getValue('w')
-                val obs = TouchProbabilityModel.scoreTouchAdapted(
+                val obs = TouchProbabilityModel.scoreTouch(
                     typedKey = 'w',
                     touchX = rectW.x + rectW.width * 0.5f,
                     touchY = rectW.y + rectW.height * 0.5f,
                     rects = rects,
-                    posture = InputPosture.PORTRAIT_TWO_HAND,
-                    adaptation = adaptation,
-                    mode = PersonalizationMode.ACTIVE,
                 )
                 val out = ContextualCandidateReranker.rerank(
                     candidates = cands,

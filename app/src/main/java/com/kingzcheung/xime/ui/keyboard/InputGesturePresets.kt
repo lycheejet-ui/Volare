@@ -118,13 +118,8 @@ object InputGestureLocks {
         if (settings.symbolInputMode == SymbolInputMode.LONG_PRESS) {
             add(InputGestureLock(InputGestureLock.Option.T9_FLICK_LETTERS, false, "按键角标的符号和数字：长按输入"))
         }
-        if (settings.doublePinyinSemicolonOnShift) {
-            add(InputGestureLock(InputGestureLock.Option.SHIFT_SYLLABLE_SPLIT, true, "ing 放在 Shift 键上"))
-        } else if (settings.shiftSyllableSplit) {
-            add(InputGestureLock(InputGestureLock.Option.SEMICOLON_ON_SHIFT, true, "Shift 键分词"))
-        }
         if (settings.doublePinyinAuxCode) {
-            add(InputGestureLock(InputGestureLock.Option.SHIFT_SYLLABLE_SPLIT, true, "双拼辅助码"))
+            add(InputGestureLock(InputGestureLock.Option.SHIFT_SYLLABLE_SPLIT, true, "辅助码"))
         } else if (settings.shiftSyllableSplit) {
             add(InputGestureLock(InputGestureLock.Option.DOUBLE_PINYIN_AUX_CODE, true, "Shift 键分词"))
         }

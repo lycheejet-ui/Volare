@@ -5,12 +5,11 @@ import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.kingzcheung.xime.association.AssociationManager
-import com.kingzcheung.xime.association.PersonalLearningData
-import com.kingzcheung.xime.data.RecentUsageStore
-import com.kingzcheung.xime.keyboard.TouchAdaptationStore
+import com.kingzcheung.xime.personalization.PersonalizationController
 import com.kingzcheung.xime.rime.ContextualCandidateReranker
 import com.kingzcheung.xime.rime.PersonalEntityStore
 import com.kingzcheung.xime.settings.SettingsPreferences
+import com.kingzcheung.xime.touch.PersonalTouchRecorder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -64,17 +63,23 @@ class SmartPredictionSettingsViewModel(application: Application) : AndroidViewMo
     }
 
     private suspend fun updateLearningCounts() {
-        val data = withContext(Dispatchers.IO) {
-            TouchAdaptationStore.load(context)
+        val (data, touchUi, unifiedState) = withContext(Dispatchers.IO) {
+            val st = PersonalizationController.initialize(context)
             PersonalEntityStore.defaultInstance.load(context)
-            AssociationManager.learningData(context)
+            Triple(
+                AssociationManager.learningData(context),
+                PersonalTouchRecorder.uiSummary.value,
+                st,
+            )
         }
-        val touchShadow = TouchAdaptationStore.model.snapshotShadowMetrics()
+        val touchSamples = touchUi.shadowProfile.totalTrustedSamples + touchUi.shadowProfile.totalProvisionalSamples
+        val touchShadow = touchUi.shadowSummary
         val rerankShadow = ContextualCandidateReranker.snapshotShadowMetrics()
         val summary = buildString {
-            append("触点对照 ").append(touchShadow.comparisons).append(" 次")
-            if (touchShadow.comparisons > 0) {
-                append("（一致 ").append((touchShadow.agreementRate * 100).toInt()).append("%）")
+            append("触点对照 ").append(touchShadow.totalComparisons).append(" 次")
+            if (touchShadow.totalComparisons > 0) {
+                val agreeRate = ((touchShadow.identicalResults.toDouble() / touchShadow.totalComparisons) * 100).toInt()
+                append("（一致 ").append(agreeRate).append("%）")
             }
             append(" · 重排对照 ").append(rerankShadow.totalEvaluations).append(" 次")
         }
@@ -83,9 +88,9 @@ class SmartPredictionSettingsViewModel(application: Application) : AndroidViewMo
                 cacheSize = data.uniqueSequences,
                 observations = data.observations,
                 profileSize = data.continuations.size,
-                personalizationPaused = SettingsPreferences.isPersonalizationPaused(context),
-                personalizationMode = SettingsPreferences.getPersonalizationMode(context),
-                touchFeedbackEvents = TouchAdaptationStore.model.totalFeedbackCount(),
+                personalizationPaused = unifiedState.learningState.isPaused,
+                personalizationMode = unifiedState.runMode.toPref(),
+                touchFeedbackEvents = touchSamples.toInt(),
                 personalEntityCount = PersonalEntityStore.defaultInstance.size(),
                 shadowSummary = summary,
             )
@@ -196,34 +201,32 @@ class SmartPredictionSettingsViewModel(application: Application) : AndroidViewMo
     }
     
     fun setPersonalizationPaused(paused: Boolean) {
-        SettingsPreferences.setPersonalizationPaused(context, paused)
+        val state = PersonalizationController.setLearningPaused(context, paused)
         _uiState.update {
             it.copy(
-                personalizationPaused = paused,
+                personalizationPaused = state.learningState.isPaused,
                 toastMessage = if (paused) "已暂停个性化学习" else "已恢复个性化学习",
             )
         }
     }
 
     fun setPersonalizationMode(mode: String) {
-        SettingsPreferences.setPersonalizationMode(context, mode)
-        val label = when (mode) {
-            "active" -> "已启用个性化自适应"
-            "off" -> "已关闭个性化自适应"
-            else -> "已切换为仅对照评估（Shadow）"
+        val runMode = PersonalizationController.RunMode.fromPref(mode)
+        val state = PersonalizationController.setRunMode(context, runMode)
+        val label = when (runMode) {
+            PersonalizationController.RunMode.ACTIVE -> "已启用个性化自适应"
+            PersonalizationController.RunMode.DISABLED -> "已关闭个性化自适应"
+            PersonalizationController.RunMode.SHADOW -> "已切换为仅对照评估（Shadow）"
         }
-        _uiState.update { it.copy(personalizationMode = mode, toastMessage = label) }
+        _uiState.update { it.copy(personalizationMode = state.runMode.toPref(), toastMessage = label) }
     }
 
     fun resetTouchModelToDefault() = learningOperation("已重置触点模型为默认") {
-        TouchAdaptationStore.resetToDefault(context)
+        PersonalizationController.resetTouchModelToDefault(context)
     }
 
     fun clearAllPersonalizationData() = learningOperation("已清空全部本机学习数据") {
-        TouchAdaptationStore.resetToDefault(context)
-        PersonalEntityStore.defaultInstance.clear(context)
-        RecentUsageStore.clear(context)
-        AssociationManager.importLearningData(context, PersonalLearningData(), merge = false)
+        PersonalizationController.clearAllPersonalizationData(context)
     }
 
     fun saveUserData() {

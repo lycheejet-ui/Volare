@@ -67,7 +67,6 @@ import com.kingzcheung.xime.settings.SettingsPreferences
 private val LayoutInputCategory.icon: androidx.compose.ui.graphics.vector.ImageVector
     get() = when (this) {
         LayoutInputCategory.Qwerty -> Icons.TwoTone.Keyboard
-        LayoutInputCategory.Nine -> Icons.TwoTone.Dialpad
     }
 
 @OptIn(ExperimentalMaterial3Api::class)

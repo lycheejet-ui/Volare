@@ -146,16 +146,6 @@ class SpellingPatchesTest {
         assertEquals(SpellingPatches.Fuzzy.entries.size, SpellingPatches.Fuzzy.entries.map { it.id }.toSet().size)
     }
 
-    /** 14 键全拼也写模糊音（11-01 反馈：设置在「九键与 14 键」页，14 键开了却不模糊）：规则排在合并键派生前面。 */
-    @Test fun builtinFourteenKeyPinyinGetsFuzzyRulesBeforeItsMergedKeyRules() {
-        assertTrue("pinyin_14jian" in SpellingPatches.builtinFullPinyinSchemas)
-        val algebra = SpellingPatches.algebraOf(java.io.File("src/main/assets/rime_chinese/pinyin_14jian.schema.yaml").readText())!!
-        assertTrue(algebra.any { it.contains("[as]") })
-        val items = linkedSetOf(SpellingPatches.Fuzzy.S, SpellingPatches.Fuzzy.AN, SpellingPatches.Fuzzy.EN)
-        val custom = SpellingPatches.patch("", SpellingPatches.fuzzyLines(algebra, items))!!
-        assertEquals(items.flatMap { it.penalized } + algebra, algebraIn(custom))
-    }
-
     /** 按 Rime 的意思跑一遍拼写规则（xform 改、derive/abbrev 加、erase 删、xlit 换字），只用于检查规则之间的先后。 */
     private fun spellingsOf(rules: List<String>, syllable: String): Set<String> = rules.fold(setOf(syllable)) { spellings, rule ->
         val parts = rule.split('/')
@@ -207,20 +197,17 @@ class SpellingPatchesTest {
     }
 
     /**
-     * 14 键双拼（11-15）：模糊音、简拼和 26 键双拼一样写在最前，派生出的近音拼音、简拼都再换成合并键，
-     * 所以 zi 也能打出 zhi 的 14 键编码，zhong 能打 Z。
+     * 14 键双拼仅检查小鹤双拼规则的模糊音、简拼顺序，不再引用已下线的自然码等双拼方案。
      */
     @Test fun fourteenKeyDoublePinyinGetsFuzzyAndAbbreviationBeforeItsMergedKeys() {
         val base = java.io.File("src/main/assets/rime_chinese/double_pinyin_flypy_14jian.schema.yaml").readText()
-        for (scheme in listOf(DoublePinyinScheme.FLYPY, DoublePinyinScheme.BUILTINS.first { it.id == DoublePinyinScheme.ZIRANMA_ID })) {
-            val algebra = if (scheme == DoublePinyinScheme.FLYPY) SpellingPatches.algebraOf(base)!!
-                else SpellingPatches.algebraOf(scheme.k14Schema(base).lineSequence().drop(1).joinToString("\n"))!!
-            val abbreviation = SpellingPatches.abbreviationRules(scheme)
-            val rules = SpellingPatches.Fuzzy.Z.penalized + abbreviation.first + algebra + abbreviation.second
-            assertTrue(scheme.id, spellingsOf(rules, "zi").containsAll(spellingsOf(algebra, "zhi")))
-            assertTrue(scheme.id, "Z" in spellingsOf(rules, "zhong"))
-            assertTrue(scheme.id, spellingsOf(rules, "zhong").none { '#' in it })
-        }
+        val scheme = DoublePinyinScheme.FLYPY
+        val algebra = SpellingPatches.algebraOf(base)!!
+        val abbreviation = SpellingPatches.abbreviationRules(scheme)
+        val rules = SpellingPatches.Fuzzy.Z.penalized + abbreviation.first + algebra + abbreviation.second
+        assertTrue(scheme.id, spellingsOf(rules, "zi").containsAll(spellingsOf(algebra, "zhi")))
+        assertTrue(scheme.id, "Z" in spellingsOf(rules, "zhong"))
+        assertTrue(scheme.id, spellingsOf(rules, "zhong").none { '#' in it })
     }
 
     /** 11-03 统一纠错：顺序、多键、漏键默认开（不写补丁，同以前）；关了只写方案里本来有的键。 */
@@ -297,17 +284,17 @@ class SpellingPatchesTest {
         assertTrue(off.all { it.lines.isEmpty() })
         assertTrue(SpellingPatches.auxCodeParts(doublePinyinSchema, null).all { it.lines.isEmpty() })
         val noSearch = doublePinyinSchema.replace("    - lua_filter@*search@radical_pinyin\n", "")
-        assertTrue(SpellingPatches.auxCodeParts(noSearch, SpellingPatches.AuxCode.ZRM).all { it.lines.isEmpty() })
-        assertTrue(SpellingPatches.auxCodeParts("not: [yaml", SpellingPatches.AuxCode.ZRM).all { it.lines.isEmpty() })
+        assertTrue(SpellingPatches.auxCodeParts(noSearch, SpellingPatches.AuxCode.FLYPY).all { it.lines.isEmpty() })
+        assertTrue(SpellingPatches.auxCodeParts("not: [yaml", SpellingPatches.AuxCode.FLYPY).all { it.lines.isEmpty() })
         // 开过再关：补丁段整段拿掉，回到原文件。
         val original = "patch:\n  \"translator/enable_correction\": true\n"
-        val on = SpellingPatches.patch(original, SpellingPatches.auxCodeParts(doublePinyinSchema, SpellingPatches.AuxCode.ZRM).flatMap { it.lines })!!
+        val on = SpellingPatches.patch(original, SpellingPatches.auxCodeParts(doublePinyinSchema, SpellingPatches.AuxCode.FLYPY).flatMap { it.lines })!!
         assertEquals(original, SpellingPatches.patch(on, off.flatMap { it.lines }))
     }
 
     @Test fun auxCodeIdsAndTablesStayStable() {
         // 存的值是 id，改了旧设置就读不出来。
-        assertEquals(listOf("zrm", "flypy"), SpellingPatches.AuxCode.entries.map { it.id })
+        assertEquals(listOf("flypy"), SpellingPatches.AuxCode.entries.map { it.id })
         assertEquals(setOf("cyime_aux_zrm", "cyime_aux_flypy"), SpellingPatches.AuxCode.schemaIds)
         assertNull(SpellingPatches.AuxCode.of(null))
         assertNull(SpellingPatches.AuxCode.of("off"))
@@ -343,9 +330,5 @@ class SpellingPatchesTest {
     @Test fun defaultStrengthMatchesTheShippedSchemes() {
         val gradle = java.io.File("build-logic/tasks-chinese.gradle.kts").readText()
         assertTrue(gradle.contains("\"  correction_lead_bias: ${TypoStrength.LEAD_DEFAULT.bias}\\n\""))
-        val nine = java.io.File("src/main/assets/rime_chinese/t9_pinyin.schema.yaml").readText()
-        assertTrue(nine.contains("\n  digit_edit_margin: ${TypoStrength.DIGIT_DEFAULT.margin}\n"))
-        assertTrue(nine.contains("\ncyime_edit_schema: cyime_digit_edit\n"))
-        assertTrue(nine.contains("    - cyime_digit_edit\n    - cyime_digit_tap\n"))
     }
 }

@@ -867,14 +867,8 @@ internal class ImeKeyRouter(
             } else {
                 com.kingzcheung.xime.rime.XiaoheCorrectionEngine.mode =
                     com.kingzcheung.xime.rime.XiaoheCorrectionEngine.CorrectionMode.RERANK_ENABLED
-                val personalMode = com.kingzcheung.xime.rime.PersonalizationMode.fromPref(
-                    SettingsPreferences.getPersonalizationMode(service)
-                )
-                val posture = com.kingzcheung.xime.keyboard.VolareTouchSession.currentPosture
                 val observations = com.kingzcheung.xime.keyboard.VolareTouchSession.snapshotObservations(
                     result.inputText,
-                    posture,
-                    personalMode,
                 )
                 val safeLeftContext = com.kingzcheung.xime.rime.CorrectionLeftContext.extractForCorrection(
                     rawCommittedText = service.predictionManager.lastCommittedText,
@@ -3289,40 +3283,6 @@ internal class ImeKeyRouter(
             if (savedEntity) {
                 com.kingzcheung.xime.rime.PersonalEntityStore.defaultInstance.scheduleSave(service)
             }
-            if (samples.isNotEmpty()) {
-                var adaptedUpdated = false
-                if (wasCorrected) {
-                    val sample = samples.last()
-                    val intendedFromTag = correctedTag?.let { tag ->
-                        CORRECTED_TAG_REGEX.find(tag.lowercase())?.groupValues?.getOrNull(2)?.firstOrNull()
-                    } ?: sample.typedKey
-                    adaptedUpdated = com.kingzcheung.xime.keyboard.TouchAdaptationStore.model.recordCorrectionPicked(
-                        posture = sample.posture,
-                        typedKey = sample.typedKey,
-                        intendedKey = intendedFromTag,
-                        normalizedDx = sample.relDx,
-                        normalizedDy = sample.relDy,
-                        canLearn = true,
-                    )
-                } else {
-                    for (sample in samples) {
-                        if (com.kingzcheung.xime.keyboard.TouchAdaptationStore.model.recordCorrectionPicked(
-                                posture = sample.posture,
-                                typedKey = sample.typedKey,
-                                intendedKey = sample.typedKey,
-                                normalizedDx = sample.relDx,
-                                normalizedDy = sample.relDy,
-                                canLearn = true,
-                            )
-                        ) {
-                            adaptedUpdated = true
-                        }
-                    }
-                }
-                if (adaptedUpdated) {
-                    com.kingzcheung.xime.keyboard.TouchAdaptationStore.save(service)
-                }
-            }
         }
     }
 
@@ -4461,7 +4421,6 @@ internal class ImeKeyRouter(
 }
 
 private val ASCII_LETTER_REGEX = Regex("[a-zA-Z]")
-private val CORRECTED_TAG_REGEX = Regex("""([a-z])>([a-z])""")
 
 /**
  * 方案的字母表和 recognizer 规则写的是半角（万象的 `` ^` `` 部件组字，#118）；句号 。 按 . 算。

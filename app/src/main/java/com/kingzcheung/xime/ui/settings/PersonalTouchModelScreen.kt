@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.kingzcheung.xime.personalization.PersonalizationController
 import com.kingzcheung.xime.touch.CovarianceEllipse
 import com.kingzcheung.xime.touch.KeyTouchModel
 import com.kingzcheung.xime.touch.PersonalTouchProfile
@@ -117,10 +118,11 @@ fun PersonalTouchModelScreen(
     val context = LocalContext.current
     LaunchedEffect(Unit) {
         if (summaryOverride == null) {
-            PersonalTouchRecorder.initializeAsync(context)
+            PersonalizationController.initialize(context)
         }
     }
 
+    val controllerState by PersonalizationController.state.collectAsState()
     val liveSummary by PersonalTouchRecorder.uiSummary.collectAsState()
     val summary = summaryOverride ?: liveSummary
     val activeProfile = summary.activeProfile
@@ -372,9 +374,9 @@ fun PersonalTouchModelScreen(
                 }
             }
 
-            // 第二区块：触点记录
+            // 第二区块：个人化输入统一控制与触点记录
             item {
-                SectionHeader(title = "触点记录")
+                SectionHeader(title = "个人化输入与触点记录")
                 Spacer(Modifier.height(6.dp))
                 Card(
                     shape = RoundedCornerShape(16.dp),
@@ -384,11 +386,20 @@ fun PersonalTouchModelScreen(
                 ) {
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                         KeyValueRow(
+                            label = "运行模式",
+                            value = when (controllerState.runMode) {
+                                PersonalizationController.RunMode.DISABLED -> "已关闭（仅使用原生热区）"
+                                PersonalizationController.RunMode.SHADOW -> "仅对照（Shadow）"
+                                PersonalizationController.RunMode.ACTIVE -> "启用个性化自适应"
+                            },
+                            valueTag = "ptm_run_mode_status",
+                        )
+                        KeyValueRow(
                             label = "记录状态",
                             value = when (summary.recordingState) {
                                 TouchRecordingState.RECORDING -> "采集中（仅局部坐标）"
-                                TouchRecordingState.PAUSED -> "已暂停"
-                                TouchRecordingState.STOPPED -> "已停止（默认关闭）"
+                                TouchRecordingState.PAUSED -> "已暂停（保留已有数据）"
+                                TouchRecordingState.STOPPED -> "已停止"
                             },
                             valueTag = "ptm_recording_status",
                         )
@@ -397,44 +408,42 @@ fun PersonalTouchModelScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Button(
-                                onClick = {
-                                    PersonalTouchRecorder.startRecording(context)
-                                    feedbackMessage = "已开始本地触点采集（无文字、无密码、隐私模式自动阻断）"
-                                },
-                                enabled = summary.recordingState != TouchRecordingState.RECORDING,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("ptm_record_start"),
-                            ) {
-                                Text("开始")
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    PersonalTouchRecorder.pauseRecording(context)
-                                    feedbackMessage = "已暂停触点采集"
-                                },
-                                enabled = summary.recordingState == TouchRecordingState.RECORDING,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("ptm_record_pause"),
-                            ) {
-                                Text("暂停")
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    PersonalTouchRecorder.stopRecording(context)
-                                    feedbackMessage = "已停止采集并加密保存"
-                                },
-                                enabled = summary.recordingState != TouchRecordingState.STOPPED,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("ptm_record_stop"),
-                            ) {
-                                Text("停止")
+                            listOf(
+                                PersonalizationController.RunMode.SHADOW to "仅对照",
+                                PersonalizationController.RunMode.ACTIVE to "启用自适应",
+                                PersonalizationController.RunMode.DISABLED to "关闭",
+                            ).forEach { (modeOption, label) ->
+                                val selected = controllerState.runMode == modeOption
+                                if (selected) {
+                                    Button(
+                                        onClick = {
+                                            PersonalizationController.setRunMode(context, modeOption)
+                                            feedbackMessage = "已切换「个人化输入」为$label"
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                    ) { Text(label) }
+                                } else {
+                                    OutlinedButton(
+                                        onClick = {
+                                            PersonalizationController.setRunMode(context, modeOption)
+                                            feedbackMessage = "已切换「个人化输入」为$label"
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                    ) { Text(label) }
+                                }
                             }
                         }
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(8.dp))
+                        LayerToggleRow(
+                            label = "暂停个性化学习（保留已有数据）",
+                            checked = controllerState.learningState.isPaused,
+                            onCheckedChange = { paused ->
+                                PersonalizationController.setLearningPaused(context, paused)
+                                feedbackMessage = if (paused) "已暂停触点采集与个人学习" else "已恢复触点采集与个人学习"
+                            },
+                            switchTag = "ptm_learning_paused_switch",
+                        )
+                        Spacer(Modifier.height(8.dp))
                         TouchModelRowDivider()
                         KeyValueRow(label = "全部记录数", value = numberFmt.format(totalRecords))
                         KeyValueRow(label = "可信样本", value = numberFmt.format(shadowProfile.totalTrustedSamples))
@@ -453,9 +462,9 @@ fun PersonalTouchModelScreen(
                 }
             }
 
-            // 第三区块：Shadow 对照与自适应开关
+            // 第三区块：Shadow 对照统计与当前模型
             item {
-                SectionHeader(title = "Shadow 对照与自适应热区")
+                SectionHeader(title = "Shadow 对照统计与自适应热区")
                 Spacer(Modifier.height(6.dp))
                 Card(
                     shape = RoundedCornerShape(16.dp),
@@ -464,16 +473,6 @@ fun PersonalTouchModelScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                        LayerToggleRow(
-                            label = "Shadow 后台对照（仅观测不下发）",
-                            checked = summary.shadowComparisonEnabled,
-                            onCheckedChange = { enabled ->
-                                PersonalTouchRecorder.setShadowEnabled(context, enabled)
-                                feedbackMessage = if (enabled) "Shadow 后台对照已开启" else "Shadow 后台对照已关闭"
-                            },
-                            switchTag = "ptm_shadow_switch",
-                        )
-                        TouchModelRowDivider()
                         KeyValueRow(label = "Shadow 对比总次数", value = numberFmt.format(shadowSummary.totalComparisons))
                         KeyValueRow(label = "与默认命中一致", value = numberFmt.format(shadowSummary.identicalResults))
                         KeyValueRow(label = "存在候选改判", value = numberFmt.format(shadowSummary.changedPredictions))
@@ -501,26 +500,11 @@ fun PersonalTouchModelScreen(
                             Text("应用对照新模型为当前模型")
                         }
 
-                        Spacer(Modifier.height(10.dp))
-                        TouchModelRowDivider()
-                        LayerToggleRow(
-                            label = "启用个人自适应热区（仅点按抬手生效）",
-                            checked = summary.adaptiveHitboxEnabled,
-                            onCheckedChange = { enabled ->
-                                PersonalTouchRecorder.setAdaptiveEnabled(context, enabled)
-                                feedbackMessage = if (enabled) {
-                                    "个人自适应热区已启用（键盘外观不变，仅微调隐形触发区）"
-                                } else {
-                                    "个人自适应热区已关闭，已立即回退原生默认命中"
-                                }
-                            },
-                            switchTag = "ptm_adaptive_switch",
-                        )
                         Text(
-                            text = "默认关闭。开启后绝不改变键帽尺寸、文字与间距；划动、长按、连击与多指手势始终保持原生规则，并严禁跨行改判。",
+                            text = "绝不改变键帽尺寸、文字与间距；仅在「个人化输入」处于「启用自适应」时生效，划动、长按、连击与多指手势始终保持原生规则，并严禁跨行改判。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 4.dp),
+                            modifier = Modifier.padding(top = 8.dp),
                         )
                     }
                 }
@@ -537,7 +521,7 @@ fun PersonalTouchModelScreen(
                         .fillMaxWidth()
                         .testTag("ptm_reset_button"),
                 ) {
-                    Text("重置个人触点模型")
+                    Text("重置触点模型为默认")
                 }
                 Spacer(Modifier.height(24.dp))
             }
@@ -621,8 +605,8 @@ fun PersonalTouchModelScreen(
                 TextButton(
                     onClick = {
                         showResetDialog = false
-                        PersonalTouchRecorder.resetAll(context)
-                        feedbackMessage = "已清空个人触点数据并恢复默认热区"
+                        PersonalizationController.resetTouchModelToDefault(context)
+                        feedbackMessage = "已清空个人触点数据并恢复默认热区（保留词频与个人词库）"
                     },
                     modifier = Modifier.testTag("ptm_reset_confirm"),
                 ) {

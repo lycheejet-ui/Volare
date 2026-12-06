@@ -32,9 +32,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /**
- * 双拼辅助码（用户 11-15）：关 / 自然码辅助码 / 小鹤形码，三选一，默认关。所有双拼 26 键方案共用；
- * 改完在后台写方案补丁再重新部署（[SpellingPatches.apply]），和「双拼简拼」同一条路。
- * 打字时左下角的 Shift 键变成「辅」，和「Shift 键分词」互锁（[InputGestureLocks]）。
+ * 双拼辅助码（Volare 仅保留小鹤双拼）：关 / 小鹤形码，默认关。
+ * 改完在后台写方案补丁再重新部署（[SpellingPatches.apply]）。
  */
 @Composable
 internal fun DoublePinyinAuxCodeSetting(keyboardPrefs: KeyboardInputPreferences) {

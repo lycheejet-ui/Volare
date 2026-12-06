@@ -55,7 +55,14 @@ object PersonalTouchRecorder {
         data object InputAbandoned : WorkerEvent
         data class RecomputeAndSave(val appContext: Context?, val forceSave: Boolean = false) : WorkerEvent
         data class PromoteShadow(val appContext: Context) : WorkerEvent
+        data class SyncControl(
+            val appContext: Context,
+            val recording: TouchRecordingState,
+            val shadowEnabled: Boolean,
+            val adaptiveEnabled: Boolean,
+        ) : WorkerEvent
         data class SaveStateOnly(val appContext: Context) : WorkerEvent
+        data class ResetDataOnly(val appContext: Context) : WorkerEvent
         data class ResetAll(val appContext: Context) : WorkerEvent
         data class Barrier(val latch: CountDownLatch) : WorkerEvent
     }
@@ -80,6 +87,8 @@ object PersonalTouchRecorder {
     private val seqCounter = AtomicLong(0L)
 
     @Volatile private var appContextRef: Context? = null
+    @Volatile private var controlManagedExternally: Boolean = false
+    @Volatile private var workerHasPersistedState: Boolean = false
     @Volatile var recordingState: TouchRecordingState = TouchRecordingState.STOPPED
         private set
     @Volatile var shadowComparisonEnabled: Boolean = false
@@ -185,6 +194,35 @@ object PersonalTouchRecorder {
         appContextRef = app
         ensureWorkerStarted()
         queue.offer(WorkerEvent.PromoteShadow(app))
+    }
+
+    fun syncUnifiedControl(
+        context: Context,
+        recording: TouchRecordingState,
+        shadowEnabled: Boolean,
+        adaptiveEnabled: Boolean,
+    ) {
+        val app = context.applicationContext ?: context
+        appContextRef = app
+        controlManagedExternally = true
+        recordingState = recording
+        shadowComparisonEnabled = shadowEnabled
+        adaptiveHitboxEnabled = adaptiveEnabled
+        ensureWorkerStarted()
+        queue.offer(WorkerEvent.SyncControl(app, recording, shadowEnabled, adaptiveEnabled))
+        publishSummary()
+    }
+
+    /** 仅清空触点样本与统计，保留统一控制中心下发的运行模式与学习开关。 */
+    fun resetModelDataPreservingControl(context: Context) {
+        val app = context.applicationContext ?: context
+        appContextRef = app
+        ensureWorkerStarted()
+        publishedActiveProfile = currentGeometry?.let { PersonalTouchProfile.defaultProfile(it.fingerprint) }
+        publishedShadowProfile = currentGeometry?.let { PersonalTouchProfile.defaultProfile(it.fingerprint) }
+        metrics.resetAll()
+        queue.offer(WorkerEvent.ResetDataOnly(app))
+        publishSummary()
     }
 
     fun recomputeAndRefreshAsync(context: Context? = null) {
@@ -394,6 +432,8 @@ object PersonalTouchRecorder {
         val app = context.applicationContext ?: context
         resetAll(app)
         awaitIdleForTest()
+        controlManagedExternally = false
+        workerHasPersistedState = false
         currentGeometry = null
         privacyBlocked = false
         seqCounter.set(0L)
@@ -407,9 +447,12 @@ object PersonalTouchRecorder {
             is WorkerEvent.InitLoad -> {
                 val loaded = TouchModelStore.load(event.appContext)
                 if (loaded != null) {
-                    recordingState = loaded.recordingState
-                    shadowComparisonEnabled = loaded.shadowComparisonEnabled
-                    adaptiveHitboxEnabled = loaded.adaptiveHitboxEnabled
+                    workerHasPersistedState = true
+                    if (!controlManagedExternally) {
+                        recordingState = loaded.recordingState
+                        shadowComparisonEnabled = loaded.shadowComparisonEnabled
+                        adaptiveHitboxEnabled = loaded.adaptiveHitboxEnabled
+                    }
                     workerLastFingerprint = loaded.lastFingerprint
                     metrics.restoreAggregateCounts(
                         total = loaded.shadowTotal,
@@ -542,14 +585,41 @@ object PersonalTouchRecorder {
                 }
             }
 
+            is WorkerEvent.SyncControl -> {
+                recordingState = event.recording
+                shadowComparisonEnabled = event.shadowEnabled
+                adaptiveHitboxEnabled = event.adaptiveEnabled
+                if (event.recording != TouchRecordingState.RECORDING) {
+                    for (b in workerBuckets.values) {
+                        recomputeBucket(b)
+                    }
+                }
+                if (workerHasPersistedState || workerBuckets.isNotEmpty()) {
+                    persistNow(event.appContext)
+                }
+                publishSummary()
+            }
+
             is WorkerEvent.SaveStateOnly -> {
                 persistNow(event.appContext)
+                publishSummary()
+            }
+
+            is WorkerEvent.ResetDataOnly -> {
+                workerBuckets.clear()
+                workerClassifier.reset()
+                workerHasPersistedState = false
+                TouchModelStore.clearAll(event.appContext)
+                val fp = currentGeometry?.fingerprint.orEmpty()
+                publishedActiveProfile = if (fp.isNotEmpty()) PersonalTouchProfile.defaultProfile(fp) else null
+                publishedShadowProfile = if (fp.isNotEmpty()) PersonalTouchProfile.defaultProfile(fp) else null
                 publishSummary()
             }
 
             is WorkerEvent.ResetAll -> {
                 workerBuckets.clear()
                 workerClassifier.reset()
+                workerHasPersistedState = false
                 TouchModelStore.clearAll(event.appContext)
                 val fp = currentGeometry?.fingerprint.orEmpty()
                 publishedActiveProfile = if (fp.isNotEmpty()) PersonalTouchProfile.defaultProfile(fp) else null
@@ -596,6 +666,7 @@ object PersonalTouchRecorder {
     private fun persistNow(context: Context?) {
         val ctx = context ?: return
         if (IncognitoState.active) return
+        workerHasPersistedState = true
         val persistedBuckets = LinkedHashMap<String, TouchModelStore.PersistedBucket>(workerBuckets.size)
         for ((fp, b) in workerBuckets) {
             b.dirtySamplesSincePersist = 0

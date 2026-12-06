@@ -81,8 +81,6 @@ class GooglePinyinDictionaryTest {
         // Xiaohe unambiguous shuangpin codes (ui = ch+ai? wait: ch=i -> ii=chi? Let's use unambiguous Flypy pair: vj=zhan, dg=deng -> Wait in Flypy d+g=deng, c+k=cing? Let's test dynamically!)
         val flypyCollisions = DoublePinyinScheme.FLYPY.collisions()
         assertEquals("zhan", ShuangpinToPinyinConverter.toFullPinyin("vj", DoublePinyinScheme.FLYPY, assumeShuangpinCodes = true))
-        val shoudaoCollisionCode = DoublePinyinScheme.SHOUDAO.collisions().keys.first()
-        assertNull(ShuangpinToPinyinConverter.toFullPinyin(shoudaoCollisionCode, DoublePinyinScheme.SHOUDAO, assumeShuangpinCodes = true))
         if (flypyCollisions.isNotEmpty()) {
             val colCode = flypyCollisions.keys.first()
             assertNull(ShuangpinToPinyinConverter.toFullPinyin(colCode, DoublePinyinScheme.FLYPY, assumeShuangpinCodes = true))

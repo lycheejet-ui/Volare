@@ -693,11 +693,14 @@ val prepareChineseDictionaries by tasks.registering {
                 "\ntraditionalize_user:\n  option_name: traditionalization\n  opencc_config: cyime_s2tw_user.json\n" +
                 "  tips: none\n  excluded_types: [simplified]\n" + (tags?.let { "$it\n" } ?: "")
         }
-        fun taiwanForms(schema: String) = schema.replace("  opencc_config: s2t.json ", "  opencc_config: cyime_s2tw.json ")
-            .also { check(it.contains("  opencc_config: cyime_s2tw.json ")) { "Upstream traditionalize config changed" } }
+        fun stripTraditionalize(schema: String): String {
+            val withoutFilter = schema.replace(Regex("(?m)^    - simplifier@traditionalize(?![\\w_])[^\\n]*\\n"), "")
+            val block = Regex("(?m)^traditionalize:\\n((?:  .*\\n)+)").find(withoutFilter)
+            return if (block != null) withoutFilter.removeRange(block.range) else withoutFilter
+        }
         val vuRule = "    - derive/^([jqxy])v/\$1u/\n"
         val cnEnStable = "\ncn_en:\n  dictionary: \"\"\n  user_dict: en_dicts/cn_en\n  db_class: stabledb\n"
-        val baseSchema = taiwanForms(File(root, "rime_ice.schema.yaml").readText())
+        val baseSchema = File(root, "rime_ice.schema.yaml").readText()
             .also { check(it.split(cnEnStable).size == 2) { "Upstream cn_en translator changed" } }
             .replace(cnEnStable, "\ncn_en:\n  dictionary: cyime_cn_en\n  enable_user_dict: true\n")
             // Same footing as a fully typed pinyin word (script translator: initial_quality 1.2 + full coverage 1.0;
@@ -795,7 +798,7 @@ val prepareChineseDictionaries by tasks.registering {
                 // A mixed word's syllable (B站 = Bzhan, cyime_mixed above) is typed in lowercase.
                 "    - abbrev/^(.*[A-Z].*)\$/\\L\$1/\n")
             .also { check(it.split(vuRule).size == 2) { "Upstream v/u spelling rules changed" } }
-            .let { withUserPhraseForms(withGreekLetters(withSymbolNames(withDatetimeHints(it)))) } +
+            .let { stripTraditionalize(withGreekLetters(withSymbolNames(withDatetimeHints(it)))) } +
             "\ncyime:\n  candidate_policy: true\n" +
             // 26-key ranking by the nine-key word n-gram model (docs/development/pinyin26-word-model-20261018.md):
             // same decoder and model file; initials are not penalized (a letter names its initial, unlike a
@@ -1005,7 +1008,7 @@ val prepareChineseDictionaries by tasks.registering {
         // character weights alone, 挺感谢 (tkgjxp) came out 听感谢 and 挺 + word could not be typed at all. Double
         // pinyin keys carry no vowels, so the rescoring counts a syllable per two keys (rescore_keys_per_syllable).
         // Without t9_ngram.lm the first sentence stays, as before. Generated double pinyin schemes copy all of it.
-        doublePinyin.writeText(taiwanForms(doublePinyin.readText()).replace("\ntranslator:\n",
+        doublePinyin.writeText(doublePinyin.readText().replace("\ntranslator:\n",
             "\ntranslator:\n  enable_correction: true\n  cyime_neighbor_correction: true\n" +
             "  sentence_char_homophones: 4\n  sentence_position_penalty: -2.0\n" +
             "  sentence_position_final_only: [${particles.joinToString(", ")}]\n" +
@@ -1019,7 +1022,7 @@ val prepareChineseDictionaries by tasks.registering {
             .lineSequence().filterNot { it.contains("- lua_translator@*force_gc") }
             .flatMap { if (it.contains("- lua_filter@*autocap_filter")) sequenceOf(it, "    - lua_filter@*cyime_acronym_filter", "    - lua_filter@*cyime_en_memory") else sequenceOf(it) }
             .joinToString("\n")
-            .let { withUserPhraseForms(withGreekLetters(withSymbolNames(withDatetimeHints(it)))) }
+            .let { stripTraditionalize(withGreekLetters(withSymbolNames(withDatetimeHints(it)))) }
             // 生僻字 also for double pinyin (GitHub #72, same default-off switch): the Lua translator maps the two keys
             // through this scheme's preedit_format; DoublePinyinScheme copies both lines into every generated scheme.
             .let { schema ->

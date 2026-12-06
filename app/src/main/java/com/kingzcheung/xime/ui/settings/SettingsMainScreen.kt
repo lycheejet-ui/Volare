@@ -404,8 +404,8 @@ fun SettingsMainContent(
                     )
                     SettingsItem(
                         icon = Icons.TwoTone.Swipe,
-                        title = "个人触点模型", searchKey = "个人触点模型",
-                        subtitle = "自适应隐形热区 · 本地分布图与 Shadow 对照（默认关）",
+                        title = "触点分布可视化", searchKey = "个人触点模型",
+                        subtitle = "由「个人化输入」统一控制 · 26 键加密落点分布与热区查看",
                         onClick = { onNavigateToRoute(SettingsRoutes.PersonalTouchModel) },
                         showArrow = true
                     )

@@ -224,7 +224,10 @@ fun SettingsScreen(
             }
         }
         composable(SettingsRoutes.SmartPrediction) {
-            SmartPredictionSettingsContent(onBack = { navController.popBackStack() })
+            SmartPredictionSettingsContent(
+                onBack = { navController.popBackStack() },
+                onOpenTouchModel = { navController.navigate(SettingsRoutes.PersonalTouchModel) },
+            )
         }
         composable(SettingsRoutes.AiAssistant) {
             AiAssistantSettingsContent(onBack = { navController.popBackStack() })

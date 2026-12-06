@@ -9,8 +9,8 @@ import com.kingzcheung.xime.ai.AiPrivacyGuard
 import com.kingzcheung.xime.ai.DeepSeekConfig
 import com.kingzcheung.xime.keyboard.InputPosture
 import com.kingzcheung.xime.keyboard.LetterKeyRect
-import com.kingzcheung.xime.keyboard.TouchAdaptationStore
 import com.kingzcheung.xime.keyboard.VolareTouchSession
+import com.kingzcheung.xime.personalization.PersonalizationController
 import com.kingzcheung.xime.rime.ContextualCandidateReranker
 import com.kingzcheung.xime.rime.EditorScene
 import com.kingzcheung.xime.rime.PersonalEntityStore
@@ -46,7 +46,7 @@ class VolareRemediationWiringTest {
         IncognitoState.sensitiveEditor = false
         IncognitoState.clipboardSearch = false
         VolareTouchSession.clear()
-        TouchAdaptationStore.resetToDefault(context)
+        PersonalizationController.resetTouchModelToDefault(context)
         PersonalEntityStore.defaultInstance.clear(context)
         XiaoheCorrectionEngine.mode = XiaoheCorrectionEngine.CorrectionMode.RERANK_ENABLED
         XiaoheCorrectionEngine.resetMetricsForTest()
@@ -59,7 +59,7 @@ class VolareRemediationWiringTest {
         IncognitoState.sensitiveEditor = false
         IncognitoState.clipboardSearch = false
         VolareTouchSession.clear()
-        TouchAdaptationStore.resetToDefault(context)
+        PersonalizationController.resetTouchModelToDefault(context)
         PersonalEntityStore.defaultInstance.clear(context)
     }
 
@@ -83,7 +83,7 @@ class VolareRemediationWiringTest {
         assertEquals(2, VolareTouchSession.snapshotSamples().size)
         IncognitoState.manual = false
 
-        val observations = VolareTouchSession.snapshotObservations("wh", InputPosture.PORTRAIT_TWO_HAND, PersonalizationMode.SHADOW_ONLY)
+        val observations = VolareTouchSession.snapshotObservations("wh")
         assertEquals(2, observations.size)
         assertEquals('w', observations[0].typedKey)
         assertTrue(observations[0].candidates.isNotEmpty())

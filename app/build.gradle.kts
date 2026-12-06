@@ -209,6 +209,16 @@ android {
         "cyime_pause_14jian.schema.yaml", "cyime_japanese.txt", "cyime_korean.txt", "cyime_cantonese.txt",
         "cn_en_ziguang.txt", "cn_en_jiajia.txt", "cn_en_sogou.txt", "cn_en_abc.txt", "cn_en_mspy.txt", "cn_en_double_pinyin.txt",
         "t9_sentence.vocab", "cyime_zhuyin_tones.lua", "cyime_aux_zrm.dict.yaml", "cyime_tw.dict.yaml",
+        "cyime_aux_zrm.schema.yaml", "cyime_cangjie.schema.yaml", "cyime_quick.schema.yaml",
+        "cyime_zhuyin.schema.yaml", "stroke.schema.yaml", "stroke_phrase.schema.yaml",
+        "double_pinyin_flypy_14jian.schema.yaml", "cyime_k14_english.schema.yaml", "cyime_t9_english.schema.yaml",
+        "cyime_digit_edit.schema.yaml", "cyime_digit_tap.schema.yaml",
+        "STPhrases.ocd2", "STCharacters.ocd2", "TSCharacters.ocd2", "TSPhrases.ocd2",
+        "STPhrases_GeneratedFromRegionalPhrases.ocd2", "CJK_Compatibility_Ideographs.ocd2",
+        "HKVariants.ocd2", "HKVariantsPhrases.ocd2", "TWVariants.ocd2", "TWVariantsPhrases.ocd2",
+        "CyimeTWPhrases.ocd2", "CyimeSurnames.txt", "CyimeUserKeep.txt",
+        "cyime_s2tw.json", "cyime_s2tw_user.json", "cyime_t2s.json",
+        "s2hk.json", "s2t.json", "s2tw.json",
         "*.command",
     ).forEach { androidResources.ignoreAssetsPatterns.add(it) }
     packaging.jniLibs.excludes.add("**/libopencv_java4.so")

@@ -5,6 +5,24 @@
 
 ---
 
+## [2.2.1] — 输入系统收敛、多余选项清理与「个人化输入」统一（2026-12-06）
+
+### Changed & Removed
+- **内置输入方案与双拼收敛**：
+  - [CyimeInputDefaults.kt](file:///Users/JethroLai/agy-test/vol%C4%81re/volare-dev/app/src/main/java/com/kingzcheung/xime/settings/CyimeInputDefaults.kt) 仅保留小鹤双拼（`double_pinyin_flypy`）、中文全拼（`rime_ice`）与英文（QWERTY）作为核心内置方案，屏蔽/剔除 14 键、九键、仓颉、速成、注音、笔画及非小鹤双拼等历史内置方案；保留第三方/用户外部 Rime 方案包导入。
+  - [DoublePinyinScheme.kt](file:///Users/JethroLai/agy-test/vol%C4%81re/volare-dev/app/src/main/java/com/kingzcheung/xime/settings/DoublePinyinScheme.kt)、[DoublePinyinSchemes.kt](file:///Users/JethroLai/agy-test/vol%C4%81re/volare-dev/app/src/main/java/com/kingzcheung/xime/settings/DoublePinyinSchemes.kt) 与 [DoublePinyinSettingsScreen.kt](file:///Users/JethroLai/agy-test/vol%C4%81re/volare-dev/app/src/main/java/com/kingzcheung/xime/ui/settings/DoublePinyinSettingsScreen.kt) 仅保留小鹤双拼，移除其余 6 种双拼方案、自定义双拼编辑器、`自然码辅助码`、`_t9`/`_14jian` 自动派生以及微软双拼 `ing 放在 Shift 键上`；保留 `双拼简拼`、`双拼编码显示全拼`、`小鹤形码`（`cyime_aux_flypy`）与小鹤键位图。
+- **中文输出精简与 APK 资源裁剪**：
+  - 从设置界面、偏好存储与服务逻辑移除 `繁体输出`、`生僻字`、`日文汉字`、`韩文汉字`、`粤语字` 5 项开关与工具栏简繁按钮，在 [tasks-chinese.gradle.kts](file:///Users/JethroLai/agy-test/vol%C4%81re/volare-dev/app/build-logic/tasks-chinese.gradle.kts) 移除 `simplifier@traditionalize`，并在 [app/build.gradle.kts](file:///Users/JethroLai/agy-test/vol%C4%81re/volare-dev/app/build.gradle.kts) 通过 `ignoreAssetsPatterns` 排除 19 个繁简 OpenCC 文件及 11 个停用 `.schema.yaml` 文件（保留 `emoji` 与 `cyime_symbols`）。
+- **移除九键/14键设置入口与 `123 / !@#` 对调**：
+  - 移除 `LayoutInputCategory.Nine`、`九键纠错强度` 滑条与 `SpellingPatches` / `ImeSessionController` 中的九键/14键专用补丁与会话选项（保留 26 键全拼、双拼及 U5 纠错链路），并移除「123 和 !@# 对调」设置，统一固定 [modeSlotOrder](file:///Users/JethroLai/agy-test/vol%C4%81re/volare-dev/app/src/main/java/com/kingzcheung/xime/keyboard/KeyboardModeNavigation.kt) 为 `!@#` 在左、`123` 在右。
+- **个人触点模型与候选排序个性化整合**：
+  - 彻底下线旧版明文 [TouchAdaptationModel.kt](file:///Users/JethroLai/agy-test/vol%C4%81re/volare-dev/app/src/main/java/com/kingzcheung/xime/keyboard/TouchAdaptationModel.kt) / `TouchAdaptationStore`（`volare_touch_adaptation.json`）；保留 [PersonalTouchRecorder.kt](file:///Users/JethroLai/agy-test/vol%C4%81re/volare-dev/app/src/main/java/com/kingzcheung/xime/touch/PersonalTouchRecorder.kt)（`touch_model_v1.enc` Keystore 加密存储）作为唯一触点模型，[VolareTouchSession.kt](file:///Users/JethroLai/agy-test/vol%C4%81re/volare-dev/app/src/main/java/com/kingzcheung/xime/keyboard/VolareTouchSession.kt) 保持纯无状态组合期坐标缓冲。
+  - 新增统一协调中心 [PersonalizationController.kt](file:///Users/JethroLai/agy-test/vol%C4%81re/volare-dev/app/src/main/java/com/kingzcheung/xime/personalization/PersonalizationController.kt)，以二维控制态（`RunMode`: `DISABLED`/`SHADOW`/`ACTIVE` × `LearningState`: `ENABLED`/`PAUSED`）同步驱动个人触点模型与候选排序个性化，保留升级用户原有 `active` 选择与既有本机数据，合并设置页为「个人化输入」（含「触点分布与热区可视化」入口），并严格分离「重置触点模型为默认」与「清空全部学习数据」。
+
+### Verified
+- 维持版本号 `2.2.1`（`versionCode = 10612`）。
+- 架构不变量与个人化/输入清理定向验证套件全部通过（`0` 失败），`Volare-2.2.1-debug-arm64-v8a.apk` 体积由 `64,317,191 B`（`61.34 MB`）缩减至 `60,845,896 B`（`58.03 MB`），净减 `3,471,295 B`（OpenCC 资源仅余 `5` 项共 `182,452 B` 原始 / `67,322 B` 压缩）。
+
 ## [2.2.0] — 个人语言档案（Personal Language Archive）与 AI 语料导出（2026-12-03）
 
 ### Added

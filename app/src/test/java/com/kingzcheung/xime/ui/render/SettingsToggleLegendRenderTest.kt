@@ -51,35 +51,17 @@ class SettingsToggleLegendRenderTest {
 
     @Test
     @Config(qualifiers = "zh-rCN-w360dp-h800dp-mdpi")
-    fun oneTraditionalSwitchCoversZhuyin() {
+    fun chineseInputPageHidesRetiredTraditionalAndRareOutputSwitches() {
         val context = rule.activity
         com.kingzcheung.xime.ui.theme.KeyboardThemes.initFromConfig(context)
-        fun prefs() = com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
-        val raw = com.kingzcheung.xime.settings.SettingsPreferences.getPrefsPublic(context)
-        raw.edit().putBoolean(com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.LEGACY_ZHUYIN_SIMPLIFIED_KEY, true).commit()
         rule.setContent {
             XimeTheme(darkTheme = true) {
                 com.kingzcheung.xime.ui.settings.ChineseInputSettingsContent(onBack = {})
             }
         }
-        // 注音不再单独一行，「繁体输出」说明里写上注音。
-        assertEquals(0, rule.onAllNodesWithText("注音输出简体").fetchSemanticsNodes().size)
-        assertEquals(false, prefs().traditionalOutput)
-        rule.onNodeWithText("繁体输出").performClick()
-        rule.runOnIdle {
-            assertEquals(true, prefs().traditionalOutput)
-            // 旧键保存时清掉。
-            assertEquals(false, raw.contains(com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.LEGACY_ZHUYIN_SIMPLIFIED_KEY))
-            System.getenv("CYIME_RENDER_OUT")?.let { path ->
-                val view = context.window.decorView
-                val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-                view.draw(android.graphics.Canvas(bitmap))
-                File(path, "zhuyin-output.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                bitmap.recycle()
-            }
+        for (removed in listOf("繁体输出", "生僻字", "日文汉字", "韩文汉字", "粤语字")) {
+            assertEquals(0, rule.onAllNodesWithText(removed).fetchSemanticsNodes().size)
         }
-        rule.onNodeWithText("繁体输出").performClick()
-        rule.runOnIdle { assertEquals(false, prefs().traditionalOutput) }
     }
 
     @Test

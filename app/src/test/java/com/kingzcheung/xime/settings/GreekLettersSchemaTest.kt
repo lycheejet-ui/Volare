@@ -19,18 +19,15 @@ class GreekLettersSchemaTest {
 
     private fun assertFilterPlaced(name: String, text: String) {
         assertTrue(name, text.split(filter).size == 2)
-        // 在调整次序的滤镜（简拼、单音节）之后：第 3 位就是最终位置；繁体转换之前，和符号名同一段。
+        // 在调整次序的滤镜（简拼、单音节）之后，和符号名同一段；繁简滤镜已移除。
         assertTrue(name, text.indexOf("    - simplifier@cyime_symbols\n") < text.indexOf(filter))
-        assertTrue(name, text.indexOf(filter) < text.indexOf("    - simplifier@traditionalize"))
+        assertFalse(name, text.contains("simplifier@traditionalize"))
         // 方案开关里不登记，选项只由设置写，读不到就是关。
         assertFalse(name, text.contains("- name: cyime_greek_letters"))
     }
 
-    @Test fun nineAndFourteenKeySchemasCarryTheFilter() {
+    @Test fun gradleScriptWiresGreekLettersFilter() {
         assertFalse(KeyboardInputPreferences().greekLetters)
-        for (name in listOf("t9_pinyin", "pinyin_14jian", "double_pinyin_flypy_14jian")) {
-            assertFilterPlaced(name, File(chinese, "$name.schema.yaml").readText())
-        }
         val gradle = File("build-logic/tasks-chinese.gradle.kts").readText()
         assertTrue(gradle.contains("withGreekLetters(withSymbolNames(withDatetimeHints(it)))"))
     }

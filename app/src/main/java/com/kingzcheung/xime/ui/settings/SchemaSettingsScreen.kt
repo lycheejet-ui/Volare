@@ -160,9 +160,8 @@ fun SchemaSettingsContent(
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Spacer(modifier = Modifier.height(12.dp))
-                    SettingsJumpText(
-                        "五笔等常用方案在「扩展 › 方案」里获取。",
-                        jumps = listOf("扩展 › 方案"),
+                    Text(
+                        "仅支持用户自行导入第三方 Rime 方案包（zip / schema）。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

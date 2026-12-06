@@ -199,7 +199,7 @@ fun SetupWizardScreen(
                 val names = SchemaManager.discoverSchemas(context).associate { it.schemaId to it.name }
                 // 双拼的 14 键版本是组合配置（双拼 × 14 键），不单独列一项。
                 SchemaManager.getEnabledSchemas(context).filterNot(com.kingzcheung.xime.settings.CyimeInputDefaults::isCompanion).map { id ->
-                    names[id] ?: DoublePinyinScheme.BUILTINS.firstOrNull { it.id == id }?.name ?: ChineseSchemas.displayName(id, id)
+                    names[id] ?: DoublePinyinScheme.ALL_BUILTINS.firstOrNull { it.id == id }?.name ?: ChineseSchemas.displayName(id, id)
                 }
             }
             preparationDetail = null

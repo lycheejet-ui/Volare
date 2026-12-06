@@ -1,14 +1,34 @@
 package com.kingzcheung.xime.keyboard
 
-import com.kingzcheung.xime.rime.PersonalizationMode
 import com.kingzcheung.xime.settings.IncognitoState
 
 /**
- * Volare 实时 QWERTY 按键几何与组合期内触点样本缓冲。
+ * 输入姿态标识（按横竖屏与单双手区分，随实时触点缓冲记录供解码参考）。
+ */
+enum class InputPosture {
+    PORTRAIT_TWO_HAND,
+    PORTRAIT_ONE_HAND_LEFT,
+    PORTRAIT_ONE_HAND_RIGHT,
+    LANDSCAPE,
+    GLOBAL,
+    ;
+
+    companion object {
+        fun resolvePosture(isLandscape: Boolean, oneHandSide: Int): InputPosture = when {
+            isLandscape -> LANDSCAPE
+            oneHandSide < 0 -> PORTRAIT_ONE_HAND_LEFT
+            oneHandSide > 0 -> PORTRAIT_ONE_HAND_RIGHT
+            else -> PORTRAIT_TWO_HAND
+        }
+    }
+}
+
+/**
+ * Volare 实时 QWERTY 按键几何与组合期内无状态触点坐标缓冲（专供 U5 空间解码）。
  *
  * - 主线程 Compose 布局回调更新当前 26 键真实渲染坐标 [updateRects]。
  * - 按键点按瞬间在 [IncognitoState.active] 为 false 时记录归一化偏移 `(relDx, relDy)` 与坐标。
- * - `postRimeJob` / 解码线程调用 [snapshotObservations] 生成带个人偏移/混淆概率的 [TouchProbabilityModel.TouchObservation] 列表，
+ * - `postRimeJob` / 解码线程调用 [snapshotObservations] 生成带空间高斯 likelihood 的 [TouchProbabilityModel.TouchObservation] 列表，
  *   并在退格、清空、上屏、切方案或关闭输入视图时同步裁剪或清空。
  */
 object VolareTouchSession {
@@ -125,14 +145,11 @@ object VolareTouchSession {
     }
 
     /**
-     * 按当前正在组合的 [rawInput]（小写字母序列）对齐会话中的真实触点样本，
-     * 通过 [TouchProbabilityModel.scoreTouchAdapted] 生成可供 C++ 概率格使用的观测序列。
+     * 按当前正在组合的 [rawInput]（小写字母序列）对齐会话中的无状态触点坐标缓冲，
+     * 通过 [TouchProbabilityModel.scoreTouch] 生成可供 U5 空间解码使用的观测序列。
      */
     fun snapshotObservations(
         rawInput: String,
-        posture: InputPosture,
-        mode: PersonalizationMode,
-        adaptation: TouchAdaptationModel = TouchAdaptationStore.model,
     ): List<TouchProbabilityModel.TouchObservation> {
         val rects = currentRects
         val captured = snapshotSamples()
@@ -157,14 +174,11 @@ object VolareTouchSession {
                     (sample.driftDxPx / rw).toDouble(),
                     (sample.driftDyPx / rh).toDouble(),
                 )
-                TouchProbabilityModel.scoreTouchAdapted(
+                TouchProbabilityModel.scoreTouch(
                     typedKey = ch,
                     touchX = sample.touchX,
                     touchY = sample.touchY,
                     rects = rects,
-                    posture = sample.posture,
-                    adaptation = adaptation,
-                    mode = mode,
                     ikiMs = ikiMs,
                     overlapped = sample.overlapped,
                     driftNorm = driftNorm,

@@ -175,11 +175,11 @@ object PerformanceCosts {
             Item.OMISSION_CORRECTION -> SpellingPatches.typo(context, SpellingPatches.Typo.OMISSION)
             Item.DOUBLE_PINYIN_ABBREVIATION -> SpellingPatches.doublePinyinAbbreviation(context)
             Item.MIXED_INPUT -> input.mixedInput
-            Item.TRADITIONAL -> input.traditionalOutput
-            Item.RARE_CHARACTERS -> input.rareCharacters
-            Item.JAPANESE_KANJI -> input.japaneseKanji
-            Item.KOREAN_HANJA -> input.koreanHanja
-            Item.CANTONESE_CHARACTERS -> input.cantoneseCharacters
+            Item.TRADITIONAL -> false
+            Item.RARE_CHARACTERS -> false
+            Item.JAPANESE_KANJI -> false
+            Item.KOREAN_HANJA -> false
+            Item.CANTONESE_CHARACTERS -> false
             Item.DATETIME -> input.datetimeCandidates
             Item.EMOJI -> input.candidateEmoji
             Item.SYMBOL_NAMES -> input.symbolNames
@@ -248,11 +248,8 @@ object PerformanceCosts {
                 SpellingPatches.setTypo(context, typo, on); SpellingPatches.apply(context)
             }
             Item.MIXED_INPUT -> input.copy(mixedInput = on).save(context)
-            Item.TRADITIONAL -> input.copy(traditionalOutput = on).save(context)
-            Item.RARE_CHARACTERS -> input.copy(rareCharacters = on).save(context)
-            Item.JAPANESE_KANJI -> input.copy(japaneseKanji = on).save(context)
-            Item.KOREAN_HANJA -> input.copy(koreanHanja = on).save(context)
-            Item.CANTONESE_CHARACTERS -> input.copy(cantoneseCharacters = on).save(context)
+            Item.TRADITIONAL, Item.RARE_CHARACTERS, Item.JAPANESE_KANJI,
+            Item.KOREAN_HANJA, Item.CANTONESE_CHARACTERS -> Unit
             Item.DATETIME -> input.copy(datetimeCandidates = on).save(context)
             Item.EMOJI -> input.copy(candidateEmoji = on).save(context)
             Item.SYMBOL_NAMES -> input.copy(symbolNames = on).save(context)

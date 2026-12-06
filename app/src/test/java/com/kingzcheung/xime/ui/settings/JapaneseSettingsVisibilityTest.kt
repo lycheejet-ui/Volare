@@ -29,9 +29,8 @@ class JapaneseSettingsVisibilityTest {
         assertFalse(LanguagePreferences.japaneseOn(ctx))
     }
 
-    @Test fun nineKeyPageSummaryDropsKanaHintsWithoutJapanese() {
-        assertEquals("拂动选字母、双字母键", LayoutInputCategory.Nine.description(japanese = false))
-        assertEquals(LayoutInputCategory.Nine.description, LayoutInputCategory.Nine.description(japanese = true))
+    @Test fun onlyQwertyLayoutCategoryRemains() {
+        assertEquals(listOf(LayoutInputCategory.Qwerty), LayoutInputCategory.entries)
         assertEquals(LayoutInputCategory.Qwerty.description, LayoutInputCategory.Qwerty.description(japanese = false))
     }
 
@@ -40,8 +39,5 @@ class JapaneseSettingsVisibilityTest {
         assertTrue(longVowel.any { it.title == "长音键" })
         assertTrue(withJapaneseState(longVowel, japaneseOn = false).none { it.title == "长音键" })
         assertEquals(longVowel, withJapaneseState(longVowel, japaneseOn = true))
-        assertTrue(withJapaneseState(searchSettings("假名 方向"), false).none { it.title == "假名方向提示" })
-        // 拂动圆盘九键、14 键也用：照常列出。
-        assertTrue(withJapaneseState(searchSettings("拂动 圆盘"), false).any { it.title == "拂动时显示方向圆盘" })
     }
 }

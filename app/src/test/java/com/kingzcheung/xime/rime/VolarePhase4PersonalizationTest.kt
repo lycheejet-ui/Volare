@@ -7,11 +7,18 @@ import android.view.inputmethod.EditorInfo
 import androidx.test.core.app.ApplicationProvider
 import com.kingzcheung.xime.keyboard.InputPosture
 import com.kingzcheung.xime.keyboard.LetterKeyRect
-import com.kingzcheung.xime.keyboard.TouchAdaptationModel
-import com.kingzcheung.xime.keyboard.TouchAdaptationStore
 import com.kingzcheung.xime.keyboard.TouchProbabilityModel
+import com.kingzcheung.xime.personalization.PersonalizationController
 import com.kingzcheung.xime.settings.IncognitoState
 import com.kingzcheung.xime.settings.SettingsPreferences
+import com.kingzcheung.xime.touch.AdaptiveHitTestEngine
+import com.kingzcheung.xime.touch.KeyTouchModel
+import com.kingzcheung.xime.touch.PersonalTouchProfile
+import com.kingzcheung.xime.touch.PersonalTouchRecorder
+import com.kingzcheung.xime.touch.TouchConfidenceTier
+import com.kingzcheung.xime.touch.TouchGeometrySnapshot
+import com.kingzcheung.xime.touch.TouchOrientationClass
+import com.kingzcheung.xime.touch.TouchRecordingState
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -39,7 +46,7 @@ class VolarePhase4PersonalizationTest {
         SettingsPreferences.setPersonalizationPaused(context, false)
         SettingsPreferences.setPersonalizationMode(context, PersonalizationMode.PREF_SHADOW)
         SettingsPreferences.setLockWordOrder(context, false)
-        TouchAdaptationStore.resetToDefault(context)
+        PersonalTouchRecorder.resetForTest(context)
         PersonalEntityStore.defaultInstance.clear(context)
         ContextualCandidateReranker.resetShadowMetricsForTest()
     }
@@ -50,7 +57,7 @@ class VolarePhase4PersonalizationTest {
         IncognitoState.sensitiveEditor = false
         IncognitoState.passwordField = false
         IncognitoState.clipboardSearch = false
-        TouchAdaptationStore.resetToDefault(context)
+        PersonalTouchRecorder.resetForTest(context)
         PersonalEntityStore.defaultInstance.clear(context)
     }
 
@@ -81,9 +88,7 @@ class VolarePhase4PersonalizationTest {
     @Test
     fun replayBenchmarkBeforeVsAfterPersonalization() {
         val rects = buildQwertyRects()
-        val adaptation = TouchAdaptationModel()
         val entityStore = PersonalEntityStore()
-        val posture = InputPosture.PORTRAIT_TWO_HAND
 
         data class ReplayCase(
             val id: String,
@@ -326,14 +331,11 @@ class VolarePhase4PersonalizationTest {
 
             corpus.forEachIndexed { idx, c ->
                 val enriched = if (c.typedKey != null && c.intendedKey != null) {
-                    val obs = TouchProbabilityModel.scoreTouchAdapted(
+                    val obs = TouchProbabilityModel.scoreTouch(
                         typedKey = c.typedKey,
                         touchX = c.touchX,
                         touchY = c.touchY,
                         rects = rects,
-                        posture = posture,
-                        adaptation = adaptation,
-                        mode = mode,
                     )
                     val intendedLL = obs.candidates.firstOrNull { it.key == c.intendedKey }?.logLikelihood ?: -4.5
                     val typedLL = obs.candidates.firstOrNull { it.key == c.typedKey }?.logLikelihood ?: -4.5
@@ -392,20 +394,6 @@ class VolarePhase4PersonalizationTest {
         // Phase B: Train with spaced explicit user feedback (simulating multi-session usage across minutes/hours)
         var simTime = t0 + 120_000L
         for (round in 0 until 8) {
-            for (spec in slipSpecs) {
-                val dx = if (spec.second == 'w') 0.32 else if (spec.second == 'h') -0.24 else -0.30
-                val dy = if (spec.second == 'h') -0.32 else 0.02
-                adaptation.recordCorrectionPicked(
-                    posture = posture,
-                    typedKey = spec.first,
-                    intendedKey = spec.second,
-                    normalizedDx = dx,
-                    normalizedDy = dy,
-                    canLearn = true,
-                    nowMs = simTime,
-                )
-                simTime += 70_000L
-            }
             for (dSpec in domainSpecs) {
                 val cat = when (dSpec.first) {
                     "陈明远" -> EntityCategory.NAME
@@ -440,7 +428,6 @@ class VolarePhase4PersonalizationTest {
         val shadow = evaluate(PersonalizationMode.SHADOW_ONLY, simTime + 60_000L)
         assertEquals(before.top1Hits, shadow.top1Hits)
         assertEquals(before.cleanFalseCorrections, shadow.cleanFalseCorrections)
-        assertTrue(adaptation.snapshotShadowMetrics().comparisons > 0)
         assertTrue(ContextualCandidateReranker.snapshotShadowMetrics().totalEvaluations > 0)
 
         // Phase C: After Personalization (ACTIVE)
@@ -463,87 +450,57 @@ class VolarePhase4PersonalizationTest {
     }
 
     @Test
-    fun shortTermNoiseBurstDoesNotDriftModel() {
+    fun adaptiveHitboxRespectsStrictRowAndDriftBounds() {
         val rects = buildQwertyRects()
-        val adaptation = TouchAdaptationModel()
-        val posture = InputPosture.PORTRAIT_TWO_HAND
-        val startMs = 1_700_000_000_000L
-        var accepted = 0
-        // Inject 50 extreme anomalous slips within 5 seconds
-        for (i in 0 until 50) {
-            val ok = adaptation.recordCorrectionPicked(
-                posture = posture,
-                typedKey = 'a',
-                intendedKey = 'z',
-                normalizedDx = 0.90,
-                normalizedDy = -0.90,
-                canLearn = true,
-                nowMs = startMs + i * 100L,
-            )
-            if (ok) accepted++
-        }
-        assertTrue("Burst limiter must block majority of short-window noise: accepted=$accepted",
-            accepted <= TouchAdaptationModel.MAX_UPDATES_PER_WINDOW)
-        val priorZ = adaptation.effectiveKeyPrior(posture, 'z')
-        assertTrue("Z meanDx drifted too fast: ${priorZ.meanDx}", priorZ.meanDx <= 0.10)
-
-        // Clean tap on center of 'a' must still pick 'a'
-        val rectA = rects.getValue('a')
-        val obs = TouchProbabilityModel.scoreTouchAdapted(
-            typedKey = 'a',
-            touchX = rectA.x + rectA.width * 0.5f,
-            touchY = rectA.y + rectA.height * 0.5f,
-            rects = rects,
-            posture = posture,
-            adaptation = adaptation,
-            mode = PersonalizationMode.ACTIVE,
+        val fp = TouchGeometrySnapshot.fromKeyRects("qwerty", TouchOrientationClass.PORTRAIT_STANDARD, rects)!!.fingerprint
+        val shiftedModel = KeyTouchModel(
+            keyChar = 'a',
+            totalSamples = 50,
+            trustedSamples = 50,
+            provisionalSamples = 0,
+            correctionRelatedSamples = 0,
+            meanNormX = 0.75,
+            meanNormY = 0.5,
+            deviationX = 0.25,
+            confidence = 0.9,
+            confidenceTier = TouchConfidenceTier.HIGH_CONFIDENCE,
+            targetCenterNormX = 0.65,
+            targetCenterNormY = 0.5,
         )
-        assertEquals('a', obs.candidates.first().key)
+        val profile = PersonalTouchProfile(
+            geometryFingerprint = fp,
+            updatedAtMs = 1_000L,
+            keys = ('a'..'z').associateWith { if (it == 'a') shiftedModel else KeyTouchModel.neutral(it) },
+        )
+        val rA = rects.getValue('a')
+        val decision = AdaptiveHitTestEngine.resolve(
+            touchX = rA.x + rA.width * 0.5f,
+            touchY = rA.y + rA.height * 0.5f,
+            originalKey = 'a',
+            keyRects = rects,
+            profile = profile,
+            geometryFingerprint = fp,
+        )
+        assertEquals('a', decision.resolvedKey)
     }
 
     @Test
-    fun geometryResizeAndPostureBucketsWorkCorrectly() {
-        val adaptation = TouchAdaptationModel()
-        var now = 1_700_000_000_000L
-        // Train only PORTRAIT_ONE_HAND_RIGHT with consistent +0.25 shift on 'e'
-        for (i in 0 until 10) {
-            adaptation.recordCorrectionPicked(
-                posture = InputPosture.PORTRAIT_ONE_HAND_RIGHT,
-                typedKey = 'r',
-                intendedKey = 'e',
-                normalizedDx = 0.25,
-                normalizedDy = 0.0,
-                canLearn = true,
-                nowMs = now,
-            )
-            now += 70_000L
-        }
-        val rightPrior = adaptation.effectiveKeyPrior(InputPosture.PORTRAIT_ONE_HAND_RIGHT, 'e')
-        val landscapePrior = adaptation.effectiveKeyPrior(InputPosture.LANDSCAPE, 'e')
-        assertTrue("Right one-hand posture weight should be positive", rightPrior.postureWeight > 0.40)
-        assertEquals(0.0, landscapePrior.postureWeight, 1e-6)
-        assertTrue("Global shrinkage should keep landscape weight bounded", landscapePrior.globalWeight > 0.0)
-
-        // Resize keyboard (1.4x height, 0.85x width): adapted center shifts proportionally to new key width
+    fun geometryResizeScalesNormalizedKeyRectsProportionally() {
+        val portraitRects = buildQwertyRects(scaleW = 1.0f, scaleH = 1.0f)
         val resizedRects = buildQwertyRects(scaleW = 0.85f, scaleH = 1.4f)
         val rectE = resizedRects.getValue('e')
-        val touchX = rectE.x + rectE.width * (0.5f + rightPrior.meanDx.toFloat())
-        val touchY = rectE.y + rectE.height * 0.5f
-        val obs = TouchProbabilityModel.scoreTouchAdapted(
-            typedKey = 'r',
-            touchX = touchX,
-            touchY = touchY,
+        val obs = TouchProbabilityModel.scoreTouch(
+            typedKey = 'e',
+            touchX = rectE.x + rectE.width * 0.5f,
+            touchY = rectE.y + rectE.height * 0.5f,
             rects = resizedRects,
-            posture = InputPosture.PORTRAIT_ONE_HAND_RIGHT,
-            adaptation = adaptation,
-            mode = PersonalizationMode.ACTIVE,
         )
         assertEquals('e', obs.candidates.first().key)
+        assertTrue(portraitRects.getValue('e').width > resizedRects.getValue('e').width)
     }
 
     @Test
     fun privacyIsolationAndDesensitizedSchema() {
-        val adaptation = TouchAdaptationModel()
         val store = PersonalEntityStore()
         val now = 1_700_000_000_000L
 
@@ -562,7 +519,6 @@ class VolarePhase4PersonalizationTest {
         // 1. Manual incognito
         IncognitoState.manual = true
         assertFalse(PersonalizationGuard.canLearn(context, null))
-        assertFalse(adaptation.recordCorrectionPicked(InputPosture.PORTRAIT_TWO_HAND, 'e', 'w', 0.2, 0.0, PersonalizationGuard.canLearn(context, null), now))
         assertFalse(store.recordSelection("敏感词", EntityCategory.PERSONAL_TERM, EditorScene.CHAT, "秘密", PersonalizationGuard.canLearn(context, null), now))
         IncognitoState.manual = false
 
@@ -577,9 +533,9 @@ class VolarePhase4PersonalizationTest {
         assertFalse(PersonalizationGuard.canLearn(context, otpInfo))
 
         // 4. Paused setting
-        SettingsPreferences.setPersonalizationPaused(context, true)
+        PersonalizationController.setLearningPaused(context, true)
         assertFalse(PersonalizationGuard.canLearn(context, EditorInfo()))
-        SettingsPreferences.setPersonalizationPaused(context, false)
+        PersonalizationController.setLearningPaused(context, false)
 
         // 5. Normal learning & desensitized JSON schema verification
         val normalInfo = EditorInfo().apply {
@@ -587,19 +543,11 @@ class VolarePhase4PersonalizationTest {
             packageName = "com.slack"
         }
         assertTrue(PersonalizationGuard.canLearn(context, normalInfo))
-        assertTrue(adaptation.recordOmissionRecovered(InputPosture.PORTRAIT_TWO_HAND, 'g', true, now))
         assertTrue(store.recordSelection("架构评审", EntityCategory.DOMAIN_TERM, EditorSceneClassifier.classify(normalInfo), "今天下午开一个较长的会议讨论架构评审", true, now))
 
-        val touchJson = adaptation.toDesensitizedJson()
         val entityJson = store.toDesensitizedJson()
-        assertTrue(touchJson.contains("\"schemaVersion\":1"))
         assertTrue(entityJson.contains("\"schemaVersion\":1"))
         assertFalse("Raw full context sentence must never be persisted!", entityJson.contains("今天下午开一个较长的会议"))
-        assertFalse("Raw per-keystroke timestamp must not be leaked in touch model", touchJson.contains(now.toString()))
-
-        val reloadedTouch = TouchAdaptationModel()
-        assertTrue(reloadedTouch.loadFromDesensitizedJson(touchJson))
-        assertTrue(reloadedTouch.omissionPenaltyAdjustment(InputPosture.PORTRAIT_TWO_HAND, 'g') < 0.0)
 
         val reloadedStore = PersonalEntityStore()
         assertTrue(reloadedStore.loadFromDesensitizedJson(entityJson))
@@ -615,29 +563,17 @@ class VolarePhase4PersonalizationTest {
         assertEquals("shadow", SettingsPreferences.getPersonalizationMode(context))
         assertFalse(SettingsPreferences.isPersonalizationPaused(context))
 
-        SettingsPreferences.setPersonalizationMode(context, PersonalizationMode.PREF_ACTIVE)
-        SettingsPreferences.setPersonalizationPaused(context, true)
+        PersonalizationController.initialize(context)
+        PersonalizationController.setRunMode(context, PersonalizationController.RunMode.ACTIVE)
+        PersonalizationController.setLearningPaused(context, true)
+        PersonalTouchRecorder.awaitIdleForTest()
         assertEquals("active", SettingsPreferences.getPersonalizationMode(context))
         assertTrue(SettingsPreferences.isPersonalizationPaused(context))
+        assertEquals(TouchRecordingState.PAUSED, PersonalTouchRecorder.recordingState)
+        assertTrue(PersonalTouchRecorder.adaptiveHitboxEnabled)
 
-        assertTrue(
-            TouchAdaptationStore.model.recordExtraKeyRecovered(
-                InputPosture.PORTRAIT_TWO_HAND,
-                'a',
-                canLearn = true,
-                nowMs = 1_700_000_000_000L,
-            )
-        )
-        assertTrue(TouchAdaptationStore.save(context))
-        assertTrue(TouchAdaptationStore.storageFile(context).isFile)
-
-        TouchAdaptationStore.model.resetToDefault()
-        assertEquals(0, TouchAdaptationStore.model.totalFeedbackCount())
-        assertTrue(TouchAdaptationStore.load(context))
-        assertTrue(TouchAdaptationStore.model.totalFeedbackCount() > 0)
-
-        assertTrue(TouchAdaptationStore.resetToDefault(context))
-        assertEquals(0, TouchAdaptationStore.model.totalFeedbackCount())
-        assertFalse(TouchAdaptationStore.storageFile(context).exists())
+        PersonalizationController.resetTouchModelToDefault(context)
+        PersonalTouchRecorder.awaitIdleForTest()
+        assertEquals(0, PersonalTouchRecorder.uiSummary.value.shadowProfile.totalTrustedSamples)
     }
 }

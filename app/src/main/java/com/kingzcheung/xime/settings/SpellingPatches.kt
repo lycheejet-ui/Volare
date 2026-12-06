@@ -247,12 +247,14 @@ object SpellingPatches {
     const val AUX_CODE_TRIGGER = "`"
 
     enum class AuxCode(val id: String, val title: String, val schemaId: String, val example: String) {
-        ZRM("zrm", "自然码辅助码", "cyime_aux_zrm", "取字头、字尾两个部件读音的声母，如“好”（女子）是 nz"),
         FLYPY("flypy", "小鹤形码", "cyime_aux_flypy", "小鹤音形的形码，如“好”是 nz、“我”是 pd");
 
         companion object {
-            fun of(id: String?): AuxCode? = entries.firstOrNull { it.id == id }
-            val schemaIds: Set<String> get() = entries.mapTo(linkedSetOf()) { it.schemaId }
+            fun of(id: String?): AuxCode? = when (id) {
+                FLYPY.id -> FLYPY
+                else -> null
+            }
+            val schemaIds: Set<String> get() = setOf("cyime_aux_zrm", "cyime_aux_flypy")
         }
     }
 
@@ -335,14 +337,12 @@ object SpellingPatches {
         val fuzzy = fuzzyForFullPinyin(context)
         val correction = doublePinyinCorrection(context)
         val doublePinyinFuzzy = if (fuzzyDoublePinyin(context)) fuzzyForDoublePinyin(context) else emptySet()
-        val t9Digits = fuzzyT9Digits(context)
         val abbreviation = doublePinyinAbbreviation(context)
         val rawPreedit = doublePinyinRawPreedit(context)
         val strokeGlyphs = strokeGlyphPreedit(context)
         val typos = enabledTypos(context)
         val auxCode = auxCode(context)
         val lead = TypoStrength.lead(context)
-        val digit = TypoStrength.digit(context)
         var changed = false
         val fullPinyin = fullPinyinSchemas(context)
         for (id in fullPinyin) {
@@ -366,36 +366,13 @@ object SpellingPatches {
                     auxCodeParts(if (auxCode == null) null else schema(), auxCode)
             } || changed
         }
-        for (id in doublePinyinK14Schemas(context) + doublePinyinLayoutVariants(rimeDir)) {
+        for (id in doublePinyinLayoutVariants(rimeDir)) {
             changed = write(rimeDir, id) { schema ->
                 listOf(doublePinyinPart(schema, doublePinyinFuzzy, abbreviation, id) ?: return@write null)
             } || changed
         }
         // 笔画：关着（默认）时什么都不写，方案自己显示 h s p n z。
         changed = write(rimeDir, STROKE_SCHEMA) { _ -> strokeGlyphParts(strokeGlyphs) } || changed
-        for (file in rimeDir.listFiles().orEmpty()) {
-            if (!file.isFile || !file.name.endsWith(".schema.yaml")) continue
-            val id = file.name.removeSuffix(".schema.yaml")
-            val profile = InputProfiles.describe(id)
-            if (profile.language != InputLanguage.CHINESE || profile.layout.kind != LayoutKind.T9) continue
-            val groups = when (profile.scheme) {
-                InputScheme.PINYIN -> fuzzy
-                InputScheme.DOUBLE_PINYIN -> doublePinyinFuzzy
-                else -> continue
-            }
-            val doubleScheme = if (profile.scheme == InputScheme.DOUBLE_PINYIN) DoublePinyinSchemes.find(id) ?: continue else null
-            changed = write(rimeDir, id) { schema ->
-                val lines = if (groups.isEmpty()) emptyList() else {
-                    val algebra = algebraOf(schema()) ?: return@write null
-                    val near = if (doubleScheme == null) groups.flatMap { g -> g.rules.map { it.replaceFirst("derive/", "fuzz/") } }
-                        else NineKeyFuzzyReadings.doubleRules(doubleScheme, groups)
-                    algebraLines(nineKeyRules(algebra, groups, near, t9Digits))
-                }
-                listOf(Part(ALGEBRA, lines), Part("t9/left_panel_mode",
-                    if (doubleScheme != null && groups.isNotEmpty()) listOf("\"t9/left_panel_mode\": pinyin") else emptyList()),
-                    Part(DIGIT_MARGIN, if (doubleScheme == null) digitLines(schema, digit) else emptyList()))
-            } || changed
-        }
         return changed
     }
 

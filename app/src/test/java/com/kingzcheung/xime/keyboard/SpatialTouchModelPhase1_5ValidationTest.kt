@@ -202,25 +202,15 @@ class SpatialTouchModelPhase1_5ValidationTest {
         val sBefore = VolareTouchSession.snapshotSamples().single()
         assertEquals(0.0, sBefore.relDx, 1e-4)
 
-        // All postures produce valid centered key probabilities
+        // All screen geometries produce valid centered key probabilities
         val landscape = buildQwertyRects(145f, 92f)
-        val adaptation = TouchAdaptationModel()
-        for (posture in listOf(
-            InputPosture.PORTRAIT_TWO_HAND,
-            InputPosture.PORTRAIT_ONE_HAND_LEFT,
-            InputPosture.PORTRAIT_ONE_HAND_RIGHT,
-            InputPosture.LANDSCAPE,
-        )) {
-            val useRects = if (posture == InputPosture.LANDSCAPE) landscape else portrait
+        for (useRects in listOf(portrait, landscape)) {
             val rq = useRects.getValue('q')
-            val obs = TouchProbabilityModel.scoreTouchAdapted(
+            val obs = TouchProbabilityModel.scoreTouch(
                 typedKey = 'q',
                 touchX = rq.x + rq.width * 0.5f,
                 touchY = rq.y + rq.height * 0.5f,
                 rects = useRects,
-                posture = posture,
-                adaptation = adaptation,
-                mode = PersonalizationMode.SHADOW_ONLY,
             )
             assertEquals('q', obs.candidates.first().key)
             assertTrue(obs.candidates.first().posterior > 0.70)

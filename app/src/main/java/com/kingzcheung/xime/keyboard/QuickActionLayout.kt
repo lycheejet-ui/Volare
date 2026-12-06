@@ -14,7 +14,7 @@ data class QuickActionLayout(val toolbar: List<String>, val menu: List<String>) 
         const val UNUSED_DIVIDER = "#unused"
         val PINNED = ToolbarButton.SETTINGS.id
         /** 2026-10-31 起默认在菜单里的开关；已保存的菜单由 SettingsPreferences 插入一次。 */
-        val MENU_TOGGLES_1031 = listOf(ToolbarButton.FLOATING, ToolbarButton.TRADITIONAL)
+        val MENU_TOGGLES_1031 = listOf(ToolbarButton.FLOATING)
 
         fun normalize(toolbar: List<String>, menu: List<String>): QuickActionLayout {
             // 旧版“固定内容”并入剪贴板：工具栏和菜单都按同一规则改写。

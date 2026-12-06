@@ -8,11 +8,7 @@ import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
  * 手写中文时，开关关着的那类字不出候选（他 11-20：手写、双拼、仓颉、注音都要一样）；日语手写不经过这里。
  */
 object CharacterSwitchLists {
-    private val FILES = listOf(
-        KeyboardInputPreferences.JAPANESE_KANJI_KEY to "rime_ice/cyime_japanese.txt",
-        KeyboardInputPreferences.KOREAN_HANJA_KEY to "rime_ice/cyime_korean.txt",
-        KeyboardInputPreferences.CANTONESE_CHARACTERS_KEY to "rime_ice/cyime_cantonese.txt",
-    )
+    private val FILES = emptyList<Pair<String, String>>()
 
     @Volatile
     private var sets: Map<String, Set<String>>? = null
@@ -30,8 +26,10 @@ object CharacterSwitchLists {
 
     /** 去掉开关关着的那几类字（文字里有一个就去掉）；三个都开着时原样返回。 */
     fun <T> withoutHidden(context: Context, items: List<T>, text: (T) -> String): List<T> {
+        return items
+        @Suppress("UNREACHABLE_CODE")
         val prefs = SettingsPreferences.getPrefsPublic(context)
-        val hidden = sets(context).filterKeys { !KeyboardInputPreferences.splitFromRare(prefs, it) }.values
+        val hidden = sets(context).filterKeys { false }.values
         if (hidden.isEmpty() || items.isEmpty()) return items
         return items.filter { item ->
             val value = text(item)

@@ -832,21 +832,13 @@ object KeysConfigHelper {
         }
     }
 
-    /**
-     * 「ing 放在 Shift 键上」（默认关，[com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.doublePinyinSemicolonOnShift]）：
-     * 开着时不补第二排的分号键，L 留在最右边，分号由打字中的 Shift 键送出（KeyboardLayout）。
-     */
     @Volatile private var semicolonOnShift = false
 
-    /** 当前中文方案把分号当编码键（微软双拼的 ing）；键面据此把分号写成实际上屏的标点。 */
-    fun semicolonIsCode(isAsciiMode: Boolean): Boolean =
-        !isAsciiMode && DoublePinyinSchemes.find(_activeSchemaId)?.usesSemicolon == true
+    /** 当前中文方案把分号当编码键（微软双拼的 ing）；仅小鹤双拼内置，保留只读判断。 */
+    fun semicolonIsCode(isAsciiMode: Boolean): Boolean = false
 
-    /** 开关变了就重排当前键盘；没变什么都不做。 */
+    /** 开关变了就重排当前键盘；已停用仅保留兼容空方法。 */
     fun setSemicolonOnShift(on: Boolean) {
-        if (semicolonOnShift == on) return
-        semicolonOnShift = on
-        applyLetterLayouts()
     }
 
     /**
@@ -981,8 +973,7 @@ object KeysConfigHelper {
         try {
             val customLayouts = CustomKeyboardLayouts.load(context)
             LetterLayouts.load(context)
-            semicolonOnShift = SettingsPreferences.getPrefsPublic(context).getBoolean(
-                com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.DOUBLE_PINYIN_SEMICOLON_ON_SHIFT_KEY, false)
+            semicolonOnShift = false
             val symbolCustomText = readCustomText(context)
             symbolCustomZh = symbolCustomText?.let { parseKeyboardYamlSection(it, "qwerty") } ?: emptyMap()
             symbolCustomEn = symbolCustomText?.let { parseKeyboardYamlSection(it, "qwerty_en") } ?: emptyMap()

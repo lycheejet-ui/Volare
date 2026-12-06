@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.twotone.Edit
 import androidx.compose.material.icons.twotone.Lock
+import androidx.compose.material.icons.twotone.Swipe
 import androidx.compose.material.icons.twotone.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -71,6 +72,7 @@ import com.kingzcheung.xime.viewmodel.SmartPredictionSettingsViewModel
 @Composable
 fun SmartPredictionSettingsContent(
     onBack: () -> Unit,
+    onOpenTouchModel: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val viewModel: SmartPredictionSettingsViewModel = viewModel()
@@ -313,7 +315,7 @@ fun SmartPredictionSettingsContent(
                     mode = uiState.personalizationMode
                 }
                 val toggles = com.kingzcheung.xime.ui.keyboard.rememberQuickToggleStates()
-                SettingsSection(title = "个性化触点与候选排序", content = {
+                SettingsSection(title = "个人化输入", content = {
                     SettingsToggleItem(
                         icon = Icons.TwoTone.AutoAwesome,
                         title = "暂停个性化学习",
@@ -391,6 +393,13 @@ fun SmartPredictionSettingsContent(
                             text = "个人触点统计与习惯仅以脱敏聚合形式保存在本机，密码、验证码与无痕模式完全不学习，默认绝不上传云端。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        SettingsItem(
+                            icon = Icons.TwoTone.Swipe,
+                            title = "触点分布与热区可视化",
+                            subtitle = "查看 26 键加密落点分布、置信度与 Shadow 对照详情",
+                            onClick = onOpenTouchModel,
+                            showArrow = true,
                         )
                         OutlinedButton(
                             onClick = viewModel::resetTouchModelToDefault,
