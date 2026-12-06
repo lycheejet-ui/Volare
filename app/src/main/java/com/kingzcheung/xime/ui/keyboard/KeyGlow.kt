@@ -63,7 +63,7 @@ internal fun Modifier.keyGlow(
     val visibility by rememberUpdatedState(glowVisibility.coerceIn(0f, 1f))
     val preferences = LocalKeyboardInputPreferences.current
     // 液态玻璃（玻璃开着才生效）代替按键上的视觉样式；蜂窝布局的六边形键不画（高光按圆角矩形画）。
-    val liquidCap = applyMaterial && liquid && preferences.frostedGlass.enabled && !LocalHoneycombKeys.current &&
+    val liquidCap = applyMaterial && liquid && preferences.frostedGlass.enabled &&
         com.kingzcheung.xime.ui.theme.LiquidGlass.enabled(androidx.compose.ui.platform.LocalContext.current)
     val paintedCap = when {
         liquidCap -> Modifier.liquidGlassCap(cap, LocalKeyCornerRadius.current)

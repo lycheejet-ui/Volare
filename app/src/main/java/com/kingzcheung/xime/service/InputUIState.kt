@@ -54,8 +54,6 @@ data class InputUIState(
     val quickSendEditingItemCode: String = "",
     val toolPanelInputFocused: Boolean = false,
     val clipboardSearchVisible: Boolean = false,
-    val emojiSearchVisible: Boolean = false,
-    val emojiSearchQuery: String = "",
     val clipboardSearchFloatingHeightDp: Int = 0,
     val hasEditorSelection: Boolean = false,
     val editorSelectionStart: Int = -1,

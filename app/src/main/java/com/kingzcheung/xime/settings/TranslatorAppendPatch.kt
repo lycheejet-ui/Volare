@@ -9,6 +9,8 @@ import kotlinx.serialization.json.JsonPrimitive
  * entries stay inside their markers so disabling the dictionary removes only its translator. */
 internal object TranslatorAppendPatch {
     private const val APPEND = "engine/translators/+"
+    private const val CELL_START = "# BEGIN CYIME CELL DICTIONARIES"
+    private const val CELL_END = "# END CYIME CELL DICTIONARIES"
     private val header = Regex("""^( +)(?:"engine/translators/\+"|'engine/translators/\+'|engine/translators/\+):(?:\s|$)""")
     private val patchHeader = Regex("""^patch:\s*(?:#.*)?$""")
     private data class Entry(val line: Int, val end: Int, val indent: String, val managed: Boolean, val values: List<String>)
@@ -30,7 +32,7 @@ internal object TranslatorAppendPatch {
             var until = i + 1
             for (next in i + 1 until end) {
                 val line = lines[next]
-                if (line.trim() == CellDictionaryRime.START || line.trim() == CellDictionaryRime.END) break
+                if (line.trim() == CELL_START || line.trim() == CELL_END) break
                 if (line.isBlank() || line.trimStart().startsWith("#")) continue
                 if (!line.startsWith(indent + " ")) break
                 until = next + 1
@@ -40,8 +42,8 @@ internal object TranslatorAppendPatch {
             val list = map.entries.values.single() as? YamlList ?: error("翻译器追加项不是列表")
             val values = list.items.map { (it as? YamlScalar)?.content ?: error("翻译器名称不是文本") }
             val managed = lines.subList(patch + 1, i).lastOrNull {
-                it.trim() == CellDictionaryRime.START || it.trim() == CellDictionaryRime.END
-            }?.trim() == CellDictionaryRime.START
+                it.trim() == CELL_START || it.trim() == CELL_END
+            }?.trim() == CELL_START
             Entry(i, until, indent, managed, values)
         }
         val newline = if (source.contains("\r\n")) "\r" else ""

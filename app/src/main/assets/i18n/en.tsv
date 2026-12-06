@@ -1438,7 +1438,7 @@ M月d日 HH:mm	=
 拨打120	Call 120
 Xime(CyIME 基于它开发)	Xime (CyIME is built on it)
 关于	About
-Cyletix 开发的 Android 输入法。拼音、九键、双拼、五笔、仓颉、注音、日语、英文都能打；词库、手写、语音、拍照识字和实时字幕都在手机上运行，不联网也能全部使用。以 GNU GPLv3 开源，致谢与许可见下方。	An Android keyboard developed by Cyletix. Type pinyin, 9-key, Shuangpin, Wubi, Cangjie, Zhuyin, Japanese and English; dictionaries, handwriting, voice, photo text recognition and live captions all run on the phone and work fully offline. Open source under GNU GPLv3; credits and licenses below.
+Cyletix 开发的 Android 输入法。拼音、双拼、英文都能打；词库和联想都在手机上运行，不联网也能使用。以 GNU GPLv3 开源，致谢与许可见下方。	An Android keyboard based on CyIME. Type Pinyin, Xiaohe Shuangpin and English; dictionaries and word prediction run locally and work offline. Open source under GNU GPLv3; credits and licenses below.
 版本 {0} ({1})	Version {0} ({1})
 构建: {0}	Build: {0}
 查看最新版本	Check for the latest version

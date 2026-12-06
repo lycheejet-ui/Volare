@@ -20,7 +20,6 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.kingzcheung.xime.service.*
 import com.kingzcheung.xime.rime.PinyinEditSession
-import com.kingzcheung.xime.rime.T9InputController
 import com.kingzcheung.xime.settings.KeysConfigHelper
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.ui.keyboard.*
@@ -70,24 +69,19 @@ class PreeditLocationTest {
         doCallRealMethod().whenever(service).showInlineEditCaret(any())
         doCallRealMethod().whenever(service).keepInlineEditCaret(any())
         var edits = 0
-        val edit = PinyinEditSession(1, "t9_pinyin", snapshot.inputText, "", "", "hou'yuan", 3, true)
+        val edit = PinyinEditSession(1, "rime_ice", "houyuan", "", "", "hou'yuan", 3, true)
         val vm = spy(KeyboardViewModel(app))
         val callbacks = KeyboardCallbacks(onKeyPress = { _, _ -> },
             onCandidateSelect = { connection.commitText(snapshot.candidates[it], 1) },
             onOpenPreeditEditor = { reply -> edits++; reply(edit) })
-        val t9 = mock<T9InputController> {
-            on { leftPanelState } doReturn T9InputController.LeftPanelState.INPUT
-            on { firstOptions } doReturn listOf("gou", "hou", "g", "h").map { T9InputController.SyllableOption(it, it.length) }
-        }
-        doReturn(t9).whenever(vm).bindT9Controller(callbacks)
-        vm.dispatch(KeyboardDispatchAction.InputSessionStarted(false, "t9_pinyin"))
+        vm.dispatch(KeyboardDispatchAction.InputSessionStarted(false, "rime_ice"))
         rule.setContent {
             val prefs = rememberKeyboardInputPreferences()
             Column(Modifier.fillMaxSize()) {
                 AndroidView(factory = { editor }, modifier = Modifier.fillMaxWidth().height(48.dp))
                 Spacer(Modifier.height(52.dp))
                 CompositionLocalProvider(LocalKeyboardInputPreferences provides prefs) {
-                    KeyboardView(vm, KeyboardUiState(currentSchemaId = "t9_pinyin", keyboardHeightDp = 268),
+                    KeyboardView(vm, KeyboardUiState(currentSchemaId = "rime_ice", keyboardHeightDp = 268),
                         callbacks, Modifier.fillMaxWidth().height(268.dp).testTag("keyboard"),
                         candidateState = candidates, inputSessionManagedByHost = true)
                 }

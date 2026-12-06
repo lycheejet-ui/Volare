@@ -41,7 +41,6 @@ import com.kingzcheung.xime.service.ImeSessionController
 import com.kingzcheung.xime.service.InputCommandOwner
 import com.kingzcheung.xime.service.InputReadiness
 import com.kingzcheung.xime.service.InputUIState
-import com.kingzcheung.xime.service.JapaneseInputController
 import com.kingzcheung.xime.service.PredictionManager
 import com.kingzcheung.xime.service.RouterRimeGateway
 import com.kingzcheung.xime.service.SelectionTrigger
@@ -727,7 +726,6 @@ class PersonalInputCaptureAndCorrelationJvmTest {
                 for (task in uiEventChannel) task()
             }
             val pred: PredictionManager = mock()
-            val japanese: JapaneseInputController = mock()
             val deepSeek: DeepSeekAutoCorrectionCoordinator = mock()
             val candTransform: CandidateTransformCoordinator = mock()
             val keyboardVm: KeyboardViewModel = mock()
@@ -737,11 +735,6 @@ class PersonalInputCaptureAndCorrelationJvmTest {
             val keyboardStateFlow = MutableStateFlow<KeyboardLayoutState>(KeyboardLayoutState.Chinese)
 
             whenever(pred.lastCommittedText).thenReturn("")
-            runBlocking {
-                whenever(japanese.commit(any())).thenReturn(false)
-                whenever(japanese.handleKey(any(), any())).thenReturn(false)
-            }
-            whenever(japanese.normalizePreedit(any(), any())).thenAnswer { it.getArgument<String>(1) }
             whenever(candTransform.transformFor(any())).thenReturn(null)
             whenever(candTransform.transform(any(), any(), any(), any(), any())).thenReturn(null)
             whenever(keyboardVm.keyboardState).thenReturn(keyboardStateFlow)
@@ -767,7 +760,6 @@ class PersonalInputCaptureAndCorrelationJvmTest {
             whenever(service.supportsEnglishCandidateReplace()).thenReturn(false)
             whenever(service.currentInputConnection).thenReturn(mock<InputConnection>())
             whenever(service.currentInputEditorInfo).thenReturn(EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT })
-            whenever(service.japaneseInputController).thenReturn(japanese)
             whenever(service.t9PartialSegments).thenReturn(partialSegments)
             whenever(service.candidateTransform).thenReturn(candTransform)
             whenever(service.keyboardViewModel).thenReturn(keyboardVm)
@@ -784,7 +776,6 @@ class PersonalInputCaptureAndCorrelationJvmTest {
                 "recentClipboardItemsState" to recentClipboard,
                 "predictionManager" to pred,
                 // deepSeekCoordinator retired in AI-1
-                "japaneseInputController" to japanese,
                 "candidateTransform" to candTransform,
             ).forEach { (name, value) ->
                 XimeInputMethodService::class.java.getDeclaredField(name).apply {

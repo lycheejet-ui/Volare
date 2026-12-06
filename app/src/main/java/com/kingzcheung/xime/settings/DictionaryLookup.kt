@@ -16,14 +16,6 @@ object DictionaryLookup {
         builtInTables(rimeDir).forEach { file ->
             codes(file, target).takeIf { it.isNotEmpty() }?.let { hits += DictionaryHit("内置词库", target, it) }
         }
-        val store = CellDictionaryManager.store(context)
-        val state = store.read()
-        state.installed.forEach { entry ->
-            val file = runCatching { store.dictionaryFile(entry.id) }.getOrNull() ?: return@forEach
-            codes(file, target).takeIf { it.isNotEmpty() }?.let {
-                hits += DictionaryHit("导入的词库「${entry.name}」" + if (entry.id in state.applied) "" else "（未开启）", target, it)
-            }
-        }
         PersonalDictManager.loadCustomPhrases(context, null).filter { it.word == target }
             .takeIf { it.isNotEmpty() }?.let { phrases -> hits += DictionaryHit("我的短语", target, phrases.map { it.code }) }
         // Several built-in tables may hold the same word: one row with all its codes.

@@ -150,11 +150,7 @@ object SchemaManager {
     /** 删除 market 中指定方案的整个子目录（含压缩包），并清理本地版本记录。 */
     fun deleteSchemeArchive(context: Context, schemeId: String): Boolean {
         val dir = getMarketDir(context, schemeId)
-        val removed = if (!dir.exists()) false else dir.deleteRecursively()
-        if (removed) {
-            MarketVersionStore.removeSchemeVersion(context, schemeId)
-        }
-        return removed
+        return if (!dir.exists()) false else dir.deleteRecursively()
     }
 
     /**
@@ -696,8 +692,7 @@ object SchemaManager {
                     SchemaLanguageChoice.get(context, it.schemaId)
                 }
             }
-            // Compilation-only tables of imported English words are not input modes.
-            if (meta != null && !CellDictionaryEnglish.isDependency(meta.schemaId)) {
+            if (meta != null) {
                 schemas.add(meta)
             }
         }

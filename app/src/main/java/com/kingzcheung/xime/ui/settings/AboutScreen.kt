@@ -74,7 +74,6 @@ import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.ui.theme.MaterialLevel
 import com.kingzcheung.xime.ui.theme.VisualStyles
 import com.kingzcheung.xime.ui.theme.visualMaterial
-import com.kingzcheung.xime.model.DownloadMirrors
 import com.kingzcheung.xime.util.FileLogger
 import com.kingzcheung.xime.platform.AndroidPlatform
 

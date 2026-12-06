@@ -18,8 +18,6 @@ internal val MenuSettingsTitles: Map<ToolbarButton, String> = mapOf(
     ToolbarButton.GLASS to "玻璃效果",
     ToolbarButton.INCOGNITO to "无痕模式",
     ToolbarButton.TRADITIONAL to "繁体输出",
-    ToolbarButton.T9_FLICK to "拂动选字母",
-    ToolbarButton.FOURTEEN_SWIPE to "左右滑动选字母",
     ToolbarButton.KANA_HINTS to "假名方向提示",
     ToolbarButton.FLICK_DISC to "拂动时显示方向圆盘",
     ToolbarButton.AI_ASSISTANT to "DeepSeek AI 助手",

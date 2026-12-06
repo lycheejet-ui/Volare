@@ -42,12 +42,11 @@ class ClipboardLongPressTest {
             LocalKeyboardInputPreferences provides KeyboardInputPreferences()) {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 Box(Modifier.requiredSize(width.dp, height.dp)) {
-                    ClipboardBoardView(records.value, emptyList(), false, false, pins.value, false, null,
-                        onBack = {}, onQuickSend = {}, onSelectText = {}, onSelectImage = {},
+                    ClipboardBoardView(records.value, pins.value,
+                        onBack = {}, onQuickSend = {}, onSelectText = {},
                         onSplit = { _, _ -> }, onAddQuick = {}, onPinsChange = { pins.value = it },
                         // The database delete lands later, as on the device.
                         onRemove = {},
-                        onPhotoAccess = {}, onPick = {}, onSystemPaste = {}, onShare = { _, _ -> },
                         onPullRemote = null)
                 }
             }

@@ -15,7 +15,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.kingzcheung.xime.rime.T9InputController
 import com.kingzcheung.xime.service.CandidateState
 import com.kingzcheung.xime.settings.KeysConfigHelper
 import com.kingzcheung.xime.ui.keyboard.AppFonts
@@ -60,7 +59,6 @@ class ExpandedAssociationRowTest {
         val committed = mutableListOf<Int>()
         val callbacks = KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {},
             onAssociationSelect = { committed += it })
-        doReturn(mock<T9InputController>()).whenever(viewModel).bindT9Controller(callbacks)
         rule.setContent {
             KeyboardView(viewModel, KeyboardUiState(currentSchemaId = "rime_ice", isDarkTheme = true), callbacks,
                 modifier = Modifier.width(411.dp).height(280.dp).testTag("keyboard"),

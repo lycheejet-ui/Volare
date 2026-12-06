@@ -28,7 +28,6 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.kingzcheung.xime.rime.T9InputController
 import com.kingzcheung.xime.settings.ColemakLayout
 import com.kingzcheung.xime.settings.Cyletix10Layout
 import com.kingzcheung.xime.settings.InputLanguage
@@ -189,83 +188,5 @@ class CornerLongPressTimingTest {
                 node.config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text }
                     ?.takeIf { it.isNotEmpty() && !it.equals(key, ignoreCase = true) }?.let { it to node.boundsInRoot.center.y }
             }.firstOrNull { (_, y) -> y > center }?.first
-    }
-
-    // ─── 九键 ───────────────────────────────────────────────
-
-    private val committed = mutableListOf<String>()
-    private var ninePrefs by mutableStateOf(KeyboardInputPreferences())
-    private var nineShown = false
-
-    /** 一个测试里只能 setContent 一次：之后换设置只改 [ninePrefs]。 */
-    private fun showNine(prefs: KeyboardInputPreferences) {
-        if (nineShown) {
-            rule.runOnIdle { ninePrefs = prefs }
-            rule.waitForIdle()
-            return
-        }
-        nineShown = true
-        ninePrefs = prefs
-        app()
-        val controller = mock<T9InputController> {
-            on { leftPanelState } doReturn T9InputController.LeftPanelState.IDLE
-        }
-        val callbacks = KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {},
-            onCommitText = { committed += it }, inputAdmissionTicket = { 1L })
-        rule.setContent {
-            CompositionLocalProvider(LocalKeyboardInputPreferences provides ninePrefs) {
-                Column(Modifier.width(380.dp)) {
-                    T9KeyboardLayout({ committed += it }, callbacks, KeyboardUiState(currentSchemaId = "t9_pinyin"),
-                        controller, Color.DarkGray, Color.White, Color.Gray, modifier = Modifier.height(250.dp))
-                }
-            }
-        }
-        rule.waitForIdle()
-    }
-
-    private fun checkNine(prefs: KeyboardInputPreferences) {
-        showNine(prefs)
-        for ((digit, letters) in listOf("1" to "分词", "2" to "ABC", "5" to "JKL", "7" to "PQRS", "9" to "WXYZ")) {
-            val key = rule.onAllNodesWithText(letters, ignoreCase = true, useUnmergedTree = true).onFirst()
-            holdAndCheck("九键 $digit $prefs", key, digit, prefs.showPressBubble) { committed.toList() }
-        }
-    }
-
-    @Test fun nineKeyShowsTheKeyBubbleOnPressWithFlickAndDisc() {
-        // 以前开着方向盘的九键把按键浮标整个屏蔽了；现在按下就出，到点换数字，方向盘不出。
-        checkNine(KeyboardInputPreferences(symbolInputMode = SymbolInputMode.LONG_PRESS,
-            symbolLongPressSeconds = delaySeconds, t9FlickLetters = true, flickDirectionDisc = true, showPressBubble = true))
-    }
-
-    @Test fun withCornerSwipeOnTheDiscReplacesTheKeyBubbleInsteadOfStackingOnIt() {
-        // 角标滑动开着时按住 180 毫秒仍会出方向盘：方向盘出来时按键浮标收掉，同一时间只有一个。
-        showNine(KeyboardInputPreferences(symbolInputMode = SymbolInputMode.SWIPE_UP,
-            t9FlickLetters = true, flickDirectionDisc = true, showPressBubble = true))
-        val key = rule.onAllNodesWithText("JKL", ignoreCase = true, useUnmergedTree = true).onFirst()
-        rule.mainClock.autoAdvance = false
-        key.performTouchInput { down(center) }
-        rule.mainClock.advanceTimeBy(48)
-        popup().assertExists("按下应立即显示按键浮标")
-        disc().assertDoesNotExist()
-        rule.mainClock.advanceTimeBy(212)
-        disc().assertExists("按住一会儿出方向盘")
-        popup().assertDoesNotExist()
-        key.performTouchInput { up() }
-        rule.mainClock.advanceTimeBy(100)
-        rule.mainClock.autoAdvance = true
-        rule.waitForIdle()
-        disc().assertDoesNotExist()
-        popup().assertDoesNotExist()
-    }
-
-    @Test fun nineKeyDigitsCommitAtTheConfiguredDelayWithFlickLetters() {
-        // 「长按输入」会顺带开九键拂动：拂动时数字以前是长按弹出、松手才输入，现在和别的布局一样到点输入。
-        checkNine(KeyboardInputPreferences(symbolInputMode = SymbolInputMode.LONG_PRESS,
-            symbolLongPressSeconds = delaySeconds, t9FlickLetters = true))
-    }
-
-    @Test fun nineKeyDigitsCommitAtTheConfiguredDelayWithoutFlickLetters() {
-        checkNine(KeyboardInputPreferences(symbolInputMode = SymbolInputMode.LONG_PRESS,
-            symbolLongPressSeconds = delaySeconds, t9FlickLetters = false))
     }
 }

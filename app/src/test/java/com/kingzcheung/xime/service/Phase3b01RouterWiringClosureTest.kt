@@ -235,7 +235,6 @@ class Phase3b01RouterWiringClosureTest {
     private lateinit var candidateState: androidx.compose.runtime.MutableState<CandidateState>
     private lateinit var fakeGateway: FakeRouterRimeGateway
     private lateinit var predictionManager: PredictionManager
-    private lateinit var japaneseInputController: JapaneseInputController
     private lateinit var keyboardViewModel: KeyboardViewModel
     private lateinit var candidateTransform: CandidateTransformCoordinator
     private lateinit var sessionController: ImeSessionController
@@ -243,6 +242,7 @@ class Phase3b01RouterWiringClosureTest {
     private lateinit var router: ImeKeyRouter
 
     private val committedTexts = mutableListOf<String>()
+    private val keyboardStateFlow = MutableStateFlow<KeyboardLayoutState>(KeyboardLayoutState.Chinese)
     private var nextCommitResult: TextCommitResult = TextCommitResult.ACCEPTED_HOST
 
     @Before
@@ -266,7 +266,6 @@ class Phase3b01RouterWiringClosureTest {
         fakeGateway = FakeRouterRimeGateway()
 
         predictionManager = mock()
-        japaneseInputController = mock()
         keyboardViewModel = mock()
         candidateTransform = mock()
         service = mock()
@@ -274,7 +273,6 @@ class Phase3b01RouterWiringClosureTest {
         val editorPolicy = EditorSessionInputPolicy()
         val partialSegments = mutableListOf<T9PartialSegment>()
         val recentClipboard = mutableStateOf<List<ClipboardItem>>(emptyList())
-        val keyboardStateFlow = MutableStateFlow<KeyboardLayoutState>(KeyboardLayoutState.Chinese)
         val appContext = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
 
         whenever(service.inputReadiness).thenReturn(readiness)
@@ -288,7 +286,6 @@ class Phase3b01RouterWiringClosureTest {
         whenever(service.recentClipboardItemsState).thenReturn(recentClipboard)
         whenever(service.keyboardViewModel).thenReturn(keyboardViewModel)
         whenever(service.predictionManager).thenReturn(predictionManager)
-        whenever(service.japaneseInputController).thenReturn(japaneseInputController)
         whenever(service.candidateTransform).thenReturn(candidateTransform)
         whenever(service.keyboardCallbacks).thenReturn(null)
         whenever(service.currentInputConnection).thenReturn(null)
@@ -306,11 +303,6 @@ class Phase3b01RouterWiringClosureTest {
         whenever(service.supportsEnglishCandidateReplace()).thenReturn(false)
         whenever(keyboardViewModel.keyboardState).thenReturn(keyboardStateFlow)
         whenever(predictionManager.lastCommittedText).thenReturn("")
-        runBlocking {
-            whenever(japaneseInputController.commit(any())).thenReturn(false)
-            whenever(japaneseInputController.handleKey(any(), any())).thenReturn(false)
-        }
-        whenever(japaneseInputController.normalizePreedit(any(), any())).thenAnswer { it.getArgument<String>(1) }
         whenever(candidateTransform.transformFor(any())).thenReturn(null)
         whenever(candidateTransform.transform(any(), any(), any(), any(), any())).thenReturn(null)
 
@@ -326,7 +318,6 @@ class Phase3b01RouterWiringClosureTest {
             "recentClipboardItemsState" to recentClipboard,
             "predictionManager" to predictionManager,
             // deepSeekCoordinator retired in AI-1
-            "japaneseInputController" to japaneseInputController,
             "candidateTransform" to candidateTransform,
         ).forEach { (name, value) ->
             XimeInputMethodService::class.java.getDeclaredField(name).apply {
@@ -824,14 +815,12 @@ class Phase3b01RouterWiringClosureTest {
         candidateState.value = s1
         val hookStarted = CompletableDeferred<Unit>()
         val releaseHook = CompletableDeferred<Unit>()
-        runBlocking {
-            whenever(japaneseInputController.handleKey(any(), any())).thenAnswer {
-                runBlocking {
-                    hookStarted.complete(Unit)
-                    releaseHook.await()
-                }
-                false
+        whenever(keyboardViewModel.keyboardState).thenAnswer {
+            runBlocking {
+                hookStarted.complete(Unit)
+                releaseHook.await()
             }
+            keyboardStateFlow
         }
 
         router.handleKeyPress("space", isShifted = false)
@@ -846,7 +835,7 @@ class Phase3b01RouterWiringClosureTest {
 
         assertTrue(committedTexts.isEmpty())
         assertTrue(fakeGateway.selectMatchingCalls.isEmpty())
-        runBlocking { whenever(japaneseInputController.handleKey(any(), any())).thenReturn(false) }
+        whenever(keyboardViewModel.keyboardState).thenReturn(keyboardStateFlow)
 
         // 1b. Fresh Space dispatch via handleKeyPress commits live primary candidate
         router.handleKeyPress("space", isShifted = false)

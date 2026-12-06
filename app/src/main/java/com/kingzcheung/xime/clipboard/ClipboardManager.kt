@@ -163,7 +163,6 @@ class ClipboardManager private constructor(private val context: Context) {
     private val privateClips = PrivateClipMemory()
     /** Clips first read as passwords kept hidden; read again from an ordinary field they stay hidden. */
     private val secretClips = PrivateClipMemory()
-    val images = ClipboardImages.getInstance(context)
 
     private val clipboardListener = AndroidClipboardManager.OnPrimaryClipChangedListener {
         readClipboard()
@@ -226,7 +225,6 @@ class ClipboardManager private constructor(private val context: Context) {
                 val privateNow = privacy == ClipPrivacy.PRIVATE
                 // 手动无痕挡下的一次新复制（不是密码、不是本来就私密的那条）：第一次提示为什么没记进来。
                 val incognitoCopy = manualIncognito && !sensitive && clipKey !in privateClips &&
-                    clipData.description.label != INTERNAL_IMAGE_CLIP_LABEL &&
                     clipData.description.label != TransientOtpStore.OTP_CLIP_LABEL &&
                     clipData.description.label != RECEIVED_CLIP_LABEL
                 // A clip copied in a password field (or incognito) stays private: re-reading it within
@@ -236,30 +234,6 @@ class ClipboardManager private constructor(private val context: Context) {
                 if (incognitoCopy) noticeIncognitoCopy()
                 val private = privateNow || clipKey in privateClips
                 val secret = !private && clipKey in secretClips
-                val imageMime = (0 until clipData.description.mimeTypeCount).map { clipData.description.getMimeType(it) }
-                    .firstOrNull { it.startsWith("image/") }
-                val imageSources = copiedImageSources((0 until clipData.itemCount).mapNotNull { index ->
-                    val entry = clipData.getItemAt(index)
-                    (entry.uri ?: entry.intent?.data)?.takeIf { it.scheme == "content" }?.let { uri ->
-                        CopiedImageSource(uri.toString(), runCatching { context.contentResolver.getType(uri) }.getOrNull())
-                    }
-                }, imageMime)
-                val imageSource = imageSources.firstOrNull()
-                if (imageSource != null) {
-                    lastReadClipTimestamp = clipData.description.timestamp
-                    // 图片粘贴失败时写入系统剪贴板是兼容回退，不是用户新复制。
-                    // Pictures copied as passwords are never kept, switch or not.
-                    if (private || secret || clipData.description.label == INTERNAL_IMAGE_CLIP_LABEL) {
-                        images.dismissPreview()
-                        return
-                    }
-                    fun mimeOf(source: CopiedImageSource) = source.resolvedMime?.takeIf { it.startsWith("image/") } ?: imageMime ?: "image/png"
-                    // 一次复制了几张图（相册多选）：每张都记进图片历史，只给第一张弹提示（#174）。
-                    images.capture(Uri.parse(imageSource.uri), clipData.description.timestamp, mimeOf(imageSource),
-                        more = imageSources.drop(1).map { Uri.parse(it.uri) to mimeOf(it) })
-                    return
-                }
-                images.dismissPreview()
                 val text = clipText((0 until clipData.itemCount).map { index ->
                     val entry = clipData.getItemAt(index)
                     ClipPart(entry.text, entry.uri?.toString(), entry.intent?.toUri(0)) { entry.coerceToText(context) }
@@ -947,10 +921,6 @@ class ClipboardManager private constructor(private val context: Context) {
         // 键盘没在监听（不是当前输入法）时也要按时清掉。
         val timestamp = runCatching { androidClipboardManager.primaryClipDescription?.timestamp }.getOrNull() ?: return
         Handler(Looper.getMainLooper()).postDelayed({ expireSmsCode(timestamp) }, ttlMs)
-    }
-
-    fun copyImageUriToSystemClipboard(image: ClipboardImage) {
-        androidClipboardManager.setPrimaryClip(ClipData(INTERNAL_IMAGE_CLIP_LABEL, arrayOf(image.mimeType), ClipData.Item(Uri.parse(image.uri))))
     }
 
     fun getCurrentClipboardText(): String? {

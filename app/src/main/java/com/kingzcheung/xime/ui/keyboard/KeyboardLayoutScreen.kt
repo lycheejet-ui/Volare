@@ -15,7 +15,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kingzcheung.xime.keyboard.GestureAction
 import com.kingzcheung.xime.keyboard.OverlayRoute
-import com.kingzcheung.xime.rime.T9InputController
 import com.kingzcheung.xime.service.CandidateState
 import com.kingzcheung.xime.settings.KeysConfigHelper
 import com.kingzcheung.xime.ui.theme.KeyboardThemes
@@ -32,7 +31,6 @@ fun KeyboardLayoutScreen(
     callbacks: KeyboardCallbacks,
     onKeyPress: (String) -> Unit,
     modifier: Modifier = Modifier,
-    t9Controller: T9InputController? = null,
     candidateState: State<CandidateState> = remember { mutableStateOf(CandidateState()) },
 ) {
     var lastLoggedKb by remember { mutableStateOf<KeyboardLayoutState?>(null) }
@@ -114,40 +112,15 @@ fun KeyboardLayoutScreen(
         key(uiState.swipeCancelEpoch) {
             when (keyboardState) {
             is KeyboardLayoutState.Chinese -> {
-                if (uiState.inputProfile.layout.kind == com.kingzcheung.xime.settings.LayoutKind.KANA_KEYPAD) {
-                    JapaneseKanaKeyboardLayout(
-                        hasKanaInput = hasKanaInput,
-                        onKanaAction = { callbacks.onJapaneseKanaAction?.invoke(it) },
-                        onKeyPress = onKeyPress,
-                        keyBackgroundColor = keyBgColor,
-                        keyTextColor = keyTextColor,
-                        specialKeyBackgroundColor = specialKeyBgColor,
-                        specialKeyTextColor = specialKeyTextColor,
-                        keyboardBackgroundColor = keyboardBgColor,
-                        onKeyPressDown = callbacks.onKeyPressDown,
-                        shadowEnabled = kbShadow.enabled,
-                        shadowElevation = kbShadow.elevation.dp,
-                        shadowShapeRadius = kbShadow.shapeRadius.dp,
-                        keyCornerRadius = kbKey.cornerRadius.dp,
-                        keySpacingX = kbKey.spacingFor("japanese_kana").first?.dp,
-                        keySpacingY = kbKey.spacingFor("japanese_kana").second?.dp,
-                        isFloatingMode = uiState.isFloatingMode,
-                        modifier = modifier,
-                        enterKeyText = uiState.enterKeyText,
-                        onGestureAction = onGestureAction,
-                        accentColor = accentColor,
-                    )
-                } else {
-                    KeyboardLayout(
-                        onKeyPress = onKeyPress,
-                        viewModel = viewModel,
-                        callbacks = callbacks,
-                        uiState = uiState,
-                        isAsciiMode = false,
-                        modifier = modifier,
-                        candidateState = candidateState,
-                    )
-                }
+                KeyboardLayout(
+                    onKeyPress = onKeyPress,
+                    viewModel = viewModel,
+                    callbacks = callbacks,
+                    uiState = uiState,
+                    isAsciiMode = false,
+                    modifier = modifier,
+                    candidateState = candidateState,
+                )
             }
 
             is KeyboardLayoutState.English -> {
@@ -210,63 +183,10 @@ fun KeyboardLayoutScreen(
                 )
             }
 
-            is KeyboardLayoutState.Stroke -> {
-                StrokeKeyboardLayout(
-                    onKeyPress = onKeyPress,
-                    keyBackgroundColor = keyBgColor,
-                    keyTextColor = keyTextColor,
-                    specialKeyBackgroundColor = specialKeyBgColor,
-                    bubbleBackgroundColor = themeSpecialKeyColor,
-                    keyboardBackgroundColor = keyboardBgColor,
-                    shadowEnabled = kbShadow.enabled,
-                    shadowElevation = kbShadow.elevation.dp,
-                    shadowShapeRadius = kbShadow.shapeRadius.dp,
-                    keyCornerRadius = kbKey.cornerRadius.dp,
-                    keySpacingX = kbKey.spacingFor("stroke").first?.dp,
-                    keySpacingY = kbKey.spacingFor("stroke").second?.dp,
-                    modifier = modifier,
-                    onKeyPressDown = callbacks.onKeyPressDown,
-                    isFloatingMode = uiState.isFloatingMode,
-                    specialKeyTextColor = specialKeyTextColor,
-                    onGestureAction = onGestureAction,
-                    candidateState = candidateState,
-                    callbacks = callbacks,
-                    inputProfile = uiState.inputProfile,
-                    enterKeyText = uiState.enterKeyText,
-                )
-            }
-
-            is KeyboardLayoutState.T9Pinyin -> {
-                if (t9Controller != null) {
-                    T9KeyboardLayout(
-                        onKeyPress = onKeyPress,
-                        callbacks = callbacks,
-                        uiState = uiState,
-                        t9Controller = t9Controller,
-                        candidateState = candidateState,
-                        keyBackgroundColor = keyBgColor,
-                        keyTextColor = keyTextColor,
-                        specialKeyBackgroundColor = specialKeyBgColor,
-                        bubbleBackgroundColor = themeSpecialKeyColor,
-                        accentColor = accentColor,
-                        keyboardBackgroundColor = keyboardBgColor,
-                        shadowEnabled = kbShadow.enabled,
-                        shadowElevation = kbShadow.elevation.dp,
-                        shadowShapeRadius = kbShadow.shapeRadius.dp,
-                        keyCornerRadius = kbKey.cornerRadius.dp,
-                        keySpacingX = kbKey.spacingFor("t9").first?.dp,
-                        keySpacingY = kbKey.spacingFor("t9").second?.dp,
-                        modifier = modifier,
-                        onKeyPressDown = callbacks.onKeyPressDown,
-                        isFloatingMode = uiState.isFloatingMode,
-                        specialKeyTextColor = specialKeyTextColor,
-                        onGestureAction = onGestureAction,
-                    )
-                }
-            }
-
+            is KeyboardLayoutState.Stroke,
+            is KeyboardLayoutState.T9Pinyin,
             is KeyboardLayoutState.Symbol -> {
-                // 符号键盘已改为路由，此处不应到达
+                // 已精简为纯 26 键布局，此处不应到达
             }
         }
         }

@@ -5,7 +5,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalView
 import com.kingzcheung.xime.keyboard.OverlayRoute
-import com.kingzcheung.xime.rime.T9InputController
 import com.kingzcheung.xime.rime.RimeProcessResult
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.settings.KeyboardHeightProfiles
@@ -126,34 +125,15 @@ internal fun rememberImeKeyboardCallbacks(
                     val semicolonCode = key == ";" && service.keyRouter.semicolonIsCode()
                     // 第三方方案字母表里的符号（声笔的 ; ' , . /）是编码键：交给按键队列送进 Rime（#87）。
                     val schemeCode = if (numberPanel) null else service.keyRouter.schemeCodeKey(key)
-                    // 日语 26 键的长音键（键面 ー）送 -：和字母一样进罗马字转换（ko-hi- → コーヒー），不当标点直接上屏。
-                    val choonpu = !numberPanel && japaneseChoonpuIsCode(key, service.uiState.value.isAsciiMode,
-                        service.uiState.value.inputProfile)
-                    // 注音键盘的轻声 ˙ 是修饰符号，不能按标点上屏（见 zhuyinKeyIsCode）。
-                    val zhuyinKey = !numberPanel && zhuyinKeyIsCode(key, service.uiState.value.isAsciiMode,
-                        service.uiState.value.inputProfile)
                     if (schemeCode != null) {
                         service.keyRouter.handleKeyPress(schemeCode, false)
-                    } else if (choonpu || zhuyinKey) {
-                        service.keyRouter.handleKeyPress(key, false)
                     } else if (!numberPanel && !separator && !semicolonCode && isLiteralPunctuation(key)) {
                         service.textCommit.commitLiteralText(key)
                     } else {
-                        val mergedKey = com.kingzcheung.xime.rime.MergedLetterInput.isGroup(key,
-                            !service.uiState.value.isAsciiMode &&
-                            service.uiState.value.inputProfile.layout == com.kingzcheung.xime.settings.InputLayout.MERGED14)
-                        service.keyRouter.handleKeyPress(if (mergedKey) key.take(1) else key, isShifted,
-                            mergedKey = mergedKey)
+                        val mergedKey = false
+                        service.keyRouter.handleKeyPress(key, isShifted, mergedKey = mergedKey)
                     }
                 }
-            },
-            onJapaneseKanaAction = kana@{ action ->
-                if (service.inputReadiness.ticket() == null) return@kana
-                val input = (action as? com.kingzcheung.xime.ui.keyboard.JapaneseKanaAction.Input)?.romaji
-                if (input in listOf(",", ".", "?", "!", "/", "(", ")")) {
-                    val punctuation = when (input) { "," -> "、"; "." -> "。"; "/" -> "・"; else -> input!! }
-                    service.textCommit.commitLiteralText(punctuation)
-                } else service.schemaController.handleJapaneseKanaAction(action)
             },
             onKeyPressDown = { key ->
                 com.kingzcheung.xime.stats.TypingStats.onKeyDown(key)
@@ -194,7 +174,6 @@ internal fun rememberImeKeyboardCallbacks(
             onToggleDarkMode = { service.toggleDarkMode() },
             onClipboard = {},
             onDismissClipboardPreview = {
-                service.candidateState.value.clipboardImage?.let { service.clipboardManager.images.dismissPreview(it.uri) }
                 if (service.candidateState.value.isShowingRecentClipboard) {
                     // 关掉过的短信验证码不再在下次弹出键盘时出现；系统剪贴板里照旧留到 10 分钟。
                     if (service.candidateState.value.smsVerificationCode != null) service.clipboardManager.dismissVerificationCode()
@@ -202,70 +181,11 @@ internal fun rememberImeKeyboardCallbacks(
                         candidates = emptyList(),
                         candidateComments = emptyList(),
                         isShowingRecentClipboard = false,
-                        clipboardImage = null,
                     )
                 }
             },
             onClipboardSelect = { text -> service.textCommit.selectClipboardItem(text) },
             onClipboardRecordCommitted = { service.feedbackManager.playClipboardCommitSound() },
-            onClipboardImageSelect = { image ->
-                service.serviceScope.launch {
-                    try {
-                        when (service.textCommit.pasteClipboardImage(image)) {
-                            false -> service.keyboardViewModel.showOverlay(OverlayRoute.Clipboard(2))
-                            null -> android.widget.Toast.makeText(service, "请先选中支持图片的输入框", android.widget.Toast.LENGTH_SHORT).show()
-                            true -> service.clipboardManager.images.clearPasteFailure()
-                        }
-                    } catch (e: SecurityException) {
-                        android.util.Log.w("ImeKeyboardCallbacks", "Clipboard image access revoked (${e.javaClass.simpleName})")
-                        android.widget.Toast.makeText(service, "图片访问权限已失效，请重新获取", android.widget.Toast.LENGTH_SHORT).show()
-                    } catch (e: java.io.FileNotFoundException) {
-                        android.util.Log.w("ImeKeyboardCallbacks", "Clipboard image missing (${e.javaClass.simpleName})")
-                        android.widget.Toast.makeText(service, "无法读取图片，图片不存在或已移除", android.widget.Toast.LENGTH_SHORT).show()
-                    } catch (e: java.io.IOException) {
-                        android.util.Log.w("ImeKeyboardCallbacks", "Clipboard image I/O error (${e.javaClass.simpleName})")
-                        android.widget.Toast.makeText(service, "图片无法读取，请重新选择（最大 32 MiB）", android.widget.Toast.LENGTH_SHORT).show()
-                    } catch (e: IllegalArgumentException) {
-                        android.util.Log.w("ImeKeyboardCallbacks", "Clipboard image invalid (${e.javaClass.simpleName})")
-                        android.widget.Toast.makeText(service, "图片无法读取，请重新选择（最大 32 MiB）", android.widget.Toast.LENGTH_SHORT).show()
-                    } catch (e: IllegalStateException) {
-                        android.util.Log.w("ImeKeyboardCallbacks", "Clipboard image state error (${e.javaClass.simpleName})")
-                        android.widget.Toast.makeText(service, "图片已不可用，请重新选择", android.widget.Toast.LENGTH_SHORT).show()
-                    }
-                }
-            },
-            onExpandClipboardImages = {
-                service.uiState.value = service.uiState.value.copy(clipboardImagesExpanded = true)
-                service.keyboardViewModel.showOverlay(OverlayRoute.Clipboard(2))
-            },
-            onCollapseClipboardImages = {
-                service.uiState.value = service.uiState.value.copy(clipboardImagesExpanded = false)
-            },
-            onClipboardImageSystemPaste = {
-                val failure = service.clipboardManager.images.pasteFailure.value
-                if (failure?.packageName == service.currentInputEditorInfo?.packageName) {
-                    service.dismissPredictionsForPaste()
-                    val pasted = runCatching { service.currentInputConnection?.performContextMenuAction(android.R.id.paste) == true }.getOrDefault(false)
-                    if (pasted) service.clipboardManager.images.clearPasteFailure()
-                    if (!pasted) android.widget.Toast.makeText(service, "此输入框不支持系统图片粘贴，请使用分享图片", android.widget.Toast.LENGTH_SHORT).show()
-                }
-            },
-            onClipboardImageShare = { image, targetPackage ->
-                val uri = android.net.Uri.parse(image.uri)
-                val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                    type = image.mimeType
-                    putExtra(android.content.Intent.EXTRA_STREAM, uri)
-                    clipData = android.content.ClipData.newUri(service.contentResolver, "图片", uri)
-                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                if (!targetPackage.isNullOrBlank()) {
-                    val targeted = android.content.Intent(send).setPackage(targetPackage)
-                    if (targeted.resolveActivity(service.packageManager) != null) send.setPackage(targetPackage)
-                }
-                runCatching {
-                    service.startActivity(android.content.Intent.createChooser(send, "分享图片").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-                }.onFailure { android.widget.Toast.makeText(service, "没有可接收图片的应用", android.widget.Toast.LENGTH_SHORT).show() }
-            },
             // 角标、长按、空格两侧标点键和符号面板上屏的符号：第三方方案把它当编码键时同样先交给 Rime（#87）。
             // 雾凇 26 键打着 Unicode 码（U26）时角标、长按的数字也接进编码（U2603 → ☃）。
             onCommitText = { text ->
@@ -285,7 +205,6 @@ internal fun rememberImeKeyboardCallbacks(
                     else service.textCommit.commitLiteralText(text, preserveWidth = true)
                 }
             },
-            onDeleteKaomoji = service::deleteKaomojiBeforeCursor,
             onDeleteText = { count -> service.textCommit.deleteClipboardChars(count) },
             onKeyboardResize = resize@{
                 service.keyboardViewModel.closeOverlay()
@@ -390,8 +309,6 @@ internal fun rememberImeKeyboardCallbacks(
             onReselectSentenceWord = { words, target -> service.keyRouter.reselectSentenceWord(words, target) },
             onReselectSentenceRange = { sentence, start, end -> service.keyRouter.reselectSentenceRange(sentence, start, end) },
             onRequestExpandedCandidates = {
-                // Expanded candidates have global indices; leave the collapsed page's focus behind.
-                service.candidateState.value = service.candidateState.value.copy(candidateFocus = null)
                 service.refreshExpandedCandidates()
             },
             onExtendCandidateStrip = { service.extendCandidateStrip() },
@@ -429,16 +346,6 @@ internal fun rememberImeKeyboardCallbacks(
             onClipboardSearchClose = { service.closeClipboardSearch(openBoard = true) },
             onClipboardSearchSubmit = { service.submitClipboardSearch() },
             onClipboardSearchSelect = { text -> service.selectClipboardSearchResult(text) },
-            onEmojiSearchOpen = { service.openEmojiSearch() },
-            onEmojiSearchClose = { service.closeEmojiSearch(openBoard = true) },
-            onEmojiSearchQueryChange = { q -> service.updateEmojiSearchQuery(q) },
-            onEmojiSearchSelect = { emoji -> service.selectEmojiSearchResult(emoji) },
-            onClipboardSearchImageSelect = { image ->
-                service.feedbackManager.playClipboardCommitSound()
-                // Leave search first: an image never goes into the search field.
-                service.closeClipboardSearch(openBoard = false)
-                service.keyboardCallbacks?.onClipboardImageSelect?.invoke(image)
-            },
             onToolPanelFocusChange = { focused ->
                 val ui = service.uiState.value
                 service.uiState.value = ui.copy(toolPanelInputFocused = ui.toolPanelFocusAfter(focused))
@@ -452,129 +359,16 @@ internal fun rememberImeKeyboardCallbacks(
                 }
             },
             onDismissDeploying = { service.hideKeyboard() },
-            onFloatingModeChange = { enabled -> service.schemaController.toggleFloatingMode(enabled, floatingMinY, persist = !service.uiState.value.showKeyboardResize) },
-            onFloatingKeyboardDrag = { dx, dy ->
-                val s = service.uiState.value
-                val density = service.resources.displayMetrics.density
-                val screenW = (service.keyboardContainer.width / density).roundToInt().takeIf { it > 0 }
-                    ?: service.resources.configuration.screenWidthDp
-                val screenH = (service.keyboardContainer.height / density).roundToInt().takeIf { it > 0 }
-                    ?: effectiveScreenH
-                val cardWidth = service.currentFloatingCardWidthDp.takeIf { it > 0 }
-                    ?: s.floatingWidthDp.takeIf { it > 0 } ?: screenW
-                val halfMargin = ((screenW - cardWidth) / 2f).roundToInt().coerceAtLeast(0)
-                val actualCardH = if (service.currentFloatingCardHeightDp > 0) service.currentFloatingCardHeightDp else service.currentEffectiveKeyboardHeight
-                // 转着的卡片与界面用同一套旋转限位：顶部条和拖动按钮在屏内，底角可以略出屏。
-                val rotated = com.kingzcheung.xime.ui.keyboard.floatingRotatedOffsetBounds(screenW.toFloat(), screenH.toFloat(),
-                    cardWidth.toFloat(), actualCardH.toFloat(), s.floatingRotation, floatingMinY.toFloat())
-                    .takeIf { com.kingzcheung.xime.ui.keyboard.isFloatingRotated(s.floatingRotation) && it.feasible }
-                val maxOffsetY = (screenH - actualCardH).coerceAtLeast(floatingMinY)
-                val newX = if (rotated != null) rotated.clampX(s.floatingOffsetX + dx).roundToInt()
-                    else floatingDragX.move(s.floatingOffsetX.coerceIn(-halfMargin, halfMargin), dx, -halfMargin, halfMargin)
-                val newY = if (rotated != null) rotated.clampY(s.floatingOffsetY + dy).roundToInt()
-                    else floatingDragY.move(s.floatingOffsetY.coerceIn(floatingMinY, maxOffsetY), dy, floatingMinY, maxOffsetY)
-                service.uiState.value = s.copy(
-                    floatingOffsetX = newX,
-                    floatingOffsetY = newY,
-                )
-            },
-            onFloatingKeyboardRotate = { degrees ->
-                val s = service.uiState.value
-                val angle = degrees.coerceIn(-90f, 90f)
-                service.uiState.value = s.copy(floatingRotation = angle)
-                // 只在调节界面点确认时调用，直接保存。
-                val isLandscape = service.resources.configuration.screenWidthDp > service.resources.configuration.screenHeightDp
-                SettingsPreferences.setFloatingRotation(service, angle, isLandscape)
-                // 卡片矩形可能没变，触摸区却要按新角度重算。
-                service.keyboardContainer.requestLayout()
-            },
-            onFloatingKeyboardResize = { widthDp, heightDp, offsetXDp, bottomOffsetDp ->
-                // 拖亮着的角标松手：和调节界面确认悬浮尺寸同样保存（高度按悬浮高度范围存，宽度和位置按横竖屏存）。
-                // 分体两半贴边占满宽度，不覆盖非分体时的宽度和水平位置。
-                val s = service.uiState.value
-                val isLandscape = service.resources.configuration.screenWidthDp > service.resources.configuration.screenHeightDp
-                val split = service.splitKeyboardActive(s)
-                val savedHeight = KeyboardHeightProfiles.save(service, true, isLandscape, heightDp, effectiveScreenH)
-                val width = if (split) s.floatingWidthDp else widthDp
-                val offsetX = if (split) s.floatingOffsetX else offsetXDp
-                if (!split) {
-                    SettingsPreferences.setFloatingWidthDp(service, width, isLandscape)
-                    SettingsPreferences.setFloatingOffsetX(service, offsetX, isLandscape)
-                }
-                SettingsPreferences.setFloatingOffsetY(service, bottomOffsetDp, isLandscape)
-                service.uiState.value = service.uiState.value.copy(
-                    keyboardHeightDp = savedHeight,
-                    floatingWidthDp = width,
-                    floatingOffsetX = offsetX,
-                    floatingOffsetY = bottomOffsetDp,
-                )
-                service.refreshKeyboardGeometry()
-            },
-            onFloatingKeyboardDragEnd = {
-                floatingDragX.reset()
-                floatingDragY.reset()
-                val s = service.uiState.value
-                val isLandscape = service.resources.configuration.screenWidthDp > service.resources.configuration.screenHeightDp
-                if (!s.showKeyboardResize) {
-                    SettingsPreferences.setFloatingOffsetX(service, s.floatingOffsetX, isLandscape)
-                    SettingsPreferences.setFloatingOffsetY(service, s.floatingOffsetY, isLandscape)
-                }
-            },
-            onT9ReplaceFullPinyin = { pinyin ->
-                service.inputCommands.submit(kind = "t9_replace") {
-                    val composition = when {
-                        pinyin == T9InputController.CLEAR_COMPOSITION_ONLY ->
-                            service.rimeEngine.clearAndReadQueuedComposition(t9 = false)
-                        pinyin == T9InputController.CLEAR_ALL -> {
-                            service.t9PartialSegments.clear()
-                            service.rimeEngine.clearAndReadQueuedComposition(t9 = true)
-                        }
-                        pinyin.isEmpty() ->
-                            service.rimeEngine.clearAndReadQueuedComposition(t9 = false)
-                        else ->
-                            service.rimeEngine.setInputAndGetComposition(pinyin)
-                    } ?: return@submit
-                    withContext(Dispatchers.Main) {
-                        if (!service.rimeEngine.isCandidateRevisionCurrent(composition.engineRevision)) return@withContext
-                        service.sessionController.applyComposition(composition)
-                    }
-                }
-            },
-            onT9RightCommitUndone = { count ->
-                // 右侧候选的 partial commit 只存在于输入法状态的 t9PartialSegments：
-                // 候选栏模式只在候选栏显示，输入框模式写在 composing 区里，**都没有写入正文**。
-                // 历史实现把 C++ 的"撤销段数"当成正文字符数调用 deleteBeforeCursor(count)，
-                // 直接把光标前的正文删掉（2026-09-25 真机实证：选词后退格删掉正文）。
-                if (TerminalEditor.inputTextLocation(service)
-                    == SettingsPreferences.INPUT_TEXT_INPUT_BOX) {
-                    service.endComposingInputBox()
-                }
-                // 只回滚输入法自己的段状态：count 是段数，不是字符数。
-                val removed = service.t9PartialSegments.rollbackPartialSegments(count)
-                // Partial selections have not been learned. Undo must never delete a user phrase.
-                if (removed.isNotEmpty()) {
-                    service.uiState.value = service.uiState.value.copy(
-                        t9RightCandidateSelectedCount =
-                            (service.uiState.value.t9RightCandidateSelectedCount - removed.size).coerceAtLeast(0L),
-                        t9SelectedCandidatePinyin = ""
-                    )
-                }
-            },
-            onT9RefreshComposition = { composition, injections ->
-                // composition 由 T9 控制器在 flush 后一次取回并传入，
-                // 避免在此再次 getComposition 造成重复 JNI 往返。
-                // 控制器已在 Main 执行并校验刷新代际；二次 post 会让旧快照越过 literal 复位。
-                service.sessionController.applyComposition(composition, emptyList(), injections)
-            },
-            onTCandidateTransform = { result ->
-                // T9 后台线程（t9Dispatcher）调用：同步等插件至多 15ms，主线程零等待
-                service.candidateTransform.transformForT9(result)
-            },
-            onT9SwitchAway = {
-                service.keyRouter.postRimeJob {
-                    service.sessionController.commitFirstCandidateAndClearT9()
-                }
-            },
+            onFloatingModeChange = {},
+            onFloatingKeyboardDrag = { _, _ -> },
+            onFloatingKeyboardRotate = {},
+            onFloatingKeyboardResize = { _, _, _, _ -> },
+            onFloatingKeyboardDragEnd = {},
+            onT9ReplaceFullPinyin = {},
+            onT9RightCommitUndone = {},
+            onT9RefreshComposition = { _, _ -> },
+            onTCandidateTransform = { null },
+            onT9SwitchAway = {},
             onCommitCandidateBeforeModeChange = {
                 service.keyRouter.postRimeJob {
                     service.textCommit.commitCompositionAndLiteral()

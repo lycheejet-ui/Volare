@@ -2,8 +2,6 @@ package com.kingzcheung.xime.service
 
 import com.kingzcheung.xime.keyboard.underlyingPage
 import com.kingzcheung.xime.rime.RimeEngine
-import com.kingzcheung.xime.rime.T9InputController
-import com.kingzcheung.xime.rime.buildT9DisplayState
 import com.kingzcheung.xime.settings.InputLanguage
 import com.kingzcheung.xime.settings.InputScheme
 import com.kingzcheung.xime.settings.SchemaManager
@@ -663,16 +661,8 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         }
         return RerankedUiRows(outTexts, outComments, outActions)
     }
-    /** 上一帧九键编码属于哪个输入框和方案；只有同一个才能借上一帧的字母编码，见 [com.kingzcheung.xime.rime.t9RawPreedit]。 */
-    private var t9PreeditOwner: Pair<Long, String>? = null
-
-    /**
-     * 最近一次交给界面的引擎原始输入（九键是数字串）。九键的 candidateState.inputText 是回显（hua），
-     * 九键滑行要按前面已打的数字挑同形编码（先打 hua 再划 xing），得用这个（11-23 平板实测出 华中）。
-     */
     @Volatile var engineInput: String = ""
         private set
-    private val t9DigitPreeditLog = T9DigitPreeditLog()
 
     private fun scheduleOmission(ascii: Boolean) {
         val state = service.candidateState.value
@@ -828,8 +818,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         val applyStartNanos = CandidateLatencyTracker.nowNanos()
         val inputText = composition.input
         val codeInInputBox = TerminalEditor.inputTextLocation(service) == SettingsPreferences.INPUT_TEXT_INPUT_BOX
-        // 日语罗马音显示归一化：末尾未拼完的字母按按下的键显示（与 updateUIWithResult 同一出口规则）
-        val preeditText = service.japaneseInputController.normalizePreedit(inputText, composition.preedit)
+        val preeditText = composition.preedit
         val candidatesWithComments = composition.candidates.toList()
         val isAsciiMode = composition.isAsciiMode
         val hasNextPage = composition.hasNextPage
@@ -846,71 +835,12 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             candidatesWithComments.map { it.text } to candidatesWithComments.map { it.comment }
         }
 
-        val isT9Schema = isT9Schema(service.uiState.value.currentSchemaId)
-        // T9 候选词过滤：根据左侧选择历史过滤不匹配的候选词
-        val (t9FilteredTexts, t9FilteredComments) = if (isT9Schema) {
-            service.keyboardCallbacks?.onFilterT9Candidates?.invoke(filteredTexts, filteredComments)
-                ?: (filteredTexts to filteredComments)
-        } else {
-            filteredTexts to filteredComments
-        }
-        var displayText: String
-        val displayCandidates: List<String>
-        val displayComments: List<String>
-        val isComposing: Boolean
-        var t9CandidateActions: List<CandidateAction> = emptyList()
-        if (isT9Schema) {
-            // T9 编码显示永不回退原始数字 input：preedit 缺失，或含未转换数字
-            //（合成切不出词时引擎把原始输入当编码回退，如全拼+简拼混合态）时，
-            // 保留上一帧字母编码，用户看到的编码必须是字母
-            val ui = service.uiState.value
-            val owner = ui.inputSessionId to ui.currentSchemaId
-            val previous = service.candidateState.value
-            val rawPreedit = com.kingzcheung.xime.rime.t9RawPreedit(preeditText, inputText,
-                previous.preeditText, previous.isComposing, t9PreeditOwner == owner)
-            t9PreeditOwner = if (inputText.isEmpty()) null else owner
-            if (inputText.isNotEmpty() && preeditText.any { it.isDigit() }) t9DigitPreeditLog.note(
-                inputText.length, preeditText.count { it.isDigit() }, candidatesWithComments.size,
-                candidatesWithComments.firstOrNull()?.comment?.count { it != ' ' && it != '\'' } ?: 0,
-                rawPreedit.isNotEmpty())
-            FileLogger.i(XimeInputMethodService.TAG) {
-                "T9 display: enginePreedit='$preeditText' rawPreedit='$rawPreedit' input='$inputText' partials=${service.t9PartialSegments.size}"
-            }
-            // preedit 转换由 C++ t9_filter 完成，Kotlin 侧直接使用引擎输出的 preedit
-            val display = buildT9DisplayState(
-                service.t9PartialSegments.map { it.text }, rawPreedit, inputText, t9FilteredTexts, t9FilteredComments
-            )
-            displayText = display.displayText
-            // T9 插件候选按引擎锚点插入（transformForT9 已把插件输出顺序折叠为
-            // anchorEngineIndex；编码命中→锚 0→第二候选位，内容命中→跟随对应候选；
-            // 无锚点追加末尾）。引擎段 actions 用平行 index 引用（T9 点击走引擎分支，
-            // 不实际消费 engineIndex，仅用于插件候选分流）
-            val baseCands = display.displayCandidates
-            val baseComments = display.displayComments
-            val mergedCands = baseCands.toMutableList()
-            val mergedComments = baseComments.toMutableList()
-            val mergedActions = List(baseCands.size) { CandidateAction.engine(it) }
-            // 通讯录的人名（不学习）：已经分段上屏了一部分时不给，免得只上屏名字丢了前面的字。
-            val contacts = if (service.t9PartialSegments.isNotEmpty()) emptyList() else t9PluginInjections.mapNotNull { inj ->
-                inj.contactName?.let { com.kingzcheung.xime.contacts.ContactItem(inj.snapshot.text, inj.snapshot.comment, it) }
-            }
-            val rows = com.kingzcheung.xime.contacts.ContactCandidates.merge(
-                com.kingzcheung.xime.contacts.CandidateRows(mergedCands, mergedComments, mergedActions), contacts,
-            )
-            displayCandidates = rows.texts
-            displayComments = rows.comments
-            isComposing = display.isComposing
-            t9CandidateActions = rows.actions
-        } else {
-            // 非 T9 方案：preeditText 用引擎回显（带音节分隔符，如全拼 ni'hao）供候选栏展示；
-            // inputText 保留原始键入串（无分隔）——空格/切模式等提交路径会把它直接上屏，
-            // 不能混入回显字符。历史上曾整体用 input 规避自装双拼插件的展开编码显示，
-            // 代价是全拼丢失分隔符；现仅显示层恢复 librime 标准回显。
-            displayText = if (preeditText.isNotEmpty()) preeditText else inputText
-            displayCandidates = filteredTexts
-            displayComments = filteredComments
-            isComposing = inputText.isNotEmpty()
-        }
+        val isT9Schema = false
+        val displayCandidates = filteredTexts
+        val displayComments = filteredComments
+        var displayText = if (preeditText.isNotEmpty()) preeditText else inputText
+        val isComposing = inputText.isNotEmpty()
+        val t9CandidateActions: List<CandidateAction> = emptyList()
 
         displayText = com.kingzcheung.xime.rime.editablePreeditText(displayText, service.uiState.value.currentSchemaId, isAsciiMode)
         // 用户开始实际输入时，清除候选栏中残留的 inline suggestions
@@ -1080,7 +1010,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         if (TerminalEditor.inputTextLocation(service) != SettingsPreferences.INPUT_TEXT_INPUT_BOX ||
             service.uiState.value.toolPanelInputFocused) return
         val state = service.candidateState.value
-        val text = state.shownPreedit(service.uiState.value.inputProfile)
+        val text = state.preeditText
         if (state.isComposing && text.isNotEmpty()) showInputBoxComposition(service.currentInputConnection, text)
     }
 
@@ -1136,9 +1066,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         val updateStartNanos = CandidateLatencyTracker.nowNanos()
         val isAsciiMode = result.isAsciiMode
         val candidatesWithComments = result.candidates
-        // 日语罗马音显示归一化：末尾未拼完的字母按按下的键显示（引擎回显会给 っ / ん），
-        // 与退格单位同源。放在出口而不是按键路径，刷新（updateUI/applyComposition）才不打回原回显。
-        val preeditText = service.japaneseInputController.normalizePreedit(result.inputText, result.preeditText)
+        val preeditText = result.preeditText
 
         val pendingEnglish = service.candidateState.value.pendingEnglishText
 
@@ -1155,39 +1083,10 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         // 避免显示 rime speller 展开后的编码（如双拼 i → ch）
         val isT9Schema = isT9Schema(service.uiState.value.currentSchemaId)
         // T9 候选词过滤：根据左侧选择历史（全拼/简拼）过滤不匹配的候选词
-        val (t9FilteredTexts, t9FilteredComments) = if (isT9Schema) {
-            service.keyboardCallbacks?.onFilterT9Candidates?.invoke(filteredTexts, filteredComments)
-                ?: (filteredTexts to filteredComments)
-        } else {
-            filteredTexts to filteredComments
-        }
-        var displayText: String
-        val displayCandidates: List<String>
-        val displayComments: List<String>
-        val isComposing: Boolean
-        if (isT9Schema) {
-            // 同 applyComposition：T9 编码显示永不回退原始数字 input，
-            // preedit 缺失或含未转换数字时保留上一帧字母编码
-            val rawPreedit = when {
-                preeditText.isNotEmpty() && preeditText.none { it.isDigit() } -> preeditText
-                result.inputText.isEmpty() -> ""
-                else -> service.candidateState.value.preeditText
-            }
-            val display = buildT9DisplayState(
-                service.t9PartialSegments.map { it.text }, rawPreedit, result.inputText, t9FilteredTexts, t9FilteredComments
-            )
-            displayText = display.displayText
-            displayCandidates = display.displayCandidates
-            displayComments = display.displayComments
-            isComposing = display.isComposing
-        } else {
-            // 非 T9 方案：preeditText 用引擎回显（带音节分隔符，如全拼 ni'hao），空则回退 input；
-            // inputText 保留原始键入串供提交路径直接上屏（见 applyComposition 注释）。
-            displayText = if (preeditText.isNotEmpty()) preeditText else result.inputText
-            displayCandidates = filteredTexts
-            displayComments = filteredComments
-            isComposing = result.inputText.isNotEmpty()
-        }
+        var displayText = if (preeditText.isNotEmpty()) preeditText else result.inputText
+        val displayCandidates = filteredTexts
+        val displayComments = filteredComments
+        val isComposing = result.inputText.isNotEmpty()
 
         displayText = com.kingzcheung.xime.rime.editablePreeditText(displayText, service.uiState.value.currentSchemaId, isAsciiMode)
         // 用户开始实际输入时，清除候选栏中残留的 inline suggestions
@@ -1512,10 +1411,6 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         if (!RimeEngine.isInitialized()) return false
         if (!persist && !candidateOptionsDirty && scheme == lastCandidateOptionsScheme) return false
         val prefs = SettingsPreferences.getPrefsPublic(service)
-        // 日语长音键：默认 L 键就是 ー；选了单独的 ー 键时 L 是字母 l。翻译器读选项，显示与退格读同一个值。
-        val lLetter = !com.kingzcheung.xime.ui.keyboard.JapaneseLongVowelKey.fromName(
-            prefs.getString(KeyboardInputPreferences.JAPANESE_LONG_VOWEL_KEY, null)).lIsLongVowel
-        com.kingzcheung.xime.rime.japaneseLIsLongVowel = !lLetter
         val options = buildList {
             add("cyime_mixed_input" to prefs.getBoolean(KeyboardInputPreferences.MIXED_INPUT_KEY, false))
             add("traditionalization" to false)
@@ -1538,7 +1433,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
                 !(neighbor && com.kingzcheung.xime.settings.SpellingPatches.typo(service, com.kingzcheung.xime.settings.SpellingPatches.Typo.EXTRA)))
             add("_cyime_pause_swap_off" to
                 !(neighbor && com.kingzcheung.xime.settings.SpellingPatches.typo(service, com.kingzcheung.xime.settings.SpellingPatches.Typo.TRANSPOSITION)))
-            add("_cyime_l_letter" to lLetter)
+            add("_cyime_l_letter" to true)
         }
         var changed = false
         for ((name, value) in options) {
@@ -1616,11 +1511,6 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
      * 运行在 keyProcessingDispatcher 线程。
      */
     internal suspend fun commitFirstCandidateAndClearT9() {
-        // 「下一项」换了高亮：先走空格那条路上屏高亮的候选，剩下的编码再按首选上屏（用户 10-27：处处跟高亮一致）。
-        val snapshot = service.candidateState.value
-        snapshot.modeChangeCandidateIndex(service.uiState.value.inputProfile)?.let {
-            service.keyRouter.selectCandidateAsync(it, snapshot = snapshot)
-        }
         service.textCommit.commitCompositionAndLiteral()
     }
 
@@ -1635,22 +1525,4 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         return true
     }
 
-}
-
-/**
- * 九键编码里还有没转成字母的数字（整串没有出整句，首选只盖住前面一段）时记一行 W 日志，
- * 只记长度和个数，不记按键和文字；同一串只记一次，最多每 2 秒一行。11-10 录屏「突然什么都输入不了」用。
- */
-internal class T9DigitPreeditLog(private val now: () -> Long = { android.os.SystemClock.uptimeMillis() }) {
-    private var lastAt = Long.MIN_VALUE / 2
-    private var lastInput = -1
-
-    fun note(inputLength: Int, digits: Int, candidates: Int, topSpellingLetters: Int, borrowed: Boolean) {
-        val t = now()
-        if (inputLength == lastInput || t - lastAt < 2_000L) return
-        lastAt = t
-        lastInput = inputLength
-        com.kingzcheung.xime.util.FileLogger.w("T9Display", "digit preedit: input_len=$inputLength " +
-            "digits_left=$digits candidates=$candidates top_spelling_letters=$topSpellingLetters borrowed=$borrowed")
-    }
 }

@@ -1,6 +1,12 @@
 package com.kingzcheung.xime.ui.keyboard
 
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+
+internal val FloatingKeyboardCardCorner = 16.dp
+internal val LocalKeyboardCardTopCorner = compositionLocalOf { FloatingKeyboardCardCorner }
+internal const val FLOATING_DRAG_BAR_HEIGHT_DP = 0
 
 /**
  * 悬浮键盘大屏宽度基准与共用面板最小高度。
@@ -72,7 +78,7 @@ internal fun floatingResizeFloorScreenContentDp(screenShortSideDp: Int, physical
 internal fun floatingResizeFloorContentDp(screenShortSideDp: Int, availableHeightDp: Int,
     physicalFloorDp: Int = Int.MAX_VALUE): Int =
     minOf(floatingResizeFloorScreenContentDp(screenShortSideDp, physicalFloorDp),
-        (availableHeightDp - floatingFooterHeightDp(screenShortSideDp)).coerceAtLeast(1))
+        availableHeightDp.coerceAtLeast(1))
 
 /** 悬浮键盘拖小的最小宽度：最低内容高 × 1.6 取整到 10dp；可用宽度不够时取可用宽度。 */
 internal fun floatingResizeFloorWidthDp(screenShortSideDp: Int, availableWidthDp: Int,

@@ -74,8 +74,6 @@ object PerformanceCosts {
         KEY_GAP_LIGHT_VOICE("key_gap_light_voice", "键缝动效：语音音量"),
         // 只换长按语言键弹出的东西，打字不经过它；照规矩登记，实测后才显示代价。
         LANGUAGE_KEY_IME_PICKER("language_key_ime_picker", "长按语言键切换输入法"),
-        // 剪贴板读相册里的截图；只在有相册权限时算开着。测它的设备要先授权，否则 perf_cost_bench --skip recent_screenshots。
-        RECENT_SCREENSHOTS("recent_screenshots", "最近截图"),
         // 只少画几行字，按键处理不变；照规矩登记，实测后才显示代价。
         HIDE_FUNCTION_KEY_HINTS("hide_function_key_hints", "功能键不显示提示字"),
         FUZZY_Z("fuzzy_z_zh", "模糊音 z 和 zh", redeploy = true),
@@ -190,7 +188,6 @@ object PerformanceCosts {
             Item.KEY_GLOW -> KeyEffectPreferences.glowEnabled(prefs)
             Item.KEY_GAP_LIGHT -> KeyGapLightPreferences.enabled(prefs)
             Item.LANGUAGE_KEY_IME_PICKER -> input.languageKeyImePicker
-            Item.RECENT_SCREENSHOTS -> com.kingzcheung.xime.clipboard.ClipboardImages.getInstance(context).recentScreenshotsEnabled()
             Item.HIDE_FUNCTION_KEY_HINTS -> input.hideFunctionKeyHints
             Item.LIQUID_GLASS -> FrostedGlassPreferences.readProfiles(context).dark.enabled && SettingsPreferences.glassLiquid(context)
             Item.PRESS_BUBBLE -> SettingsPreferences.shouldShowPressBubble(context)
@@ -260,7 +257,6 @@ object PerformanceCosts {
             Item.KEY_GLOW -> KeyEffectPreferences.setGlowEnabled(prefs, on)
             Item.KEY_GAP_LIGHT -> KeyGapLightPreferences.setEnabled(prefs, on)
             Item.LANGUAGE_KEY_IME_PICKER -> input.copy(languageKeyImePicker = on).save(context)
-            Item.RECENT_SCREENSHOTS -> com.kingzcheung.xime.clipboard.ClipboardImages.getInstance(context).enableRecentScreenshots(on)
             Item.HIDE_FUNCTION_KEY_HINTS -> input.copy(hideFunctionKeyHints = on).save(context)
             // 和主题页一样：开液态玻璃时玻璃没开就一起开；关只关液态这一层，玻璃留给 GLASS 那一项管。
             Item.LIQUID_GLASS -> {
@@ -787,9 +783,7 @@ object PerformanceCosts {
 
     /** 九键词组模型装着且没被停用（rime/ 里有 t9_ngram.lm）。 */
     fun t9ModelActive(context: Context): Boolean = runCatching {
-        java.io.File(context.filesDir, "rime/t9_ngram.lm").isFile &&
-            listOf(com.kingzcheung.xime.model.CandidateModelCatalog.NGRAM, com.kingzcheung.xime.model.CandidateModelCatalog.NGRAM_SMALL)
-                .none { SettingsPreferences.getPrefsPublic(context).getBoolean("candidate_model_disabled_$it", false) }
+        java.io.File(context.filesDir, "rime/t9_ngram.lm").isFile
     }.getOrDefault(false)
 
     fun percent(ms: Double, baseline: Double): Int = if (baseline <= 0) 0 else (ms / baseline * 100).roundToInt()

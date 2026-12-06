@@ -32,6 +32,7 @@ class VolareArchitectureInvariantsTest {
             "android.permission.RECORD_AUDIO",
             "android.permission.ACCESS_FINE_LOCATION",
             "android.permission.CAMERA",
+            "android.permission.READ_MEDIA_IMAGES",
         )
         for (perm in forbiddenPermissions) {
             if (perm in manifestXml) {
@@ -82,6 +83,15 @@ class VolareArchitectureInvariantsTest {
         val manifest = File(repoRoot(), "app/src/main/AndroidManifest.xml").readText()
         val violations = validateManifest(manifest)
         assertTrue("Manifest violations: $violations", violations.isEmpty())
+        assertTrue(
+            "Contacts permission must remain retained",
+            manifest.contains("android.permission.READ_CONTACTS"),
+        )
+        val appGradle = File(repoRoot(), "app/build.gradle.kts").readText()
+        assertTrue(
+            "Google Play SMS OTP dependency must remain retained",
+            appGradle.contains("play-services-auth-api-phone"),
+        )
     }
 
     @Test
@@ -134,6 +144,19 @@ class VolareArchitectureInvariantsTest {
             "AiAssistantPanel.kt",
             "TouchAdaptationModel.kt",
             "TouchAdaptationStore.kt",
+            "ClipboardImages.kt",
+            "ImageAccessActivity.kt",
+            "EmojiSearchIndex.kt",
+            "KaomojiKeyboard.kt",
+            "FloatingKeyboardContainer.kt",
+            "SplitKeyboardGeometry.kt",
+            "T9KeyboardLayout.kt",
+            "StrokeKeyboardLayout.kt",
+            "CustomKeyboardLayouts.kt",
+            "CustomLayoutManager.kt",
+            "MarketHubScreen.kt",
+            "ModelDownloader.kt",
+            "CellDictionaryManager.kt",
         )
         val existingNames = srcRoot.walkTopDown().filter { it.isFile }.map { it.name }.toSet()
         for (name in forbiddenFiles) {

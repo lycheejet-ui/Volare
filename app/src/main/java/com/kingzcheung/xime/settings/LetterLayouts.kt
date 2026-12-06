@@ -47,11 +47,11 @@ object LetterLayouts {
 
     /** null keeps the language's own 26 keys; a deleted custom layout falls back the same way. */
     fun chosen(language: InputLanguage): CustomKeyboardLayout? =
-        chosen[language]?.let(CustomKeyboardLayouts::find)?.takeIf(::typable)
+        chosen[language]?.let(BuiltinLetterLayouts::find)?.takeIf(::typable)
 
     /** Exactly the letter layouts the Chinese entries offer, plus the one already chosen. */
     fun choices(entries: List<SchemaInfo>, language: InputLanguage): List<CustomKeyboardLayout> =
-        (entries.filter { it.language == InputLanguage.CHINESE }.mapNotNull { CustomKeyboardLayouts.find(it.schemaId) } +
+        (entries.filter { it.language == InputLanguage.CHINESE }.mapNotNull { BuiltinLetterLayouts.find(it.schemaId) } +
             listOfNotNull(chosen(language))).filter(::typable).distinctBy { it.id }
 
     fun load(context: Context) {
@@ -63,7 +63,7 @@ object LetterLayouts {
 
     /** [layoutId] that is not a typable letter layout (the language's own 26 keys) clears the choice. */
     fun select(context: Context, language: InputLanguage, layoutId: String) {
-        val id = layoutId.takeIf { it in sectionChoices(language) } ?: CustomKeyboardLayouts.find(layoutId)?.takeIf(::typable)?.id
+        val id = layoutId.takeIf { it in sectionChoices(language) } ?: BuiltinLetterLayouts.find(layoutId)?.takeIf(::typable)?.id
         // 横竖屏分开记布局开着时，记到这个方向（用户 11-20）。
         OrientationLayouts.recordLetters(context, language, id, chosen[language])
         SettingsPreferences.getPrefsPublic(context).edit().apply {
@@ -80,7 +80,7 @@ object LetterLayouts {
     fun restoreForOrientation(context: Context): Boolean {
         val prefs = SettingsPreferences.getPrefsPublic(context)
         val changes = OrientationLayouts.lettersToRestore(prefs, OrientationLayouts.isLandscape(context), chosen,
-            usable = { language, id -> id in sectionChoices(language) || CustomKeyboardLayouts.find(id)?.let(::typable) == true },
+            usable = { language, id -> id in sectionChoices(language) || BuiltinLetterLayouts.find(id)?.let(::typable) == true },
             tag = OrientationLayouts.currentTag(context))
         if (changes.isEmpty()) return false
         prefs.edit().apply {

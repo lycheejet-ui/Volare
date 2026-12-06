@@ -194,11 +194,6 @@ internal fun SwipeBubbleOverlay(data: BubbleDrawData?, live: Boolean = true,
     val width = ceil(maxOf(data.pathBodyLeft + data.pathBodyWidth,
         data.pointerLeftInBox + data.keyWidthPx) + shadow * 2).toInt()
     val height = ceil(data.bodyHeightPx + data.pointerHeightPx + shadow * 2).toInt()
-    val rotation = LocalFloatingKeyboardRotation.current
-    if (isFloatingRotated(rotation)) {
-        RotatedSwipeBubble(data, shadow, width, height, rotation, live, animate)
-        return
-    }
     var displacedY by remember { mutableFloatStateOf(0f) }
     val currentData by rememberUpdatedState(data)
     val anchorView = LocalView.current

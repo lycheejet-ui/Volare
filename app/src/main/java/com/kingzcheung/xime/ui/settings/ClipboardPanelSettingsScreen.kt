@@ -42,17 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.kingzcheung.xime.clipboard.ClipboardGroupStore
-import com.kingzcheung.xime.clipboard.ClipboardImages
-import com.kingzcheung.xime.clipboard.ImageAccessActivity
-import com.kingzcheung.xime.settings.PerformanceCosts
-import com.kingzcheung.xime.clipboard.CLIPBOARD_IMAGE_HEIGHT_KEY
 import com.kingzcheung.xime.clipboard.CLIPBOARD_SHOW_IN_BAR_KEY
 import com.kingzcheung.xime.clipboard.clipboardShowsInCandidateBar
-import com.kingzcheung.xime.clipboard.ClipboardImageHeight
-import com.kingzcheung.xime.clipboard.clipboardImageHeight
-import com.kingzcheung.xime.clipboard.CLIPBOARD_RECENT_IMAGE_COUNT_KEY
-import com.kingzcheung.xime.clipboard.ClipboardRecentImageCounts
-import com.kingzcheung.xime.clipboard.clipboardRecentImageCount
 import com.kingzcheung.xime.ui.menubar.CLIPBOARD_CARD_MAX_LINES_KEY
 import com.kingzcheung.xime.ui.menubar.CLIPBOARD_CLOSE_AFTER_PASTE_KEY
 import com.kingzcheung.xime.ui.menubar.CLIPBOARD_PASTE_TO_TOP_KEY
@@ -111,13 +102,7 @@ private fun ClipboardPanelDisplaySettings(onNavigateToGroups: () -> Unit) {
     var lines by remember { mutableStateOf(clipboardCardMaxLines(prefs.getInt(CLIPBOARD_CARD_MAX_LINES_KEY, 4))) }
     var textPercent by remember { mutableStateOf(com.kingzcheung.xime.ui.menubar.clipboardCardTextPercent(
         prefs.getInt(com.kingzcheung.xime.ui.menubar.CLIPBOARD_CARD_TEXT_SIZE_KEY, 100))) }
-    var imageHeight by remember { mutableStateOf(clipboardImageHeight(prefs.getString(CLIPBOARD_IMAGE_HEIGHT_KEY, null))) }
-    var imageCount by remember { mutableStateOf(clipboardRecentImageCount(prefs.getInt(CLIPBOARD_RECENT_IMAGE_COUNT_KEY, 4))) }
     val groups by remember(context) { ClipboardGroupStore.getInstance(context) }.state.collectAsState()
-    val images = remember(context) { ClipboardImages.getInstance(context) }
-    // Same value as 启用/关闭最近截图 in the clipboard's ⋯ menu; the permission answer comes back on resume.
-    val screenshotsOn by images.photoAccess.collectAsState()
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { images.refresh() }
     SettingsSection(title = "显示", content = {
         SettingsItem(
             icon = Icons.TwoTone.Folder,
@@ -160,70 +145,6 @@ private fun ClipboardPanelDisplaySettings(onNavigateToGroups: () -> Unit) {
                 }
             }
         }
-        // 用户 11-09：图片卡片太矮。固定的图片照旧只露一条。
-        Column(Modifier.settingsSearchAnchor("图片高度").fillMaxWidth().padding(16.dp)) {
-            Text("图片高度", style = MaterialTheme.typography.titleSmall)
-            Text("剪贴板里图片的显示高度", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            ClipboardImageHeight.entries.forEach { option ->
-                Row(Modifier.fillMaxWidth().testTag("clipboard-image-height:${option.key}")
-                    .selectable(imageHeight == option, role = Role.RadioButton) {
-                        imageHeight = option
-                        prefs.edit().putString(CLIPBOARD_IMAGE_HEIGHT_KEY, option.key).apply()
-                    }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = imageHeight == option, onClick = null)
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text(option.label, style = MaterialTheme.typography.titleSmall)
-                        Text(option.caption, style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-        }
-        // 用户 11-17：一打开剪贴板全是图片。「全部」只放最新几张，其余在「图片」里。
-        Column(Modifier.settingsSearchAnchor("显示几张图片").fillMaxWidth().padding(16.dp)) {
-            Text("显示几张图片", style = MaterialTheme.typography.titleSmall)
-            Text("「全部」里显示几张，其余在「图片」里", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            ClipboardRecentImageCounts.forEach { option ->
-                Row(Modifier.fillMaxWidth().testTag("clipboard-image-count:$option")
-                    .selectable(imageCount == option, role = Role.RadioButton) {
-                        imageCount = option
-                        prefs.edit().putInt(CLIPBOARD_RECENT_IMAGE_COUNT_KEY, option).apply()
-                    }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = imageCount == option, onClick = null)
-                    Spacer(Modifier.width(12.dp))
-                    Text(if (option == 0) "不限" else "$option 张", style = MaterialTheme.typography.titleSmall)
-                }
-            }
-        }
-        SettingsToggleItem(
-            icon = Icons.TwoTone.PhotoLibrary,
-            title = "最近截图",
-            subtitle = "在剪贴板里显示最近的截图",
-            checked = screenshotsOn,
-            onCheckedChange = { on ->
-                if (!on) images.enableRecentScreenshots(false)
-                else if (images.hasPhotoAccess()) images.enableRecentScreenshots(true)
-                // Same permission screen as the menu; it turns the switch on when access is granted.
-                else ImageAccessActivity.launch(context)
-            },
-            costItem = PerformanceCosts.Item.RECENT_SCREENSHOTS,
-        )
-        // 用户 11-14：不只截图，相册最近几张也要。默认关：别人用键盘时不突然露出自己的照片。
-        var photosToo by remember { mutableStateOf(images.recentPhotosWanted()) }
-        SettingsToggleItem(
-            icon = Icons.TwoTone.PhotoLibrary,
-            title = "也显示相册照片",
-            subtitle = "也显示相册里最新的照片",
-            checked = photosToo && screenshotsOn,
-            onCheckedChange = { on ->
-                photosToo = on
-                images.includeRecentPhotos(on)
-            },
-            lockMessage = if (screenshotsOn) null else "先打开「最近截图」",
-        )
     })
 }
 

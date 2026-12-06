@@ -27,7 +27,6 @@ import com.kingzcheung.xime.service.ImeSessionController
 import com.kingzcheung.xime.service.InputCommandOwner
 import com.kingzcheung.xime.service.InputReadiness
 import com.kingzcheung.xime.service.InputUIState
-import com.kingzcheung.xime.service.JapaneseInputController
 import com.kingzcheung.xime.service.PredictionManager
 import com.kingzcheung.xime.ui.keyboard.KeyboardLayoutState
 import com.kingzcheung.xime.service.RouterRimeGateway
@@ -1352,7 +1351,6 @@ class Phase3bU5ShadowIntegrationJvmTest {
             }
             val appContext = ApplicationProvider.getApplicationContext<Application>()
             val predictionManager: PredictionManager = mock()
-            val japaneseInputController: JapaneseInputController = mock()
             val keyboardViewModel: KeyboardViewModel = mock()
             val candidateTransform: CandidateTransformCoordinator = mock()
             val editorPolicy = EditorSessionInputPolicy()
@@ -1372,7 +1370,6 @@ class Phase3bU5ShadowIntegrationJvmTest {
             whenever(service.keyboardViewModel).thenReturn(keyboardViewModel)
             whenever(service.predictionManager).thenReturn(predictionManager)
             // deepSeekCoordinator retired in AI-1
-            whenever(service.japaneseInputController).thenReturn(japaneseInputController)
             whenever(service.candidateTransform).thenReturn(candidateTransform)
             whenever(service.keyboardCallbacks).thenReturn(null)
             whenever(service.currentInputConnection).thenReturn(null)
@@ -1390,11 +1387,6 @@ class Phase3bU5ShadowIntegrationJvmTest {
             whenever(service.supportsEnglishCandidateReplace()).thenReturn(false)
             whenever(keyboardViewModel.keyboardState).thenReturn(keyboardStateFlow)
             whenever(predictionManager.lastCommittedText).thenReturn("")
-            runBlocking {
-                whenever(japaneseInputController.commit(any())).thenReturn(false)
-                whenever(japaneseInputController.handleKey(any(), any())).thenReturn(false)
-            }
-            whenever(japaneseInputController.normalizePreedit(any(), any())).thenAnswer { it.getArgument<String>(1) }
             whenever(candidateTransform.transformFor(any())).thenReturn(null)
             whenever(candidateTransform.transform(any(), any(), any(), any(), any())).thenReturn(null)
 
@@ -1410,7 +1402,6 @@ class Phase3bU5ShadowIntegrationJvmTest {
                 "recentClipboardItemsState" to recentClipboard,
                 "predictionManager" to predictionManager,
                 // deepSeekCoordinator retired in AI-1
-                "japaneseInputController" to japaneseInputController,
                 "candidateTransform" to candidateTransform,
             ).forEach { (name, value) ->
                 XimeInputMethodService::class.java.getDeclaredField(name).apply {

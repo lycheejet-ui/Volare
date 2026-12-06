@@ -87,41 +87,14 @@ class PersonalDictManagerTest {
             val rows = PersonalDictManager.parseStableDbEntries(File(dir, "$dict.txt").readText()).filter { it.code == code }
             assertEquals(entries.take(4).map { it.copy(code = code) }, rows)
         }
-        // The host JNI probe consumes these actual settings outputs in a separate disposable Rime directory.
-        System.getenv("CYIME_PHRASE_PROBE_DIR")?.let { path ->
-            val export = File(path).apply { mkdirs() }
-            dir.listFiles().orEmpty().filter { it.extension == "txt" || it.name.endsWith(".custom.yaml") }
-                .forEach { it.copyTo(File(export, it.name), overwrite = true) }
-            File(dir, "double_pinyin_flypy_t9.schema.yaml").copyTo(File(export, "double_pinyin_flypy_t9.schema.yaml"), overwrite = true)
-        }
         PersonalDictManager.saveCustomPhrases(context, entries = entries.drop(1))
         apply()
-        assertFalse(File(dir, "custom_phrase_k14.txt").readText().contains("❤️"))
-        assertFalse(File(dir, "custom_phrase_t9.txt").readText().contains("❤️"))
     }
 
-    // ── 九键、14 键的自定义短语按键码 ──
-
     @Test
-    fun `phrase codes become the keys nine and fourteen keys send`() {
-        assertEquals(listOf("39"), PersonalDictManager.PhraseKeys.T9.codes("dz"))
-        assertEquals(listOf("94264"), PersonalDictManager.PhraseKeys.T9.codes("xiang"))
-        // 14 键：点按出合并键大写，l、m 原样；整段左右滑出的字母照样能打。
-        assertEquals(listOf("DZ", "dz"), PersonalDictManager.PhraseKeys.MERGED14.codes("dz"))
-        assertEquals(listOf("lm"), PersonalDictManager.PhraseKeys.MERGED14.codes("lm"))
-        assertEquals(listOf("QEATUCQZTZ", "wrstuvwxyz"), PersonalDictManager.PhraseKeys.MERGED14.codes("wrstuvwxyz"))
-        assertEquals(listOf("39"), PersonalDictManager.PhraseKeys.T9.codes("D'Z"))
-        // 编码里的数字照原样留着（11-24 数字短语打不出）；0、1 是九键的分词、空格键，九键打不进，不进九键副本。
-        assertEquals(emptyList<String>(), PersonalDictManager.PhraseKeys.T9.codes("a1"))
-        assertEquals(listOf("392"), PersonalDictManager.PhraseKeys.T9.codes("dz2"))
-        // 九键用户直接填按的数字（dh 填 34）。
-        assertEquals(listOf("34"), PersonalDictManager.PhraseKeys.T9.codes("34"))
-        assertEquals(listOf("DZ1", "dz1"), PersonalDictManager.PhraseKeys.MERGED14.codes("dz1"))
-        assertEquals(emptyList<String>(), PersonalDictManager.PhraseKeys.MERGED14.codes("a-1"))
-        assertEquals(PersonalDictManager.PhraseKeys.T9, PersonalDictManager.PhraseKeys.of("t9_pinyin"))
-        assertEquals(PersonalDictManager.PhraseKeys.MERGED14, PersonalDictManager.PhraseKeys.of("pinyin_14jian"))
-        assertEquals(PersonalDictManager.PhraseKeys.MERGED14, PersonalDictManager.PhraseKeys.of("double_pinyin_flypy_14jian"))
+    fun `phrase keys returns null for 26-key qwerty schemas`() {
         assertEquals(null, PersonalDictManager.PhraseKeys.of("rime_ice"))
+        assertEquals(null, PersonalDictManager.PhraseKeys.of("double_pinyin_flypy"))
     }
 
     @Test

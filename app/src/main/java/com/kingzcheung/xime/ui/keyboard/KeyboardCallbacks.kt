@@ -87,11 +87,6 @@ data class KeyboardCallbacks(
     val onClipboardSelect: ((String) -> Unit)? = null,
     /** A clipboard record (text or picture) was put into the text from the clipboard board. */
     val onClipboardRecordCommitted: (() -> Unit)? = null,
-    val onClipboardImageSelect: ((com.kingzcheung.xime.clipboard.ClipboardImage) -> Unit)? = null,
-    val onClipboardImageShare: ((com.kingzcheung.xime.clipboard.ClipboardImage, String?) -> Unit)? = null,
-    val onClipboardImageSystemPaste: (() -> Unit)? = null,
-    val onExpandClipboardImages: (() -> Unit)? = null,
-    val onCollapseClipboardImages: (() -> Unit)? = null,
     val onCommitText: ((String) -> Unit)? = null,
     val onDeleteText: ((Int) -> Unit)? = null,
     val onKeyboardResize: (() -> Unit)? = null,
@@ -119,11 +114,6 @@ data class KeyboardCallbacks(
     val onClipboardSearchClose: (() -> Unit)? = null,
     val onClipboardSearchSubmit: (() -> Unit)? = null,
     val onClipboardSearchSelect: ((String) -> Unit)? = null,
-    val onClipboardSearchImageSelect: ((com.kingzcheung.xime.clipboard.ClipboardImage) -> Unit)? = null,
-    val onEmojiSearchOpen: (() -> Unit)? = null,
-    val onEmojiSearchClose: (() -> Unit)? = null,
-    val onEmojiSearchQueryChange: ((String) -> Unit)? = null,
-    val onEmojiSearchSelect: ((String) -> Unit)? = null,
     val onKeyboardModeChange: ((Boolean) -> Unit)? = null,
     val onSwitchSchemaForLayout: ((String) -> Unit)? = null,
     val onDismissDeploying: (() -> Unit)? = null,
@@ -191,11 +181,7 @@ data class KeyboardCallbacks(
     val onCommitCandidateBeforeModeChange: (() -> Unit)? = null,
     /** 打拼音时切到数字面板、按中/英键：按打的字母原样上屏（不上屏首选，Gboard 规则，用户 2026-10-24）。 */
     val onCommitTypedBeforeModeChange: (() -> Unit)? = null,
-    /** 假名按序进入 Rime；变音仅修改仍在组合中的末尾编码。 */
-    val onJapaneseKanaAction: ((JapaneseKanaAction) -> Unit)? = null,
-    /** Explicit symbol categories commit the chosen glyph without width conversion. */
     val onCommitExactText: ((String) -> Unit)? = null,
-    val onDeleteKaomoji: ((String?) -> String?)? = null,
     /** Create a gesture-local editor; its argument is the net number of characters to remove
      *  before the caret, or minus the number to remove after it (right swipe = forward delete). */
     val startDeleteDrag: (() -> DeleteDragSession)? = null,

@@ -47,33 +47,31 @@ class ClipboardGroupsTest {
         val tab = ClipboardTab.Group(phrases)
         assertTrue(clipboardMatches(text(1, "好的"), tab, state))
         assertFalse(clipboardMatches(text(2, "好的"), tab, state))
-        assertFalse(clipboardMatches(ClipboardCard.Image(ClipboardImage("content://b", "image/png", 0L)), tab, state))
         // Built-in categories still match by content, groups or not.
         assertTrue(clipboardMatches(text(1, "https://example.com"), ClipboardTab.Category(ClipboardFilter.LINK), state))
     }
 
     @Test fun mixedOrderSurvivesHidingRenamingAndMembershipChanges() {
-        val moved = state.reordered(listOf("ALL", "group:g2", "IMAGE", "group:g2", "missing", "group:g1"))
-        assertEquals(listOf("ALL", "group:g2", "IMAGE", "group:g1", "TEXT", "LINK", "ADDRESS", "PHONE", "EMAIL", "DATE"),
+        val moved = state.reordered(listOf("ALL", "group:g2", "DATE", "group:g2", "missing", "group:g1"))
+        assertEquals(listOf("ALL", "group:g2", "DATE", "group:g1", "TEXT", "LINK", "ADDRESS", "PHONE", "EMAIL"),
             clipboardTabs(moved).map { it.key })
         assertEquals(listOf(work, phrases), moved.groups)
         assertEquals(state.members, moved.members)
-        val hidden = moved.withHidden(ClipboardFilter.IMAGE, true).renamed("g2", "项目")
+        val hidden = moved.withHidden(ClipboardFilter.DATE, true).renamed("g2", "项目")
         assertEquals("项目", clipboardTabs(hidden)[1].label)
         assertEquals("group:g1", clipboardTabs(hidden)[2].key)
-        assertEquals("IMAGE", clipboardTabs(hidden.withHidden(ClipboardFilter.IMAGE, false))[2].key)
+        assertEquals("DATE", clipboardTabs(hidden.withHidden(ClipboardFilter.DATE, false))[2].key)
         val changed = hidden.withoutGroup("g1").withGroup(ClipboardGroup("g3", "家人"))
         assertFalse("group:g1" in changed.tabOrder)
         assertEquals("group:g3", clipboardTabs(changed).last().key)
-        assertEquals("g2", changed.members["image:content://a"])
     }
 
     @Test fun swipeAndResolveCrossFromCategoriesIntoGroups() {
         val tabs = clipboardTabs(state)
-        val image = ClipboardTab.Category(ClipboardFilter.IMAGE)
-        assertEquals("group:g1", tabs.afterSwipe(image, 1).key)
+        val date = ClipboardTab.Category(ClipboardFilter.DATE)
+        assertEquals("group:g1", tabs.afterSwipe(date, 1).key)
         assertEquals("group:g2", tabs.afterSwipe(ClipboardTab.Group(work), 1).key)
-        assertEquals("IMAGE", tabs.afterSwipe(ClipboardTab.Group(phrases), -1).key)
+        assertEquals("DATE", tabs.afterSwipe(ClipboardTab.Group(phrases), -1).key)
         // A renamed group keeps its tab; a deleted one falls back to 全部.
         assertEquals("工作日", clipboardTabs(state.renamed("g2", "工作日")).resolve(ClipboardTab.Group(work)).label)
         assertEquals("ALL", clipboardTabs(state.withoutGroup("g2")).resolve(ClipboardTab.Group(work)).key)

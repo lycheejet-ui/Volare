@@ -27,10 +27,9 @@ class ClipboardKeyboardNavigationUiTest {
             CompositionLocalProvider(LocalDensity provides Density(1f), LocalClipboardKeyboardNavigation provides keyboard) {
                 MaterialTheme { Box(Modifier.requiredSize(360.dp, 360.dp)) {
                     ClipboardBoardView(List(12) { ClipboardItem(it.toLong(), "记录$it", timestamp = 20L - it) },
-                        emptyList(), initialImages = false, expanded = false, pins = emptySet(), photoAccess = false,
-                        failure = null, onBack = {}, onQuickSend = {}, onSelectText = { pasted = it },
-                        onSelectImage = {}, onSplit = { _, _ -> }, onAddQuick = {}, onPinsChange = {}, onRemove = {},
-                        onPhotoAccess = {}, onPick = {}, onSystemPaste = {}, onShare = { _, _ -> }, onPullRemote = null)
+                        pins = emptySet(), onBack = {}, onQuickSend = {}, onSelectText = { pasted = it },
+                        onSplit = { _, _ -> }, onAddQuick = {}, onPinsChange = {}, onRemove = {},
+                        onPullRemote = null)
                 } }
             }
         }

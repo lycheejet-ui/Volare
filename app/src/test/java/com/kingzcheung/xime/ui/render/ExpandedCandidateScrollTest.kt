@@ -25,7 +25,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.kingzcheung.xime.rime.RimeCandidate
-import com.kingzcheung.xime.rime.T9InputController
 import com.kingzcheung.xime.service.CandidateState
 import com.kingzcheung.xime.settings.KeysConfigHelper
 import com.kingzcheung.xime.ui.keyboard.AppFonts
@@ -158,7 +157,6 @@ class ExpandedCandidateScrollTest {
             candidates = words.take(8).map { it.text }, hasNextPage = true,
             expandedCandidates = words, expandedCandidatesLoaded = true))
         val callbacks = KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {})
-        doReturn(mock<T9InputController>()).whenever(model).bindT9Controller(callbacks)
         rule.setContent {
             KeyboardView(model, KeyboardUiState(currentSchemaId = "rime_ice"), callbacks,
                 modifier = Modifier.size(400.dp, 284.dp), candidateState = snapshot, inputSessionManagedByHost = true)

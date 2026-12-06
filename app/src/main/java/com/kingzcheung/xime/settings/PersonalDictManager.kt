@@ -10,6 +10,31 @@ import java.io.File
 object PersonalDictManager {
     private const val CUSTOM_PHRASE_FILE = "custom_phrase.txt"
 
+    internal fun writeAtomic(file: File, text: String) {
+        if (file.isFile && file.readText() == text) return
+        file.parentFile?.mkdirs()
+        val temp = File.createTempFile(".dict-", ".tmp", file.parentFile)
+        try {
+            temp.writeText(text, Charsets.UTF_8)
+            try {
+                java.nio.file.Files.move(
+                    temp.toPath(),
+                    file.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                )
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                java.nio.file.Files.move(
+                    temp.toPath(),
+                    file.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                )
+            }
+        } finally {
+            temp.delete()
+        }
+    }
+
     private fun packName(rimeDir: File, schemaId: String): String {
         // 方案自带 translator.packs 声明（如 pinyin_simp 自带 [user_simp]）时，
         // 个人词库沿用方案声明的名字，否则 librime 编译时找不到对应的 pack 源文件。
@@ -125,7 +150,7 @@ object PersonalDictManager {
     fun saveCustomPhrases(context: Context, schemaId: String? = null, entries: List<DictEntry>) {
         val file = getCustomPhraseFile(context, schemaId)
         file.parentFile?.mkdirs()
-        CellDictionaryStore.writeAtomic(file, buildStableDbText(STABLEDB_HEADER, entries))
+        writeAtomic(file, buildStableDbText(STABLEDB_HEADER, entries))
     }
 
     /** Bumped after saved phrases are ready; the keyboard then re-selects its schema in its input queue. */
@@ -304,7 +329,7 @@ object PersonalDictManager {
         }
         if (updated == text) return
         SchemaManager.yaml.parseToYamlNode(updated)
-        CellDictionaryStore.writeAtomic(customFile, updated)
+        writeAtomic(customFile, updated)
     }
 
     /**
@@ -312,37 +337,18 @@ object PersonalDictManager {
      * only list the user edits; each of these gets a copy whose codes are what its keys send.
      */
     internal enum class PhraseKeys(val dictName: String) {
-        /** abc→2 … wxyz→9, the digits the nine keys send. */
-        T9("custom_phrase_t9"),
-        /** A pair key taps its capital (qw→Q, er→E …; l and m stay); letters swiped one by one stay as written. */
-        MERGED14("custom_phrase_k14");
+        T9("custom_phrase_t9");
 
-        /**
-         * 编码里的数字照原样留着（dz1、wx2 这类快捷短语码，用户 11-24：数字短语打不出）。九键上 2～9 就是那个数字键，
-         * 照打就对得上；0、1 在九键是分词/空格键，打不进编码，这类编码九键没法打，不进九键副本。
-         */
         fun codes(code: String): List<String> {
             val letters = code.lowercase().filterNot { it == ' ' || it == '\'' }
             if (letters.isEmpty() || letters.any { it !in 'a'..'z' && it !in '0'..'9' }) return emptyList()
-            return when (this) {
-                T9 -> if (letters.any { it == '0' || it == '1' }) emptyList()
-                    else listOf(letters.map { if (it in 'a'..'z') T9_DIGITS[it - 'a'] else it }.joinToString(""))
-                MERGED14 -> listOf(letters.map { if (it in 'a'..'z') MERGED14_KEYS[it - 'a'] else it }.joinToString(""), letters).distinct()
-            }
+            return if (letters.any { it == '0' || it == '1' }) emptyList()
+            else listOf(letters.map { if (it in 'a'..'z') T9_DIGITS[it - 'a'] else it }.joinToString(""))
         }
 
         companion object {
             private const val T9_DIGITS = "22233344455566677778889999"
-            private const val MERGED14_KEYS = "ABCDEDGGUJJlmBOOQEATUCQZTZ"
-            fun of(schemaId: String): PhraseKeys? {
-                val profile = if (KeysConfigHelper.hasLoadedLayoutBindings) InputProfiles.current(schemaId)
-                    else InputProfiles.describe(schemaId)
-                return when {
-                    profile.layout.kind == LayoutKind.T9 -> T9
-                    profile.layout == InputLayout.MERGED14 -> MERGED14
-                    else -> null
-                }
-            }
+            fun of(schemaId: String): PhraseKeys? = null
         }
     }
 
@@ -370,7 +376,7 @@ object PersonalDictManager {
         val defaults = """(?:dictionary: ""|user_dict: custom_phrase|db_class: stabledb|enable_completion: false|enable_sentence: false|initial_quality: 99|tags: \[abc, cyime_phrase_digits\])"""
         val block = Regex("""(?m)^  ["']?custom_phrase["']?:[ \t]*\r?\n(?:    $defaults[ \t]*(?:\r?\n|$))+""")
         val updated = block.replace(translator.replace(text, ""), "")
-        if (updated != text) CellDictionaryStore.writeAtomic(customFile, updated)
+        if (updated != text) writeAtomic(customFile, updated)
     }
 
     /** 我们自己生成、可以换绑的短语表；方案自带的专用短语表（如小鹤的 custom_phrase_double）不算。 */
@@ -480,7 +486,7 @@ object PersonalDictManager {
         val entries = parseStableDbEntries(source).flatMap { entry -> keys.codes(entry.code).map { entry.copy(code = it) } }
         val text = buildStableDbText(STABLEDB_HEADER.replace("db_name\tcustom_phrase", "db_name\t${keys.dictName}"), entries)
         val target = File(rimeDir, "${keys.dictName}.txt")
-        CellDictionaryStore.writeAtomic(target, text)
+        writeAtomic(target, text)
     }
 
     /** Points an existing custom_phrase translator patch at [dictName]; other patch lines are kept. */
@@ -494,7 +500,7 @@ object PersonalDictManager {
         val updated = listOf(block, path).fold(text) { yaml, key ->
             key.replace(yaml) { it.groupValues[1] + dictName }
         }
-        if (updated != text) CellDictionaryStore.writeAtomic(customFile, updated)
+        if (updated != text) writeAtomic(customFile, updated)
     }
 
     /**
@@ -542,8 +548,8 @@ object PersonalDictManager {
         val repaired = TranslatorAppendPatch.repair(original)
         if (repaired == original) return
         val backup = File(file.parentFile, file.name + ".before-translator-repair")
-        if (!backup.exists()) CellDictionaryStore.writeAtomic(backup, original)
-        CellDictionaryStore.writeAtomic(file, repaired)
+        if (!backup.exists()) writeAtomic(backup, original)
+        writeAtomic(file, repaired)
     }
 
     // 为方案添加 custom_phrase 翻译器（独立于主词典音节表）
@@ -585,7 +591,7 @@ object PersonalDictManager {
         }
         val result = TranslatorAppendPatch.repair(insertUnderPatch(withoutLegacy, content))
         SchemaManager.yaml.parseToYamlNode(result)
-        CellDictionaryStore.writeAtomic(customFile, result)
+        writeAtomic(customFile, result)
     }
 
     /** 在 YAML 的 `patch:` 块下增量插入内容，不覆盖已有配置。 */

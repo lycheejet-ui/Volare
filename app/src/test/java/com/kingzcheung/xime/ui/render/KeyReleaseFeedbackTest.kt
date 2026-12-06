@@ -13,7 +13,6 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.kingzcheung.xime.rime.T9InputController
 import com.kingzcheung.xime.settings.KeysConfigHelper
 import com.kingzcheung.xime.ui.keyboard.AppFonts
 import com.kingzcheung.xime.ui.keyboard.KeyboardCallbacks
@@ -49,10 +48,6 @@ class KeyReleaseFeedbackTest {
         KeysConfigHelper.setActiveKeyboardSchema(schema)
         AppFonts.initialize(app)
         val vm = KeyboardViewModel(app)
-        val t9 = mock<T9InputController> {
-            on { leftPanelState } doReturn T9InputController.LeftPanelState.IDLE
-            on { firstOptions } doReturn emptyList()
-        }
         val callbacks = KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {},
             onKeyPressDown = { downs += it }, onKeyRelease = { ups += it })
         rule.setContent {
@@ -61,7 +56,7 @@ class KeyReleaseFeedbackTest {
                     KeyboardLayoutScreen(keyboardState = state,
                         uiState = KeyboardUiState(currentSchemaId = schema, themeId = "soft_blue"),
                         viewModel = vm, callbacks = callbacks, onKeyPress = {},
-                        modifier = Modifier.requiredSize(360.dp, 250.dp), t9Controller = t9)
+                        modifier = Modifier.requiredSize(360.dp, 250.dp))
                 }
             }
         }
@@ -77,26 +72,6 @@ class KeyReleaseFeedbackTest {
         rule.waitForIdle()
         assertEquals("$name 按下", 1, downs.size - before.first)
         assertEquals("$name 松手", 1, ups.size - before.second)
-    }
-
-    @Test fun everyNineKeyKeyGivesReleaseFeedback() {
-        show(KeyboardLayoutState.T9Pinyin, "t9_pinyin")
-        assertTapGivesOneReleaseFeedback("ABC", rule.onNodeWithText("ABC", ignoreCase = true, useUnmergedTree = true))
-        assertTapGivesOneReleaseFeedback("删除", tag("t9-delete-key"))
-        assertTapGivesOneReleaseFeedback("重输", rule.onNodeWithContentDescription("重输", useUnmergedTree = true))
-        assertTapGivesOneReleaseFeedback("0", tag("t9-zero-key"))
-        assertTapGivesOneReleaseFeedback("确定", tag("t9-enter-key"))
-        assertTapGivesOneReleaseFeedback("!@#", tag("mode-slot-1"))
-        assertTapGivesOneReleaseFeedback("123", tag("mode-slot-2"))
-        assertTapGivesOneReleaseFeedback("左栏符号", tag("t9-pinyin-option:0"))
-    }
-
-    @Test fun strokeKeysGiveReleaseFeedback() {
-        show(KeyboardLayoutState.Stroke, "stroke")
-        assertTapGivesOneReleaseFeedback("删除", tag("stroke-delete-key"))
-        assertTapGivesOneReleaseFeedback("0", tag("stroke-zero-key"))
-        assertTapGivesOneReleaseFeedback("确定", tag("stroke-enter-key"))
-        assertTapGivesOneReleaseFeedback("左栏符号", tag("stroke-side-symbol:0"))
     }
 
     @Test fun numberKeysGiveReleaseFeedback() {

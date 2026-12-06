@@ -63,10 +63,9 @@ class ClipboardFoldRenderTest {
                         CompositionLocalProvider(LocalKeyboardInputPreferences provides
                             KeyboardInputPreferences(frostedGlass = FrostedGlassConfig.defaults(dark, enabled = glass))) {
                             MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
-                                ClipboardBoardView(history, emptyList(), false, false, pins, false, null,
-                                    onBack = {}, onQuickSend = {}, onSelectText = {}, onSelectImage = {},
+                                ClipboardBoardView(history, pins,
+                                    onBack = {}, onQuickSend = {}, onSelectText = {},
                                     onSplit = { _, _ -> }, onAddQuick = {}, onPinsChange = {}, onRemove = {},
-                                    onPhotoAccess = {}, onPick = {}, onSystemPaste = {}, onShare = { _, _ -> },
                                     onPullRemote = null,
                                     modifier = Modifier.width(width.dp).height(180.dp))
                             }

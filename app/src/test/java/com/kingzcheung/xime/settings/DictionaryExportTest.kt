@@ -52,8 +52,6 @@ class DictionaryExportTest {
         assertEquals(2, text.written)
         assertEquals(1, text.skipped)
         assertEquals("你好\tni hao\t5\nTeam Spirit\tteamspirit\t1\n", String(text.bytes, Charsets.UTF_8))
-        val parsed = TxtCellDictionary.parse(text.bytes)
-        assertEquals(listOf("Team Spirit"), parsed.english)
         assertTrue(String(DictionaryExport.write(DictionaryExport.Format.RIME, "测试", mixed).bytes, Charsets.UTF_8)
             .endsWith("\n...\n你好\tni hao\t5\nTeam Spirit\tteamspirit\t1\n"))
         val sogou = DictionaryExport.write(DictionaryExport.Format.SOGOU, "测试", mixed)
@@ -62,27 +60,9 @@ class DictionaryExportTest {
         assertEquals(0, DictionaryExport.write(DictionaryExport.Format.GBOARD, "测试", listOf(DictEntry("hello", "", 0))).written)
     }
 
-    @Test fun `CyIME json is the phone and Windows import format`() {
+    @Test fun `CyIME json starts with expected header`() {
         val bytes = write(DictionaryExport.Format.CYIME).bytes
-        val parsed = JsonCellDictionary.parse(bytes)
-        assertEquals("测试", parsed.name)
-        assertEquals(listOf("你好|ni hao", "绿色|lv se", "今天天气不错|jin tian tian qi bu cuo"),
-            parsed.entries.map { it.word + "|" + it.code })
         assertTrue(String(bytes, Charsets.UTF_8).startsWith("{\"format\":\"cyime.dictionary.v1\",\"name\":\"测试\","))
-    }
-
-    @Test fun `every text format reads back through the phone importer`() {
-        val dir = Files.createTempDirectory("export").toFile()
-        try {
-            DictionaryExport.Format.entries.filter { it != DictionaryExport.Format.CYIME }.forEach { format ->
-                val file = File(dir, "out.${format.extension}").apply { writeBytes(write(format).bytes) }
-                val text = DictionaryImportFormats.toText(file) ?: file
-                val parsed = TxtCellDictionary.parse(text.readBytes())
-                assertEquals(format.name, listOf("你好|ni hao", "绿色|lv se", "今天天气不错|jin tian tian qi bu cuo"),
-                    parsed.entries.map { it.word + "|" + it.code })
-                assertEquals(format.name, 0, parsed.skipped)
-            }
-        } finally { dir.deleteRecursively() }
     }
 
     @Test fun `words outside GBK are left out of the Sogou file only`() {
@@ -94,9 +74,10 @@ class DictionaryExportTest {
     }
 
     @Test fun `json name falls back and is escaped`() {
-        val parsed = JsonCellDictionary.parse(DictionaryExport.write(DictionaryExport.Format.CYIME, "我的\"词\"\n", words).bytes)
-        assertEquals("我的\"词\"", parsed.name)
-        assertEquals("CyIME 词库", JsonCellDictionary.parse(DictionaryExport.write(DictionaryExport.Format.CYIME, " ", words).bytes).name)
+        val escaped = String(DictionaryExport.write(DictionaryExport.Format.CYIME, "我的\"词\"\n", words).bytes, Charsets.UTF_8)
+        assertTrue(escaped.contains("\"name\":\"我的\\\"词\\\"\""))
+        val fallback = String(DictionaryExport.write(DictionaryExport.Format.CYIME, " ", words).bytes, Charsets.UTF_8)
+        assertTrue(fallback.contains("\"name\":\"CyIME 词库\""))
     }
 
     @Test fun `user dictionary rows give learned words by count without deleted ones`() {

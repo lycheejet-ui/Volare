@@ -35,8 +35,6 @@ data class CandidateState(
     val engineRevision: Long = 0L,
     val traceEventId: Int = 0,
     val smsVerificationCode: String? = null,
-    val clipboardImage: com.kingzcheung.xime.clipboard.ClipboardImage? = null,
-    val candidateFocus: CandidateFocus? = null,
     /** 「删字后给同音字」放上去的那一组（第一项是删掉的那一段）；联想位置换成别的词后自然不再算。见 DeletionRecovery。 */
     val deletionRecovery: List<String> = emptyList(),
     /** 「打数字出短语」放上去的那一组；[digitPhraseText] 是光标前那串数字（原样），选了就换掉它。见 DigitPhrases。 */

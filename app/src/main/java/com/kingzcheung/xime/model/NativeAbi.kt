@@ -24,6 +24,4 @@ object NativeAbi {
  * HandwritingAssets 是 internal，同一模块里可以用。
  * 轻量版里一个都没有，照常列出、能下载能删除。
  */
-internal fun packagedPacks(context: Context): Set<String> = buildSet {
-    if (com.kingzcheung.xime.settings.JapanesePack.dictionaryBundled(context)) add(BuiltinModelCatalog.JAPANESE_DICTIONARY)
-}
+internal fun packagedPacks(@Suppress("UNUSED_PARAMETER") context: Context): Set<String> = emptySet()

@@ -129,20 +129,11 @@ internal object WordCompletion {
     private val lexicons = ConcurrentHashMap<LetterLanguage, Pair<String, WordLexicon>>()
     private val downloadRequested = ConcurrentHashMap.newKeySet<LetterLanguage>()
 
-    fun file(context: Context, language: LetterLanguage): File? {
-        val model = language.wordsModel ?: return null
-        return File(com.kingzcheung.xime.model.ModelStorage.getModelDir(context, model), language.wordsFile!!)
-    }
+    fun file(context: Context, language: LetterLanguage): File? = null
 
-    fun isInstalled(context: Context, language: LetterLanguage): Boolean =
-        file(context, language)?.let { it.isFile && it.length() > 0 } ?: true
+    fun isInstalled(context: Context, language: LetterLanguage): Boolean = true
 
-    /** 在后台下载词表；已在下载或已装好时什么都不做。 */
-    fun download(context: Context, language: LetterLanguage) {
-        if (isInstalled(context, language)) return
-        val model = com.kingzcheung.xime.model.ModelManager.getModel(language.wordsModel ?: return) ?: return
-        com.kingzcheung.xime.model.ModelManager.downloadModelInBackground(context.applicationContext, model)
-    }
+    fun download(context: Context, language: LetterLanguage) = Unit
 
     suspend fun complete(context: Context, language: LetterLanguage, typed: String, limit: Int): List<String> {
         val source = file(context, language) ?: return emptyList()

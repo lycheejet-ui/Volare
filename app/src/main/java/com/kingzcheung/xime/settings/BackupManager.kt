@@ -176,9 +176,6 @@ object BackupManager {
                 val relative = file.relativeTo(filesDir).path.replace('\\', '/')
                 if (isFilesEntry(relative, includePersonal)) result += (META_PREFIX + "files/" + relative) to file
             }
-        File(filesDir, CELLS_DIR).listFiles().orEmpty()
-            .filter { it.isFile && isCellEntry(it.name) }
-            .forEach { result += (META_PREFIX + "cells/" + it.name) to it }
         return result.sortedBy { it.first }
     }
 
@@ -269,8 +266,6 @@ object BackupManager {
                     .importItems(com.kingzcheung.xime.clipboard.ClipboardImport.parse(json))
             }
         }.onFailure { Log.w(TAG, "restore clipboard failed", it) }
-        runCatching { CustomKeyboardLayouts.load(context) }
-            .onFailure { Log.w(TAG, "reload custom layouts failed", it) }
         // 自定义双拼只备份键位表，方案文件按它重新生成。
         runCatching { DoublePinyinSchemes.install(context, SchemaManager.getRimeDir(context)) }
             .onFailure { Log.w(TAG, "regenerate double pinyin schemes failed", it) }

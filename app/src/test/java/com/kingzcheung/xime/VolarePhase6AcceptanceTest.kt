@@ -12,7 +12,6 @@ import com.kingzcheung.xime.clipboard.ClipboardCard
 import com.kingzcheung.xime.clipboard.ClipboardFilter
 import com.kingzcheung.xime.clipboard.ClipboardItem
 import com.kingzcheung.xime.clipboard.clipboardMatches
-import com.kingzcheung.xime.data.EmojiSearchIndex
 import com.kingzcheung.xime.data.RecentUsageStore
 import com.kingzcheung.xime.keyboard.InputPosture
 import com.kingzcheung.xime.keyboard.LetterKeyRect
@@ -119,30 +118,7 @@ class VolarePhase6AcceptanceTest {
     }
 
     @Test
-    fun emojiOfflineChineseEnglishSearchFavoritesAndPrivacy() {
-        assertTrue("😂" in EmojiSearchIndex.search("笑哭"))
-        assertTrue("😂" in EmojiSearchIndex.search("xiaoku"))
-        assertTrue("❤️" in EmojiSearchIndex.search("heart"))
-        assertTrue("❤️" in EmojiSearchIndex.search("爱心"))
-        assertTrue("☕" in EmojiSearchIndex.search("coffee"))
-        assertTrue("☕" in EmojiSearchIndex.search("咖啡"))
-        assertTrue("👍" in EmojiSearchIndex.search("赞"))
-        assertTrue(EmojiSearchIndex.search("食物").isNotEmpty())
-        assertTrue(EmojiSearchIndex.search("food").isNotEmpty())
-
-        val latenciesNs = LongArray(200)
-        val queries = listOf("笑哭", "heart", "咖啡", "赞", "food", "电脑", "ok", "party")
-        repeat(200) { i ->
-            val t0 = System.nanoTime()
-            val hits = EmojiSearchIndex.search(queries[i % queries.size])
-            latenciesNs[i] = System.nanoTime() - t0
-            assertTrue(hits.isNotEmpty())
-        }
-        val sorted = latenciesNs.sorted()
-        val p95Ms = sorted[(sorted.size * 0.95).roundToInt().coerceIn(0, sorted.lastIndex)] / 1_000_000.0
-        assertTrue("Emoji offline search P95 must be < 10ms, got $p95Ms", p95Ms < 10.0)
-
-        // Favorites add/remove + incognito isolation
+    fun emojiFavoritesAndPrivacy() {
         val fav1 = RecentUsageStore.toggleFavorite(context, "😀")
         assertEquals(listOf("😀"), fav1)
         val fav2 = RecentUsageStore.toggleFavorite(context, "☕")

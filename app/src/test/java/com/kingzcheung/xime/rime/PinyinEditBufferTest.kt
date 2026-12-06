@@ -20,20 +20,6 @@ class PinyinEditBufferTest {
         assertEquals("*h*", PinyinEditBuffer.normalized("*h*", false, false, true))
         assertEquals("hs''h", PinyinEditBuffer.normalized("hs*''h", false, false, false))
     }
-    /** 编辑条跟组字区一样：组字区显示笔画时编辑条也是笔画（折是乛），关着时是字母；一个换一个，长度不变。 */
-    @Test fun strokeEditorFollowsTheShownPreedit() {
-        assertEquals("⼀⼁*'乛", strokeEditorText("hs*'z", "⼀⼁*'乛"))
-        assertEquals("hs*'z", strokeEditorText("hs*'z", "hs*'z"))
-        assertEquals("hspnz*'", strokeLetters(strokeGlyphs("hspnz*'")))
-        assertEquals("hspnz".length, strokeGlyphs("hspnz").length)
-    }
-    /** 输入框里显示的是笔画时，点在第几个笔画上，编辑光标就在第几个字母上。 */
-    @Test fun strokeHostCaretMapsGlyphsToLetters() {
-        val session = PinyinEditSession(1, "stroke", "hs*h", "", "", "hs*h", 2, false)
-        assertEquals(2, session.inlineOffset("⼀⼁*⼀"))
-        assertEquals(3, session.editOffset("⼀⼁*⼀", 3))
-        assertEquals(2, session.inlineOffset("hs*h"))
-    }
     @Test fun keepsRealBoundariesAndUmlautAsV() {
         assertEquals("nv'er", PinyinEditBuffer.normalized("Nü er"))
         assertEquals("ni'hao", PinyinEditBuffer.normalized("ni hao"))

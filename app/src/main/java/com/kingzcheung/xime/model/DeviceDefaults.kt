@@ -28,8 +28,7 @@ object DeviceDefaults {
         val editor = prefs.edit()
         if (fresh) {
             val hardware = probe()
-            val profile = DeviceModelProfiles.choose(hardware,
-                if (com.kingzcheung.xime.BuildConfig.BUNDLED_MODELS) BundledModelInstaller.bundledIds(context) else emptySet())
+            val profile = DeviceModelProfiles.choose(hardware, emptySet())
             val effects = DeviceKeyEffectDefaults.choose(hardware)
             editor.putString(TIER, profile.tier.name)
                 // 新装默认连续联想（用户 11-08）；老用户没存过这项时仍按单次读，不跟着变。

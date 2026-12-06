@@ -64,42 +64,22 @@ class QwertyRowOptionsTest {
             spacePunctuationKeys(comma = true, period = true, fullWidth = false, english = true))
     }
 
-    @Test fun splitSpaceFollowsTheKeysLeftOfIt() {
-        val b = QwertyBottomRowWeights.Standard
-        // 没有左侧逗号时空格多一个键宽，中线仍在 5。
-        val (left, right) = SplitKeyboardGeometry.spaceSplit(b, b.space + b.punctuation, b.mode * 2f)
-        assertEquals(5f, b.mode * 2f + left, 0.0001f)
-        assertEquals(b.space + b.punctuation, left + right, 0.0001f)
-    }
-
     @Test fun syllableSplitOnlyForChinesePinyinWhenSwitchedOn() {
         val pinyin = InputProfiles.describe("rime_ice")
-        // 默认关：任何布局都和以前一样。
         assertFalse(syllableSplitActive(false, ascii = false, profile = pinyin))
         assertTrue(syllableSplitActive(true, ascii = false, profile = pinyin))
-        // 14 键全拼、双拼 26/14 键同样有拼音音节。
-        for (id in listOf("pinyin_14jian", "double_pinyin_flypy", "double_pinyin_flypy_14jian"))
-            assertTrue(id, syllableSplitActive(true, ascii = false, profile = InputProfiles.describe(id)))
-        // 英文状态、注音、仓颉、日文没有拼音音节：反例，开关开着也不加。
+        assertTrue(syllableSplitActive(true, ascii = false, profile = InputProfiles.describe("double_pinyin_flypy")))
         assertFalse(syllableSplitActive(true, ascii = true, profile = pinyin))
-        for (id in listOf("cyime_zhuyin", "cyime_cangjie", "japanese"))
-            assertFalse(id, syllableSplitActive(true, ascii = false, profile = InputProfiles.describe(id)))
     }
 
     @Test fun chineseUppercaseLabelsShowTheLanguageOnTheKeys() {
         val pinyin = InputProfiles.describe("rime_ice")
         val off = KeyboardInputPreferences()
         val chinese = off.copy(chineseUppercaseKeyLabels = true)
-        // 默认关：中英文都和以前一样小写（大写只看 Shift）。
         assertFalse(letterLabelsUppercase(off, ascii = false, profile = pinyin))
-        // 开了：中文大写，切到英文回到小写；双拼、14 键也是中文。
         assertTrue(letterLabelsUppercase(chinese, ascii = false, profile = pinyin))
         assertFalse(letterLabelsUppercase(chinese, ascii = true, profile = pinyin))
-        for (id in listOf("double_pinyin_flypy", "pinyin_14jian"))
-            assertTrue(id, letterLabelsUppercase(chinese, ascii = false, profile = InputProfiles.describe(id)))
-        // 日文罗马字不是中文：照旧小写。
-        assertFalse(letterLabelsUppercase(chinese, ascii = false, profile = InputProfiles.describe("japanese")))
-        // 「字母键显示大写」一律大写，英文也大写（与以前相同）。
+        assertTrue(letterLabelsUppercase(chinese, ascii = false, profile = InputProfiles.describe("double_pinyin_flypy")))
         assertTrue(letterLabelsUppercase(off.copy(uppercaseKeyLabels = true), ascii = true, profile = pinyin))
     }
 

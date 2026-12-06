@@ -199,9 +199,6 @@ fun StorageSpaceScreen(
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth()
-                                    .then(if (category.navigable && category.id == StorageStats.ID_MODELS) Modifier.clickable {
-                                        onNavigateToModels()
-                                    } else Modifier)
                                     .padding(16.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -341,10 +338,8 @@ internal fun storageClearShown(clearable: Boolean, sizeBytes: Long, cleaning: Bo
     clearable && (sizeBytes > 0 || cleaning)
 
 private fun categoryIcon(id: String): ImageVector = when (id) {
-    StorageStats.ID_MODELS -> Icons.TwoTone.Memory
     StorageStats.ID_SCHEMA_CACHE -> Icons.TwoTone.CloudDownload
     StorageStats.ID_SCHEMAS -> Icons.TwoTone.Description
-    StorageStats.ID_MARKET_PACKAGES -> Icons.TwoTone.Archive
     StorageStats.ID_PLUGINS -> Icons.TwoTone.Extension
     StorageStats.ID_CLIPBOARD -> Icons.TwoTone.Widgets
     StorageStats.ID_LOGS -> Icons.TwoTone.Schedule
@@ -353,12 +348,8 @@ private fun categoryIcon(id: String): ImageVector = when (id) {
 }
 
 private fun clearConfirmText(id: String): String = when (id) {
-    StorageStats.ID_MODELS ->
-        "删除已下载的手写和语音模型？重新下载前这些功能不能用。"
     StorageStats.ID_SCHEMA_CACHE ->
         "清除输入方案缓存？不影响词库和设置。"
-    StorageStats.ID_MARKET_PACKAGES ->
-        "删除方案市场的安装包？已安装的方案不受影响。"
     StorageStats.ID_CLIPBOARD ->
         "清空剪贴板历史？固定的会保留，删除后无法恢复。"
     StorageStats.ID_LOGS ->

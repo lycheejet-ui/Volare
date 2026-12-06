@@ -335,10 +335,7 @@ dependencies {
     // SavedState
     implementation(libs.androidx.savedstate)
 
-    // Coil (Image Loading)
-    implementation(libs.coil)
-
-    // OkHttp for DeepSeek API and model download
+    // OkHttp for DeepSeek API
     implementation("com.squareup.okhttp3:okhttp:5.4.0")
     // Apache Commons Compress for tar.bz2 extraction
     implementation("org.apache.commons:commons-compress:1.28.0")

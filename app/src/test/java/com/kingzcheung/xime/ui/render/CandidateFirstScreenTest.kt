@@ -19,8 +19,6 @@ import com.kingzcheung.xime.ui.keyboard.CandidateBar
 import com.kingzcheung.xime.ui.keyboard.CandidateBarCallbacks
 import com.kingzcheung.xime.ui.keyboard.CandidateBarState
 import com.kingzcheung.xime.ui.keyboard.CandidateBarVisuals
-import com.kingzcheung.xime.ui.keyboard.LocalSplitKeyboardGap
-import com.kingzcheung.xime.ui.keyboard.SplitKeyboardGap
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -182,36 +180,5 @@ class CandidateFirstScreenWideTest {
                 showPreeditPreview = false, modifier = Modifier.width(1000.dp))
         }
         rule.runOnIdle { assertTrue("一屏没排满要接上后面的：$extends", extends >= 1) }
-    }
-
-    /**
-     * 平板分体（11-22 真机）：上屏「你好」后联想只有 6 个（吗 啊 世 了 美 你好），中缝两边全放得下，往左拉不展开；
-     * 联想多、放不下时照样拉开。
-     */
-    @Test fun splitBarWithAllAssociationsShownDoesNotOpen() {
-        SettingsPreferences.setCandidateSwipeExpand(context, true)
-        val px = rule.density.density
-        val gap = SplitKeyboardGap().apply { reportRow(0, Rect(450f * px, 300f * px, 550f * px, 360f * px)) }
-        val few = listOf("吗", "啊", "世", "了", "美", "你好")
-        val many = (1..40).map { "联想词$it" }
-        val words = androidx.compose.runtime.mutableStateOf(few)
-        var opens = 0
-        rule.setContent {
-            CompositionLocalProvider(LocalSplitKeyboardGap provides gap) {
-                CandidateBar(state = CandidateBarState.AssociationOnly(words.value, hasMore = true),
-                    visuals = CandidateBarVisuals(Color.White, Color.Black, Color.Gray),
-                    callbacks = CandidateBarCallbacks(onCandidateSelect = {}, onCancelInput = {}, onAssociationSelect = {},
-                        onShowMoreCandidates = { opens++ }),
-                    showPreeditPreview = false, modifier = Modifier.width(1000.dp))
-            }
-        }
-        rule.waitForIdle()
-        val pull = rule.onNodeWithTag("candidate-pull-expand", useUnmergedTree = true)
-        pull.performTouchInput { swipe(Offset(width * 0.95f, centerY), Offset(width * 0.6f, centerY), durationMillis = 300) }
-        rule.runOnIdle { assertEquals("6 个联想全在栏里，不该拉开", 0, opens) }
-        rule.runOnIdle { words.value = many }
-        rule.waitForIdle()
-        pull.performTouchInput { swipe(Offset(width * 0.95f, centerY), Offset(width * 0.6f, centerY), durationMillis = 300) }
-        rule.runOnIdle { assertEquals("联想放不下时照样拉开", 1, opens) }
     }
 }

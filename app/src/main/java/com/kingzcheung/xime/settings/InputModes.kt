@@ -68,7 +68,6 @@ object InputModes {
         val ordered = canonicalOrder.distinct().mapNotNull { byId[it] }
         val used = ordered.mapTo(mutableSetOf()) { it.schemaId }
         return ordered + unique.filterNot { it.schemaId in used }
-            .let { remaining -> if (order.isEmpty()) remaining else remaining.sortedBy { CustomKeyboardLayouts.isCustom(it.schemaId) } }
     }
 
     fun ordered(context: Context, schemas: List<SchemaInfo>): List<SchemaInfo> =

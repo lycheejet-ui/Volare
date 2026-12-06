@@ -37,9 +37,7 @@ internal fun PinyinEditSession.editOffset(code: String, offset: Int): Int? {
     return doublePinyinCaretMap(suffix)?.rawOffset(local)
 }
 
-/** 笔画编码在输入框里可能显示成笔画（设置开着），一个笔画对一个字母，换回字母再对位置。 */
-private fun PinyinEditSession.hostCode(suffix: String): String =
-    if (!isT9 && PinyinEditBuffer.isStrokeCode(schemaId)) strokeLetters(suffix) else suffix
+private fun PinyinEditSession.hostCode(suffix: String): String = suffix
 
 /**
  * 26 键双拼的输入框显示全拼、编辑缓冲是双拼键：按方案键位对位置。不对的话，点了前面的拼音，

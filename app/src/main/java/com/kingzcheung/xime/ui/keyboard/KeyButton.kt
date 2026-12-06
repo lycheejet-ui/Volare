@@ -392,21 +392,12 @@ fun SwipeableKeyButton(
      */
     ctrlShortcutLetter: Char? = null,
 ) {
-    val customLayout = LocalCustomLayout.current
     val letterGeometry = LocalLetterGeometry.current
-    val customAccent = LocalCustomAccent.current
-    // 玻璃下键帽是按主题文字方向重新提亮/压暗的半透明材质，不是这里算出的底色；
-    // 强调色文字要按玻璃键面（与普通文字同一方向的表面）取对比，否则会算成黑字压黑键。
-    val glassLabelSurface = if (LocalKeyboardInputPreferences.current.frostedGlass.enabled)
-        customLayoutGlassSurface(textColor) else null
-    val resolvedColors = customLayoutKeyColors(customLayout, text, backgroundColor, textColor, customAccent, glassLabelSurface)
-    val resolvedBackground = resolvedColors.first
-    val resolvedText = resolvedColors.second
-    // 「长按输入」（关闭角标滑动）时和其他布局的角标一样：按满设定时长立刻输入，气泡显示它，松手消失（用户 11-08）。
+    val resolvedBackground = backgroundColor
+    val resolvedText = textColor
     val symbolInputMode = LocalKeyboardInputPreferences.current.symbolInputMode
     val inputPreferences = LocalKeyboardInputPreferences.current
-    val letterSwipeLayout = letterSwipeAvailable(LocalFourteenKeyLayout.current,
-        customLayout?.mergedGroups?.isNotEmpty() == true)
+    val letterSwipeLayout = letterSwipeAvailable(LocalFourteenKeyLayout.current, false)
     val letters = fourteenKeyLetters(letterGroup, letterSwipeLayout &&
         inputPreferences.fourteenLetterSwipe && onLetterSelection != null)
     val isPressedState = remember { mutableStateOf(false) }
@@ -426,14 +417,8 @@ fun SwipeableKeyButton(
     val padTopPx = with(density) { edgeContentPadding.calculateTopPadding().toPx() }
     val padRightPx = with(density) { edgeContentPadding.calculateRightPadding(layoutDirection).toPx() }
     val padBottomPx = with(density) { edgeContentPadding.calculateBottomPadding().toPx() }
-    val flick = flickLetters?.takeIf { onFlickLetter != null && it.isNotEmpty() }
-    val fourteenSingle = LocalFourteenKeyLayout.current && inputPreferences.fourteenLetterSwipe &&
-        text.length == 1 && text[0].lowercaseChar() in 'a'..'z'
-    val discKey = inputPreferences.flickDirectionDisc && (flick != null || letters != null || fourteenSingle)
-    fun keyPreview(state: SwipeState): KeyFlickPreview? {
-        if (discKey && state.movedOffPress()) discRevealed = true
-        return discFlickPreview(state.keyFlick, discKey)
-    }
+    val discKey = false
+    fun keyPreview(state: SwipeState): KeyFlickPreview? = state.keyFlick
     var hadActivePreview = remember { false }
     // 按键浮标和方向盘是同一个东西（用户 11-09）：按下先出按键浮标，方向盘一出来就把浮标收掉，
     // 不两个叠着；长按到点换成角标气泡。
@@ -451,6 +436,7 @@ fun SwipeableKeyButton(
     // 「长按输入」（关闭角标滑动）时和其他布局的角标一样：按满设定时长立刻输入，气泡显示它，松手消失（用户 11-08）。
     val flickLongPressLabel = (badgeText ?: swipeText ?: text).takeIf { onFlickLongPress != null }
     val flickLongPressNow = flickLongPressLabel != null && symbolInputMode == SymbolInputMode.LONG_PRESS
+    val flick = flickLetters?.takeIf { onFlickLetter != null && it.isNotEmpty() }
     fun flickAt(index: Int): String? = flick?.getOrNull(index)
     fun flickAction(index: Int): (() -> Unit)? = flickAt(index)?.let { letter -> { onFlickLetter?.invoke(letter); Unit } }
     // 按住符号键当 Ctrl 时，另一根手指点字母发 Ctrl+字母，不打字（用户 10-24）。
@@ -459,8 +445,7 @@ fun SwipeableKeyButton(
     val ctrlTapFraction = remember { floatArrayOf(0.5f) }
     val singleAsciiLetter = (letterGroup ?: text).trim().lowercase().singleOrNull()?.takeIf { it in 'a'..'z' }
     val touchMetaHolder = remember { KeyTouchMetaHolder() }
-    // 自建布局里的合并键（we、rt）和 14 键一样：按住 Ctrl 时按字母拆开，各出各的快捷键（用户 11-17）。
-    val pairedLetterKeys = LocalFourteenKeyLayout.current || customLayout?.mergedGroups?.isNotEmpty() == true
+    val pairedLetterKeys = false
     val tapOrCtrl: () -> Unit = {
         val letters = letterGroup ?: text
         val pick = ctrlShortcutLetter?.toString()
@@ -645,47 +630,7 @@ fun SwipeableKeyButton(
         )
     })
 
-    // 同一组文字只建一次：手指移动时圆盘不因标签“换了个对象”而整个重画。
-    val discLabels = if (flick == null && letters == null && !fourteenSingle) null else gestureActions.let { actions ->
-        val left = actions.leftText
-        val up = actions.upPreviewText ?: actions.upText
-        val right = actions.rightText
-        val down = actions.downPreviewText ?: actions.downText
-        remember(text, left, up, right, down) {
-            buildMap {
-                put(KanaFlickDirection.TAP, text)
-                left?.let { put(KanaFlickDirection.LEFT, it) }
-                up?.let { put(KanaFlickDirection.UP, it) }
-                right?.let { put(KanaFlickDirection.RIGHT, it) }
-                down?.let { put(KanaFlickDirection.DOWN, it) }
-            }.filterValues { it.isNotEmpty() }
-        }
-    }
-    val discDirection = flickPreview?.takeIf { it.progress >= 1f }?.let { preview ->
-        when (preview.origin) {
-            KeyFlickOrigin.LEFT -> KanaFlickDirection.LEFT
-            KeyFlickOrigin.RIGHT -> KanaFlickDirection.RIGHT
-            KeyFlickOrigin.TOP, KeyFlickOrigin.TOP_END ->
-                if (discLabels?.get(KanaFlickDirection.DOWN) == preview.text &&
-                    discLabels[KanaFlickDirection.UP] != preview.text) KanaFlickDirection.DOWN else KanaFlickDirection.UP
-            KeyFlickOrigin.BOTTOM, KeyFlickOrigin.BOTTOM_START ->
-                if (discLabels?.get(KanaFlickDirection.UP) == preview.text &&
-                    discLabels[KanaFlickDirection.DOWN] != preview.text) KanaFlickDirection.UP else KanaFlickDirection.DOWN
-        }
-    } ?: KanaFlickDirection.TAP
-    // 「长按输入」时按住就是要长按出角标：方向盘不再按住 180 毫秒就弹，免得按下去先冒出方向盘再换成角标气泡；
-    // 拂出去时照样出方向盘（用户 11-09：按下时不出气泡，到点输入时才出，松手消失）。
-    val holdCommitsSymbol = gestureActions.longPressBubbleText != null
-    val discPressed = if (discKey) isPressedState.value else false
-    if (discKey && !holdCommitsSymbol) LaunchedEffect(discPressed) {
-        if (discPressed) {
-            delay(FLICK_DISC_HOLD_MS)
-            discRevealed = true
-            if (!longPressShown) onSwipeStateChange?.invoke(SwipeState(), liveBounds.current(buttonBounds, "key $text"))
-        }
-    }
-    val showDisc = inputPreferences.flickDirectionDisc && discPressed && discRevealed && !longPressShown &&
-        discLabels != null && discLabels.size > 1
+    val showDisc = false
     val flickFade = rememberKeyFlickFade(flickPreview)
 
     val shiftTargets = LocalShiftSlideTargets.current
@@ -753,7 +698,7 @@ fun SwipeableKeyButton(
         LocalKeyboardInputPreferences.current.let { it.doublePinyinKeyHintsWithCorners || it.swipeUpHints || it.swipeDownHints }
 
     val frostedGlass = LocalKeyboardInputPreferences.current.frostedGlass
-    val hexagonal = LocalHoneycombKeys.current && (letterGroup ?: text).let { it.length == 1 && it[0].lowercaseChar() in 'a'..'z' }
+    val hexagonal = false
     val shadowModifier = remember(shadowEnabled, shadowElevation, shadowShapeRadius, KeyShapes.current, density, resolvedBackground, frostedGlass.enabled, hexagonal) {
         if (shadowEnabled && !frostedGlass.enabled && !hexagonal) {
             val offsetPx = with(density) { shadowElevation.toPx() }
@@ -943,7 +888,7 @@ fun SwipeableKeyButton(
                         )
                     } else {
                         Text(
-                            text = customLayoutLabel(customLayout, punctuationKeyLabel(text), glassLabelSurface ?: resolvedBackground, customAccent, textColor),
+                            text = punctuationKeyLabel(text),
                             color = resolvedText,
                             fontSize = labelSize.sp,
                             fontWeight = if (text.length > 2) FontWeight.Medium else FontWeight.Normal,
@@ -1013,7 +958,7 @@ fun SwipeableKeyButton(
                     )
                 } else {
                     Text(
-                        text = customLayoutLabel(customLayout, punctuationKeyLabel(text), glassLabelSurface ?: resolvedBackground, customAccent, textColor),
+                        text = punctuationKeyLabel(text),
                         // 双拼键位提示的韵母在字母下面：字母上移半个提示高，两者一起居中。
                         modifier = Modifier.fillMaxWidth().offset(y = if (dpCornerLayout != null) dpCornerLayout.letterOffsetDp.dp
                             else if (dpHint != null) (-(dpFinals?.heightDp ?: 0f) / 2f).dp
@@ -1101,15 +1046,7 @@ fun SwipeableKeyButton(
                 effectiveSwipeFontSize, hintsVisible, keyWidthDp, keyFontFamily,
                 cornerLabel = badgeText?.takeIf { ctrlShortcutLetter != null } ?: ctrlLetter.uppercase())
         }
-        else if (showDisc && discLabels != null) {
-            KanaDirectionIndicator(discDirection, MaterialTheme.colorScheme.primary.copy(alpha = .6f))
-            DirectionDiscPreview(discLabels, discDirection, resolvedBackground, resolvedText, contentScale)
-        } else {
-            // 四向键（14 键双字母键、九键拂动）拖动时在键上画出各方向的触发夹角，手指所在扇区随距离加深（用户 11-22）。
-            if (currentActions.freeDirection) flickPreview?.let { preview ->
-                KeyFlickSector(keyFlickDragDirection(preview, currentActions.upPreviewFromTop, currentActions.downPreviewFromTop),
-                    MaterialTheme.colorScheme.primary, preview.progress)
-            }
+        else {
             KeyFlickLabels(flickFade, resolvedText, maxWidth.value, maxHeight.value, effectiveSwipeFontSize.value, labelSize,
                 icons = buildMap {
                     swipeLeftIcon?.let { put(KeyFlickOrigin.LEFT, it) }

@@ -31,9 +31,6 @@ object AssociationService {
                 val trieInit = engine.initialize(context)
                 if (trieInit) trieEngine = engine
                 if (trieInit) contractions = runCatching { EnglishLexicon.contractions(context) }.getOrNull()
-                if (trieInit) runCatching {
-                    com.kingzcheung.xime.settings.CellDictionaryManager.store(context).englishCompletions("a", 1)
-                }
                 isInitialized = trieInit
                 Log.i(TAG, "Association service initialized: trie=$trieInit")
                 trieInit
@@ -83,22 +80,8 @@ object AssociationService {
             val table = contractions ?: return emptyList()
             return EnglishContractionCompletion.withApostrophe(prefix, table.forms(), topK)
         }
-        val bundled = if (initialize(context)) trieEngine?.predict(prefix, topK).orEmpty().map { it.text }
+        val words = if (initialize(context)) trieEngine?.predict(prefix, topK).orEmpty().map { it.text }
             else emptyList()
-        val store = runCatching { com.kingzcheung.xime.settings.CellDictionaryManager.store(context) }.getOrNull()
-        val imported = store?.englishCompletionsFast(prefix, topK) ?: withContext(Dispatchers.IO) {
-            try {
-                store?.englishCompletions(prefix, topK).orEmpty()
-            } catch (e: java.io.IOException) {
-                Log.w(TAG, "Cannot read imported English words", e)
-                emptyList()
-            } catch (e: IllegalArgumentException) {
-                Log.w(TAG, "Invalid imported dictionary state", e)
-                emptyList()
-            }
-        }
-        val words = if (imported.isEmpty()) bundled else
-            (bundled.take(1) + imported + bundled.drop(1)).distinctBy { it.lowercase() }.take(topK)
         val table = contractions ?: return words
         return EnglishContractionCompletion.apply(prefix, words, topK) { word ->
             table.display(word).takeIf { it != word } ?: table.offer(word)

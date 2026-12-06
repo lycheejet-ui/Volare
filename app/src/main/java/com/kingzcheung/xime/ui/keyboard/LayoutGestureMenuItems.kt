@@ -13,44 +13,25 @@ import com.kingzcheung.xime.settings.SettingsPreferences
  * 以前九键菜单里没有滑行开关，开了九键滑行在键盘上关不掉（用户 11-09）。
  */
 internal fun ToolbarButton.appliesTo(kind: LayoutKind): Boolean = when (this) {
-    ToolbarButton.T9_FLICK -> kind == LayoutKind.T9
-    ToolbarButton.FOURTEEN_SWIPE -> kind == LayoutKind.MERGED
     ToolbarButton.KANA_HINTS -> kind == LayoutKind.KANA_KEYPAD
     ToolbarButton.FLICK_DISC -> kind in setOf(LayoutKind.T9, LayoutKind.MERGED, LayoutKind.KANA_KEYPAD)
     else -> true
 }
 
 internal fun ToolbarButton.gestureOn(prefs: KeyboardInputPreferences, chinese: Boolean = false, nine: Boolean = false): Boolean = when (this) {
-    ToolbarButton.T9_FLICK -> prefs.t9FlickLetters &&
-        InputGestureLocks.lockFor(prefs, InputGestureLock.Option.T9_FLICK_LETTERS, true) == null
-    ToolbarButton.FOURTEEN_SWIPE -> prefs.fourteenLetterSwipe
     ToolbarButton.KANA_HINTS -> prefs.kanaDirectionHints
     ToolbarButton.FLICK_DISC -> prefs.flickDirectionDisc
     else -> false
 }
 
-/** 同一含义的全部存储键（旧键随新键一起写，保持读取兼容）。 */
 internal fun ToolbarButton.gestureKeys(chinese: Boolean = false, nine: Boolean = false): List<String> = when (this) {
-    ToolbarButton.T9_FLICK -> listOf("t9_flick_letters")
-    ToolbarButton.FOURTEEN_SWIPE -> listOf("fourteen_letter_swipe")
     ToolbarButton.KANA_HINTS -> listOf("kana_direction_hints")
     ToolbarButton.FLICK_DISC -> listOf("flick_direction_disc_v2", "flick_direction_disc")
     else -> emptyList()
 }
 
-/** 只改这一项的键，避免用整份偏好覆盖其他设置刚写入的值。 */
 internal fun ToolbarButton.flipGesture(context: Context, prefs: KeyboardInputPreferences, chinese: Boolean = false, nine: Boolean = false) {
     val next = !gestureOn(prefs, chinese, nine)
-    // 和设置页同一套锁：被别的设置锁住时不改，提示是谁锁的。
-    val option = when (this) {
-        ToolbarButton.T9_FLICK -> InputGestureLock.Option.T9_FLICK_LETTERS
-        else -> null
-    }
-    val lock = option?.let { InputGestureLocks.lockFor(prefs, it, next) }
-    if (lock != null) {
-        android.widget.Toast.makeText(context, "$label${lock.message}", android.widget.Toast.LENGTH_SHORT).show()
-        return
-    }
     val edit = SettingsPreferences.getPrefsPublic(context).edit()
     gestureKeys(chinese, nine).forEach { edit.putBoolean(it, next) }
     edit.apply()

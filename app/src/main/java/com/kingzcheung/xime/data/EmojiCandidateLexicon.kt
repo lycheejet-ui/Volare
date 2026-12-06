@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 /**
  * 离线中/英/拼音混合 Emoji 候选词典与语义关联匹配器（纯内存检索，< 1ms，零网络请求）。
  *
- * - 复用 [EmojiSearchIndex.entries] 与精选日常高频情绪/动作/科技/祝福词条。
+ * - 基于精选日常高频情绪/动作/科技/祝福词条（已移除重型 EmojiSearchIndex）。
  * - 从 [RecentUsageStore] 惰性预热最近使用记录并常驻内存；发字路径零磁盘 I/O。
  * - 严格保留 Emoji 完整 Unicode 序列（代理对、ZWJ \u200D、变体选择符 \uFE0F、肤色/国旗）。
  */
@@ -59,7 +59,7 @@ object EmojiCandidateLexicon {
         ContextEmojiRule(listOf("OK", "✅").drop(1), zhWords = listOf("完成", "搞定", "已解决"), pinyinTokens = listOf("wancheng", "gaoding"), enWords = listOf("done", "fixed", "shipped")),
     )
 
-    // keyword(lowercase) -> ordered unique emojis (curated first, then EmojiSearchIndex)
+    // keyword(lowercase) -> ordered unique emojis (curated lexicon)
     private val exactKeywordMap: Map<String, List<String>> by lazy {
         val map = LinkedHashMap<String, LinkedHashSet<String>>()
         fun add(token: String, emojis: List<String>) {
@@ -73,15 +73,6 @@ object EmojiCandidateLexicon {
             rule.pinyinTokens.forEach { add(it, rule.emojis) }
             rule.enWords.forEach { add(it, rule.emojis) }
         }
-        for (entry in EmojiSearchIndex.entries) {
-            for (token in entry.keywords.split(' ')) {
-                val clean = token.trim().lowercase()
-                // 避免 1-2 字超短英文缩写引发无关联想
-                if (clean.length >= 2 && (clean.any { it.code > 127 } || clean.length >= 3)) {
-                    map.getOrPut(clean) { LinkedHashSet() }.add(entry.emoji)
-                }
-            }
-        }
         map.mapValues { it.value.toList() }
     }
 
@@ -89,18 +80,6 @@ object EmojiCandidateLexicon {
         curatedRules
             .flatMap { r -> r.zhWords.map { w -> w to r.emojis } }
             .sortedByDescending { it.first.length }
-    }
-
-    private val allIndexZhSuffixes: List<Pair<String, String>> by lazy {
-        val pairs = ArrayList<Pair<String, String>>()
-        for (entry in EmojiSearchIndex.entries) {
-            for (token in entry.keywords.split(' ')) {
-                if (token.length >= 2 && token.all { it.code in 0x4E00..0x9FFF }) {
-                    pairs.add(token to entry.emoji)
-                }
-            }
-        }
-        pairs.sortedByDescending { it.first.length }
     }
 
     @Volatile
@@ -236,14 +215,6 @@ object EmojiCandidateLexicon {
             if (tail.endsWith(zh)) {
                 results.addAll(emojis)
                 if (results.size >= maxResults * 2) break
-            }
-        }
-        if (results.isEmpty()) {
-            for ((zh, emoji) in allIndexZhSuffixes) {
-                if (tail.endsWith(zh)) {
-                    results.add(emoji)
-                    if (results.size >= maxResults * 2) break
-                }
             }
         }
 

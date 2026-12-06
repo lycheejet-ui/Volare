@@ -178,10 +178,9 @@ class ClipboardGroupRenderTest {
 
 @androidx.compose.runtime.Composable
 internal fun ClipboardGroupTestBoard(width: Int, text: List<ClipboardItem>, pins: Set<String>, groups: ClipboardGroupState, tab: String) {
-    ClipboardBoardView(text, emptyList(), false, false, pins, false, null,
-        onBack = {}, onQuickSend = {}, onSelectText = {}, onSelectImage = {},
+    ClipboardBoardView(text, pins,
+        onBack = {}, onQuickSend = {}, onSelectText = {},
         onSplit = { _, _ -> }, onAddQuick = {}, onPinsChange = {}, onRemove = {},
-        onPhotoAccess = {}, onPick = {}, onSystemPaste = {}, onShare = { _, _ -> },
         onPullRemote = null, onAddPinned = {}, onEditText = { _, _, _ -> },
         groups = groups, initialTabKey = tab, onManageGroups = {},
         modifier = Modifier.width(width.dp).height(220.dp))

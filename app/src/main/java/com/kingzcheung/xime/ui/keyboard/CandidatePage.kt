@@ -5,6 +5,7 @@ import com.kingzcheung.xime.ui.theme.VisualStyles
 import com.kingzcheung.xime.ui.theme.visualMaterial
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -923,10 +924,8 @@ private fun CandidateRailSymbolKey(
             ),
         contentAlignment = Alignment.Center
     ) {
-        // 读音完整显示：放不下就缩小（用户 11-13）；相近读音下划线、浅色。
         BoxWithConstraints(contentAlignment = Alignment.Center) {
             val meaning = if (approximate) Modifier.semantics { contentDescription = "相近读音 $text" } else Modifier
-            val railWidth = maxWidth
             if (isSelected) {
                 Box(
                     modifier = meaning
@@ -934,13 +933,10 @@ private fun CandidateRailSymbolKey(
                         .background(pillColor.copy(alpha = 0.2f))
                         .padding(horizontal = 3.dp, vertical = 1.dp)
                 ) {
-                    FittedRailText(text, pillColor, 13.sp, FontWeight.Medium, approximate,
-                        if (isPinyin) railWidth - 12.dp else null, fitTo = fitTo)
+                    Text(text, color = pillColor, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                 }
             } else {
-                FittedRailText(text, if (approximate) approximateRailColor(textColor) else textColor,
-                    if (isPinyin) 13.sp else 16.sp, FontWeight.Normal, approximate,
-                    if (isPinyin) railWidth - 12.dp else null, meaning, fitTo = fitTo)
+                Text(text, color = textColor, fontSize = if (isPinyin) 13.sp else 16.sp, fontWeight = FontWeight.Normal, maxLines = 1, modifier = meaning)
             }
         }
     }
@@ -1028,28 +1024,29 @@ private fun SizedExpandedLeftRail(state: CandidatePageState, callbacks: Candidat
         BoxWithConstraints(Modifier.weight(3f).fillMaxWidth().padding(scaledKeyVisualPadding())
             .clip(RoundedCornerShape(LocalKeyCornerRadius.current))
             .background(frostedKeyColor(keyBg, state.textColor, LocalKeyboardInputPreferences.current.frostedGlass))) {
-            val metrics = t9CandidateMetrics(maxWidth.value, maxHeight.value, LocalDensity.current.fontScale,
-                rememberCandidateTextSize().toFloat(), keyContentScale(maxWidth.value, maxHeight.value / 4f))
-            val sample = androidx.compose.ui.text.rememberTextMeasurer().measure(if (state.choosingMergedLetter) "W" else "shuang",
-                TextStyle(fontSize = metrics.fontSizeSp.sp, fontFamily = AppFonts.candidateFontFamily),
-                maxLines = 1, softWrap = false)
-            val textWidth = with(LocalDensity.current) { (maxWidth - 8.dp).toPx() }.coerceAtLeast(1f)
-            val font = (metrics.fontSizeSp * minOf(1f, textWidth / sample.size.width.coerceAtLeast(1))).sp
-            val rowHeight = if (state.choosingMergedLetter && items.isNotEmpty()) maxHeight / items.size else metrics.rowHeightDp.dp
-            // 九键读音（不是 14 键挑字母）和候选字一样大，各自缩到放得下（用户 11-13、11-15）。
+            val rowHeight = if (state.choosingMergedLetter && items.isNotEmpty()) maxHeight / items.size else 40.dp
             val pinyin = state.railPinyinOptions.isNotEmpty() && !state.choosingMergedLetter
             LazyColumn(Modifier.fillMaxSize().testTag("expanded-pinyin-options")) {
                 itemsIndexed(items) { index, item ->
-                    T9CandidateItem(text = item, onClick = {
-                        if (state.railPinyinOptions.isNotEmpty()) callbacks.onRailPinyinSelect?.invoke(index)
-                        else callbacks.onCommitText?.invoke(item)
-                    }, onPress = { callbacks.onKeyPressDown?.invoke(item) }, textColor = state.textColor,
-                        backgroundColor = keyBg, accentColor = state.railAccentColor,
-                        fontSize = if (pinyin) metrics.pinyinFontSizeSp.sp else font,
-                        isSelected = index == state.railSelectedPinyinIndex,
-                        approximate = state.railPinyinNear.getOrNull(index) == true, fitWidth = pinyin,
-                        fitTo = if (pinyin) items else emptyList(),
-                        modifier = Modifier.fillMaxWidth().height(rowHeight))
+                    val selected = index == state.railSelectedPinyinIndex
+                    Box(
+                        Modifier.fillMaxWidth().height(rowHeight)
+                            .clickable {
+                                callbacks.onKeyPressDown?.invoke(item)
+                                if (state.railPinyinOptions.isNotEmpty()) callbacks.onRailPinyinSelect?.invoke(index)
+                                else callbacks.onCommitText?.invoke(item)
+                            }
+                            .padding(horizontal = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = item,
+                            color = if (selected) state.railAccentColor else state.textColor,
+                            fontSize = if (pinyin) 13.sp else 16.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }

@@ -117,8 +117,7 @@ internal fun KeyGestureActions.withLetterSwipes(
 internal fun letterSwipeCornerLabels(key: String): Pair<String?, String?> {
     val preferences = LocalKeyboardInputPreferences.current
     val actions = LocalKeyboardInputActions.current
-    if (key.length != 1 || actions.onLetterSwipeAction == null || letterSwipeAvailable(LocalFourteenKeyLayout.current,
-            LocalCustomLayout.current?.mergedGroups?.isNotEmpty() == true)) return null to null
+    if (key.length != 1 || actions.onLetterSwipeAction == null || letterSwipeAvailable(LocalFourteenKeyLayout.current, false)) return null to null
     val bindings = if (actions.englishLetters) preferences.englishLetterSwipes else preferences.chineseLetterSwipes
     return com.kingzcheung.xime.settings.LetterSwipeBindings.cornerLabels(bindings, key, preferences.reverseSymbolSwipe)
 }

@@ -106,19 +106,8 @@ fun initialKeyboardLayoutState(
  * 判断是否为九键（T9）方案：仅认 keyboard.t9.schemas 绑定声明
  * （xime.yaml / xime.custom.yaml），未声明的方案一律全键盘。
  */
-fun isT9Schema(schemaId: String): Boolean =
-    InputProfiles.current(schemaId).layout.kind == LayoutKind.T9
+fun isT9Schema(@Suppress("UNUSED_PARAMETER") schemaId: String): Boolean = false
 
-/**
- * 判断是否为笔画方案：仅认 keyboard.stroke.schemas 绑定声明，
- * 未声明的方案一律全键盘。
- */
-fun isStrokeSchema(schemaId: String): Boolean =
-    InputProfiles.current(schemaId).layout.kind == LayoutKind.STROKE_KEYPAD
+fun isStrokeSchema(@Suppress("UNUSED_PARAMETER") schemaId: String): Boolean = false
 
-/** 分体只适用于26键，不能把14键、九键、手写、日语九键或蜂窝布局拆开。 */
-internal fun supportsSplitKeyboard(schemaId: String, asciiMode: Boolean): Boolean =
-    InputProfiles.current(schemaId, asciiMode).layout.let {
-        (it.kind == LayoutKind.ALPHABETIC || it == com.kingzcheung.xime.settings.InputLayout.MERGED14) &&
-            com.kingzcheung.xime.settings.CustomKeyboardLayouts.find(it.id)?.honeycomb != true
-    }
+internal fun supportsSplitKeyboard(@Suppress("UNUSED_PARAMETER") schemaId: String, @Suppress("UNUSED_PARAMETER") asciiMode: Boolean): Boolean = false

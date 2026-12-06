@@ -44,10 +44,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import com.kingzcheung.xime.clipboard.*
 import com.kingzcheung.xime.ui.keyboard.*
 import kotlinx.coroutines.Job
@@ -62,11 +58,10 @@ private data class ClipboardItemMenuAnchor(val card: ClipboardCard, val position
 
 @Composable
 internal fun ConnectedClipboardBoard(
-    textItems: List<ClipboardItem>, initialImages: Boolean, expanded: Boolean,
+    textItems: List<ClipboardItem>,
     onBack: () -> Unit, onQuickSend: () -> Unit, onSelectText: (String) -> Unit,
     onRemoveText: (List<Long>) -> Unit, onAddQuick: (Long) -> Unit, onSplit: (String, Long) -> Unit,
-    onImageSelect: (ClipboardImage) -> Unit, onImageShare: (ClipboardImage, String?) -> Unit,
-    onSystemPaste: () -> Unit, onPullRemote: (() -> Unit)?, modifier: Modifier = Modifier,
+    onPullRemote: (() -> Unit)?, modifier: Modifier = Modifier,
     onAddPinned: (() -> Unit)? = null, onEditText: ((Long, String, String) -> Unit)? = null,
     onOpenSearch: (() -> Unit)? = null,
     /** 长按菜单的「翻译」：交给 AI 改写的翻译；null（没装或没开 AI 改写）不显示这一项。 */
@@ -79,21 +74,10 @@ internal fun ConnectedClipboardBoard(
     showControls: Boolean = true,
 ) {
     val context = LocalContext.current
-    val store = remember(context) { ClipboardImages.getInstance(context) }
     val prefs = remember(context) { context.getSharedPreferences("clipboard_board", Context.MODE_PRIVATE) }
-    // Image items and their source mode must reach Compose atomically.
-    val imageBoard by store.boardSnapshot.collectAsState()
-    val images = imageBoard.images
-    val galleryPhotosEnabled = imageBoard.galleryPhotosEnabled
-    val photoAccess = imageBoard.screenshotsEnabled
-    val failure by store.pasteFailure.collectAsState()
-    val screenshotsNeedAccess by store.screenshotsNeedAccess.collectAsState()
-    var storedPins by remember { mutableStateOf(prefs.getStringSet("pins", emptySet()).orEmpty().toSet()) }
     var pendingTextPins by remember { mutableStateOf(emptyMap<Long, Boolean>()) }
     var pendingPinJobs by remember { mutableStateOf(emptyMap<Long, Job>()) }
     val scope = rememberCoroutineScope()
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { store.refresh() }
-    LaunchedEffect(Unit) { store.refresh() }
     val manager = remember(context) { ClipboardManager.getInstance(context) }
     // 短信里点链接、电话「复制」时键盘可能一直没收起，监听又没读到：打开面板时补读那一条（用户 11-03）。
     LaunchedEffect(manager) { runCatching { manager.readMissedCopy(boardOpened = true) } }
@@ -109,8 +93,6 @@ internal fun ConnectedClipboardBoard(
     DisposableEffect(manager) { onDispose { manager.resetHistoryWindow() } }
     val cardMaxLines = remember(prefs) { clipboardCardMaxLines(prefs.getInt(CLIPBOARD_CARD_MAX_LINES_KEY, 4)) }
     val cardTextPercent = remember(prefs) { clipboardCardTextPercent(prefs.getInt(CLIPBOARD_CARD_TEXT_SIZE_KEY, 100)) }
-    val imageHeight = remember(prefs) { clipboardImageHeight(prefs.getString(CLIPBOARD_IMAGE_HEIGHT_KEY, null)) }
-    val recentImageCount = remember(prefs) { clipboardRecentImageCount(prefs.getInt(CLIPBOARD_RECENT_IMAGE_COUNT_KEY, 4)) }
     // 平铺 / 列表，顶栏按钮切换，记住上次选的（用户 11-14）。
     var listLayout by remember(prefs) { mutableStateOf(prefs.getBoolean(CLIPBOARD_LIST_LAYOUT_KEY, false)) }
     var closeAfterPaste by remember(prefs) { mutableStateOf(clipboardClosesAfterPaste(prefs)) }
@@ -128,28 +110,23 @@ internal fun ConnectedClipboardBoard(
     }
     DisposableEffect(manager) { onDispose { if (!keepQueryOnDispose) manager.boardQuery.value = "" } }
     val shownText = searchResults ?: textItems
-    val pins = remember(shownText, storedPins, pendingTextPins) {
-        clipboardPinnedKeys(shownText, storedPins, pendingTextPins)
+    val pins = remember(shownText, pendingTextPins) {
+        clipboardPinnedKeys(shownText, pendingTextPins)
     }
     LaunchedEffect(textItems, pendingPinJobs) {
         val inFlight = pendingTextPins.filterKeys { it in pendingPinJobs }
         val completed = pendingTextPins.filterKeys { it !in pendingPinJobs }
         pendingTextPins = inFlight + pendingClipboardTextPins(textItems, completed)
     }
-    ClipboardBoardView(shownText, if (searchResults != null) emptyList() else images, initialImages, expanded, pins, photoAccess, failure,
-        onBack, onQuickSend, onSelectText, onImageSelect, onSplit, onAddQuick,
+    ClipboardBoardView(
+        shownText, pins,
+        onBack, onQuickSend, onSelectText, onSplit, onAddQuick,
         onPinsChange = { updated ->
             val changedTextPins = ((pins - updated) + (updated - pins)).mapNotNull { key ->
                 key.takeIf { it.startsWith("text:") }?.removePrefix("text:")?.toLongOrNull()
                     ?.let { id -> id to (key in updated) }
             }.toMap()
             pendingTextPins = pendingTextPins + changedTextPins
-            storedPins = updated.filterTo(mutableSetOf()) { it.startsWith("image:") }
-            synchronized(prefs) {
-                val unmigratedTextPins = prefs.getStringSet("pins", emptySet()).orEmpty()
-                    .filterTo(mutableSetOf()) { it.startsWith("text:") }
-                prefs.edit().putStringSet("pins", storedPins + unmigratedTextPins).apply()
-            }
             val manager = ClipboardManager.getInstance(context)
             changedTextPins.forEach { (id, pinned) ->
                 val job = manager.setClipboardPinned(id, pinned)
@@ -168,22 +145,15 @@ internal fun ConnectedClipboardBoard(
         },
         onRemove = { cards ->
             onRemoveText(cards.filterIsInstance<ClipboardCard.Text>().map { it.item.id })
-            store.removeImages(cards.filterIsInstance<ClipboardCard.Image>().map { it.item.uri }.toSet())
         },
-        onPhotoAccess = {
-            if (store.recentScreenshotsEnabled()) store.enableRecentScreenshots(false)
-            else ImageAccessActivity.launch(context)
-        },
-        onPick = { ImageAccessActivity.launch(context, pickImage = true) },
-        onSystemPaste = onSystemPaste, onShare = onImageShare, onPullRemote = onPullRemote, modifier = modifier,
-        onAddPinned = onAddPinned, onEditText = onEditText, onDismissFailure = store::clearPasteFailure,
+        onPullRemote = onPullRemote, modifier = modifier,
+        onAddPinned = onAddPinned, onEditText = onEditText,
         onTranslateText = onTranslateText,
         unpinnedTextTotal = unpinnedTotal, onLoadMore = { if (searchResults == null) manager.loadMoreHistory() },
-        onClearUnpinned = { images ->
+        onClearUnpinned = { _ ->
             // Clearing means all unfixed history in the database, not only the pages read so far.
             manager.clearAll()
-            store.removeImages(images.filterIsInstance<ClipboardCard.Image>().map { it.item.uri }.toSet())
-        }, cardMaxLines = cardMaxLines, cardTextPercent = cardTextPercent, imageHeight = imageHeight, recentImageCount = recentImageCount,
+        }, cardMaxLines = cardMaxLines, cardTextPercent = cardTextPercent,
         listLayout = listLayout,
         onListLayoutChange = { value ->
             listLayout = value
@@ -194,16 +164,11 @@ internal fun ConnectedClipboardBoard(
         onOpenSearch = onOpenSearch, full = room.full, showControls = showControls,
         incognito = incognito && showControls,
         onIncognitoOff = { com.kingzcheung.xime.settings.SettingsPreferences.setIncognito(context, false) },
-        screenshotAccess = screenshotsNeedAccess && showControls,
-        onAllowScreenshots = { ImageAccessActivity.launch(context) },
-        onHideScreenshots = { store.enableRecentScreenshots(false) },
         closeAfterPaste = closeAfterPaste, onCloseAfterPasteChange = { value ->
             closeAfterPaste = value
             prefs.edit().putBoolean(CLIPBOARD_CLOSE_AFTER_PASTE_KEY, value).apply()
         },
         groups = groups, initialTabKey = returnTab,
-        // Source changes must not reuse grid animation state from the text-only board.
-        galleryPhotosEnabled = galleryPhotosEnabled,
         onAssignGroup = groupStore::assign,
         onManageGroups = { record ->
             groupStore.setKeyboardEntry(record)
@@ -287,29 +252,24 @@ internal fun clipboardMovesPastedToTop(context: Context): Boolean =
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun ClipboardBoardView(
-    textItems: List<ClipboardItem>, images: List<ClipboardImage>, initialImages: Boolean, expanded: Boolean,
-    pins: Set<String>, photoAccess: Boolean, failure: ImagePasteFailure?,
+    textItems: List<ClipboardItem>,
+    pins: Set<String>,
     onBack: () -> Unit, onQuickSend: () -> Unit, onSelectText: (String) -> Unit,
-    onSelectImage: (ClipboardImage) -> Unit, onSplit: (String, Long) -> Unit, onAddQuick: (Long) -> Unit,
+    onSplit: (String, Long) -> Unit, onAddQuick: (Long) -> Unit,
     onPinsChange: (Set<String>) -> Unit, onRemove: (List<ClipboardCard>) -> Unit,
-    onPhotoAccess: () -> Unit, onPick: () -> Unit, onSystemPaste: () -> Unit,
-    onShare: (ClipboardImage, String?) -> Unit, onPullRemote: (() -> Unit)?, modifier: Modifier = Modifier,
+    onPullRemote: (() -> Unit)?, modifier: Modifier = Modifier,
     onAddPinned: (() -> Unit)? = null, onEditText: ((Long, String, String) -> Unit)? = null,
-    onDismissFailure: () -> Unit = {},
     /** 长按菜单的「翻译」；null 不显示。密码记录没有这一项。 */
     onTranslateText: ((String) -> Unit)? = null,
     /** Unfixed text records in the whole history; -1 when only [textItems] is known. */
     unpinnedTextTotal: Int = -1,
     onLoadMore: () -> Unit = {},
-    /** Clears all unfixed history; receives the unfixed images to remove. Null deletes [textItems] only. */
+    /** Clears all unfixed history. Null deletes [textItems] only. */
     onClearUnpinned: ((List<ClipboardCard>) -> Unit)? = null,
     cardMaxLines: Int = 4,
     /** 记录卡片的字号，100 = 跟键盘一样（#497）。只放大卡片里的字，顶栏、分栏不变。 */
     cardTextPercent: Int = 100,
-    imageHeight: ClipboardImageHeight = ClipboardImageHeight.STANDARD,
-    /** 「全部」shows only this many of the newest unfixed pictures; 0 shows them all. */
-    recentImageCount: Int = 0,
-    /** 列表: one record per row, recent pictures in one sideways row; false is the 瀑布流平铺 of several columns. */
+    /** 列表: one record per row; false is the 瀑布流平铺 of several columns. */
     listLayout: Boolean = false,
     /** Switches between 平铺 and 列表 from the button in the top row; null hides the button. */
     onListLayoutChange: ((Boolean) -> Unit)? = null,
@@ -324,10 +284,6 @@ internal fun ClipboardBoardView(
     /** The manual incognito switch is on: new copies are not being saved; existing records still work. */
     incognito: Boolean = false,
     onIncognitoOff: () -> Unit = {},
-    /** 最近截图开着但没有相册权限：「全部」「图片」顶上一行「允许」。 */
-    screenshotAccess: Boolean = false,
-    onAllowScreenshots: () -> Unit = {},
-    onHideScreenshots: () -> Unit = {},
     /** False hides the category / actions row (a short search results area). */
     showControls: Boolean = true,
     /** The "close after paste" switch shown in the more menu; null hides it. */
@@ -335,30 +291,20 @@ internal fun ClipboardBoardView(
     onCloseAfterPasteChange: (Boolean) -> Unit = {},
     /** The user's groups: tabs after the built-in categories, and what is in each. */
     groups: ClipboardGroupState = ClipboardGroupState(),
-    /** Tab key to open on instead of 全部 / 图片 (back from the add / edit form). */
+    /** Tab key to open on instead of 全部 (back from the add / edit form). */
     initialTabKey: String? = null,
     /** Puts records into a group (null: out of their group); they are not fixed. */
     onAssignGroup: (Set<String>, String?) -> Unit = { _, _ -> },
-    /**
-     * Opens the group settings (new, rename, delete); null hides those entries. The argument is the
-     * record whose 分组 menu offered 新建分组 (the new group takes it); null from 管理分组.
-     */
     onManageGroups: ((String?) -> Unit)? = null,
-    /** Opens Settings › 剪贴板面板 (the switches of this menu and the board's other settings); null hides it. */
     onOpenSettings: (() -> Unit)? = null,
-    /** The add (true) or edit form is about to open from this tab. */
     onFormOpen: (ClipboardTab, Boolean) -> Unit = { _, _ -> },
-    /** Saves the order a group's records were dragged to while selecting (group id, record keys); null: no sorting. */
     onReorderGroup: ((String, List<String>) -> Unit)? = null,
-    /** Whether recent gallery photos are included in the screenshot feed. */
-    galleryPhotosEnabled: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     val appContext = LocalContext.current.applicationContext
     val tabs = remember(groups) { clipboardTabs(groups) }
-    var chosenTab by remember(initialImages) { mutableStateOf<ClipboardTab>(
-        tabs.firstOrNull { it.key == initialTabKey }
-            ?: ClipboardTab.Category(if (initialImages) ClipboardFilter.IMAGE else ClipboardFilter.ALL)) }
+    var chosenTab by remember { mutableStateOf<ClipboardTab>(
+        tabs.firstOrNull { it.key == initialTabKey } ?: ClipboardTab.Category(ClipboardFilter.ALL)) }
     // A renamed group keeps its tab; a deleted group or hidden category falls back to 全部.
     val tab = tabs.resolve(chosenTab)
     var menu by remember { mutableStateOf(false) }
@@ -368,48 +314,33 @@ internal fun ClipboardBoardView(
     val recordsCoordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val moreBounds = remember { arrayOf(Rect.Zero) }
     val deleteBounds = remember { arrayOf(Rect.Zero) }
-    // Each record's drawn bounds, so the long-press highlight is exactly the card (grid cell offsets
-    // leave out the grid's content padding).
     val cardBounds = remember { mutableMapOf<String, Rect>() }
-    // Deleted records leave at once. Unpinning them first would move a pin into recent history before
-    // the delete lands, and the grid would scroll after it.
     var removing by remember { mutableStateOf(emptySet<String>()) }
     var selected by remember { mutableStateOf(emptySet<String>()) }
     var selecting by remember { mutableStateOf(false) }
-    // Kept passwords the user chose to see (#95); hidden again when the board closes.
     var revealed by remember { mutableStateOf(emptySet<String>()) }
-    var pinsExpanded by remember(initialImages) { mutableStateOf(false) }
+    var pinsExpanded by remember { mutableStateOf(false) }
     var itemMenu by remember { mutableStateOf<ClipboardItemMenuAnchor?>(null) }
-    // The 分组 choice opened from a record's menu, in the same place.
     var groupMenu by remember { mutableStateOf<ClipboardItemMenuAnchor?>(null) }
-    // Physical-keyboard focus inside an open record menu or confirmation, and its entries.
     var menuFocus by remember { mutableStateOf(0) }
     val keyboardMenuEntries = remember { arrayOf<List<com.kingzcheung.xime.ui.common.CompactActionMenuEntry>>(emptyList()) }
     var deleting by remember { mutableStateOf<List<ClipboardCard>?>(null) }
-    // True while the delete confirmation is the "clear all unfixed" one.
     var clearingAll by remember { mutableStateOf(false) }
-    val all = remember(textItems, images, pins, removing) {
-        clipboardCards(textItems, images, ClipboardFilter.ALL, pins).filterNot { it.key in removing }
+    val all = remember(textItems, pins, removing) {
+        clipboardCards(textItems, ClipboardFilter.ALL, pins).filterNot { it.key in removing }
     }
-    LaunchedEffect(textItems, images) {
+    LaunchedEffect(textItems) {
         if (removing.isNotEmpty()) removing = removing.intersect(
-            clipboardCards(textItems, images, ClipboardFilter.ALL, pins).mapTo(mutableSetOf()) { it.key })
+            clipboardCards(textItems, ClipboardFilter.ALL, pins).mapTo(mutableSetOf()) { it.key })
     }
-    val cards = remember(all, tab, groups, pins, recentImageCount) {
+    val cards = remember(all, tab, groups) {
         all.filter { clipboardMatches(it, tab, groups) }.let { shown ->
-            // A group's tab shows its records in the order they were dragged to (user 11-14).
             (tab as? ClipboardTab.Group)?.let { groups.inRecordOrder(it.group.id, shown) } ?: shown
-        }.let { shown ->
-            // 「全部」只留最新几张没固定的图片（用户 11-17）；「图片」页照旧全部显示。
-            if ((tab as? ClipboardTab.Category)?.filter == ClipboardFilter.ALL) withRecentImageCount(shown, pins, recentImageCount)
-            else shown
         }
     }
     val keyboard = LocalClipboardKeyboardNavigation.current
     var focusedKey by remember(keyboard?.active, tab.key) { mutableStateOf<String?>(null) }
-    // Switching categories or photo feeds must discard outgoing lazy item animations.
-    // Keep the grid alive for ordinary history updates and in-category pin folding.
-    val gridState = key(tab.key, searchQuery, listLayout, photoAccess, galleryPhotosEnabled) {
+    val gridState = key(tab.key, searchQuery, listLayout) {
         rememberLazyStaggeredGridState()
     }
     // Near the end of what is loaded, read the next page of older history (again after each page
@@ -446,9 +377,7 @@ internal fun ClipboardBoardView(
     LaunchedEffect(cards) {
         selected = selected.intersect(cards.mapTo(mutableSetOf()) { it.key })
     }
-    LaunchedEffect(all, tab.key, pinsExpanded, failure) {
-        // Anchors capture the visible grid at opening time. A background copy/update
-        // can move a surviving record too; do not keep an obsolete source rectangle.
+    LaunchedEffect(all, tab.key, pinsExpanded) {
         menu = false; itemMenu = null; groupMenu = null; deleting = null
     }
     // A group keeps its records (never cleared or trimmed with history) without fixing them.
@@ -470,39 +399,24 @@ internal fun ClipboardBoardView(
             clipboardBoardContent(cards, pins, columns, pinsExpanded)
         }
         val pinsActuallyExpanded = pinsExpanded && content.pinsCollapsible
-        // 列表: recent pictures share one sideways row (user 11-14).
-        val strip = remember(content, list) { if (list) clipboardImageStrip(content.recent) else null }
-        val visibleCards = remember(content, strip) { if (strip == null) content.visible else content.pinned + strip.ordered }
-        fun inStrip(key: String?) = strip?.images?.any { it.key == key } == true
-        /** The grid cell showing [key]: its own, or the picture row for a picture in it. */
-        fun visibleCell(key: String) = gridState.layoutInfo.visibleItemsInfo.firstOrNull {
-            it.key == key || (inStrip(key) && it.key == CLIPBOARD_IMAGE_STRIP_KEY)
-        }
+        val visibleCards = content.visible
+        fun visibleCell(key: String) = gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
         val focused = focusedKey?.takeIf { key -> visibleCards.any { it.key == key } }
             ?: visibleCards.firstOrNull()?.key
-        val showScreenshotAccess = screenshotAccess && searchQuery == null &&
-            (tab as? ClipboardTab.Category)?.filter.let { it == ClipboardFilter.ALL || it == ClipboardFilter.IMAGE }
-        val gridKeys = remember(content, strip, failure != null, full, incognito, showScreenshotAccess, selecting) {
+        val gridKeys = remember(content, full, incognito, selecting) {
             buildList {
                 if (incognito) add("incognito")
                 if (full) add("full")
-                if (failure != null) add("failure")
-                if (showScreenshotAccess) add("screenshot-access")
                 if (selecting && content.pinned.isNotEmpty()) add("select-fixed")
                 addAll(content.pinned.map { it.key })
                 if (content.pinned.isNotEmpty() && content.recent.isNotEmpty()) add("pins-end")
                 if (selecting && content.recent.isNotEmpty()) add("select-recent")
-                if (strip == null) addAll(content.recent.map { it.key })
-                else {
-                    addAll(strip.before.map { it.key })
-                    if (strip.images.isNotEmpty()) add(CLIPBOARD_IMAGE_STRIP_KEY)
-                    addAll(strip.after.map { it.key })
-                }
+                addAll(content.recent.map { it.key })
             }
         }
         LaunchedEffect(focused, keyboard?.active, gridKeys) {
             if (keyboard?.active == true) {
-                val index = gridKeys.indexOf(if (inStrip(focused)) CLIPBOARD_IMAGE_STRIP_KEY else focused)
+                val index = gridKeys.indexOf(focused)
                 val visible = gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == gridKeys.getOrNull(index) }
                 if (index >= 0 && (visible == null || visible.offset.y < gridState.layoutInfo.viewportStartOffset ||
                     visible.offset.y + visible.size.height > gridState.layoutInfo.viewportEndOffset)) gridState.scrollToItem(index)
@@ -562,7 +476,6 @@ internal fun ClipboardBoardView(
                         visibleCards.firstOrNull { it.key == (focusedKey?.takeIf { key -> key in gridKeys } ?: focused) }?.let { card ->
                             when (card) {
                                 is ClipboardCard.Text -> onSelectText(card.item.text)
-                                is ClipboardCard.Image -> onSelectImage(card.item)
                             }
                             keyboard.close()
                         }
@@ -654,18 +567,7 @@ internal fun ClipboardBoardView(
                 .clipboardCategorySwipe(!selecting && !menu && itemMenu == null && groupMenu == null && deleting == null) { delta ->
                     chosenTab = tabs.afterSwipe(tab, delta)
                 }) {
-                val expansion = LocalClipboardPanelExpansion.current
                 val density = LocalDensity.current
-                // Expanding exposes more records, not taller cards. Use the normal keyboard's
-                // records area even at the expanded endpoint, so releasing cannot reflow the grid.
-                val chromeHeight = remember(expansion, maxWidth, density.fontScale) {
-                    expansion?.let { kotlin.math.round(it.height) - maxHeight.value } ?: 0f
-                }
-                val stableRecordsHeight = expansion?.let { (it.collapsedHeight - chromeHeight).coerceAtLeast(0f) }
-                    ?: maxHeight.value
-                val pinnedHeight = clipboardPinnedPreviewHeight(stableRecordsHeight).dp
-                // The list layout's picture row: every picture the same small square, the row scrolls sideways.
-                val stripHeight = pinnedHeight.coerceAtLeast(ClipboardImageMinHeight.dp)
                 @Composable
                 fun RecordCard(card: ClipboardCard, fixedRecords: Boolean, previewHeight: Dp?, modifier: Modifier) {
                     val chosen = card.key in selected
@@ -676,14 +578,12 @@ internal fun ClipboardBoardView(
                         masked = card is ClipboardCard.Text && card.item.sensitive && card.key !in revealed,
                         selecting = selecting, keyboardFocused = keyboard?.active == true && card.key == focused,
                         previewHeight = previewHeight,
-                        imageHeight = imageHeight, recordsHeightDp = stableRecordsHeight,
                         modifier = modifier.onGloballyPositioned { cardBounds[card.key] = it.boundsInRoot() },
                         onClick = {
                             focusedKey = card.key
                             if (selecting) selected = if (chosen) selected - card.key else selected + card.key
                             else when (card) {
                                 is ClipboardCard.Text -> onSelectText(card.item.text)
-                                is ClipboardCard.Image -> onSelectImage(card.item)
                             }
                         }, onLongClick = {
                             if (selecting) {
@@ -698,9 +598,7 @@ internal fun ClipboardBoardView(
                     onToggle = { key -> selected = if (key in selected) selected - key else selected + key },
                     onToggleAll = { selected = toggleClipboardSection(selected, cards.mapTo(mutableSetOf()) { it.key }) },
                     onSave = { onReorderGroup?.invoke(sortGroup, it) })
-                // A different category or photo feed must own a different lazy composition.
-                // Merely clearing records does not immediately clear fade-out item layers.
-                else key(tab.key, searchQuery, listLayout, photoAccess, galleryPhotosEnabled) {
+                else key(tab.key, searchQuery, listLayout) {
                     LazyVerticalStaggeredGrid(StaggeredGridCells.Fixed(columns), Modifier.fillMaxSize().testTag("clipboard-records"),
                     state = gridState,
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
@@ -713,12 +611,6 @@ internal fun ClipboardBoardView(
                             Modifier.padding(horizontal = 4.dp, vertical = 6.dp).testTag("clipboard-full"),
                             color = colors.error, fontSize = 13.sp)
                     }
-                    if (failure != null) item(key = "failure", span = StaggeredGridItemSpan.FullLine) {
-                        ClipboardImageFailureNotice(failure, onSystemPaste, onShare, onDismissFailure)
-                    }
-                    if (showScreenshotAccess) item(key = "screenshot-access", span = StaggeredGridItemSpan.FullLine) {
-                        ClipboardScreenshotAccessNotice(onAllowScreenshots, onHideScreenshots)
-                    }
                     if (cards.isEmpty()) item(span = StaggeredGridItemSpan.FullLine) {
                         Text(if (searchQuery != null) "没有找到「$searchQuery」" else when (val shown = tab) {
                             is ClipboardTab.Group -> "「${shown.label}」里还没有内容。长按记录选「分组」放进来，或点 + 新增。"
@@ -730,13 +622,7 @@ internal fun ClipboardBoardView(
                     fun LazyStaggeredGridScope.records(records: List<ClipboardCard>, fixedRecords: Boolean) {
                         items(records, key = { it.key }) { card ->
                             RecordCard(card, fixedRecords,
-                                // Pins are one line; a recent picture follows 「图片高度」 (user 11-09), never
-                                // taller than part of the board, so a tall screenshot does not fill it.
-                                previewHeight = if (fixedRecords) ClipboardPinnedRowHeight
-                                    else if (card is ClipboardCard.Image && imageHeight == ClipboardImageHeight.LOW) pinnedHeight
-                                    else null,
-                                // Lazy layout retains removed keyed items through fade-out. Keep one
-                                // grid so collapsing pins does not flash or replace recent history.
+                                previewHeight = if (fixedRecords) ClipboardPinnedRowHeight else null,
                                 modifier = Modifier.animateItem(
                                     fadeInSpec = keyboardPanelMotion(true),
                                     placementSpec = keyboardPanelMotion(pinsActuallyExpanded),
@@ -774,24 +660,7 @@ internal fun ClipboardBoardView(
                         }
                     }
                     if (selecting && content.recent.isNotEmpty()) sectionSelectAll(fixed = false)
-                    if (strip == null) records(content.recent, fixedRecords = false)
-                    else {
-                        records(strip.before, fixedRecords = false)
-                        if (strip.images.isNotEmpty()) item(key = CLIPBOARD_IMAGE_STRIP_KEY, span = StaggeredGridItemSpan.FullLine) {
-                            androidx.compose.foundation.lazy.LazyRow(Modifier.fillMaxWidth().height(stripHeight)
-                                .animateItem(fadeInSpec = keyboardPanelMotion(true),
-                                    placementSpec = keyboardPanelMotion(pinsActuallyExpanded),
-                                    fadeOutSpec = keyboardPanelMotion(false))
-                                .testTag("clipboard-image-strip"),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                items(strip.images.size, key = { strip.images[it].key }) { index ->
-                                    RecordCard(strip.images[index], fixedRecords = false, previewHeight = stripHeight,
-                                        modifier = Modifier.width(stripHeight))
-                                }
-                            }
-                        }
-                        records(strip.after, fixedRecords = false)
-                    }
+                    records(content.recent, fixedRecords = false)
                     }
                 }
             }
@@ -874,9 +743,6 @@ internal fun ClipboardBoardView(
                 addPinned?.let { action -> add(CompactActionMenuEntry(Icons.Default.Edit,
                     (tab as? ClipboardTab.Group)?.let { group -> "新增到「${group.label}」" } ?: "新增固定内容",
                     tag = "clipboard-add-text", onClick = action)) }
-                add(CompactActionMenuEntry(Icons.Default.Image, "添加图片", tag = "clipboard-pick", onClick = onPick))
-                add(CompactActionMenuEntry(Icons.Default.PhotoLibrary, if (photoAccess) "关闭最近截图" else "启用最近截图",
-                    tag = "clipboard-photos", onClick = onPhotoAccess))
                 onPullRemote?.let { action -> add(CompactActionMenuEntry(Icons.Default.Sync, "同步", tag = "clipboard-sync", onClick = action)) }
                 onManageGroups?.let { action -> add(CompactActionMenuEntry(Icons.Default.Folder, "管理分组",
                     tag = "clipboard-manage-groups") { action(null) }) }
@@ -899,14 +765,8 @@ internal fun ClipboardBoardView(
                 surfaceTag = "clipboard-board-action-card")
         }
         deleting?.let { records ->
-            val imageCount = records.count { it is ClipboardCard.Image }
-            // Clearing all counts the whole unfixed history, including pages not read yet.
-            val textCount = if (clearingAll && unpinnedTextTotal >= 0) unpinnedTextTotal else records.size - imageCount
-            val title = when {
-                imageCount == 0 -> "删除 $textCount 条文本记录？"
-                textCount == 0 -> "删除 $imageCount 条图片记录？"
-                else -> "删除 $textCount 条文本和 $imageCount 条图片记录？"
-            }
+            val textCount = if (clearingAll && unpinnedTextTotal >= 0) unpinnedTextTotal else records.size
+            val title = "删除 $textCount 条文本记录？"
             val actions = listOf(
                 CompactActionMenuEntry(Icons.Default.DeleteOutline, "删除", colors.error, tag = "clipboard-confirm-delete") {
                     val clearAll = clearingAll && onClearUnpinned != null
@@ -915,18 +775,16 @@ internal fun ClipboardBoardView(
                     removing = removing + keys
                     if (clearAll) onClearUnpinned?.invoke(records) else onRemove(records)
                     onPinsChange(pins - keys)
-                    // A deleted record leaves its group.
                     keys.filter { it in groups.members }.takeIf { it.isNotEmpty() }?.let { onAssignGroup(it.toSet(), null) }
                     selected = emptySet(); selecting = false
                 },
                 CompactActionMenuEntry(Icons.Default.Close, "取消", tag = "clipboard-cancel-delete") {},
             )
-            // Same anchored card as the record actions, in the same place, at full touch size.
             if (itemMenu == null) keyboardMenuEntries[0] = actions
             LongPressMenuOverlay(deleteAnchor.bounds, deleteAnchor.occupied, onDismiss = { deleting = null; clearingAll = false },
                 menuItems = actions, title = title, focusedIndex = menuFocus.takeIf { keyboard?.active == true },
                 highlightCorner = deleteAnchor.corner,
-                message = if (imageCount > 0) "只移除剪贴板记录，保留原始图片。" else null,
+                message = null,
                 tag = "clipboard-delete-menu", surfaceTag = "clipboard-board-action-card")
         }
     }
@@ -954,8 +812,6 @@ private fun CompactClipboardFilter(label: String, isSelected: Boolean, onClick: 
 private fun ClipboardRecordCard(
     card: ClipboardCard, pinned: Boolean, chosen: Boolean, selecting: Boolean,
     keyboardFocused: Boolean, previewHeight: Dp?, maxLines: Int = 4,
-    /** A recent picture without [previewHeight]: how tall, from its width, the records area and the picture. */
-    imageHeight: ClipboardImageHeight = ClipboardImageHeight.STANDARD, recordsHeightDp: Float = Float.MAX_VALUE,
     /** A kept password not asked to be shown: dots instead of its text (#95). */
     masked: Boolean = false,
     onClick: () -> Unit, onLongClick: () -> Unit,
@@ -997,81 +853,6 @@ private fun ClipboardRecordCard(
                 fontSize = 16.sp, lineHeight = 23.sp,
                 maxLines = if (oneLine) 1 else if (previewHeight != null) 3 else maxLines,
                 overflow = TextOverflow.Ellipsis)
-            is ClipboardCard.Image -> {
-                val context = LocalContext.current
-                val density = LocalDensity.current
-                val widthPx = constraints.maxWidth.coerceIn(1, 720)
-                val uri = card.item.uri
-                var loadFailed by remember(uri) { mutableStateOf(false) }
-                // Only 「完整」「按图片比例」 read the picture's size; a known one is used at once, so reopening never jumps.
-                val aspect by produceState(ClipboardImageAspect.cached(uri), uri, imageHeight) {
-                    if (imageHeight.followsPicture && value == null)
-                        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                            ClipboardImageAspect.read(context, uri)
-                        }
-                }
-                val cardHeight = previewHeight ?: clipboardImageCardHeight(imageHeight,
-                    with(density) { constraints.maxWidth.coerceAtLeast(1).toDp().value }, recordsHeightDp, aspect).dp
-                val heightPx = with(density) { cardHeight.roundToPx() }.coerceIn(1, 720)
-                val thumbnail = remember(context, uri, widthPx, heightPx) {
-                    ImageRequest.Builder(context).data(uri)
-                        .size(widthPx, heightPx)
-                        .precision(coil.size.Precision.INEXACT)
-                        .allowRgb565(true)
-                        .build()
-                }
-                // 「完整」fills the card's width like the others (user 11-18: a tall screenshot shown whole left wide
-                // empty strips on both sides). The card already follows the picture's shape, so only a picture taller
-                // than the board is cut, and it keeps its top (a screenshot's top is what tells it apart).
-                val keepTop = previewHeight == null && imageHeight == ClipboardImageHeight.FULL
-                val imageModifier = if (previewHeight == null) Modifier.fillMaxWidth().height(cardHeight)
-                    else Modifier.fillMaxSize()
-                if (loadFailed) {
-                    Column(
-                        imageModifier.padding(8.dp).testTag("clipboard-image-unavailable:${card.key}"),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(
-                            Icons.Default.Image,
-                            contentDescription = "图片不可用",
-                            tint = colors.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        if (previewHeight == null || cardHeight >= 56.dp) {
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                "图片不可用",
-                                color = colors.onSurfaceVariant,
-                                fontSize = 11.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                } else {
-                    AsyncImage(
-                        model = thumbnail,
-                        contentDescription = card.item.label,
-                        contentScale = ContentScale.Crop,
-                        alignment = if (keepTop) Alignment.TopCenter else Alignment.Center,
-                        onSuccess = { loadFailed = false },
-                        onError = { loadFailed = true },
-                        modifier = imageModifier,
-                    )
-                    Canvas(Modifier.matchParentSize().testTag("clipboard-image-hatch:${card.key}")) {
-                        val spacing = 36.dp.toPx()
-                        var x = -size.height
-                        while (x < size.width) {
-                            val start = Offset(x, size.height)
-                            val end = Offset(x + size.height, 0f)
-                            drawLine(Color.Black.copy(alpha = .14f), start, end, 1.5.dp.toPx())
-                            drawLine(Color.White.copy(alpha = .16f), start, end, .5.dp.toPx())
-                            x += spacing
-                        }
-                    }
-                }
-            }
         }
         if (pinned) ClipboardCardBadge(Icons.Default.Lock, "已固定",
             Modifier.align(if (oneLine) Alignment.CenterEnd else Alignment.TopEnd).padding(4.dp), "clipboard-pin:${card.key}")
@@ -1141,29 +922,6 @@ private fun ClipboardGroupSortList(cards: List<ClipboardCard>, chosenKeys: Set<S
                         if (card.item.sensitive && card.key !in revealed) com.kingzcheung.xime.clipboard.ClipboardLinkChoices.SENSITIVE_MASK
                         else clipboardPreviewText(card.item.text).lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty(),
                         Modifier.weight(1f), color = colors.onSurface, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    is ClipboardCard.Image -> {
-                        val rowContext = LocalContext.current
-                        val thumbPx = with(LocalDensity.current) { 32.dp.roundToPx().coerceIn(1, 256) }
-                        var thumbFailed by remember(card.item.uri) { mutableStateOf(false) }
-                        val thumbRequest = remember(rowContext, card.item.uri, thumbPx) {
-                            ImageRequest.Builder(rowContext).data(card.item.uri)
-                                .size(thumbPx, thumbPx)
-                                .precision(coil.size.Precision.INEXACT)
-                                .allowRgb565(true)
-                                .build()
-                        }
-                        if (thumbFailed) {
-                            Icon(Icons.Default.Image, contentDescription = "图片不可用",
-                                modifier = Modifier.size(32.dp), tint = colors.onSurfaceVariant)
-                        } else {
-                            AsyncImage(thumbRequest, card.item.label,
-                                modifier = Modifier.size(32.dp).clip(RoundedCornerShape(4.dp)),
-                                contentScale = ContentScale.Crop,
-                                onError = { thumbFailed = true })
-                        }
-                        Text(card.item.label, Modifier.weight(1f).padding(start = 8.dp), color = colors.onSurface,
-                            fontSize = 15.sp, maxLines = 1)
-                    }
                 }
                 Icon(Icons.Default.DragIndicator, "长按拖动", Modifier.size(20.dp), tint = colors.onSurfaceVariant.copy(alpha = .6f))
             }
@@ -1243,4 +1001,46 @@ private fun clipboardCardColor(): Color {
     val dark = colors.surface.luminance() < .5f
     return androidx.compose.ui.graphics.lerp(colors.surface, colors.onSurface, if (dark) .10f else .06f)
         .copy(alpha = 1f)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ClipboardIncognitoNotice(onOff: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Box(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.widthIn(max = 480.dp).clip(RoundedCornerShape(8.dp))
+                .keyboardPanelBackground(colors.surfaceContainerHigh)
+                .padding(horizontal = 8.dp, vertical = 2.dp)
+                .testTag("clipboard-incognito"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FlowRow(
+                Modifier.weight(1f, fill = false),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    "无痕模式已开启，新复制的内容不会记入剪贴板",
+                    color = colors.onSurfaceVariant,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(vertical = 5.dp),
+                )
+                Text(
+                    "关闭无痕",
+                    color = colors.primary,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    maxLines = 1,
+                    modifier = Modifier.clip(RoundedCornerShape(4.dp))
+                        .testTag("clipboard-incognito-off")
+                        .clickable(role = Role.Button, onClick = onOff)
+                        .padding(horizontal = 2.dp, vertical = 5.dp),
+                )
+            }
+        }
+    }
 }

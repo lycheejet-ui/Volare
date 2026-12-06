@@ -147,9 +147,6 @@ fun LanguageSettingsContent(onOpenSchemaResources: () -> Unit = {}, onOpenDouble
                                 }
                             })
                         }
-                        // 日语是插件：轻量版的词库和转换引擎是下载的，没下好时在这里说明、给下载按钮。
-                        if (checked && language == InputLanguage.JAPANESE) JapanesePackStatus(
-                            Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp))
                         if (expanded && selected != null) InputProfileSelectors(pickableProfiles, selected,
                             Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) { entry ->
                             InputModes.selectProfile(context, entry)
@@ -188,10 +185,6 @@ fun LanguageSettingsContent(onOpenSchemaResources: () -> Unit = {}, onOpenDouble
                                 catch (error: Exception) { message = error.message ?: "打开方案失败，请稍后再试" }
                                 finally { saving = false }
                             }
-                        }
-                        // 西班牙、德、法、俄语的补全词表在商店里，开启时自动下载；没下好时在这里说一声。
-                        if (checked) LetterLanguage.of(language)?.let {
-                            WordListStatus(it, Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp))
                         }
                     }
                 }

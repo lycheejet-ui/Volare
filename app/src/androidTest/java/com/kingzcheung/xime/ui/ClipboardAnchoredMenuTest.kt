@@ -44,10 +44,9 @@ class ClipboardAnchoredMenuTest {
                 LocalKeyboardInputPreferences provides KeyboardInputPreferences()) {
                 MaterialTheme(colorScheme = darkColorScheme()) {
                     Box(Modifier.requiredSize(size.value.first.dp, size.value.second.dp)) {
-                        ClipboardBoardView(records, emptyList(), false, false, emptySet(), false, null,
-                            onBack = {}, onQuickSend = {}, onSelectText = {}, onSelectImage = {},
+                        ClipboardBoardView(records, emptySet(),
+                            onBack = {}, onQuickSend = {}, onSelectText = {},
                             onSplit = { _, _ -> }, onAddQuick = {}, onPinsChange = {}, onRemove = {},
-                            onPhotoAccess = {}, onPick = {}, onSystemPaste = {}, onShare = { _, _ -> },
                             onPullRemote = null)
                     }
                 }

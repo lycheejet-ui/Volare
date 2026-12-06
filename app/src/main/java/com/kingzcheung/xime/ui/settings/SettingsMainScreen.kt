@@ -239,9 +239,7 @@ fun SettingsMainContent(
             item { SettingsSearchField(searchQuery, { searchQuery = it }) }
             if (searchQuery.isNotBlank()) item {
                 SettingsSearchResults(searchQuery) { entry ->
-                    if (entry.target == SEARCH_TARGET_CUSTOM_LAYOUT) {
-                        context.startActivity(Intent(context, com.kingzcheung.xime.CustomLayoutActivity::class.java))
-                    } else onNavigateToRoute(entry.target)
+                    onNavigateToRoute(entry.target)
                 }
             }
             item {

@@ -12,7 +12,6 @@ internal sealed interface InputTarget {
     data class QuickSend(val code: Boolean) : InputTarget
     object ToolPanel : InputTarget
     object ClipboardSearch : InputTarget
-    object EmojiSearch : InputTarget
 
     val isInternal: Boolean get() = this !== Host
 
@@ -20,7 +19,7 @@ internal sealed interface InputTarget {
     fun editText(): EditText? = when (this) {
         Host -> null
         is QuickSend -> if (code) QuickSendFormCodeEditTextHolder.editText else QuickSendFormEditTextHolder.editText
-        ToolPanel, ClipboardSearch, EmojiSearch -> ToolPanelEditTextHolder.editText
+        ToolPanel, ClipboardSearch -> ToolPanelEditTextHolder.editText
     }
 }
 
@@ -30,12 +29,11 @@ internal sealed interface InputTarget {
  * toolbar, 10-30) must not send typing to the app behind it; only closing search ends it.
  */
 internal fun InputUIState.toolPanelFocusAfter(viewFocused: Boolean): Boolean =
-    viewFocused || clipboardSearchVisible || emojiSearchVisible
+    viewFocused || clipboardSearchVisible
 
 internal val InputUIState.inputTarget: InputTarget get() = when {
     quickSendFormFocused -> InputTarget.QuickSend(code = quickSendCodeFocused)
     toolPanelInputFocused -> when {
-        emojiSearchVisible -> InputTarget.EmojiSearch
         clipboardSearchVisible -> InputTarget.ClipboardSearch
         else -> InputTarget.ToolPanel
     }

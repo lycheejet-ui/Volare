@@ -103,36 +103,6 @@ internal fun rememberKeyFlickFade(preview: KeyFlickPreview?): KeyFlickFade {
     return KeyFlickFade(texts.toMap(), progress)
 }
 
-/**
- * 手指往哪个方向拖（不是符号从哪一角来：「反转角标滑动方向」时下拉拉的是上角标）。
- * [upFromTop]/[downFromTop] 是这个键上滑、下滑的预览各从哪一边出来（[KeyGestureActions.upPreviewFromTop]）。
- */
-internal fun keyFlickDragDirection(preview: KeyFlickPreview, upFromTop: Boolean, downFromTop: Boolean): KanaFlickDirection =
-    when (preview.origin) {
-        KeyFlickOrigin.LEFT -> KanaFlickDirection.LEFT
-        KeyFlickOrigin.RIGHT -> KanaFlickDirection.RIGHT
-        else -> if (preview.fromTop == downFromTop && preview.fromTop != upFromTop) KanaFlickDirection.DOWN else KanaFlickDirection.UP
-    }
-
-/**
- * 四向键（14 键双字母键）拖动时画出触发范围（用户 11-22：像日语那样显示方向和触发夹角）：
- * 两条 45° 分界线标出四个方向各占的夹角，手指所在方向的扇区随拖动距离加深，到触发距离时最深。
- * 和日语假名方向盘同一画法；这类键松手落在哪个扇区就出哪个方向（[KeyGestureActions.freeDirection]），画的就是判定范围。
- */
-@Composable
-internal fun BoxScope.KeyFlickSector(direction: KanaFlickDirection, color: Color, progress: Float) {
-    Canvas(Modifier.matchParentSize().testTag("key-flick-sector:${direction.name}")) {
-        val cx = size.width / 2f
-        val cy = size.height / 2f
-        val s = minOf(size.width, size.height) / 2f
-        val line = color.copy(alpha = color.alpha * 0.35f)
-        val stroke = 1.dp.toPx()
-        drawLine(line, Offset(cx - s, cy - s), Offset(cx + s, cy + s), stroke)
-        drawLine(line, Offset(cx - s, cy + s), Offset(cx + s, cy - s), stroke)
-    }
-    KanaDirectionIndicator(direction, color.copy(alpha = color.alpha * (0.15f + 0.30f * progress.coerceIn(0f, 1f))))
-}
-
 @Composable
 internal fun BoxScope.KeyFlickLabels(
     fade: KeyFlickFade, color: Color, widthDp: Float, heightDp: Float, hintSizeSp: Float, labelSizeSp: Float,

@@ -15,8 +15,7 @@ enum class InputLanguage(val id: String, val displayName: String) {
          * The elder package offers only Chinese and English; see docs/development/elder-pack-spec.md.
          * 这个顺序就是各页列语言的默认顺序：中文、英文、日语，其余在后（用户 11-19：有的页面日语排在英语上面）。
          */
-        val supported = if (com.kingzcheung.xime.BuildConfig.ELDER) listOf(CHINESE, ENGLISH)
-            else listOf(CHINESE, ENGLISH, JAPANESE, SPANISH, GERMAN, FRENCH, ITALIAN, RUSSIAN, KOREAN, VIETNAMESE, MALAY)
+        val supported = listOf(CHINESE, ENGLISH)
         /**
          * Languages a shipped speech recognizer can transcribe. Of the [LetterLanguage]s only Korean has one:
          * SenseVoice also recognizes Korean (GitHub #453), so it is the only Korean recognizer.
@@ -50,7 +49,6 @@ data class InputLayout(val id: String, val displayName: String, val kind: Layout
     companion object {
         val QWERTY = InputLayout("qwerty", "26键", LayoutKind.ALPHABETIC)
         val T9 = InputLayout("t9", "九键", LayoutKind.T9)
-        val MERGED14 = InputLayout("qwerty_14", "14键", LayoutKind.MERGED)
         val KANA = InputLayout("japanese_kana", "假名九键", LayoutKind.KANA_KEYPAD)
         val STROKE = InputLayout("stroke", "笔画键盘", LayoutKind.STROKE_KEYPAD)
         val HANDWRITING = InputLayout("handwriting", "手写板", LayoutKind.HANDWRITING)
@@ -147,9 +145,8 @@ object InputProfiles {
     fun describe(id: String, language: InputLanguage? = null, scheme: InputScheme? = null): InputProfile {
         // Built-in descriptions are reused on every key; custom layouts remain live after edits.
         val base = installed[id] ?: builtin(id)
-        val custom = CustomKeyboardLayouts.forSchema(id)
-        val actualLayout = custom?.let(::customLayout) ?: base.layout
-        if ((language == null || language == base.language) && (scheme == null || scheme == base.scheme) && actualLayout == base.layout) return base
+        val actualLayout = base.layout
+        if ((language == null || language == base.language) && (scheme == null || scheme == base.scheme)) return base
         val actualScheme = scheme ?: base.scheme
         return base.copy(language = language ?: base.language, scheme = actualScheme,
             layout = actualLayout, capabilities = capabilities(actualScheme, id))
@@ -180,7 +177,7 @@ object InputProfiles {
         val inputScheme = when {
             id == InputModes.ENGLISH || LetterLanguage.ofSchema(id) != null -> InputScheme.DIRECT
             id == InputModes.ENGLISH_WORDS -> InputScheme.WORDS
-            id in pinyinIds || CustomKeyboardLayouts.isCustom(id) -> InputScheme.PINYIN
+            id in pinyinIds -> InputScheme.PINYIN
             id in doublePinyinIds || DoublePinyinSchemes.isGenerated(id) -> InputScheme.DOUBLE_PINYIN
             id in wubiIds -> InputScheme.WUBI
             id in wubiPinyinIds -> InputScheme.WUBI_PINYIN
@@ -202,7 +199,6 @@ object InputProfiles {
         }
         val layout = when {
             id == "t9_pinyin" || id == "t9" || DoublePinyinSchemes.isT9(id) -> InputLayout.T9
-            id == "pinyin_14jian" || DoublePinyinSchemes.isK14(id) -> InputLayout.MERGED14
             id == "pinyin_17jian" -> InputLayout("qwerty_17", "17键", LayoutKind.MERGED)
             id == "pinyin_18jian" -> InputLayout("qwerty_18", "18键", LayoutKind.MERGED)
             id == "japanese_kana" -> InputLayout.KANA
@@ -249,7 +245,6 @@ object InputProfiles {
         "zhuyin" -> InputLayout.ZHUYIN
         else -> if (custom != null) customLayout(custom) else when (section) {
             null -> InputLayout.QWERTY
-            "qwerty_14" -> InputLayout.MERGED14
             "qwerty_17" -> InputLayout("qwerty_17", "17键", LayoutKind.MERGED)
             "qwerty_18" -> InputLayout("qwerty_18", "18键", LayoutKind.MERGED)
             // 乱序十七（DoublePinyinScheme.LXSQ17）自带的 17 键；导入的同名键盘段也用这个名字，布局栏不再显示 qwerty_lxsq17。
@@ -263,7 +258,7 @@ object InputProfiles {
         scheme: InputScheme? = null, arranged: Boolean = true): InputProfile {
         if (asciiMode || id == InputModes.ENGLISH) return describe(InputModes.ENGLISH).let { if (arranged) arranged(it) else it }
         val profile = describe(id, language, scheme)
-        val layout = resolveLayout(KeysConfigHelper.boundSectionForSchema(id), CustomKeyboardLayouts.forSchema(id))
+        val layout = resolveLayout(KeysConfigHelper.boundSectionForSchema(id))
         val bound = if (layout.kind == LayoutKind.HANDWRITING) profile.handwriting()
             else if (profile.mode == InputMode.HANDWRITING) profile.copy(layout = layout,
                 mode = InputMode.KEYBOARD, engineProfile = EngineProfile.Rime(id))

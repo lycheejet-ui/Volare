@@ -28,7 +28,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.kingzcheung.xime.rime.T9InputController
 import com.kingzcheung.xime.settings.FrostedGlassConfig
 import com.kingzcheung.xime.settings.KeysConfigHelper
 import com.kingzcheung.xime.service.CandidateState
@@ -150,8 +149,6 @@ class AssociationHideButtonTest {
             onRequestExpandedCandidates = { engineRequests++ }, onAssociationSelect = { index ->
                 check(commitAssociationSelection(snapshot.value, index, { committed.add(it) }, { _, _ -> false }))
             })
-        // The post-commit list is supplied by the service. A Windows UI test has no Android Rime JNI.
-        doReturn(mock<T9InputController>()).whenever(viewModel).bindT9Controller(callbacks)
         rule.setContent {
             KeyboardView(viewModel, KeyboardUiState(currentSchemaId = "rime_ice"), callbacks,
                 modifier = Modifier.width(400.dp).height(284.dp).testTag("feedback-keyboard"),

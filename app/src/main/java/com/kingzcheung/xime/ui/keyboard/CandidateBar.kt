@@ -197,8 +197,6 @@ data class CandidateBarCallbacks(
     val onAssociationSelect: ((Int) -> Unit)? = null,
     val onDismissClipboardPreview: (() -> Unit)? = null,
     val onOpenClipboard: (() -> Unit)? = null,
-    val onClipboardImageSelect: ((com.kingzcheung.xime.clipboard.ClipboardImage) -> Unit)? = null,
-    val onExpandClipboardImages: (() -> Unit)? = null,
     val onCancelInput: (() -> Unit)? = null,
     /** 展开着在候选栏上往右划过门槛：收回展开页，打的字留着（11-21；没展开时往左划展开，同合并前）。 */
     val onCollapseCandidates: (() -> Unit)? = null,
@@ -470,12 +468,7 @@ fun CandidateBar(
     // 编码只显示在选中的一处：显示在输入框时不再另浮气泡（用户 11-01「只显示一处」；另设开关被他否掉：「这是想干什么」）。
     val showPreedit = showPreeditPreview && showInputTextRow && preeditText.isNotEmpty() &&
         previewPrefs.showCodeInCandidateBar
-    // 分体时工具栏和候选栏也分到中缝两侧；剪贴板预览与自动填充建议仍是整条。
-    // 编码预览浮在栏上方，不受中缝裁剪影响。
-    val splitGap = LocalSplitKeyboardGap.current
-    val splitGapX = splitGap?.gapX()?.takeIf {
-        state !is CandidateBarState.ClipboardDisplay && inlineSuggestions.isEmpty()
-    }
+    val splitGapX: Pair<Float, Float>? = null
     var barOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     var barTopInWindow by remember { mutableStateOf<Float?>(null) }
     // 候选栏连内边距的整宽＝键盘卡片宽：「键盘顶上一行」要和卡片一样宽。
@@ -483,13 +476,11 @@ fun CandidateBar(
     // 根布局坐标：Shift 拖线和候选位置都用这个坐标系。
     val dragSpace = LocalKeyDragSpace.current
     var barDragOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
-    SideEffect { splitGap?.reportBarTop(if (splitGapX != null) barTopInWindow else null) }
-    DisposableEffect(splitGap) { onDispose { splitGap?.reportBarTop(null) } }
 
     // 「紧贴候选上方」（11-20 他按微信那张图定的）：拼音是贴在键盘边框正上方的一张同色小签，键盘边框、候选栏、
     // 按键都不动；和原来的气泡一样浮在应用上，但不隔开、不挡太多。转过角度的悬浮键盘改用气泡。
     // 点开编辑时小签收起，由浮在同一处的编辑条接替（KeyboardView 画）。
-    val tabRotated = isFloatingRotated(LocalFloatingKeyboardRotation.current)
+    val tabRotated = false
     val pinyinTabMode = showPreedit && previewPrefs.preeditOnTopLine && inlinePreeditEditor == null && !tabRotated
     val candidateRowHeight = 44.dp
     val cardTopCorner = LocalKeyboardCardTopCorner.current
@@ -510,7 +501,6 @@ fun CandidateBar(
                 barDragOrigin = dragSpace.point(it)
             }
             .shiftDragOverlay({ barDragOrigin }, protectedVisuals.accentColor)
-            .clipSplitGapColumn(splitGapX, splitGap) { barOrigin }
             .background(
                 if (glassEnabled) Color.Transparent else protectedVisuals.backgroundColor,
                 RoundedCornerShape(topStart = cardTopCorner, topEnd = cardTopCorner),
@@ -572,7 +562,7 @@ fun CandidateBar(
         }
 
         if (state is CandidateBarState.ClipboardDisplay) {
-            ClipboardPreviewBar(state.candidates, protectedVisuals, callbacks, iconButtonContainer, state.image,
+            ClipboardPreviewBar(state.candidates, protectedVisuals, callbacks, iconButtonContainer,
                 extractedCount = state.extractedCount)
             return@Column
         }
@@ -859,19 +849,7 @@ fun CandidateBar(
                 state is CandidateBarState.Idle -> {
                     // 显示内联建议时隐藏工具栏按钮区，把宽度让给建议；logo 与
                     // 收起按钮保留，退格回到 idle 时的状态感知不变
-                    if (inlineSuggestions.isEmpty() && splitGapX != null) {
-                        // 分体：图标按两侧宽度比例分到中缝左右，各自整格可点。
-                        val editor = LocalInlineQuickActionEditor.current
-                        SplitGapRow(splitGapX, Modifier.weight(1f).fillMaxHeight().onGloballyPositioned {
-                            editor?.toolbarArea = it.boundsInRoot()
-                        }, left = { leftWidth, rightWidth ->
-                            ToolbarHalf(toolbarActions, protectedVisuals, iconButtonTint,
-                                callbacks.onReorderToolbar, leftWidth, rightWidth, rightSide = false)
-                        }, right = { leftWidth, rightWidth ->
-                            ToolbarHalf(toolbarActions, protectedVisuals, iconButtonTint,
-                                callbacks.onReorderToolbar, leftWidth, rightWidth, rightSide = true)
-                        })
-                    } else if (inlineSuggestions.isEmpty()) {
+                    if (inlineSuggestions.isEmpty()) {
                         val editor = LocalInlineQuickActionEditor.current
                         ReorderableToolbar(toolbarActions, protectedVisuals.accentColor, callbacks.onReorderToolbar,
                             modifier = Modifier.weight(1f).onGloballyPositioned {
@@ -1064,13 +1042,11 @@ private fun ClipboardPreviewBar(
     visuals: CandidateBarVisuals,
     callbacks: CandidateBarCallbacks,
     iconButtonContainer: Color,
-    image: com.kingzcheung.xime.clipboard.ClipboardImage? = null,
     /** [candidates] 开头这几项是提取出来的链接、长数字：单独放在前面的短胶囊，后面的长胶囊放原文（用户 11-08）。 */
     extractedCount: Int = 0,
 ) {
     val previews = remember(candidates) { candidates.map { it.replace(Regex("[\\r\\n]+"), " ") } }
-    // 有图片时照旧只有图片那一个胶囊。
-    val splitAt = if (image != null) 0 else extractedCount.coerceIn(0, previews.size)
+    val splitAt = extractedCount.coerceIn(0, previews.size)
     val extracted = previews.subList(0, splitAt)
     val originals = previews.subList(splitAt, previews.size)
     val textMeasurer = rememberTextMeasurer()
@@ -1113,8 +1089,7 @@ private fun ClipboardPreviewBar(
             val capsuleGapPx = if (extracted.isEmpty()) 0 else with(density) { CLIPBOARD_CAPSULE_GAP.roundToPx() }
             val chromePx = with(density) { chromeWidth.roundToPx() }
             val extractedChromePx = with(density) { extractedChrome.roundToPx() }
-            val originalWantPx = chromePx + if (image != null) with(density) { 64.dp.roundToPx() }
-                .coerceAtMost((availablePx - chromePx).coerceAtLeast(0)) else rowTextWidth(originals, availablePx)
+            val originalWantPx = chromePx + rowTextWidth(originals, availablePx)
             val extractedWantPx = if (extracted.isEmpty()) 0 else extractedChromePx + rowTextWidth(extracted, availablePx)
             val (extractedWidthPx, originalWidthPx) = clipboardCapsuleWidths(availablePx, capsuleGapPx, extractedWantPx, originalWantPx)
             Row(horizontalArrangement = Arrangement.spacedBy(CLIPBOARD_CAPSULE_GAP), verticalAlignment = Alignment.CenterVertically) {
@@ -1139,11 +1114,7 @@ private fun ClipboardPreviewBar(
                 ) {
                     Icon(Icons.Default.ContentPaste, contentDescription = null,
                         tint = visuals.textColor, modifier = Modifier.size(18.dp * LocalCandidateSizeFactor.current))
-                    if (image != null) {
-                        ClipboardImagePreview(image,
-                            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                            onPaste = { callbacks.onClipboardImageSelect?.invoke(image) })
-                    } else LazyRow(Modifier.weight(1f).padding(horizontal = 8.dp).testTag("clipboard-preview-scroll"),
+                    LazyRow(Modifier.weight(1f).padding(horizontal = 8.dp).testTag("clipboard-preview-scroll"),
                         overscrollEffect = null) {
                         itemsIndexed(originals) { index, preview ->
                             // 预览可横向滚动全部内容；换行仅在显示时折成空格，粘贴仍使用原文。
@@ -1156,9 +1127,8 @@ private fun ClipboardPreviewBar(
                         }
                     }
                     Box(Modifier.size(30.dp).clip(CircleShape)
-                        .then(if (image != null) Modifier.testTag("clipboard-image-more") else Modifier)
                         .clickable {
-                            (callbacks.onOpenClipboard ?: if (image != null) callbacks.onExpandClipboardImages else null)?.invoke()
+                            callbacks.onOpenClipboard?.invoke()
                         },
                         contentAlignment = Alignment.Center) {
                         Icon(Icons.AutoMirrored.Filled.FormatListBulleted, contentDescription = "打开剪贴板",
@@ -1670,12 +1640,6 @@ private fun PreeditPreview(text: String, visuals: CandidateBarVisuals, onEdit: (
     val screenWidth = (LocalConfiguration.current.screenWidthDp / LocalCandidateBarScale.current).dp
     val margin = with(density) { 4.dp.roundToPx() }
     val gap = with(density) { 2.dp.roundToPx() }
-    val rotation = LocalFloatingKeyboardRotation.current
-    if (isFloatingRotated(rotation)) {
-        RotatedPreeditPreview(text, visuals, onEdit.takeUnless { hidden }, rotation, gap, screenWidth, bubbleColor,
-            if (hidden) HiddenPreeditBubble else Modifier)
-        return
-    }
     // 气泡在键盘外面（上方），键盘的玻璃模糊盖不到它：开玻璃时给气泡单独垫一块同样的实时模糊（用户反馈 10-31
     // 「字母显示栏的模糊会消失」：气泡底色和按键一样半透明，后面却是没模糊的应用）。区域按气泡在输入法窗口里的位置算。
     val glass = LocalKeyboardInputPreferences.current.frostedGlass.normalized()
@@ -1829,10 +1793,8 @@ private fun PreeditTab(text: androidx.compose.ui.text.AnnotatedString, textColor
                 right -> Alignment.CenterEnd
                 else -> Alignment.Center
             }) {
-            // 笔画编码自己画，粗细、大小统一（11-23，见 StrokeGlyphInline.kt）。
-            Text(text.withDrawnStrokes(LocalStrokeGlyphDrawing.current), color = textColor, fontSize = size, maxLines = 1, softWrap = false,
-                // 长句只露出正在打的结尾。
-                overflow = TextOverflow.StartEllipsis, inlineContent = strokeInlineContent(textColor), onTextLayout = tap::layout,
+            Text(text, color = textColor, fontSize = size, maxLines = 1, softWrap = false,
+                overflow = TextOverflow.StartEllipsis, onTextLayout = tap::layout,
                 modifier = tap.textModifier().testTag(if (corrected) "preedit-tab-correction" else "preedit-tab-text"))
         }
         if (notchDp > 0.dp) {
@@ -2017,9 +1979,7 @@ private fun RotatedPreeditPreview(text: String, visuals: CandidateBarVisuals, on
         object : PopupPositionProvider {
             override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize,
                 layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
-                val (cx, cy) = rotatePoint(labelSize[0] / 2f, -(labelSize[1] / 2f + gap), 0f, 0f, rotation)
-                return IntOffset((anchorBounds.left + cx - popupContentSize.width / 2f).roundToInt(),
-                    (anchorBounds.top + cy - popupContentSize.height / 2f).roundToInt())
+                return IntOffset(anchorBounds.left, anchorBounds.top - gap - popupContentSize.height)
             }
         }
     }
@@ -2093,12 +2053,11 @@ internal fun PreeditLabel(text: String, visuals: CandidateBarVisuals,
         val displayText = if (maxLines > 1) shownText.replace("'", "'\u200B") else shownText
         val plainAnnotated = sentenceSelectionText(displayText, LocalSentenceSelection.current.value, visuals.accentColor,
             preeditWithCaret(displayText, visuals.accentColor, textColor, visuals.selectedTextColor, caretAlpha))
-        val annotated = plainAnnotated.withDrawnStrokes(LocalStrokeGlyphDrawing.current)
-        val strokeContent = strokeInlineContent(textColor)
+        val annotated = plainAnnotated
         val textStyle = LocalTextStyle.current.copy(shadow = visuals.textShadow)
         if (maxLines <= 1) {
             Text(annotated, color = textColor, fontSize = PreeditStyle.FontSize, maxLines = 1,
-                softWrap = false, style = textStyle, inlineContent = strokeContent, onTextLayout = tap::layout,
+                softWrap = false, style = textStyle, onTextLayout = tap::layout,
                 modifier = Modifier.horizontalScroll(scrollState).then(tap.textModifier()).testTag("candidate-preedit-text"))
         } else {
             // 长拼音折成几行，不再一行横穿整个应用、后半截被切掉（用户 10-31 截图）。
@@ -2124,7 +2083,7 @@ internal fun PreeditLabel(text: String, visuals: CandidateBarVisuals,
                 lines.scrollTo(target.coerceIn(0, lines.maxValue))
             }
             Text(annotated, color = textColor, fontSize = PreeditStyle.FontSize, lineHeight = lineHeight,
-                softWrap = true, style = textStyle, inlineContent = strokeContent, onTextLayout = { layout = it; tap.layout(it) },
+                softWrap = true, style = textStyle, onTextLayout = { layout = it; tap.layout(it) },
                 modifier = Modifier.padding(vertical = 4.dp)
                     .heightIn(max = with(density) { viewportPx.toDp() })
                     .verticalScroll(lines).then(tap.textModifier()).testTag("candidate-preedit-text"))

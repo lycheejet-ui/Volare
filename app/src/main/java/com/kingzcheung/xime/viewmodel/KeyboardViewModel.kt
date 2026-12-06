@@ -20,7 +20,6 @@ import com.kingzcheung.xime.keyboard.PanelType
 import com.kingzcheung.xime.keyboard.ToolbarButton
 import com.kingzcheung.xime.settings.KeysConfigHelper
 import com.kingzcheung.xime.settings.SchemaInfo
-import com.kingzcheung.xime.rime.T9InputController
 import com.kingzcheung.xime.ui.keyboard.KeyboardCallbacks
 import com.kingzcheung.xime.ui.keyboard.KeyboardDispatchAction
 import com.kingzcheung.xime.ui.keyboard.KeyboardLayoutState
@@ -90,8 +89,6 @@ data class KeyboardUiState(
     val quickSendEditingItemCode: String = "",
     val toolPanelInputFocused: Boolean = false,
     val clipboardSearchVisible: Boolean = false,
-    val emojiSearchVisible: Boolean = false,
-    val emojiSearchQuery: String = "",
     val clipboardSearchResultsHeight: Int = 0,
     val clipboardSearchInline: Boolean = false,
     val preeditStripDp: Int = 0,
@@ -173,48 +170,6 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
 
     private val inputSession = KeyboardInputSession()
     @Volatile private var currentKeyboardCallbacks: KeyboardCallbacks? = null
-    private var retainedT9Controller: T9InputController? = null
-
-    /**
-     * Keep the controller and its queued input alive when only the keyboard surface changes.
-     * The service also binds while compact so candidate actions work before the first expansion.
-     */
-    internal fun bindT9Controller(callbacks: KeyboardCallbacks): T9InputController {
-        currentKeyboardCallbacks = callbacks
-        // Null means a standalone UI handles unconsumed deletion in its result callback.
-        val onUnconsumedDelete: (suspend (com.kingzcheung.xime.keyboard.RepeatInput?) -> Unit)? =
-            if (callbacks.onT9UnconsumedDelete == null) null
-            else { { hold -> currentKeyboardCallbacks?.onT9UnconsumedDelete?.invoke(hold); Unit } }
-        val controller = retainedT9Controller ?: T9InputController(
-            inputAdmissionTicket = { currentKeyboardCallbacks?.inputAdmissionTicket?.invoke() },
-            captureInputContext = {
-                currentKeyboardCallbacks?.captureInputContext?.invoke() ?: kotlin.coroutines.EmptyCoroutineContext
-            },
-            inputCommands = callbacks.inputCommands,
-            leftContext = { currentKeyboardCallbacks?.t9LeftContext?.invoke() },
-            onUnconsumedDelete = onUnconsumedDelete,
-            onCompositionRefresh = { composition, snapshots ->
-                currentKeyboardCallbacks?.onT9RefreshComposition?.invoke(composition, snapshots)
-            },
-            onRightCommitUndone = { currentKeyboardCallbacks?.onT9RightCommitUndone?.invoke(it) },
-            candidateTransform = { currentKeyboardCallbacks?.onTCandidateTransform?.invoke(it) },
-        ).also {
-            retainedT9Controller = it
-            // A physical-keyboard editor may already contain input before this first binding.
-            // Read its snapshot; refreshRemainingInput would rewrite the engine's input.
-            if (inputSession.initialized) it.refreshAfterPreeditEdit()
-        }
-        callbacks.onT9RefreshAfterPreeditEdit = { controller.refreshAfterPreeditEdit() }
-        callbacks.onT9RightCandidateWillBeSelected = { pinyin, text, textLength, revision ->
-            if (pinyin.isNullOrBlank()) controller.onRightCandidateSelectedByDirectCommit(revision)
-            else controller.onRightCandidateSelected(pinyin, text, textLength, revision)
-        }
-        callbacks.onT9ForceSendToRime = { controller.refreshRemainingInput() }
-        callbacks.onT9RunLiteralInput = { controller.enqueueLiteralInput(it) }
-        callbacks.onT9CompositionCleared = { controller.resetDisplayAfterCommit() }
-        callbacks.onFilterT9Candidates = { candidates, comments -> candidates to comments }
-        return controller
-    }
 
     /** Call at the editor boundary, including when no screen keyboard is mounted. */
     internal fun synchronizeInputSession(
@@ -224,7 +179,6 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
         schemaId: String,
     ) {
         val change = inputSession.update(sessionId, resetSignal)
-        if (change.resetController) retainedT9Controller?.reset()
         if (change.newSession) {
             asciiStateMachine.reset()
             dispatch(KeyboardDispatchAction.InputSessionStarted(isAsciiMode, schemaId))
@@ -232,8 +186,6 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
     }
 
     override fun onCleared() {
-        retainedT9Controller?.close()
-        retainedT9Controller = null
         currentKeyboardCallbacks = null
         super.onCleared()
     }

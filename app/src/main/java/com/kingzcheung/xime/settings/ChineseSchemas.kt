@@ -64,7 +64,6 @@ object ChineseSchemas {
             }
             // 许可随 APK 分发，不作为 Rime 配置安装。
             if (relative.endsWith(".md") || relative == "LICENSE") return
-            if (com.kingzcheung.xime.model.CandidateModelAssets.isDisabledAsset(context, relative)) return
             val destination = File(target, relative)
             var replacement: ByteArray? = null
             if (destination.exists()) {
@@ -187,7 +186,7 @@ object ChineseSchemas {
         info.firstInstallTime == info.lastUpdateTime
     }.getOrDefault(false)
 
-    fun displayName(id: String, original: String): String = CustomKeyboardLayouts.find(id)?.name ?: when (id) {
+    fun displayName(id: String, original: String): String = BuiltinLetterLayouts.find(id)?.name ?: when (id) {
         "rime_ice" -> "中文26键"
         QwjrtkLayout.ID -> "QWJRTK（双拇指）"
         Cyletix10Layout.ID -> "Cyletix10（实验）"

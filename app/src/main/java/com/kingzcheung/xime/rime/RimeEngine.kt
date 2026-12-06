@@ -458,9 +458,6 @@ class RimeEngine {
                             this.userDataDir = userDataDir
                             this.sharedDataDir = sharedDataDir
                             nativeInstallSignalHandler(userDataDir)
-                            T9ModelCacheBridge.registerListener { changedPath ->
-                                invalidateT9ModelCache(changedPath)
-                            }
                             nativeInitialize(userDataDir, sharedDataDir)
                             mergedAlphabet = null
                             appliedNeighborMap = null
@@ -670,55 +667,7 @@ class RimeEngine {
     private var phraseReadings: Map<Pair<String, String>, String>? = null
     private var mergedEditReading: Pair<String, String>? = null
 
-    private fun displayPreedit(input: String, preedit: String, candidates: Array<RimeCandidate>?): String {
-        val top = candidates?.firstOrNull()
-        val spelling = top?.comment.orEmpty()
-        val schema = nativeGetCurrentSchema().orEmpty()
-        val profile = com.kingzcheung.xime.settings.InputProfiles.describe(schema)
-        if (profile.scheme == com.kingzcheung.xime.settings.InputScheme.STROKE)
-            return if (strokeGlyphPreedit && !nativeIsAsciiMode()) strokeGlyphs(preedit) else preedit
-        if (profile.layout.kind == com.kingzcheung.xime.settings.LayoutKind.T9 &&
-            profile.scheme == com.kingzcheung.xime.settings.InputScheme.PINYIN &&
-            top != null && input.isNotEmpty() && preedit == input && spelling == input && input.all { it in '2'..'9' }) {
-            val readings = phraseReadings ?: com.kingzcheung.xime.settings.PersonalDictManager
-                .t9PhraseReadings(File(userDataDir)).also { phraseReadings = it }
-            readings[top.text to input]?.let { return it }
-        }
-        // A nine-key caret inside the code leaves the raw keys after it in Rime's preedit.
-        t9CaretReading?.let { (code, reading) ->
-            if (code == input && reading.isNotEmpty() && preedit != reading &&
-                (nativePinyinEditSnapshot().getOrNull(1)?.toIntOrNull() ?: input.length) < input.length) return reading
-        }
-        if (doublePinyinKeysPreedit && com.kingzcheung.xime.settings.DoublePinyinSchemes.isT9(schema)) return t9DoublePinyinPreedit(input, preedit, spelling, schema)
-        val groups = if (profile.layout == com.kingzcheung.xime.settings.InputLayout.MERGED14) merged14Groups else
-            com.kingzcheung.xime.settings.CustomKeyboardLayouts.forSchema(schema)?.mergedGroups.orEmpty()
-        if (groups.none { it.length > 1 } || nativeIsAsciiMode()) return preedit
-        val snapshot = nativePinyinEditSnapshot()
-        val confirmed = snapshot.getOrNull(2)?.toIntOrNull()?.coerceIn(0, input.length) ?: 0
-        val prefix = snapshot.getOrNull(3).orEmpty()
-        // 14 键双拼的首选读音是全拼，换成这个方案的双拼键才能和合并编码一一对上。
-        fun readingOf(comment: String) =
-            if (profile.scheme == com.kingzcheung.xime.settings.InputScheme.DOUBLE_PINYIN) doublePinyinReading(comment, schema) else comment
-        val reading = readingOf(spelling)
-        val caret = snapshot.getOrNull(1)?.toIntOrNull() ?: input.length
-        // At an interior caret Rime translates the prefix and echoes its physical keys for the tail.
-        if (mergedEditReading?.first != input || caret !in confirmed until input.length) mergedEditReading = null
-        val editReading = mergedEditReading?.second
-        // 「双拼编码显示全拼」开着（11-21 他报：开了还是双拼字母）：合并键上的双拼也显示全拼；光标在编码中间改键时仍显示键。
-        if (profile.scheme == com.kingzcheung.xime.settings.InputScheme.DOUBLE_PINYIN && !doublePinyinKeysPreedit &&
-            editReading == null && caret >= input.length) {
-            mergedDoublePinyinFullPreedit(input.drop(confirmed), reading, spelling, groups)?.let { return prefix + it }
-        }
-        if (editReading != null) return prefix + merged14Preedit(input.drop(confirmed), preedit.removePrefix(prefix), editReading, groups)
-        // 首选是英文词、混合词（B站）或没有读音的短语时，它的注释对不上合并键，以前就显示 Rime 的大写原码。
-        // 依次试首选的读音、首选本身的英文字母、后面候选的读音，用第一个把每个键都对上的（用户 11-13「1.15.68 修的十四键又回来了」）。
-        val readings = buildList {
-            add(reading)
-            top?.text?.takeIf { t -> t.isNotEmpty() && t.all { it in 'a'..'z' || it in 'A'..'Z' } }?.let { add(it.lowercase()) }
-            candidates?.drop(1)?.take(MERGED14_READING_LOOKAHEAD)?.forEach { add(readingOf(it.comment)) }
-        }
-        return prefix + merged14PreeditFrom(input.drop(confirmed), preedit.removePrefix(prefix), readings, groups)
-    }
+    private fun displayPreedit(input: String, preedit: String, candidates: Array<RimeCandidate>?): String = preedit
 
     /**
      * 「双拼编码显示全拼」关闭时显示双拼键：输入法服务按设置写入。
@@ -954,9 +903,7 @@ class RimeEngine {
         return tryMutating(false) {
             if (!isInitialized) return@tryMutating false
             if (!nativeHasSession() && !createSession()) return@tryMutating false
-            val japanese = !nativeIsAsciiMode() && com.kingzcheung.xime.settings.InputProfiles
-                .describe(nativeGetCurrentSchema().orEmpty()).capabilities.japaneseConversion
-            nativeSetInput(if (japanese) canonicalJapaneseRomaji(input) else input)
+            nativeSetInput(input)
         }
     }
 
@@ -964,9 +911,7 @@ class RimeEngine {
     internal fun setInputAndGetComposition(input: String): RimeComposition? = mutateLocked {
         if (!isInitialized) return@mutateLocked null
         if (!nativeHasSession() && !createSession()) return@mutateLocked null
-        val japanese = !nativeIsAsciiMode() && com.kingzcheung.xime.settings.InputProfiles
-            .describe(nativeGetCurrentSchema().orEmpty()).capabilities.japaneseConversion
-        if (!nativeSetInput(if (japanese) canonicalJapaneseRomaji(input) else input)) {
+        if (!nativeSetInput(input)) {
             return@mutateLocked null
         }
         nativeGetComposition().let { result ->
@@ -2231,59 +2176,7 @@ class RimeEngine {
     internal fun firstSentenceWords(shown: String): List<String>? = tryLocked(null) {
         if (!isInitialized || !nativeHasSession() || nativeIsMaintaining() || nativeIsAsciiMode()) return@tryLocked null
         val row = nativeInspectCandidates(SENTENCE_ROW_SEARCH).firstOrNull { it.getOrNull(0) == shown } ?: return@tryLocked null
-        splitSentenceWords(shown, row.getOrNull(9).orEmpty()) ?: strokeRowChars(shown, row)
-    }
-
-    private fun isStrokeSchema(): Boolean = com.kingzcheung.xime.settings.InputProfiles
-        .describe(nativeGetCurrentSchema().orEmpty()).scheme == com.kingzcheung.xime.settings.InputScheme.STROKE
-
-    /** 候选盖住的那段编码（候选行的起止位置）；对不上时为 null。须在锁内调用。 */
-    private fun candidateRowCode(row: Array<String>): String? {
-        val input = nativeGetInput().orEmpty()
-        val start = row.getOrNull(5)?.toIntOrNull() ?: return null
-        val end = row.getOrNull(6)?.toIntOrNull() ?: return null
-        return if (start in 0..end && end <= input.length) input.substring(start, end) else null
-    }
-
-    /** 笔画方案：分词打出的词按分词段拆成字（[strokeSegmentChars]）；别的方案为 null。须在锁内调用。 */
-    private fun strokeRowChars(shown: String, row: Array<String>): List<String>? =
-        if (!isStrokeSchema()) null else candidateRowCode(row)?.let { strokeSegmentChars(shown, it) }
-
-    /**
-     * 笔画：长按首选、点了第 [target] 个字（11-23）。前面的字照原样选定：先找正好盖住前几段的词，没有就一个字一个字选
-     * （分词打词给第一段的单字，盖住这段和后面的分词号）；再把光标放到这个字的笔画后面、分词号前面，候选就只剩这段笔画的字。
-     * 选好后引擎跳过分词号，光标回到末尾，后面几段照常出词（librime 实测：sz'szh'hh 重选第二个字，选好后剩 hh 一段）。
-     * 中途哪个字找不到就停在那里（只是选定了前几个字，没有上屏）。须在锁内调用。
-     */
-    private fun reselectStrokeChar(words: List<String>, target: Int, sentence: String): Boolean {
-        val row = nativeInspectCandidates(SENTENCE_ROW_SEARCH).firstOrNull { it.getOrNull(0) == sentence } ?: return false
-        val start = row.getOrNull(5)?.toIntOrNull() ?: return false
-        val code = candidateRowCode(row) ?: return false
-        if (strokeSegmentChars(sentence, code) != words) return false
-        candidateRevision.incrementAndGet()
-        reselectCaret = -1
-        // 第 k 个字连同后面的分词号在整个编码里的结束位置。
-        fun endAfter(k: Int) = start + strokeSegmentEnd(code, k) + 1
-        fun candidateIndex(text: String, end: Int): Int? = nativeInspectCandidates(SENTENCE_WORD_SEARCH).firstOrNull {
-            it.getOrNull(0) == text && it.getOrNull(6)?.toIntOrNull() == end }?.getOrNull(4)?.toIntOrNull()
-        if (target > 0) {
-            val whole = candidateIndex(words.take(target).joinToString(""), endAfter(target - 1))
-            if (whole != null) {
-                if (!nativeSelectCandidateByGlobalIndex(whole)) return true
-            } else for (k in 0 until target) {
-                val index = candidateIndex(words[k], endAfter(k)) ?: return true
-                if (!nativeSelectCandidateByGlobalIndex(index)) return true
-            }
-        }
-        val inputEnd = nativeGetInput().orEmpty().length
-        val caret = start + strokeSegmentEnd(code, target)
-        // 最后一个字：前面选定后剩下的就是这一段，候选已经只有这段的字。
-        if (caret <= 0 || caret >= inputEnd) return true
-        // 光标位置按分词段算出来的，一定对得上这个字；不再要求这个字在前 200 个候选里（一两笔的段字太多）。
-        nativeSetCaret(caret)
-        reselectCaret = caret
-        reselectInput = nativeGetInput().orEmpty()
-        return true
+        splitSentenceWords(shown, row.getOrNull(9).orEmpty())
     }
 
     /** 当前候选里第一个文字是 [text] 的：全局序号、注释、在编码里的结束位置。须在锁内调用。 */
@@ -2313,7 +2206,6 @@ class RimeEngine {
             if (nativePinyinEditSnapshot().getOrNull(1)?.toIntOrNull() != input.length) return@editPinyinAndReadState false
             val sentence = words.joinToString("")
             if (nativeInspectCandidates(SENTENCE_ROW_SEARCH).none { it.getOrNull(0) == sentence }) return@editPinyinAndReadState false
-            if (isStrokeSchema()) return@editPinyinAndReadState reselectStrokeChar(words, target, sentence)
             candidateRevision.incrementAndGet()
             reselectCaret = -1
             for (i in 0 until target) {

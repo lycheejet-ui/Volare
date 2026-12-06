@@ -61,10 +61,9 @@ class ClipboardCloseAfterPasteTest {
                 for (dark in listOf(false, true)) Box(Modifier.width(380.dp).height(420.dp).padding(4.dp)) {
                     MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
                         var on by remember { mutableStateOf(true) }
-                        ClipboardBoardView(items, emptyList(), false, false, emptySet(), false, null,
-                            onBack = {}, onQuickSend = {}, onSelectText = {}, onSelectImage = {}, onSplit = { _, _ -> },
-                            onAddQuick = {}, onPinsChange = {}, onRemove = {}, onPhotoAccess = {}, onPick = {},
-                            onSystemPaste = {}, onShare = { _, _ -> }, onPullRemote = null,
+                        ClipboardBoardView(items, emptySet(),
+                            onBack = {}, onQuickSend = {}, onSelectText = {}, onSplit = { _, _ -> },
+                            onAddQuick = {}, onPinsChange = {}, onRemove = {}, onPullRemote = null,
                             closeAfterPaste = on, onCloseAfterPasteChange = { on = it; changes += it },
                             modifier = Modifier.testTag(if (dark) "dark" else "light"))
                     }
@@ -91,11 +90,10 @@ class ClipboardCloseAfterPasteTest {
         var opened = 0
         rule.setContent {
             MaterialTheme(colorScheme = lightColorScheme()) {
-                ClipboardBoardView(listOf(ClipboardItem(1, "明天下午三点开会", timestamp = 1)), emptyList(), false, false,
-                    emptySet(), false, null,
-                    onBack = {}, onQuickSend = {}, onSelectText = {}, onSelectImage = {}, onSplit = { _, _ -> },
-                    onAddQuick = {}, onPinsChange = {}, onRemove = {}, onPhotoAccess = {}, onPick = {},
-                    onSystemPaste = {}, onShare = { _, _ -> }, onPullRemote = null,
+                ClipboardBoardView(listOf(ClipboardItem(1, "明天下午三点开会", timestamp = 1)),
+                    emptySet(),
+                    onBack = {}, onQuickSend = {}, onSelectText = {}, onSplit = { _, _ -> },
+                    onAddQuick = {}, onPinsChange = {}, onRemove = {}, onPullRemote = null,
                     onOpenSettings = { opened++ })
             }
         }

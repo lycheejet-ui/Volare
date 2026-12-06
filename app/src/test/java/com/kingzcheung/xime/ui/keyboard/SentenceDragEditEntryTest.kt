@@ -20,13 +20,7 @@ class SentenceDragEditEntryTest {
     @Test fun qwertyAnd14KeyPinyinUseDragEdit() {
         assertTrue(usesSentenceDragEdit(profile(InputScheme.DOUBLE_PINYIN, InputLayout.QWERTY)))
         assertTrue("全拼 26 键", usesSentenceDragEdit(profile(InputScheme.PINYIN, InputLayout.QWERTY)))
-        assertFalse("双拼九键", usesSentenceDragEdit(profile(InputScheme.DOUBLE_PINYIN, InputLayout.T9)))
-        assertTrue("全拼 14 键", usesSentenceDragEdit(profile(InputScheme.PINYIN, InputLayout.MERGED14)))
-        assertTrue("双拼 14 键", usesSentenceDragEdit(profile(InputScheme.DOUBLE_PINYIN, InputLayout.MERGED14)))
-        assertFalse("自建合并键布局", usesSentenceDragEdit(profile(InputScheme.PINYIN,
-            InputLayout("custom_17", "自建", LayoutKind.MERGED))))
         assertFalse("五笔", usesSentenceDragEdit(profile(InputScheme.WUBI, InputLayout.QWERTY)))
-        assertFalse("全拼九键", usesSentenceDragEdit(profile(InputScheme.PINYIN, InputLayout.T9)))
     }
 
     /** 14 键改局部时按合并键（qw）接的是大写代表字母（Q），同打字时送给引擎的；26 键照旧小写。 */

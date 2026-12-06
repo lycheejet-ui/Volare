@@ -52,24 +52,14 @@ class ClipboardSelectionPinsUiTest {
                     Box(Modifier.requiredSize(width.dp, height.dp)) {
                         ClipboardBoardView(
                             textItems = items,
-                            images = emptyList(),
-                            initialImages = false,
-                            expanded = false,
                             pins = pins,
-                            photoAccess = false,
-                            failure = null,
                             onBack = {},
                             onQuickSend = {},
                             onSelectText = { pasted = it },
-                            onSelectImage = {},
                             onSplit = { _, _ -> },
                             onAddQuick = {},
                             onPinsChange = { pins = it },
                             onRemove = { removed = it },
-                            onPhotoAccess = {},
-                            onPick = {},
-                            onSystemPaste = {},
-                            onShare = { _, _ -> },
                             onPullRemote = null,
                         )
                     }

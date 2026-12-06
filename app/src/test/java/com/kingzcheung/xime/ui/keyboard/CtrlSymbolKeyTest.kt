@@ -263,19 +263,8 @@ class CtrlSymbolKeyTest {
 
     private val shortcutLetters = "acvxzysfwtnorpbi".toList()
 
-    /** 字母在键盘上的位置：单字母键取中心；14 键还没拆开时取双字母键的左半或右半中心。 */
     private fun letterPoint(letter: Char): Offset {
-        val single = rule.onAllNodesWithTag("qwerty-key:$letter", true).fetchSemanticsNodes()
-        if (single.isNotEmpty()) return single.first().boundsInRoot.center
-        val pair = com.kingzcheung.xime.settings.FourteenKeySymbols.rows.flatten().first { letter in it && it.length == 2 }
-        val b = bounds("qwerty-key:$pair")
-        val x = if (pair[0] == letter) b.left + b.width / 4 else b.right - b.width / 4
-        return Offset(x, b.center.y)
-    }
-
-    @Test fun fourteenKeyQuickSecondFingerTapSendsShortcutsBeforeFacesShow() {
-        show("pinyin_14jian")
-        tapEachLetterWhileHolding(listOf('c', 'v', 'x', 'z', 'a', 'w'), waitForFaces = false)
+        return bounds("qwerty-key:$letter").center
     }
 
     @Test fun quickSecondFingerTapSendsShortcutsBeforeFacesShow() {

@@ -44,7 +44,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import com.kingzcheung.xime.settings.*
-import com.kingzcheung.xime.ui.keyboard.japaneseKanaKeys
 import com.kingzcheung.xime.ui.keyboard.letterKeyboardFrame
 import com.kingzcheung.xime.ui.keyboard.letterKeySpan
 import com.kingzcheung.xime.ui.keyboard.numberPadRows
@@ -142,7 +141,7 @@ internal fun LayoutPreviewChoices(
                     val chosen = layout.id == selectedId
                     // Custom layouts are observable; do not cache their rows across an edit.
                     val rows = previewRows(layout, language, revision, numberPadTop789)
-                    val custom = CustomKeyboardLayouts.find(layout.id)?.takeIf { it.widths.isNotEmpty() }
+                    val custom = BuiltinLetterLayouts.find(layout.id)?.takeIf { it.widths.isNotEmpty() }
                     val widthOf = custom?.let { l -> { key: String -> l.widthOf(key) } }
                     Box(Modifier.choiceRowSlideIn(scroll)) {
                     PreviewChoiceCard(layout.displayName, chosen, width, previewHeight,
@@ -151,8 +150,8 @@ internal fun LayoutPreviewChoices(
                                 if (rows.isEmpty()) Icon(Icons.Outlined.Keyboard, "${layout.displayName}布局", tint = contentColor)
                                 else MiniatureKeyboard(rows, layout.kind in setOf(LayoutKind.ALPHABETIC, LayoutKind.MERGED, LayoutKind.ZHUYIN),
                                     contentColor, Modifier.testTag("layout-preview:${layout.id}"), fillKeys = !containerColor.isNearBlack(),
-                                    equalMergedKeys = layout.kind == LayoutKind.MERGED && CustomKeyboardLayouts.find(layout.id) == null,
-                                    evenMergedKeys = evenMergedKeys && CustomKeyboardLayouts.find(layout.id) != null,
+                                    equalMergedKeys = layout.kind == LayoutKind.MERGED && BuiltinLetterLayouts.find(layout.id) == null,
+                                    evenMergedKeys = evenMergedKeys && BuiltinLetterLayouts.find(layout.id) != null,
                                     qwertyStagger = qwertyPreviewStagger, widthOf = widthOf)
                     }
                     }
@@ -226,7 +225,6 @@ private fun previewRows(layout: InputLayout, language: InputLanguage, @Suppress(
     numberPadTop789: Boolean): List<List<String>> =
     when (layout.kind) {
         LayoutKind.T9 -> listOf(listOf("分词", "ABC", "DEF"), listOf("GHI", "JKL", "MNO"), listOf("PQRS", "TUV", "WXYZ"))
-        LayoutKind.KANA_KEYPAD -> japaneseKanaKeys.take(9).map { it.center.label }.chunked(3)
         LayoutKind.STROKE_KEYPAD -> listOf(listOf("一", "丨", "丿"), listOf("丶", "乛", "*"), listOf("分词", "，", "。"))
         LayoutKind.NUMBER -> numberPadRows(numberPadTop789)
         else -> KeysConfigHelper.previewKeyRows(layout, language)

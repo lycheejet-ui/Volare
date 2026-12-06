@@ -186,7 +186,7 @@ class GooglePinyinUserDictRepository(
                     .put("lastUpdatedCount", updatedCount)
                     .put("dictHash", hashShort)
                     .toString()
-                CellDictionaryStore.writeAtomic(meta, metaJson)
+                PersonalDictManager.writeAtomic(meta, metaJson)
 
                 if (isCancelled()) throw IllegalStateException("导入已取消")
                 applyToEngine()
@@ -337,7 +337,7 @@ object GooglePinyinUserDictStore {
             onProgress = onProgress,
             isCancelled = isCancelled,
             applyToEngine = {
-                val applied = runBlocking { RimeConfigHelper.applyCellDictionaries(app) }
+                val applied = runBlocking { RimeConfigHelper.applyGooglePinyinUserDict(app) }
                 check(applied) { "词库编译失败，已自动回滚到导入前状态" }
             },
         ).also { res ->

@@ -62,10 +62,7 @@ object LanguagePreferences {
         if (enabled && language !in before) InputModes.moveLanguageLast(context, language)
         val schemasBefore = SchemaManager.getEnabledSchemas(context)
         // Bundled languages bring their own schemas; others only show what is already installed.
-        val bundled = when (language) {
-            InputLanguage.JAPANESE -> JapaneseSchemas.ids
-            else -> LetterLanguage.of(language)?.let { listOf(it.schemaId) }
-        }
+        val bundled = LetterLanguage.of(language)?.let { listOf(it.schemaId) }
         if (bundled != null) {
             val schemas = SchemaManager.getEnabledSchemas(context)
             SchemaManager.setEnabledSchemas(context, if (enabled) (schemas + bundled).distinct()

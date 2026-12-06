@@ -50,7 +50,6 @@ import com.kingzcheung.xime.service.CandidateTransformCoordinator
 import com.kingzcheung.xime.service.CandidateType
 import com.kingzcheung.xime.service.EditorSessionInputPolicy
 import com.kingzcheung.xime.service.ImeSessionController
-import com.kingzcheung.xime.service.JapaneseInputController
 import com.kingzcheung.xime.service.PredictionManager
 import com.kingzcheung.xime.service.SelectionTrigger
 import com.kingzcheung.xime.service.T9PartialSegment
@@ -122,8 +121,8 @@ class PersonalInputProfileAndIsolationJvmTest {
     fun `single app metadata and privacy exclusions and AES-GCM encrypted store work cleanly`() {
         val ctx = ApplicationProvider.getApplicationContext<Application>()
         assertEquals("com.volare.ime", BuildConfig.APPLICATION_ID)
-        assertEquals("2.2.1", BuildConfig.VERSION_NAME)
-        assertEquals(10612, BuildConfig.VERSION_CODE)
+        assertEquals("2.2.2", BuildConfig.VERSION_NAME)
+        assertEquals(10613, BuildConfig.VERSION_CODE)
         assertFalse(SpellingPatches.doublePinyinCorrection(ctx))
         assertEquals(PersonalizationMode.SHADOW_ONLY, PersonalizationMode.fromPref(null))
         assertEquals(XiaoheCorrectionEngine.CorrectionMode.SHADOW_ONLY, XiaoheCorrectionEngine.mode)
@@ -425,8 +424,6 @@ class PersonalInputProfileAndIsolationJvmTest {
             val service = mock<XimeInputMethodService>()
             val uiState = mutableStateOf(com.kingzcheung.xime.service.InputUIState(inputSessionId = 1L, currentSchemaId = "double_pinyin_flypy"))
             val candState = mutableStateOf(CandidateState())
-            val japanese: JapaneseInputController = mock()
-            whenever(japanese.normalizePreedit(any(), any())).thenAnswer { it.getArgument<String>(1) }
             val candTransform: CandidateTransformCoordinator = mock()
             whenever(candTransform.transformFor(any())).thenReturn(null)
             whenever(candTransform.transform(any(), any(), any(), any(), any())).thenReturn(null)
@@ -449,7 +446,6 @@ class PersonalInputProfileAndIsolationJvmTest {
             whenever(service.isSecretEditor()).thenReturn(false)
             whenever(service.isTerminalEditor()).thenReturn(false)
             whenever(service.currentInputEditorInfo).thenReturn(EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT })
-            whenever(service.japaneseInputController).thenReturn(japanese)
             // deepSeekCoordinator retired in AI-1
             whenever(service.t9PartialSegments).thenReturn(partials)
             whenever(service.candidateTransform).thenReturn(candTransform)
@@ -460,7 +456,6 @@ class PersonalInputProfileAndIsolationJvmTest {
                 "editorInputPolicy" to editorPolicy,
                 "t9PartialSegments" to partials,
                 "predictionManager" to pred,
-                "japaneseInputController" to japanese,
                 "candidateTransform" to candTransform,
             ).forEach { (name, value) ->
                 XimeInputMethodService::class.java.getDeclaredField(name).apply {

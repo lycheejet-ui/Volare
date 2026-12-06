@@ -41,9 +41,7 @@ import com.kingzcheung.xime.ui.theme.drawUnderTopFeather
 internal fun BoxScope.KeyboardBackgroundMotionLayer(
     slot: BackgroundImageSlot,
     motion: KeyboardBackgroundMotion,
-    splitGap: SplitKeyboardGap?,
     glass: Boolean,
-    /** 悬浮键盘：往下多画到拖动条底，见 [FloatingBackgroundBleed]。 */
     bleedPx: Int = 0,
 ) {
     val root = LocalView.current.rootView
@@ -58,11 +56,6 @@ internal fun BoxScope.KeyboardBackgroundMotionLayer(
                 val featherTop = feather?.top?.value?.minus(origin.y)
                 if (featherTop == null) drawContent()
                 else drawUnderTopFeather(featherTop, feather.heightPx) { this@drawWithContent.drawContent() }
-                // 与 splitGapCutout 一样清掉中缝；那边清的是图层下面的底色，这里清图层画上来的图。
-                splitGap?.cutout(origin.y + size.height)?.let { cutout ->
-                    cutout.translate(Offset(-origin.x, -origin.y))
-                    drawPath(cutout, Color.Transparent, blendMode = BlendMode.Clear)
-                }
             }
     ) {
         Box(

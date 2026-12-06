@@ -50,11 +50,10 @@ class ClipboardPinsFoldArrowTest {
                         listOf(Color(0xFFE53935), Color(0xFF43A047), Color(0xFF1E88E5)))
                         else Brush.linearGradient(listOf(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.surface)))
                         .testTag("host")) {
-                        ClipboardBoardView(history, emptyList(), false, false,
-                            records.mapTo(mutableSetOf()) { "text:${it.id}" }, false, null,
-                            onBack = {}, onQuickSend = {}, onSelectText = {}, onSelectImage = {},
+                        ClipboardBoardView(history,
+                            records.mapTo(mutableSetOf()) { "text:${it.id}" },
+                            onBack = {}, onQuickSend = {}, onSelectText = {},
                             onSplit = { _, _ -> }, onAddQuick = {}, onPinsChange = {}, onRemove = {},
-                            onPhotoAccess = {}, onPick = {}, onSystemPaste = {}, onShare = { _, _ -> },
                             onPullRemote = null)
                     }
                 }

@@ -24,7 +24,7 @@ internal class ImePinyinSyllableSelector(private val service: XimeInputMethodSer
         val isCurrent = { current(owner.inputSessionId, owner.currentSchemaId, layout) }
         service.keyRouter.postRimeJob {
             if (!isCurrent()) return@postRimeJob
-            val snapshot = service.rimeEngine.readPinyinSyllableChoices(revision, layout == InputLayout.MERGED14, isCurrent)
+            val snapshot = service.rimeEngine.readPinyinSyllableChoices(revision, false, isCurrent)
                 ?.copy(inputSessionId = owner.inputSessionId)
             withContext(Dispatchers.Main) {
                 if (isCurrent() && service.candidateState.value.engineRevision == revision) reply(snapshot)
@@ -35,13 +35,13 @@ internal class ImePinyinSyllableSelector(private val service: XimeInputMethodSer
     fun select(snapshot: PinyinSyllableChoices, index: Int, reply: (PinyinSyllableChoices?) -> Unit) {
         val layout = service.uiState.value.inputProfile.layout
         val isCurrent = { current(snapshot.inputSessionId, snapshot.schemaId, layout) }
-        if (!isCurrent() || (snapshot.letterGroup != null && layout != InputLayout.MERGED14)) { reply(null); return }
+        if (!isCurrent() || snapshot.letterGroup != null) { reply(null); return }
         val chosenOption = snapshot.options.getOrNull(index)
         service.keyRouter.postRimeJob {
             if (!isCurrent()) return@postRimeJob
             val result = service.rimeEngine.selectPinyinSyllable(snapshot, index, isCurrent)
             val next = result?.let {
-                service.rimeEngine.readPinyinSyllableChoices(it.engineRevision, layout == InputLayout.MERGED14, isCurrent)
+                service.rimeEngine.readPinyinSyllableChoices(it.engineRevision, false, isCurrent)
             }?.copy(inputSessionId = snapshot.inputSessionId)
             withContext(Dispatchers.Main) {
                 if (!isCurrent()) return@withContext
@@ -69,7 +69,7 @@ internal class ImePinyinSyllableSelector(private val service: XimeInputMethodSer
             if (!isCurrent()) return@postRimeJob
             val result = service.rimeEngine.undoPinyinSyllable(snapshot, isCurrent)
             val next = result?.let {
-                service.rimeEngine.readPinyinSyllableChoices(it.engineRevision, layout == InputLayout.MERGED14, isCurrent)
+                service.rimeEngine.readPinyinSyllableChoices(it.engineRevision, false, isCurrent)
             }?.copy(inputSessionId = snapshot.inputSessionId)
             withContext(Dispatchers.Main) {
                 if (!isCurrent()) return@withContext

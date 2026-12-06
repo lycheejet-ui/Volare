@@ -50,25 +50,9 @@ class NumberRowTest {
         }
     }
 
-    @Test fun squareSnapStillMeansSquareLetterKeys() {
-        val plain = KeyboardSquareSnap.forLayout(LayoutKind.ALPHABETIC, false)!!
-        val withRow = KeyboardSquareSnap.forLayout(LayoutKind.ALPHABETIC, false, numberRow = true)!!
-        assertEquals(4f, plain.rows)
-        assertEquals(4f + NUMBER_ROW_HEIGHT_WEIGHT, withRow.rows)
-        val seed = ResizeRect(0f, 0f, 520f, 300f)
-        val a = plain.squareTotalHeightPx(seed, 1f, 16f, false, 6f to 10f)!!
-        val b = withRow.squareTotalHeightPx(seed, 1f, 16f, false, 6f to 10f)!!
-        // 多一排数字，字母键要方就得更高。
-        assertTrue(b > a)
-    }
-
     @Test fun fullHeightNumberRowIsOffByDefaultAndMatchesLetterRows() {
         assertFalse(KeyboardInputPreferences().numberRowFullHeight)
         assertEquals(NUMBER_ROW_HEIGHT_WEIGHT, numberRowHeightWeight(false))
         assertEquals(1f, numberRowHeightWeight(true))
-        val full = KeyboardSquareSnap.forLayout(LayoutKind.ALPHABETIC, false, numberRow = true, numberRowFullHeight = true)!!
-        assertEquals(5f, full.rows)
-        // 只开「一样高」没开数字行：什么都不变。
-        assertEquals(4f, KeyboardSquareSnap.forLayout(LayoutKind.ALPHABETIC, false, numberRowFullHeight = true)!!.rows)
     }
 }

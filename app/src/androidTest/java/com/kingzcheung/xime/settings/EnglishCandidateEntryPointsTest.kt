@@ -21,8 +21,7 @@ class EnglishCandidateEntryPointsTest {
         val savedAscii = engine.getUserConfigBool("var/option/ascii_mode")
         val report = mutableListOf<String>()
         try {
-            val layouts = listOf("rime_ice", "pinyin_qwjrtk", "pinyin_cyletix10", "double_pinyin_flypy") +
-                CustomKeyboardLayouts.load(context).map { it.id }
+            val layouts = listOf("rime_ice", "double_pinyin_flypy")
             for (schema in layouts.distinct()) {
                 // Optional disabled resources are verified at the source boundary without enabling them.
                 val source = File(SchemaManager.getRimeDir(context), "$schema.schema.yaml").readText()

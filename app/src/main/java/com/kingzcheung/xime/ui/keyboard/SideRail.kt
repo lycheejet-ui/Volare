@@ -121,10 +121,4 @@ internal fun SideRailEditItem(target: SideSymbolTarget, textColor: Color, backgr
     }
 }
 
-internal fun openSideSymbolEditor(context: Context, target: SideSymbolTarget) {
-    runCatching {
-        context.startActivity(Intent(context, com.kingzcheung.xime.CustomLayoutActivity::class.java)
-            .putExtra("edit_symbols", true).putExtra("symbol_target", target.key)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }
-}
+internal fun openSideSymbolEditor(@Suppress("UNUSED_PARAMETER") context: Context, @Suppress("UNUSED_PARAMETER") target: SideSymbolTarget) = Unit

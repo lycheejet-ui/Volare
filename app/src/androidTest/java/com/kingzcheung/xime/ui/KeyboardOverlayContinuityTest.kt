@@ -108,11 +108,6 @@ class KeyboardOverlayContinuityTest {
         rule.runOnIdle { assertEquals(listOf("enter"), presses) }
     }
 
-    @Test fun nineKeyGeometryAndInteractionSurviveMenuAndEmoji() {
-        mount("t9_pinyin")
-        verifyOpeningAndClosing("t9-zero-key", true, listOf(OverlayRoute.Menu, OverlayRoute.Emoji))
-    }
-
     @Test fun clipboardKeepsItsToolbarEvenWhenEditorHasAutofillSuggestions() {
         // Only the nonempty-list admission matters here; native inflation is not part
         // of the tool panel and must never replace these actions.
@@ -196,44 +191,6 @@ class KeyboardOverlayContinuityTest {
         } finally { rule.mainClock.autoAdvance = true }
     }
 
-    @Test fun fullscreenHandwritingKeepsCanvasAndSavedFooterBounds() {
-        mount("rime_ice", handwriting = true)
-        val canvas = bounds("handwriting-canvas")
-        val footer = bounds("handwriting-controls")
-        val bottom = bounds("handwriting-bottom-row")
-        val root = bounds("continuity-keyboard")
-        assertTrue("Fixture must exercise a narrowed, offset footer", footer.width < canvas.width)
-        assertTrue(footer.center.x < canvas.center.x)
-        val underlay = bounds("keyboard-underlay")
-        val baseline = screenshot()
-        rule.mainClock.autoAdvance = false
-        try {
-            for (route in listOf(OverlayRoute.Menu, OverlayRoute.SchemaList)) {
-                rule.runOnIdle { modeReports.clear(); presses.clear(); vm.showOverlay(route) }
-                rule.mainClock.advanceTimeBy(80)
-                assertBoundsEqual(underlay, bounds("keyboard-underlay"))
-                assertBoundsEqual(canvas, bounds("handwriting-canvas", unmerged = true))
-                assertBoundsEqual(footer, bounds("handwriting-controls", unmerged = true))
-                assertBoundsEqual(bottom, bounds("handwriting-bottom-row", unmerged = true))
-                assertRegionUnchanged(baseline, screenshot(), bottom.translate(-root.left, -root.top),
-                    "Opening $route must not move or remove the fullscreen handwriting footer")
-                rule.onNodeWithTag("handwriting-key:enter").assertDoesNotExist()
-                rule.runOnIdle {
-                    assertTrue(modeReports.isNotEmpty())
-                    assertTrue("A tool overlay must not turn off handwriting's Chinese mode", modeReports.all { it })
-                    assertEquals(listOf("保留联想"), candidates.value.associationCandidates)
-                    vm.closeOverlay()
-                }
-                rule.mainClock.advanceTimeBy(300)
-                rule.onNodeWithTag("handwriting-canvas").assertIsDisplayed()
-                assertBoundsEqual(canvas, bounds("handwriting-canvas"))
-                assertBoundsEqual(footer, bounds("handwriting-controls"))
-            }
-            rule.onNodeWithTag("handwriting-key:enter").performTouchInput { click() }
-            rule.runOnIdle { assertEquals(listOf("enter"), presses) }
-        } finally { rule.mainClock.autoAdvance = true }
-    }
-
     @Test fun changingToolsDoesNotRestartTheCurtainOrExposeTheKeys() {
         mount("rime_ice")
         rule.mainClock.autoAdvance = false
@@ -259,16 +216,14 @@ class KeyboardOverlayContinuityTest {
         } finally { rule.mainClock.autoAdvance = true }
     }
 
-    private fun mount(schemaId: String, handwriting: Boolean = false, inlineSuggestions: List<Any> = emptyList()) {
+    private fun mount(schemaId: String, inlineSuggestions: List<Any> = emptyList()) {
         KeysConfigHelper.loadConfig(app)
         vm = ViewModelProvider(store, ViewModelProvider.AndroidViewModelFactory(app))
             .get(KeyboardViewModel::class.java)
         vm.resetKeyboard(false, schemaId)
         val state = KeyboardUiState(
             currentSchemaId = schemaId, isDarkTheme = true,
-            schemas = listOf("rime_ice", "t9_pinyin", "pinyin_14jian").map { SchemaInfo(it, it, "", "", "") },
-            handwritingExpanded = handwriting, handwritingControlsWidthDp = if (handwriting) 260 else 0,
-            handwritingControlsOffsetX = if (handwriting) -30 else 0,
+            schemas = listOf("rime_ice", "double_pinyin_flypy").map { SchemaInfo(it, it, "", "", "") },
         )
         rule.setContent {
             val configuration = Configuration(LocalConfiguration.current).apply {
@@ -281,7 +236,7 @@ class KeyboardOverlayContinuityTest {
                 LocalConfiguration provides configuration,
             ) {
                 MaterialTheme {
-                    Box(Modifier.requiredSize(360.dp, if (handwriting) 480.dp else 320.dp).background(Color.White)) {
+                    Box(Modifier.requiredSize(360.dp, 320.dp).background(Color.White)) {
                         KeyboardView(vm, state,
                             KeyboardCallbacks(
                                 onKeyPress = { _, _ -> }, onCandidateSelect = {},
@@ -294,7 +249,7 @@ class KeyboardOverlayContinuityTest {
                                     }
                                 },
                             ),
-                            modifier = Modifier.requiredSize(360.dp, if (handwriting) 480.dp else 320.dp)
+                            modifier = Modifier.requiredSize(360.dp, 320.dp)
                                 .testTag("continuity-keyboard"),
                             candidateState = candidates, inputSessionManagedByHost = true,
                             inlineSuggestions = inlineSuggestions,
@@ -303,8 +258,6 @@ class KeyboardOverlayContinuityTest {
                 }
             }
         }
-        rule.waitForIdle()
-        if (handwriting) rule.runOnIdle { vm.switchMain(MainType.HANDWRITING) }
         rule.waitForIdle()
     }
 

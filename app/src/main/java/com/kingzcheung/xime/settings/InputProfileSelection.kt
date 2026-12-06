@@ -101,7 +101,7 @@ object InputProfileSelection {
      * 说一句原因（#160：用户以为自己方案写错了）。
      */
     fun switchHint(layout: InputLayout, current: SchemaInfo, target: SchemaInfo,
-        mergedCustom: Boolean = CustomKeyboardLayouts.find(layout.id)?.mergedGroups?.isNotEmpty() == true): String =
+        mergedCustom: Boolean = false): String =
         "${layout.displayName}没有${current.schemeLabel}，已换成${target.schemeLabel}" +
             if (mergedCustom) "\n$MERGED_LAYOUT_NOTE" else ""
 

@@ -1,7 +1,6 @@
 package com.kingzcheung.xime.service
 
 import com.kingzcheung.xime.util.FileLogger
-import com.kingzcheung.xime.rime.resolveRimeCandidateIndex
 import com.kingzcheung.xime.ui.keyboard.isT9Schema
 import android.util.Log
 import android.view.KeyEvent
@@ -26,28 +25,6 @@ import com.kingzcheung.xime.platform.AndroidPlatform
  * 共享状态通过 service 引用访问。
  */
 internal class ImeTextCommit(private val service: XimeInputMethodService) {
-    internal suspend fun pasteClipboardImage(image: com.kingzcheung.xime.clipboard.ClipboardImage): Boolean? {
-        val connection = service.currentInputConnection ?: return null
-        val editor = service.currentInputEditorInfo ?: return null
-        val session = service.uiState.value.inputSessionId
-        if (service.uiState.value.inputTarget.isInternal) return null
-        service.dismissPredictionsForPaste()
-        val cached = service.clipboardManager.images.prepare(image)
-        if (service.uiState.value.inputSessionId != session || service.currentInputConnection !== connection) return null
-        val uri = Uri.parse(cached.uri)
-        runCatching { service.grantUriPermission(editor.packageName, uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-        val content = InputContentInfo(uri, android.content.ClipDescription("图片", arrayOf(cached.mimeType)), null)
-        val accepted = ImagePasteProtocol.commit(connection, editor, content)
-        if (accepted) {
-            service.clipboardManager.images.dismissPreview(image.uri)
-            service.clipboardManager.images.dismissPreview(cached.uri)
-        }
-        else {
-            service.clipboardManager.copyImageUriToSystemClipboard(cached)
-            service.clipboardManager.images.reportPasteFailure(cached, editor.packageName)
-        }
-        return accepted
-    }
     internal fun performSearch() {
         service.currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
         service.currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
@@ -319,10 +296,10 @@ internal class ImeTextCommit(private val service: XimeInputMethodService) {
         val t9 = isT9Schema(engine.getCurrentSchema())
         val partial = if (t9) service.t9PartialSegments.joinToString("") { it.text } else ""
         val action = candidates.candidateActions.firstOrNull()
-        val prefix = compositionCommitPrefix(asTyped, input, candidates.shownPreedit(state.inputProfile), t9,
+        val prefix = compositionCommitPrefix(asTyped, input, candidates.preeditText, t9,
             usesMergedLetterKeys(state.inputProfile.layout), partial,
             englishDelivered = candidates.pendingEnglishText.isNotEmpty(),
-            japanesePreview = service.japaneseInputController.conversionPreview()) {
+            japanesePreview = "") {
             if (action?.isPluginCandidate == true && !t9) action.commitText
             else engine.conversionPreview().ifEmpty { input }
         }
@@ -369,7 +346,7 @@ internal class ImeTextCommit(private val service: XimeInputMethodService) {
             state.inputProfile.mode != com.kingzcheung.xime.settings.InputMode.KEYBOARD) return null
         val snapshot = service.candidateState.value
         if (!snapshot.isComposing || snapshot.pendingEnglishText.isNotEmpty() || snapshot.isShowingRecentClipboard) return null
-        val index = snapshot.spaceCandidateIndex(state.inputProfile)
+        val index = 0
         if (index in snapshot.candidates.indices) service.keyRouter.selectCandidateAsync(index, snapshot = snapshot)
         return commitCompositionAndLiteral(literal, asTyped = false, caret = caret)
     }

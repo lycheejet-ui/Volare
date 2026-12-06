@@ -39,10 +39,9 @@ class ClipboardCardHeightTest {
         val long = ClipboardItem(2, "很长的一段剪贴板文字，".repeat(12), timestamp = 999)
         rule.setContent {
             MaterialTheme(colorScheme = lightColorScheme()) {
-                ClipboardBoardView(listOf(short, long), emptyList(), false, false, emptySet(), false, null,
-                    onBack = {}, onQuickSend = {}, onSelectText = {}, onSelectImage = {},
+                ClipboardBoardView(listOf(short, long), emptySet(),
+                    onBack = {}, onQuickSend = {}, onSelectText = {},
                     onSplit = { _, _ -> }, onAddQuick = {}, onPinsChange = {}, onRemove = {},
-                    onPhotoAccess = {}, onPick = {}, onSystemPaste = {}, onShare = { _, _ -> },
                     onPullRemote = null,
                     modifier = Modifier.width(400.dp).height(600.dp))
             }

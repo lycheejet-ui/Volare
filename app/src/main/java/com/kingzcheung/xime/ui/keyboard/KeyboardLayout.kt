@@ -120,27 +120,18 @@ fun KeyboardLayout(
 ) {
     // 配置或方案变化时，行列与间距一起更新。
     val cfgVer by KeysConfigHelper.configVersion.collectAsState()
-    // Chinese layout schemas, and the arrangement English / Japanese romaji chose, share one component.
     val letterLayout = remember(cfgVer, isAsciiMode, uiState.currentSchemaId) {
         KeysConfigHelper.letterLayout(uiState.currentSchemaId, isAsciiMode)
     }
-    // 日语 26 键长音 ー（「26 键 › 长音键」）：默认 L 键就是长音，键盘不变；「L 右侧单独键」在 l 后面加一个 ー 键；
-    // 「代替 Shift」左下角 Shift 键点按是 ー。配置里关掉了 Shift 键（geometry.shift_key）时改放 L 右侧。
     val shiftKeyConfigured = remember(cfgVer, uiState.currentSchemaId, isAsciiMode) {
         KeysConfigHelper.letterGeometryOverride(uiState.currentSchemaId, isAsciiMode)?.shiftKeyEnabled != false
     }
-    val longVowelKey = japaneseLongVowelKey(LocalKeyboardInputPreferences.current.japaneseLongVowelKey, isAsciiMode, uiState.inputProfile)
-    val choonpuOnShift = longVowelKey == JapaneseLongVowelKey.SHIFT && shiftKeyConfigured
-    val choonpuBesideL = longVowelKey == JapaneseLongVowelKey.SEPARATE ||
-        longVowelKey == JapaneseLongVowelKey.SHIFT && !shiftKeyConfigured
-    val keyRows = remember(cfgVer, isAsciiMode, uiState.currentSchemaId, letterLayout, choonpuBesideL) {
-        (letterLayout?.typingRows() ?: KeysConfigHelper.getKeyRows(uiState.currentSchemaId, isAsciiMode))
-            .let { if (choonpuBesideL) withChoonpuKey(it) else it }
+    val keyRows = remember(cfgVer, isAsciiMode, uiState.currentSchemaId, letterLayout) {
+        letterLayout?.typingRows() ?: KeysConfigHelper.getKeyRows(uiState.currentSchemaId, isAsciiMode)
     }
     // Typewise honeycomb: a fourth letter row, short rows offset half a key, hexagonal letter caps.
     val honeycomb = letterLayout?.honeycomb == true
-    val splitKeyboard = LocalKeyboardInputPreferences.current.splitKeyboardEnabled &&
-        supportsSplitKeyboard(uiState.currentSchemaId, isAsciiMode)
+    val splitKeyboard = false
     // 「邻键纠错」全拼、双拼共用（11-03 统一）：关了两边都不交键位表，引擎不纠。开着时双拼只在两个键拼不成任何音节时纠
     // （按偏成 wp 原来一个候选都没有，见 [letterNeighborsForEngine]）；「双拼邻键纠错」（默认关）再开才整串都纠。
     val configuration = androidx.compose.ui.platform.LocalConfiguration.current
@@ -178,7 +169,7 @@ fun KeyboardLayout(
     }
     // Shared physical frame and bottom-row spacing for 14/26 keys. The paired
     // alphabet keys still occupy their own five-column rows inside that frame.
-    val fourteenKey = !isAsciiMode && uiState.inputProfile.layout == com.kingzcheung.xime.settings.InputLayout.MERGED14
+    val fourteenKey = false
     // 逗号键分词（默认关）：中文全拼、双拼时标点键多一个 ' 角标，字母键角标里的 ' 打拼音时也是分词。
     val syllableSplit = syllableSplitActive(LocalKeyboardInputPreferences.current.syllableSplitKey, isAsciiMode, uiState.inputProfile)
     // 英文和西、德、法、意语：同一个开关让标点键多一个 ' 角标，打单词时它接进词里（what's），见 apostropheSplitActive。
@@ -226,37 +217,25 @@ fun KeyboardLayout(
         keyboardPhysicalMetrics(metricContext, metricDisplay, pixelsPerDp)
             ?.dpFromMillimeters(CALIBRATED_QWERTY_PITCH_MM)
     }
-    // 分体 = 正常 26 键 + 每行中线处同宽的一条缝：错位、键宽、按键功能都与正常键盘一致。
-    val splitGap = LocalSplitKeyboardGap.current
-    val splitGapSetting = LocalSplitGapPreview.current?.value ?: LocalKeyboardInputPreferences.current.let {
-        if (metricConfiguration.screenWidthDp > metricConfiguration.screenHeightDp) it.splitGapLandscape else it.splitGapPortrait
-    }
-    BoxWithConstraints(modifier.then(if (splitKeyboard && splitGap != null)
-        Modifier.onGloballyPositioned { splitGap.reportAreaTop(it.boundsInWindow().top) } else Modifier)) {
-    val splitGutterDp = SplitKeyboardGeometry.gutterDp(uiState.isFloatingMode)
+    BoxWithConstraints(modifier) {
     val keyboardHeight = maxHeight
-    val splitGapFraction = if (splitKeyboard) SplitKeyboardGeometry.resolvedGap(
-        splitGapSetting, maxWidth.value, splitGutterDp, physicalTargetCellDp) else 0f
-    val splitGapDp = (splitGapFraction * maxWidth.value).dp
+    val splitGapDp = 0.dp
     // 「中文键盘字母显示大写」：键盘里读 uppercaseKeyLabels 的地方（26 键三种行、14 键左右滑提示）按当前语言取值，只用于显示，不保存。
     val keyLabelPrefs = LocalKeyboardInputPreferences.current.let {
         it.copy(uppercaseKeyLabels = letterLabelsUppercase(it, isAsciiMode, uiState.inputProfile))
     }
-    // 分体两半贴住左右边：不套用居中的键宽上限。
-    CompositionLocalProvider(LocalKeyboardExplicitWidth provides (LocalKeyboardExplicitWidth.current || splitKeyboard),
+    CompositionLocalProvider(
         LocalDoublePinyinKeyHints provides dpKeyHints, LocalKeyboardInputPreferences provides keyLabelPrefs) {
     KeyboardKeySpacingScope(Modifier.fillMaxSize(),
         columns = letterKeyboardColumns(keyRows, fourteenKey),
         // 数字行和字母行共用键盘高度：多一排就按多出的份数算每排高度，键高与纵缝跟着变。
         rows = 4f + numberRowWeight,
-        widthFraction = if (splitKeyboard) SplitKeyboardGeometry.keyWidthFraction(
-            maxWidth.value, splitGapFraction, splitGutterDp) else 1f,
+        widthFraction = 1f,
         policy = KeyVisualPolicy.Qwerty,
-        allowShrink = uiState.isFloatingMode,
+        allowShrink = false,
         applyGutter = true,
         growthSpacing = KeysConfigHelper.getKeyboardKeyConfig().spacingFor("qwerty"),
-        // 分体两半贴边、中缝按 8dp 外边距算（SplitKeyboardGeometry.gutterDp），加宽按键不改分体。
-        widenKeys = LocalKeyboardInputPreferences.current.wideKeys && !splitKeyboard,
+        widenKeys = LocalKeyboardInputPreferences.current.wideKeys,
     ) { bodyModifier ->
     val splitCellDp = LocalKeyboardKeyVisualMetrics.current.cellWidthDp
     val letterRowGeometry = standardLetterRowGeometry(
@@ -290,12 +269,7 @@ fun KeyboardLayout(
     val baseRow1 = keyRows.getOrElse(1) { listOf("a", "s", "d", "f", "g", "h", "j", "k", "l") }
     val splitRow1InsetDp = standardRowInset
         ?: if ((if (splitWeighted) baseRow1.sumOf { it.length } else baseRow1.size) > 9) 0.dp else 16.dp
-    // 14 键分体：跨中线的双字母键拆成两个单字母键，其余行与键不变。
-    val pairedRows = if (splitKeyboard && fourteenKey && keyRows.size >= 3) listOf(
-        SplitKeyboardGeometry.splitStraddlingPairs(keyRows[0], 0f),
-        SplitKeyboardGeometry.splitStraddlingPairs(keyRows[1], splitRow1InsetDp.value / splitCellDp.coerceAtLeast(1f)),
-        SplitKeyboardGeometry.splitStraddlingPairs(keyRows[2], letterSideKeyWeight),
-    ) + keyRows.drop(3) else keyRows
+    val pairedRows = keyRows
     // 按住 !@# 当 Ctrl：俄、韩语键盘的字母键按位置发 26 键同一格的 Ctrl+字母（用户 11-17）。
     val shiftSlideTargets = remember(uiState.currentSchemaId, isAsciiMode) {
         ShiftSlideTargets(ctrlLetterOf = KeysConfigHelper::ctrlLetter)
@@ -330,17 +304,10 @@ fun KeyboardLayout(
     val splitRow0 = renderRows.getOrElse(0) { listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p") }
     val splitRow1 = renderRows.getOrElse(1) { listOf("a", "s", "d", "f", "g", "h", "j", "k", "l") }
     val splitRow2 = renderRows.getOrElse(2) { listOf("z", "x", "c", "v", "b", "n", "m") }
-    // 每行左半的键数；-1 表示不分体。
-    val splitAt0 = if (splitKeyboard) SplitKeyboardGeometry.leftCount(splitRow0, 0f, splitWeighted,
-        letterLayout?.rowWidths(splitRow0)) else -1
-    val splitAt1 = if (splitKeyboard) SplitKeyboardGeometry.leftCount(splitRow1,
-        splitRow1InsetDp.value / splitCellDp.coerceAtLeast(1f), splitWeighted,
-        letterLayout?.rowWidths(splitRow1)) else -1
-    val splitAt2 = if (splitKeyboard) SplitKeyboardGeometry.leftCount(splitRow2, letterSideKeyWeight, splitWeighted,
-        letterLayout?.rowWidths(splitRow2)) else -1
-    // 「右半边也放 G 键」只在 26 键分体时生效；14 键、注音、蜂窝和不分体的键盘不受影响。
-    val splitRightG = splitKeyboard && !fourteenKey && !zhuyin && !honeycomb &&
-        LocalKeyboardInputPreferences.current.splitRightG
+    val splitAt0 = -1
+    val splitAt1 = -1
+    val splitAt2 = -1
+    val splitRightG = false
     val isShifted = shiftMode.isShifted
 
     val context = LocalContext.current
@@ -477,13 +444,9 @@ fun KeyboardLayout(
     CompositionLocalProvider(
         LocalKeyGapLight provides gapLight,
         LocalFourteenKeyLayout provides fourteenKey,
-        LocalLongVowelOnL provides (longVowelKey == JapaneseLongVowelKey.L_KEY),
         LocalLetterGeometry provides geometry,
-        LocalCustomLayout provides letterLayout,
         LocalEvenMergedKeys provides evenMergedKeys,
         LocalLongSwipeDownLabels provides longSwipeDownLabels,
-        LocalHoneycombKeys provides honeycomb,
-        LocalCustomAccent provides KeyboardThemes.getPrimaryColor(uiState.themeId, uiState.isDarkTheme),
         LocalShiftSlideTargets provides shiftSlideTargets,
         LocalLongPressMenuKeyboard provides longPressMenuKeyboard,
         LocalKeyCornerRadius provides kbKey.cornerRadius.dp,
@@ -621,7 +584,7 @@ fun KeyboardLayout(
                     Box(modifier = Modifier.weight(1f)) {
                             val row1 = renderRows.getOrElse(1) { listOf("a", "s", "d", "f", "g", "h", "j", "k", "l") }
                             val row1Inset = if (zhuyin) (splitCellDp / 2f).dp else standardRowInset
-                                ?: if ((if (LocalCustomLayout.current != null) row1.sumOf { it.length } else row1.size) > 9) 0.dp else 16.dp
+                                ?: if (row1.size > 9) 0.dp else 16.dp
                             val (row1Start, row1End) = fourteenHomeRowInsets(fourteenKey, evenMergedKeys,
                                 row1Inset.value, (standardRowEndInset ?: row1Inset).value)
                             KeyboardRowWithConfig(
@@ -727,28 +690,22 @@ fun KeyboardLayout(
                                 splitRedundant = if (shiftSplit && candidateState != null) {
                                     { candidateState.value.inputText.endsWith(SYLLABLE_SEPARATOR) }
                                 } else null,
-                                tapKey = CHOONPU_INPUT.takeIf { choonpuOnShift },
-                                tapLabel = CHOONPU_KEY.takeIf { choonpuOnShift },
                             )
                             }
                             }
 
                                 val bottomKeys = renderRows.getOrElse(2) { listOf("z", "x", "c", "v", "b", "n", "m") }
-                                val bottomLayout = LocalCustomLayout.current
                                 val bottomEvenMerged = LocalEvenMergedKeys.current
-                                val bottomWeighted = bottomLayout != null || fourteenKey
-                                // 调过宽度的键按调过的格数，其余仍按字母数/合并键均匀排布的规则。
+                                val bottomWeighted = fourteenKey
                                 fun bottomWeight(key: String): Float =
                                     if (!bottomWeighted) 1f
-                                    else bottomLayout?.widths?.get(key) ?: letterKeySpan(key, true, bottomEvenMerged)
+                                    else letterKeySpan(key, true, bottomEvenMerged)
                                 // 14 键的 m 与 26 键的 m 同位同宽；删除键保持与 Shift 对称的宽度。
                                 // 宽屏错位让删除键比 Shift 宽时，m 只借这部分富余的一半，最多一个键宽。
                                 val fourteenMExtra = if (fourteenKey && splitAt2 < 0 && bottomKeys.lastOrNull()?.length == 1)
                                     fourteenMBorrowedWeight(frameSideKeyWeight, letterDeleteKeyWeight) else 0f
-                                val bottomSegments = if (splitAt2 < 0) listOf(bottomKeys)
-                                    else listOf(bottomKeys.take(splitAt2), bottomKeys.drop(splitAt2))
-                                bottomSegments.forEachIndexed { segment, segmentKeys ->
-                                if (segment > 0) SplitGapSpacer(2, splitGapDp)
+                                val bottomSegments = listOf(bottomKeys)
+                                bottomSegments.forEachIndexed { _, segmentKeys ->
                                 Row(
                                     modifier = Modifier
                                         .weight(if (splitAt2 < 0) letterBottomWeight + fourteenMExtra else segmentKeys
@@ -791,7 +748,7 @@ fun KeyboardLayout(
                                     val commitValue = com.kingzcheung.xime.rime.MergedLetterInput.tapValue(
                 key, rawCommitValue, LocalFourteenKeyLayout.current, isShifted)
                                     val displayText = KeysConfigHelper.getKeyDisplayLabel(key, isAsciiMode,
-                isShifted || LocalKeyboardInputPreferences.current.uppercaseKeyLabels).let { semicolonKeyLabel(key, isAsciiMode, it) }.let { longVowelKeyLabel(key, it, LocalLongVowelOnL.current) }
+                isShifted || LocalKeyboardInputPreferences.current.uppercaseKeyLabels).let { semicolonKeyLabel(key, isAsciiMode, it) }
 
                                     val onClick = remember(key, commitValue, onKeyPress) { { onKeyPress(commitValue) } }
                                     val onPress: (() -> Unit)? = remember(key, onKeyPressDown) { { onKeyPressDown?.invoke(key); Unit } }
@@ -1099,12 +1056,8 @@ fun KeyboardLayout(
                             }
                         }
 
-                        // 分体时空格在中线处分成左右两块，两块都是完整的空格键。
-                        val spaceParts = if (splitKeyboard) SplitKeyboardGeometry.spaceSplit(bottom, bottomSpaceWeight,
-                            singleModeWeight + if (commaOnLeft) bottom.punctuation else 0f).toList()
-                            else listOf(bottomSpaceWeight)
+                        val spaceParts = listOf(bottomSpaceWeight)
                         spaceParts.forEachIndexed { part, spaceWeight ->
-                            if (part > 0) SplitGapSpacer(3, splitGapDp)
                             SpaceKey(
                                 schemaName = if (part == 0) schemaName else "",
                                 isAsciiMode = isAsciiMode && part == 0,
@@ -1326,32 +1279,22 @@ fun KeyboardRowWithConfig(
     /** 分体中排右半开头再放一个 G（设置「右半边也放 G 键」），见 [SplitKeyboardGeometry.homeRowWithRightG]。 */
     splitRightG: Boolean = false,
 ) {
-    val customLayout = LocalCustomLayout.current
-    // 14 键合并键与自定义布局一样按字母数占位，和 26 键同一网格对齐。
-    val weighted = customLayout != null || LocalFourteenKeyLayout.current
-    // 「合并键均匀排布」打开时合并键少占、单字母键多占，整行宽度不变（见 [letterKeySpan]）；
-    // 自建布局单独调过宽度的键优先按调过的格数。
+    val weighted = LocalFourteenKeyLayout.current
     val evenMerged = LocalEvenMergedKeys.current
     val spans = keySpans?.takeIf { it.size == keys.size }
-        ?: keys.map { customLayout?.widths?.get(it) ?: letterKeySpan(it, weighted, evenMerged) }
+        ?: keys.map { letterKeySpan(it, weighted, evenMerged) }
     BoxWithConstraints(modifier.fillMaxWidth()) {
     val totalWeight = spans.sum().coerceAtLeast(1f)
     val startInset = edgeStartInset.coerceAtMost(maxWidth / 4)
     val endInset = edgeEndInset.coerceAtMost(maxWidth / 4)
-    val gap = if (splitAt in 0..keys.size) splitGap.coerceAtMost(maxWidth) else 0.dp
-    val unitWidth = (maxWidth - startInset - endInset - gap) / totalWeight
-    // 没打开或不适用时原样返回：键、缝宽、行尾留白都不变。
-    val homeRow = SplitKeyboardGeometry.homeRowWithRightG(keys, splitAt, splitRightG && !weighted,
-        gap.value, endInset.value, unitWidth.value)
-    val rowKeys = homeRow.keys
-    val rowGap = homeRow.gap.dp
-    val rowEndInset = homeRow.endInset.dp
+    val unitWidth = (maxWidth - startInset - endInset) / totalWeight
+    val rowKeys = keys
+    val rowEndInset = endInset
     val letterGeometry = LocalLetterGeometry.current
     Row(
         modifier = Modifier.fillMaxWidth(),
     ) {
         rowKeys.forEachIndexed { index, key ->
-            if (index == splitAt) SplitGapSpacer(splitRow, rowGap)
             // 「按键符号」给这个键设的上下滑动作（如 Z X C V 预设）：角标写动作名，动作由 SwipeableKeyButton 套用。
             val (boundUpLabel, boundDownLabel) = letterSwipeCornerLabels(key)
             val rawSwipeUpLabel = boundUpLabel ?: KeysConfigHelper.getSwipeUpLabel(key, isAsciiMode)
@@ -1387,7 +1330,7 @@ fun KeyboardRowWithConfig(
             val commitValue = com.kingzcheung.xime.rime.MergedLetterInput.tapValue(
                 key, rawCommitValue, LocalFourteenKeyLayout.current, isShifted)
             val displayText = KeysConfigHelper.getKeyDisplayLabel(key, isAsciiMode,
-                isShifted || LocalKeyboardInputPreferences.current.uppercaseKeyLabels).let { semicolonKeyLabel(key, isAsciiMode, it) }.let { longVowelKeyLabel(key, it, LocalLongVowelOnL.current) }
+                isShifted || LocalKeyboardInputPreferences.current.uppercaseKeyLabels).let { semicolonKeyLabel(key, isAsciiMode, it) }
 
             val onClick = remember(key, commitValue, onKeyPress) { { onKeyPress(commitValue) } }
             val onPress: (() -> Unit)? = remember(key, onKeyPressDown) { { onKeyPressDown?.invoke(key); Unit } }
@@ -1420,8 +1363,7 @@ fun KeyboardRowWithConfig(
                 Unit
             } }
 
-            // 补上的 G 不登记字母位置：滑行与邻键纠错仍只认左半那个 G。
-            CompositionLocalProvider(LocalLetterGeometry provides if (index == homeRow.mirrorIndex) null else letterGeometry) {
+            CompositionLocalProvider(LocalLetterGeometry provides letterGeometry) {
             SwipeableKeyButton(
                 layoutMode = KeysConfigHelper.getButtonLayout(isAsciiMode),
                 followSymbolSwipeDirection = true,
@@ -1433,7 +1375,7 @@ fun KeyboardRowWithConfig(
                 textColor = config.keyTextColor,
                 modifier = Modifier.weight((unitWidth * (spans.getOrNull(index) ?: letterKeySpan(key, weighted, evenMerged)) +
                     (if (index == 0) startInset else 0.dp) + (if (index == rowKeys.lastIndex) rowEndInset else 0.dp)).value.coerceAtLeast(1f))
-                    .testTag(if (index == homeRow.mirrorIndex) "qwerty-key-right:$key" else "qwerty-key:$key"),
+                    .testTag("qwerty-key:$key"),
                 edgeContentPadding = PaddingValues(
                     start = if (index == 0) startInset else 0.dp,
                     end = if (index == rowKeys.lastIndex && !extendLastKeyToEdge) rowEndInset else 0.dp,
@@ -1470,7 +1412,6 @@ fun KeyboardRowWithConfig(
             )
             }
         }
-        if (splitAt == rowKeys.size) SplitGapSpacer(splitRow, rowGap)
     }
     }
 }
@@ -1544,7 +1485,7 @@ internal fun ShiftCapsKeyButton(
     }
     // 液态玻璃：和字母键（keyGlow）同一条件，开着时 Shift 键帽也画玻璃亮边，不再只画视觉样式（11-19 用户「Shift 键还是没有液态玻璃」）。
     // 以前 Shift 不经过 keyGlow，只改过底色，玻璃边从来没画上。蜂窝布局照旧不画。
-    val liquidCap = frostedGlass.enabled && honeycombEdge == null && !LocalHoneycombKeys.current &&
+    val liquidCap = frostedGlass.enabled && honeycombEdge == null &&
         com.kingzcheung.xime.ui.theme.LiquidGlass.enabled(androidx.compose.ui.platform.LocalContext.current)
 
     fun darkenColor(color: Color, factor: Float = 0.15f): Color {
@@ -1593,14 +1534,7 @@ internal fun ShiftCapsKeyButton(
                     var upTime = down.uptimeMillis
                     try {
                         while (true) {
-                            // 拖出去以后不再计时（交给滑到字母上的大写），只等松手。
-                            val event = if (holding || dragged || splitTap) awaitPointerEvent()
-                                else withTimeoutOrNull((down.uptimeMillis + SHIFT_TAP_KEY_HOLD_MS - upTime).coerceAtLeast(1L)) { awaitPointerEvent() }
-                            if (event == null) {
-                                viewModel.beginShiftHold()
-                                holding = true
-                                continue
-                            }
+                            val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
                             if (!holding) upTime = change.uptimeMillis
                             if (change.isConsumed) break
@@ -1612,7 +1546,7 @@ internal fun ShiftCapsKeyButton(
                             if (!change.pressed) {
                                 released = true
                                 upTime = change.uptimeMillis
-                                // 这个键松手要生效了（分词、长音、切大小写）：比它早按下、还没抬的字母先出。
+                                // 这个键松手要生效了（分词、切大小写）：比它早按下、还没抬的字母先出。
                                 KeyPressOrder.settleAll()
                                 // 键缝动效：从 Shift 拖到字母上松手，大写收到那个字母上（换成按键区里的位置）。
                                 if (dragged && target != null && targets != null && targets.keyboardBounds.contains(target.bounds.center)) {
@@ -1628,15 +1562,7 @@ internal fun ShiftCapsKeyButton(
                         isPressed = false
                         suppressCursorMove.value = false
                         currentRelease?.invoke()
-                        if (tapOutput != null) {
-                            // 长音键：点按送 ー；按住没打别的键松手，照 Shift 点按切换（小写→单次大写→锁定→小写）。
-                            // 计时没赶上（松手事件先到）时按事件时间判断，不把长按当成点按。
-                            if (released && !dragged && !used) {
-                                if (!holding && upTime - down.uptimeMillis < SHIFT_TAP_KEY_HOLD_MS) currentKey(tapOutput)
-                                else currentKey(shiftTapKeyLongPressAction(viewModel.shiftMode.value))
-                            }
-                            lastTap = Long.MIN_VALUE
-                        } else if (splitTap) {
+                        if (splitTap) {
                             // 只有短按插入分词；长按、拖走无效果；末尾已经是分词符就不再连着加。
                             if (released && !dragged && upTime - down.uptimeMillis < 350L &&
                                 currentSplitRedundant?.invoke() != true) currentKey(SYLLABLE_SEPARATOR)
@@ -1792,7 +1718,7 @@ fun CompactKeyboardRowWithConfig(
             val commitValue = com.kingzcheung.xime.rime.MergedLetterInput.tapValue(
                 key, rawCommitValue, LocalFourteenKeyLayout.current, isShifted)
             val compactDisplayText = KeysConfigHelper.getKeyDisplayLabel(key, isAsciiMode,
-                isShifted || LocalKeyboardInputPreferences.current.uppercaseKeyLabels).let { semicolonKeyLabel(key, isAsciiMode, it) }.let { longVowelKeyLabel(key, it, LocalLongVowelOnL.current) }
+                isShifted || LocalKeyboardInputPreferences.current.uppercaseKeyLabels).let { semicolonKeyLabel(key, isAsciiMode, it) }
             val compactOnClick = remember(key, commitValue, onKeyPress) { { onKeyPress(commitValue) } }
             val compactOnPress: (() -> Unit)? = remember(key, onKeyPressDown) { { onKeyPressDown?.invoke(key); Unit } }
             val compactOnRelease: (() -> Unit)? = remember(key, onKeyRelease) { { onKeyRelease?.invoke(key); Unit } }
@@ -1831,8 +1757,7 @@ fun CompactKeyboardRowWithConfig(
                 onClick = compactOnClick,
                 backgroundColor = config.keyBackgroundColor,
                 textColor = config.keyTextColor,
-                modifier = Modifier.weight(LocalCustomLayout.current?.widths?.get(key)
-                    ?: if (LocalCustomLayout.current != null) key.length.toFloat() else 1f),
+                modifier = Modifier.weight(1f),
                 swipeText = swipeUpText,
                 symbolInputText = symbolInputValue(swipeUpCommitValue, swipeUpAction)
                     .takeUnless { longPressLabels != null && KeysConfigHelper.longPressLetters(isAsciiMode).isNotEmpty() },

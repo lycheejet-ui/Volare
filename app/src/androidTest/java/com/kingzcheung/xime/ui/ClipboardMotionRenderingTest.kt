@@ -39,11 +39,11 @@ class ClipboardMotionRenderingTest {
                         Box(Modifier.requiredSize(360.dp, 600.dp), contentAlignment = Alignment.BottomCenter) {
                             Column(Modifier.fillMaxWidth().height(expansion.height.dp)) {
                                 Spacer(Modifier.height(44.dp))
-                                ClipboardBoardView(items, emptyList(), false, expanded.value, setOf("text:1"),
-                                    photoAccess = false, failure = null, onBack = {}, onQuickSend = {},
-                                    onSelectText = {}, onSelectImage = {}, onSplit = { _, _ -> }, onAddQuick = {},
-                                    onPinsChange = {}, onRemove = {}, onPhotoAccess = {}, onPick = {}, onSystemPaste = {},
-                                    onShare = { _, _ -> }, onPullRemote = null, modifier = Modifier.weight(1f))
+                                ClipboardBoardView(items, setOf("text:1"),
+                                    onBack = {}, onQuickSend = {},
+                                    onSelectText = {}, onSplit = { _, _ -> }, onAddQuick = {},
+                                    onPinsChange = {}, onRemove = {},
+                                    onPullRemote = null, modifier = Modifier.weight(1f))
                             }
                         }
                     }

@@ -22,7 +22,6 @@ import android.view.inputmethod.EditorInfo
 import com.kingzcheung.xime.keyboard.KeyboardPanelLaunch
 import android.view.inputmethod.InputMethodManager
 import android.view.inputmethod.InputConnection
-import com.kingzcheung.xime.data.KaomojiData
 import android.view.inputmethod.InputContentInfo
 import android.widget.FrameLayout
 import android.widget.Toast
@@ -78,15 +77,11 @@ import com.kingzcheung.xime.ui.keyboard.rememberClipboardPanelExpansion
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kingzcheung.xime.ui.keyboard.KeyboardResizeOverlay
 import com.kingzcheung.xime.ui.keyboard.ProtectedKeyboardSize
-import com.kingzcheung.xime.ui.keyboard.KeyboardDockTarget
-import com.kingzcheung.xime.ui.keyboard.rectInHost
 import com.kingzcheung.xime.ui.keyboard.KeyboardAspectLimits
 import com.kingzcheung.xime.ui.keyboard.letterKeyboardDefaults
 import com.kingzcheung.xime.ui.keyboard.keyboardPhysicalMetrics
 import com.kingzcheung.xime.ui.keyboard.protectKeyboardSize
-import com.kingzcheung.xime.ui.keyboard.floatingFooterHeightDp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -110,10 +105,7 @@ import com.kingzcheung.xime.association.AssociationService
 import com.kingzcheung.xime.clipboard.ClipboardManager
 import com.kingzcheung.xime.rime.RimeConfigHelper
 import com.kingzcheung.xime.rime.RimeEngine
-import com.kingzcheung.xime.rime.T9InputController
-import com.kingzcheung.xime.rime.buildT9DisplayState
 import com.kingzcheung.xime.rime.inlineOffset
-import com.kingzcheung.xime.rime.resolveRimeCandidateIndex
 
 import com.kingzcheung.xime.settings.SchemaConfigHelper
 import com.kingzcheung.xime.settings.SchemaManager
@@ -555,29 +547,12 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         return android.graphics.Rect(minOf(host[0], card.left), card.top, maxOf(host[0] + width, card.right), card.bottom)
     }
 
-    private fun onSplitGapChanged() {
-        updateKeyboardGlass()
-        if (::keyboardContainer.isInitialized) keyboardContainer.requestLayout()
-    }
-
-    /** 分体时模糊分三块：上方工具栏整宽，左右两半各一块，中缝保持清晰。 */
     private fun updateKeyboardGlass() {
         val card = withFilledSides(keyboardGlassCard)
-        // All pieces below come from the card's measurement, so they share its anchor origin.
         val origin = keyboardGlassCardOrigin
-        val hole = card?.let { splitKeyboardGap.hole(it.bottom.toFloat()) }
-        if (card == null || hole == null) {
-            updateTopGlass(card, origin)
-            updateGlassSurface("keyboard-left", null)
-            updateGlassSurface("keyboard-right", null)
-            return
-        }
-        val top = hole.top.roundToInt().coerceIn(card.top, card.bottom)
-        // 两半向上压住工具栏那块的圆角，拼接处不露缺口。
-        val halfTop = (top - (16f * resources.displayMetrics.density).roundToInt()).coerceAtLeast(card.top)
-        updateTopGlass(android.graphics.Rect(card.left, card.top, card.right, top), origin)
-        updateGlassSurface("keyboard-left", android.graphics.Rect(card.left, halfTop, hole.left.roundToInt(), card.bottom), origin)
-        updateGlassSurface("keyboard-right", android.graphics.Rect(hole.right.roundToInt(), halfTop, card.right, card.bottom), origin)
+        updateTopGlass(card, origin)
+        updateGlassSurface("keyboard-left", null)
+        updateGlassSurface("keyboard-right", null)
     }
 
     /**
@@ -586,8 +561,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
      */
     private fun updateTopGlass(rect: android.graphics.Rect?, origin: androidx.compose.ui.unit.IntOffset?) {
         val featherPx = (com.kingzcheung.xime.ui.theme.GLASS_TOP_FEATHER_HEIGHT.value * resources.displayMetrics.density).roundToInt()
-        // 拖着悬浮窗时先收起渐隐细条（6 个模糊小窗口），只挪整块那一个；停稳后放回（见 floatingWindowMoving）。
-        val bands = if (glassTopFeatherOn && rect != null && !floatingWindowMoving) com.kingzcheung.xime.ui.theme.glassTopFeatherBands(
+        val bands = if (glassTopFeatherOn && rect != null) com.kingzcheung.xime.ui.theme.glassTopFeatherBands(
             rect.left, rect.top, rect.right, rect.bottom, featherPx) else emptyList()
         glassTopFeatherTop.value = if (bands.isEmpty()) null else rect!!.top.toFloat()
         updateGlassSurface("keyboard", if (bands.isEmpty()) rect
@@ -608,10 +582,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         updateKeyboardGlass()
     }
 
-    /** 当前布局真正以分体显示（偏好开启、屏幕够宽，且是 26 键字母布局）。 */
-    internal fun splitKeyboardActive(state: InputUIState): Boolean =
-        SettingsPreferences.isSplitKeyboardShown(this) &&
-            com.kingzcheung.xime.ui.keyboard.supportsSplitKeyboard(state.currentSchemaId, state.isAsciiMode)
+    internal fun splitKeyboardActive(state: InputUIState): Boolean = false
 
     private fun updateGlassOpacity(opacity: Float) {
         if (glassOpacity == opacity) return
@@ -674,19 +645,12 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             uiState.value.inputProfile.language == com.kingzcheung.xime.settings.InputLanguage.CHINESE
         set(value) { keyboardReportsChinese = value }
     internal var currentEffectiveKeyboardHeight: Int = 0
-    private var floatingCardBounds: android.graphics.Rect? = null
-    /** 悬浮卡片外四角角标把手（亮着时）：露在卡片外的部分也要能按到。 */
-    private var floatingCornerHandleBounds: List<android.graphics.Rect> = emptyList()
     private var fixedCardBounds: android.graphics.Rect? = null
     private var fixedCardBoundsDecorHeight: Int = 0
     /** 屏幕键盘时输入框在屏幕上的范围：弹键盘时向输入框要一次，不常驻监听。窄固定键盘据此判断有没有盖住输入框。 */
     private var softEditorBoundsOnScreen: EditorScreenBounds? = null
     private var keyboardGlassCard: android.graphics.Rect? = null
     private var keyboardGlassCardOrigin: androidx.compose.ui.unit.IntOffset? = null
-    /** 分体中缝（窗口坐标）：触摸区让给宿主，玻璃模糊也避开它。 */
-    internal val splitKeyboardGap = com.kingzcheung.xime.ui.keyboard.SplitKeyboardGap().also {
-        it.onChanged = { onSplitGapChanged() }
-    }
     internal var currentFloatingCardWidthDp = 0
     internal var currentFloatingCardHeightDp: Int = 0
     /** Base keyboard only: expanded clipboard/tool panels must never seed a resize. */
@@ -786,10 +750,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         val candRev = snapshot.candidateRevision
         val snapId = snapshot.snapshotId
         val admission = inputReadiness.ticket() ?: return
-        japaneseInputController.displayCandidates(snapshot.inputText)?.let {
-            candidateState.value = snapshot.copy(expandedCandidates = it, expandedCandidatesLoaded = true)
-            return
-        }
         expandedCandidateLoader.load(snapshot.engineRevision, isCurrent = {
             val cur = candidateState.value
             inputReadiness.accepts(admission) &&
@@ -891,7 +851,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     internal val sessionController = ImeSessionController(this)
 
     internal val schemaController = ImeSchemaController(this)
-    internal val japaneseInputController = JapaneseInputController(this)
 
     internal val textCommit = ImeTextCommit(this)
 
@@ -925,34 +884,14 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // 后者在 IME 已显示时可能已经被宿主窗口/系统栏裁过，再拿它限制悬浮卡片会导致顶部直接被截掉。
         val physicalScreenDp = (resources.displayMetrics.heightPixels / resources.displayMetrics.density).roundToInt()
         val statusBarDp = tryGetStatusBarHeightDp(this, window.window)
-        val effectiveH = if (isFloatingMode) (physicalScreenDp - statusBarDp).coerceAtLeast(1) else screenH
-
+        val effectiveH = screenH
         val savedWidth = SettingsPreferences.getFloatingWidthDp(this, isLandscape)
         val bottomPadding = SettingsPreferences.getKeyboardBottomPaddingDp(this)
         val fixedWidth = SettingsPreferences.getFixedWidthDp(this, isLandscape)
         val fixedOffset = SettingsPreferences.getFixedOffsetX(this, isLandscape)
         KeyboardHeightProfiles.migrateLegacy(this, isLandscape, effectiveH)
-        // 新版第一次启动时只做一次：把 1.14.26–1.14.27 规则留下的越界/偏高固定高度改回 1.14.25 的默认值。
         KeyboardHeightProfiles.normalizeFixedHeightsOnce(this)
-        val kbH = KeyboardHeightProfiles.selected(this, isFloatingMode, isLandscape, effectiveH)
-        val minY = if (isFloatingMode) floatingMinimumBottomDp() else 0
-        // Position limits must use the same automatic/manual size as rendering.
-        // Old percentage heights incorrectly moved otherwise valid floating positions on reload.
-        val displaySize = resolveKeyboardSize(screenW, effectiveH, minY, uiState.value.copy(
-            isFloatingMode = isFloatingMode, floatingWidthDp = savedWidth,
-            fixedWidthDp = fixedWidth, keyboardBottomPaddingDp = bottomPadding,
-        ))
-        val halfMargin = maxOf(0, (screenW - displaySize.width) / 2)
-        val cardH = displaySize.height + (if (isFloatingMode) resources.configuration.floatingFooterHeightDp else 0)
-        val maxY = maxOf(minY, effectiveH - cardH)
-        // 转着的卡片按旋转后的规则限位（顶部条在屏内即可）；当前屏放不下这个角度就先摆正显示，不改保存值。
-        val savedRotation = SettingsPreferences.getFloatingRotation(this, isLandscape)
-        val rotatedBounds = com.kingzcheung.xime.ui.keyboard.floatingRotatedOffsetBounds(screenW.toFloat(),
-            effectiveH.toFloat(), displaySize.width.toFloat(), cardH.toFloat(), savedRotation, minY.toFloat(), footerDp = resources.configuration.floatingFooterHeightDp)
-            .takeIf { isFloatingMode && com.kingzcheung.xime.ui.keyboard.isFloatingRotated(savedRotation) && it.feasible }
-        val clampedX = rotatedBounds?.clampX(loadedX.toFloat())?.roundToInt() ?: loadedX.coerceIn(-halfMargin, halfMargin)
-        val clampedY = rotatedBounds?.clampY(loadedY.toFloat())?.roundToInt() ?: loadedY.coerceIn(minY, maxY)
-        // 越界只在当前视口中夹紧，不让一次配置/主题刷新改写另一个方向的保存位置。
+        val kbH = KeyboardHeightProfiles.selected(this, false, isLandscape, effectiveH)
         uiState.value = uiState.value.copy(
             darkMode = SettingsPreferences.getEffectiveDarkMode(this),
             themeId = SettingsPreferences.getKeyboardTheme(this),
@@ -961,10 +900,10 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             keyboardOpacity = SettingsPreferences.getKeyboardOpacity(this),
             toolbarButtons = SettingsPreferences.getToolbarButtons(this),
             menuButtons = SettingsPreferences.getMenuButtons(this),
-            isFloatingMode = isFloatingMode,
-            floatingOffsetX = clampedX,
-            floatingOffsetY = clampedY,
-            floatingRotation = if (rotatedBounds != null) savedRotation else 0f,
+            isFloatingMode = false,
+            floatingOffsetX = 0,
+            floatingOffsetY = 0,
+            floatingRotation = 0f,
             floatingWidthDp = savedWidth,
             fixedWidthDp = fixedWidth,
             fixedOffsetX = fixedOffset,
@@ -1004,7 +943,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                     uiState.value = uiState.value.copy(schemas =
                         com.kingzcheung.xime.settings.InputModes.ordered(this@XimeInputMethodService, uiState.value.schemas))
                 }
-                com.kingzcheung.xime.settings.CustomKeyboardLayouts.REVISION -> schemaController.applyCustomLayouts()
                 com.kingzcheung.xime.settings.SpellingPatches.REVISION -> schemaController.applySpellingPatches()
                 // 九键双拼的显示在引擎显示层换，下一次按键就用新设置；26 键随 REVISION 重新部署。
                 com.kingzcheung.xime.settings.SpellingPatches.DOUBLE_PINYIN_RAW_PREEDIT_KEY -> {
@@ -1379,7 +1317,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
      * channel; the engine is incognito meanwhile, so nothing typed into search is learned.
      */
     internal fun openClipboardSearch() {
-        if (uiState.value.emojiSearchVisible) closeEmojiSearch(openBoard = false)
         // One keyboard editor at a time: an open edit form would take the chosen candidates, and
         // closing it later reopened the board under the search (two clipboards, user 10-23).
         closeQuickSend()
@@ -1392,57 +1329,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         fitClipboardSearchOnShortScreen()
     }
 
-    internal fun openEmojiSearch() {
-        if (uiState.value.clipboardSearchVisible) closeClipboardSearch(openBoard = false)
-        closeQuickSend()
-        keyboardViewModel.closeOverlay()
-        privacy.setClipboardSearch(true)
-        uiState.value = uiState.value.copy(
-            emojiSearchVisible = true,
-            emojiSearchQuery = "",
-            toolPanelInputFocused = true,
-            enterKeyText = "完成",
-        )
-        fitClipboardSearchOnShortScreen()
-    }
-
-    internal fun updateEmojiSearchQuery(query: String) {
-        if (!uiState.value.emojiSearchVisible) return
-        if (uiState.value.emojiSearchQuery != query) {
-            uiState.value = uiState.value.copy(emojiSearchQuery = query)
-        }
-    }
-
-    internal fun closeEmojiSearch(openBoard: Boolean) {
-        if (!uiState.value.emojiSearchVisible) return
-        if (candidateState.value.isComposing) {
-            keyRouter.postRimeJob { keyRouter.endQueuedComposition(); withContext(Dispatchers.Main) { updateUI() } }
-        }
-        uiState.value = uiState.value.copy(
-            emojiSearchVisible = false,
-            emojiSearchQuery = "",
-            toolPanelInputFocused = false,
-            enterKeyText = editorEnterKeyText(),
-        )
-        ToolPanelEditTextHolder.editText = null
-        privacy.setClipboardSearch(false)
-        restoreDisplayAfterClipboardSearch()
-        if (openBoard) keyboardViewModel.showOverlay(OverlayRoute.Emoji)
-    }
-
-    internal fun selectEmojiSearchResult(emoji: String) {
-        feedbackManager.playClipboardCommitSound()
-        com.kingzcheung.xime.data.RecentUsageStore.record(
-            this,
-            com.kingzcheung.xime.data.RecentUsageStore.KEY_RECENT_EMOJIS,
-            emoji,
-        )
-        closeEmojiSearch(openBoard = false)
-        if (currentInputConnection != null) {
-            textCommit.commitLiteralText(emoji, preserveWidth = false)
-        }
-    }
-
     /** Search replaced the keyboard's mode and opacity on a short screen; put back when it closes. */
     private var clipboardSearchFloated = false
 
@@ -1451,33 +1337,9 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
      * tall keyboard), search runs in the floating keyboard at its smallest height, a little see-through
      * (user, 2026-10-22). Nothing is saved: closing search puts the keyboard back.
      */
-    internal fun fitClipboardSearchOnShortScreen() {
-        val state = uiState.value
-        if (state.showKeyboardResize) return
-        val density = resources.displayMetrics.density
-        val bottom = (if (state.isFloatingMode) 0 else state.keyboardBottomPaddingDp) +
-            keyboardBottomSpaceDp(state)
-        val available = resources.configuration.screenHeightDp - bottom
-        if (!com.kingzcheung.xime.ui.keyboard.clipboardSearchNeedsFloating(state.keyboardHeightDp, available)) return
-        val landscape = resources.configuration.screenWidthDp > resources.configuration.screenHeightDp
-        val hostHeight = ((resources.displayMetrics.heightPixels / density).roundToInt() -
-            tryGetStatusBarHeightDp(this, window.window)).coerceAtLeast(1)
-        clipboardSearchFloated = true
-        uiState.value = state.copy(
-            clipboardSearchFloatingHeightDp = com.kingzcheung.xime.ui.keyboard.floatingStoredHeightBounds(hostHeight, landscape).first,
-            keyboardOpacity = minOf(state.keyboardOpacity, com.kingzcheung.xime.ui.keyboard.CLIPBOARD_SEARCH_FLOATING_OPACITY))
-        restoreKeyboardDisplayMode(true, persist = false)
-    }
+    internal fun fitClipboardSearchOnShortScreen() = Unit
 
-    private fun restoreDisplayAfterClipboardSearch() {
-        if (!clipboardSearchFloated) return
-        clipboardSearchFloated = false
-        uiState.value = uiState.value.copy(clipboardSearchFloatingHeightDp = 0)
-        // The saved mode and opacity of the current orientation: after a rotation the old ones no longer apply.
-        val landscape = resources.configuration.screenWidthDp > resources.configuration.screenHeightDp
-        restoreKeyboardDisplayMode(SettingsPreferences.isFloatingMode(this, landscape), persist = false)
-        uiState.value = uiState.value.copy(keyboardOpacity = SettingsPreferences.getKeyboardOpacity(this))
-    }
+    private fun restoreDisplayAfterClipboardSearch() = Unit
 
     internal fun closeClipboardSearch(openBoard: Boolean, keepQuery: Boolean = false) {
         if (!uiState.value.clipboardSearchVisible) return
@@ -1601,7 +1463,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 if (settingsPreviewEditor && KeyboardPanelLaunch.previewVisible && KeyboardPanelLaunch.pendingPanel != null)
                     SideEffect { openPendingKeyboardPanel() }
                 // The input controller belongs to the editor session, including compact-only starts.
-                keyboardViewModel.bindT9Controller(callbacks)
 
                 val screenWidthDp = inputWindowWidthDp
                 val screenIsLandscape = screenWidthDp > screenHeightDp
@@ -1630,15 +1491,9 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                         (keyboardHeight * density).roundToInt())
                 } else null
                 SideEffect { keyboardContainer.setEdgeExclusion(edgeExclusion) }
-                val floatingDragBarHeight = if (state.isFloatingMode) resources.configuration.floatingFooterHeightDp else 0
-                // Keep a floating panel's bottom in place while it grows, and reserve its drag bar.
-                val clipboardBottomSpace = if (state.isFloatingMode) {
-                    state.floatingOffsetY.coerceIn(floatingMinY,
-                        (effectiveScreenH - keyboardHeight - floatingDragBarHeight).coerceAtLeast(floatingMinY)) + floatingDragBarHeight
-                } else fixedClipboardBottomDp(activeBottomDp, visibleNavBarHeightDp) + contentBottomPaddingDp
-                val preeditStripExtra = com.kingzcheung.xime.ui.keyboard.preeditStripRowDp(keyboardPrefs,
-                    available = !state.showKeyboardResize &&
-                        !(state.isFloatingMode && com.kingzcheung.xime.ui.keyboard.isFloatingRotated(state.floatingRotation)))
+                val floatingDragBarHeight = 0
+                val clipboardBottomSpace = fixedClipboardBottomDp(activeBottomDp, visibleNavBarHeightDp) + contentBottomPaddingDp
+                val preeditStripExtra = com.kingzcheung.xime.ui.keyboard.preeditStripRowDp(keyboardPrefs, available = true)
                 SideEffect { currentPreeditStripDp = preeditStripExtra }
                 val clipboardExpansion = rememberClipboardPanelExpansion(
                     clipboardPanelOpen, state.inputSessionId,
@@ -1647,7 +1502,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 ) { expanded ->
                     uiState.value = uiState.value.copy(clipboardImagesExpanded = expanded)
                 }
-                val searchBarActive = state.clipboardSearchVisible || state.emojiSearchVisible
+                val searchBarActive = state.clipboardSearchVisible
                 val clipboardSearchResultsHeight = com.kingzcheung.xime.ui.keyboard.clipboardSearchResultsTarget(
                     searchBarActive, clipboardPanelBounds(keyboardHeight, effectiveScreenH, clipboardBottomSpace), keyboardHeight,
                     available = effectiveScreenH - clipboardBottomSpace)
@@ -1754,18 +1609,11 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                             )
                         }
                         Box(
-                            modifier = if (com.kingzcheung.xime.ui.keyboard.usesFullKeyboardHost(
-                                state.isFloatingMode, state.showKeyboardResize
-                            )) {
-                                // 正常悬浮也必须全高。确认后缩成键盘高度会让上移的卡片被图层裁掉。
-                                Modifier.fillMaxSize()
-                            } else {
-                                Modifier
-                                    .fillMaxWidth()
-                                    .height((floatingCardContentHeight + contentBottomPaddingDp + overlayPanelExtra).dp)
-                                    .align(androidx.compose.ui.Alignment.BottomCenter)
-                                    .then(if (state.isFloatingMode) Modifier else Modifier.offset(y = (-activeBottomDp).dp))
-                            }
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height((floatingCardContentHeight + contentBottomPaddingDp + overlayPanelExtra).dp)
+                                .align(androidx.compose.ui.Alignment.BottomCenter)
+                                .offset(y = (-activeBottomDp).dp)
                         ) {
                         CompositionLocalProvider(
                             LocalStretchFactor provides state.stretchFactor,
@@ -1841,146 +1689,12 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                     quickSendEditingItemCode = state.quickSendEditingItemCode,
                                     toolPanelInputFocused = state.toolPanelInputFocused,
                                     clipboardSearchVisible = state.clipboardSearchVisible,
-                                    emojiSearchVisible = state.emojiSearchVisible,
-                                    emojiSearchQuery = state.emojiSearchQuery,
                                     clipboardSearchResultsHeight = clipboardSearchResultsHeight,
                                     clipboardSearchInline = clipboardSearchInline,
                                     preeditStripDp = preeditStripExtra,
                                 )
                             }
                             val hapticView = LocalView.current
-                            val resizeControls: (@Composable () -> Unit)? = if (state.showKeyboardResize) {
-                                {
-                              var bottomEdited by remember(state.isFloatingMode) { mutableStateOf(false) }
-                              KeyboardResizeOverlay(
-                                     onPreviewControlsPositioned = if (!settingsPreviewEditor) null else { r ->
-                                         if (settingsResizeBounds != r) {
-                                             settingsResizeBounds = r
-                                             keyboardContainer.requestLayout()
-                                         }
-                                     },
-                                     initialHeightDp = effectiveKeyboardHeight,
-                                     // 左右边/四角可调宽度：边界与屏宽一致，与几何纯函数同源。
-                                     initialWidthDp = state.resizePreviewWidthDp,
-                                     minWidthDp = com.kingzcheung.xime.ui.keyboard.keyboardWidthBounds(resources.configuration.screenWidthDp).first,
-                                     maxWidthDp = com.kingzcheung.xime.ui.keyboard.keyboardWidthBounds(resources.configuration.screenWidthDp).last,
-                                     defaultHeightDp = KeyboardHeightProfiles.defaultFixed(this@XimeInputMethodService, screenIsLandscape),
-                                     defaultSize = resetSize,
-                                     currentBottomPaddingDp = contentBottomPaddingDp + (activeBottomDp - previewInsetDp),
-                                     defaultBottomPaddingDp = defaultBottomPadding,
-                                     isFloatingMode = state.isFloatingMode,
-                                     initialOpacity = state.keyboardOpacity,
-                                     onFloatingModeChange = { enabled ->
-                                         restoreKeyboardDisplayMode(enabled, floatingMinY, persist = false)
-                                     },
-                                     // 屏幕太窄（手机竖屏）时分体按钮显示未选中并禁用，存着的「分体键盘」不动。
-                                     isSplitKeyboard = SettingsPreferences.isSplitKeyboardShown(this@XimeInputMethodService),
-                                     // 始终传入回调：当前方案不支持分体时由覆盖层禁用按钮，
-                                     // 而不是让按钮整个消失（用户无法判断是禁用还是坏了）。
-                                     splitKeyboardSupported = com.kingzcheung.xime.ui.keyboard.supportsSplitKeyboard(state.currentSchemaId, state.isAsciiMode) &&
-                                         com.kingzcheung.xime.ui.keyboard.SplitKeyboardGeometry.fitsScreen(resources.configuration.screenWidthDp),
-                                     onSplitKeyboardChange = { enabled -> SettingsPreferences.setSplitKeyboardEnabled(this@XimeInputMethodService, enabled) },
-                                     onPositionDrag = { dx, dy -> callbacks.onFloatingKeyboardDrag?.invoke(dx, dy) },
-                                     onPositionDragEnd = { callbacks.onFloatingKeyboardDragEnd?.invoke() },
-                                     onSnapFeedback = { feedbackManager.hapticFeedback(hapticView) },
-                                     onRotationConfirm = { degrees -> callbacks.onFloatingKeyboardRotate?.invoke(degrees) },
-                                     modeSwitchTarget = { toFloating, hostW, hostH ->
-                                         val d = resources.displayMetrics.density
-                                         if (toFloating) resolveFloatingSwitchRect(hostW, hostH, floatingMinY)
-                                         else resolveKeyboardDockTarget((hostW / d).roundToInt().coerceAtLeast(1), uiState.value)
-                                             .rectInHost(hostW, hostH, d)
-                                     },
-                                     onOpacityChange = { opacity ->
-                                         uiState.value = uiState.value.copy(keyboardOpacity = opacity)
-                                     },
-                                     onHeightChange = { newHeight ->
-                                       uiState.value = uiState.value.copy(
-                                           resizePreviewHeightDp = newHeight
-                                       )
-                                   },
-                                   onGeometryChange = { geometry ->
-                                       // 悬浮矩形拖动：一次写入宽度/高度/水平偏移/底边偏移，四个值同源。
-                                       // 分体两半总是贴边占满宽度，不覆盖非分体时保存的宽度和水平位置。
-                                       val split = splitKeyboardActive(uiState.value)
-                                       if (uiState.value.isFloatingMode) uiState.value = uiState.value.copy(
-                                           resizePreviewWidthDp = if (split) uiState.value.resizePreviewWidthDp else geometry.widthDp,
-                                           resizePreviewHeightDp = geometry.heightDp,
-                                           floatingOffsetX = if (split) uiState.value.floatingOffsetX else geometry.horizontalOffsetDp,
-                                           floatingOffsetY = geometry.bottomOffsetDp,
-                                       ) else if (!split) uiState.value = uiState.value.copy(
-                                           fixedWidthDp = geometry.widthDp,
-                                           fixedOffsetX = geometry.horizontalOffsetDp,
-                                       )
-                                   },
-
-                                  onWidthChange = { newWidth ->
-                                       // 宽度变了，水平可拖动范围跟着变：超出的偏移要收回，
-                                           // 否则卡片会有一部分跑到屏幕外。
-                                           val screenWidth = resources.configuration.screenWidthDp
-                                           val halfMargin = ((screenWidth - newWidth) / 2f).roundToInt().coerceAtLeast(0)
-                                           uiState.value = uiState.value.copy(
-                                               resizePreviewWidthDp = newWidth,
-                                               floatingOffsetX = uiState.value.floatingOffsetX.coerceIn(-halfMargin, halfMargin),
-                                           )
-                                   },
-                                   onBottomPaddingChange = { bottomEdited = true },
-                                  onReset = { defaultHeight ->
-                                       uiState.value = uiState.value.copy(
-                                           resizePreviewHeightDp = defaultHeight,
-                                           keyboardBottomPaddingDp = 0,
-                                           stretchFactor = 1f
-                                       )
-                                   },
-                                  onConfirm = { newHeight, newPadding, floatingMode, opacity ->
-                                       // 先快照：写偏好会触发监听器，不能再读被监听器重载过的预览偏移。
-                                       val preview = uiState.value
-                                       val savedHeight = KeyboardHeightProfiles.save(
-                                           this@XimeInputMethodService, floatingMode, screenIsLandscape,
-                                           newHeight, effectiveScreenH,
-                                       )
-                                       val savedWidth = preview.resizePreviewWidthDp
-                                           .takeIf { floatingMode && it > 0 } ?: preview.floatingWidthDp
-                                       if (floatingMode) {
-                                           SettingsPreferences.setFloatingWidthDp(this@XimeInputMethodService, savedWidth, screenIsLandscape)
-                                           SettingsPreferences.setFloatingOffsetX(this@XimeInputMethodService, preview.floatingOffsetX, screenIsLandscape)
-                                           SettingsPreferences.setFloatingOffsetY(this@XimeInputMethodService, preview.floatingOffsetY, screenIsLandscape)
-                                       }
-                                       if (!floatingMode) {
-                                           if (bottomEdited) {
-                                               SettingsPreferences.setKeyboardBottomAdjustmentDp(this@XimeInputMethodService, newPadding - defaultBottomPadding)
-                                           }
-                                           SettingsPreferences.setFixedHorizontalGeometry(this@XimeInputMethodService,
-                                               preview.fixedWidthDp, preview.fixedOffsetX, screenIsLandscape)
-                                       }
-                                       val savedPadding = SettingsPreferences.getKeyboardBottomPaddingDp(this@XimeInputMethodService)
-                                       SettingsPreferences.setKeyboardOpacity(this@XimeInputMethodService, opacity)
-                                       SettingsPreferences.setFloatingMode(this@XimeInputMethodService, floatingMode, screenIsLandscape)
-                                       uiState.value = uiState.value.copy(
-                                           showKeyboardResize = false,
-                                           isFloatingMode = floatingMode,
-                                           keyboardHeightDp = savedHeight,
-                                           resizePreviewHeightDp = 0,
-                                           keyboardBottomPaddingDp = savedPadding,
-                                           floatingWidthDp = savedWidth,
-                                           fixedWidthDp = preview.fixedWidthDp,
-                                           fixedOffsetX = preview.fixedOffsetX,
-                                           resizePreviewWidthDp = 0,
-                                           floatingOffsetX = preview.floatingOffsetX,
-                                           floatingOffsetY = preview.floatingOffsetY,
-                                           keyboardOpacity = opacity,
-                                       )
-                                       // 不再重复 toggleFloatingMode；它会重新读取设置并覆盖刚确认的预览位置。
-                                       refreshKeyboardGeometry()
-                                       applyWindowBackground()
-                                    },
-                                    onCancel = { cancelKeyboardResize() },
-                                    modifier = Modifier
-                                       .fillMaxSize()
-                              )
-                           }
-                            } else null
-                            androidx.compose.runtime.CompositionLocalProvider(
-                                com.kingzcheung.xime.ui.keyboard.LocalSplitKeyboardGap provides splitKeyboardGap) {
                             val sampleLayout = if (settingsPreviewEditor) remember(settingsExample, kbState.currentSchemaId, kbState.inputProfile) {
                                 settingsExample.sampleLayout(kbState.inputProfile, kbState.currentSchemaId)
                             } else null
@@ -1988,11 +1702,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                 previewLetterLayout = sampleLayout != null,
                                 onPreviewArrangePositioned = if (!settingsPreviewEditor) null else { r -> settingsArrangeBounds = r },
                                 inputSessionManagedByHost = true,
-                                resizeOverlay = resizeControls,
                                 fixedBottomInsetDp = previewInsetDp,
                                 fixedHeightRange = heightBounds,
-                                dockTarget = if (state.isFloatingMode && !state.showKeyboardResize)
-                                    resolveKeyboardDockTarget(inputWindowWidthDp, state) else null,
                                 viewModel = keyboardViewModel,
                                 state = if (sampleLayout == null) kbState else kbState.copy(currentSchemaId = sampleLayout,
                                     isAsciiMode = sampleLayout == com.kingzcheung.xime.settings.InputModes.ENGLISH ||
@@ -2007,29 +1718,20 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                 predictionTransition = if (settingsPreviewEditor) null else predictionManager.transitionPending,
                                 callbacks = callbacks,
                                 inlineSuggestions = if (settingsPreviewEditor) emptyList() else inlineSuggestionManager?.suggestions.orEmpty(),
-                                // 悬浮透明度在卡片本身处理，宿主不再强制创建键盘大小的离屏缓冲。
-                                // 固定键盘也只在半透明或挖中缝时才用离屏图：不透明时整块画进离屏图，按一个键、键帽动一帧，
-                                // 渲染线程就要把整张键盘（平板 2800×752）重画一遍（11-13 平板 84 录的 Perfetto）。
-                                modifier = if (state.isFloatingMode || state.showKeyboardResize) Modifier
-                                    else Modifier.graphicsLayer {
-                                        alpha = keyboardLayerOpacity
-                                        compositingStrategy = com.kingzcheung.xime.ui.keyboard.dockedKeyboardCompositing(
-                                            keyboardLayerOpacity, splitKeyboardGap.cutsKeyboard)
-                                    },
-                                // 非按键交互（符号/表情面板、菜单栏、候选栏按钮）的振动，
-                                // 语义与按键按下反馈完全一致（模式/时长/振幅走同一配置）
+                                modifier = Modifier.graphicsLayer {
+                                    alpha = keyboardLayerOpacity
+                                    compositingStrategy = com.kingzcheung.xime.ui.keyboard.dockedKeyboardCompositing(
+                                        keyboardLayerOpacity, false)
+                                },
                                 onHapticFeedback = { feedbackManager.hapticFeedback(hapticView) },
                                 onCardPositioned = { left: Int, top: Int, right: Int, bottom: Int ->
-                                    // 毛玻璃窗口只能是直角矩形，盖不住转过的卡片；转着时不放玻璃。
-                                    keyboardGlassCard = if (state.isFloatingMode && com.kingzcheung.xime.ui.keyboard
-                                            .isFloatingRotated(state.floatingRotation)) null
-                                        else android.graphics.Rect(left, top, right, bottom)
+                                    keyboardGlassCard = android.graphics.Rect(left, top, right, bottom)
                                     keyboardGlassCardOrigin = glassAnchorOrigin()
                                     updateKeyboardGlass()
-                                    if (!state.isFloatingMode) navigationStripCard.value = androidx.compose.ui.geometry.Rect(
+                                    navigationStripCard.value = androidx.compose.ui.geometry.Rect(
                                         left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat())
                                     val cardHeightPx = bottom - top
-                                    if (!state.isFloatingMode && !state.showKeyboardResize && cardHeightPx > 0) {
+                                    if (cardHeightPx > 0) {
                                         val bounds = android.graphics.Rect(left, top, right, bottom)
                                         val decorHNow = window?.window?.decorView?.height ?: 0
                                         if (fixedCardBounds != bounds || fixedCardBoundsDecorHeight != decorHNow) {
@@ -2039,37 +1741,17 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                             checkFixedKeyboardBottom(bottom, activeBottomDp + contentBottomPaddingDp)
                                         }
                                     }
-                                    if (state.isFloatingMode && !state.showKeyboardResize && cardHeightPx > 0) {
-                                        currentEffectiveKeyboardHeight = (cardHeightPx / density.density).roundToInt()
-                                        currentFloatingCardHeightDp = currentEffectiveKeyboardHeight
-                                        currentFloatingCardWidthDp = ((right - left) / density.density).roundToInt()
-                                        val bounds = android.graphics.Rect(left, top, right, bottom)
-                                        if (floatingCardBounds != bounds) {
-                                            floatingCardBounds = bounds
-                                            // 拖动中不每帧重算触摸区（这一下手势已经归卡片），停稳时 highRefreshVote 补一次。
-                                            if (!floatingWindowMoving) keyboardContainer.requestLayout()
-                                        }
-                                    }
-                                },
-                                onCornerHandlesPositioned = { rects ->
-                                    if (floatingCornerHandleBounds != rects) {
-                                        floatingCornerHandleBounds = rects
-                                        if (::keyboardContainer.isInitialized) keyboardContainer.requestLayout()
-                                    }
                                 },
                             )
-                            }
                            }
-
-                           }
-                            if (!state.isFloatingMode && navBarDp > 0.dp) {
+                            if (navBarDp > 0.dp) {
                                 Spacer(modifier = Modifier.fillMaxWidth().height(navBarDp))
                             }
                       }
                  }
              }
          } }
-        
+        }
         }
         keyboardContainer.addView(composeView)
 
@@ -2181,142 +1863,34 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 state.inputProfile.layout.kind in setOf(com.kingzcheung.xime.settings.LayoutKind.ALPHABETIC,
                     com.kingzcheung.xime.settings.LayoutKind.MERGED), 0,
             ) else availableWidthDp
-        // Fixed mode's configuration height already describes its usable viewport.
-        // Resize overlays use a taller host, but must not change the default budget.
-        val availableHeight = (if (floating) hostHeightDp - bottomSpaceDp - resources.configuration.floatingFooterHeightDp
-            else config.screenHeightDp - (if (reset) 0 else state.keyboardBottomPaddingDp)).coerceAtLeast(1)
+        val availableHeight = (config.screenHeightDp - (if (reset) 0 else state.keyboardBottomPaddingDp)).coerceAtLeast(1)
         val maximumHeight = heightBounds.last.coerceAtMost(availableHeight)
         val requestedHeight = height.coerceIn(heightBounds.first.coerceAtMost(maximumHeight)..maximumHeight)
-        val split = splitKeyboardActive(state)
         val physicalMetrics = keyboardPhysicalMetrics(this, window.window?.decorView?.display)
-        val splitGap = if (split) com.kingzcheung.xime.ui.keyboard.SplitKeyboardGeometry.resolvedGap(
-            SettingsPreferences.getSplitGapFraction(this, landscape), availableWidthDp.toFloat(),
-            com.kingzcheung.xime.ui.keyboard.SplitKeyboardGeometry.gutterDp(floating),
-            physicalMetrics?.dpFromMillimeters(com.kingzcheung.xime.ui.keyboard.CALIBRATED_QWERTY_PITCH_MM)) else 0.1f
-        val protected = protectKeyboardSize(
-            availableWidthDp, if (split) availableWidthDp else width, requestedHeight,
-            if (reset) 0 else if (floating) state.floatingOffsetX else state.fixedOffsetX,
-            KeyboardAspectLimits.forLayout(state.inputProfile.layout.kind, split, splitGap),
-            customSize = !reset && (preview || savedWidth > 0 || KeyboardHeightProfiles.hasSavedHeight(this, floating, landscape)),
-            letterDefaults = letterKeyboardDefaults(state.inputProfile, availableHeight, state.isAsciiMode, floating,
-                split = split,
+        return protectKeyboardSize(
+            availableWidthDp, availableWidthDp, requestedHeight,
+            0,
+            KeyboardAspectLimits.forLayout(state.inputProfile.layout.kind),
+            customSize = !reset && (preview || KeyboardHeightProfiles.hasSavedHeight(this, false, landscape)),
+            letterDefaults = letterKeyboardDefaults(state.inputProfile, availableHeight, state.isAsciiMode, false,
+                split = false,
                 physicalMetrics = physicalMetrics,
                 maximumHeightDp = maximumHeight),
         )
-        // 分体两半贴住左右边：宽度占满、无水平偏移；保存的非分体宽度不受影响。
-        return if (split) protected.copy(width = availableWidthDp, offsetX = 0) else protected
     }
 
-    /** Both the restore operation and its preview resolve the saved fixed geometry here. */
-    private fun resolveFixedKeyboardRestore(
-        availableWidthDp: Int, state: InputUIState,
-    ): Pair<InputUIState, ProtectedKeyboardSize> {
-        val config = resources.configuration
-        val landscape = config.screenWidthDp > config.screenHeightDp
-        val fixed = state.copy(showKeyboardResize = false, isFloatingMode = false,
-            fixedWidthDp = SettingsPreferences.getFixedWidthDp(this, landscape),
-            fixedOffsetX = SettingsPreferences.getFixedOffsetX(this, landscape))
-        val bottom = keyboardBottomSpaceDp(fixed)
-        return fixed to resolveKeyboardSize(availableWidthDp, config.screenHeightDp,
-            fixed.keyboardBottomPaddingDp + bottom, fixed, floating = false)
-    }
-
-    /** Destination after docking settles, including tools that remain open in fixed mode. */
-    internal fun resolveKeyboardDockTarget(
-        availableWidthDp: Int, state: InputUIState = uiState.value,
-    ): KeyboardDockTarget {
-        val (fixed, normal) = resolveFixedKeyboardRestore(availableWidthDp, state)
-        val page = keyboardViewModel.page.value
-        val bottom = keyboardBottomSpaceDp(fixed)
-        val clipboardBottom = fixedClipboardBottomDp(bottom, tryGetVisibleNavBarHeightDp(this, window.window)) +
-            fixed.keyboardBottomPaddingDp
-        val contentHeight = if (clipboardPanelCanExpand(page, false, false) && fixed.clipboardImagesExpanded)
-            clipboardPanelBounds(normal.height, resources.configuration.screenHeightDp, clipboardBottom).expanded
-            else normal.height
-        return KeyboardDockTarget(normal.width, contentHeight + currentPreeditStripDp, normal.offsetX,
-            fixed.keyboardBottomPaddingDp, bottom)
-    }
-
-    /** 键盘这时给「整行」拼音多留的那一行（dp），停靠目标要算进去；由键盘界面每次排版时写。 */
+    /** 键盘这时给「整行」拼音多留的那一行（dp）；由键盘界面每次排版时写。 */
     private var currentPreeditStripDp = 0
 
-    private var rotatedTouchKey: Pair<android.graphics.Rect, Float>? = null
-    private val rotatedTouchCache = android.graphics.Region()
-
-    /** 转过的悬浮卡片的触摸区域（横条近似）；同一卡片和角度直接复用。 */
-    private fun rotatedTouchRegion(card: android.graphics.Rect, degrees: Float): android.graphics.Region {
-        val key = android.graphics.Rect(card) to degrees
-        if (rotatedTouchKey == key) return rotatedTouchCache
-        rotatedTouchCache.setEmpty()
-        com.kingzcheung.xime.ui.keyboard.floatingRotatedTouchStrips(com.kingzcheung.xime.ui.keyboard.ResizeRect(
-            card.left.toFloat(), card.top.toFloat(), card.right.toFloat(), card.bottom.toFloat()), degrees).forEach {
-            rotatedTouchCache.op(kotlin.math.floor(it.left).toInt(), kotlin.math.floor(it.top).toInt(),
-                kotlin.math.ceil(it.right).toInt(), kotlin.math.ceil(it.bottom).toInt(), android.graphics.Region.Op.UNION)
-        }
-        rotatedTouchKey = key
-        return rotatedTouchCache
-    }
-
-    /** 调节界面里从固定拖成悬浮时，悬浮卡片会落到的矩形（宿主 px）；与 restoreKeyboardDisplayMode(true) 同一套尺寸和位置。 */
-    private fun resolveFloatingSwitchRect(hostWidthPx: Float, hostHeightPx: Float, navBarDp: Int): com.kingzcheung.xime.ui.keyboard.ResizeRect {
-        val config = resources.configuration
-        val landscape = config.screenWidthDp > config.screenHeightDp
-        val density = resources.displayMetrics.density
-        val hostHeight = ((resources.displayMetrics.heightPixels / density).roundToInt() -
-            tryGetStatusBarHeightDp(this, window.window)).coerceAtLeast(1)
-        val minBottom = maxOf(navBarDp, floatingMinimumBottomDp())
-        val size = resolveKeyboardSize((hostWidthPx / density).roundToInt().coerceAtLeast(1), hostHeight, minBottom,
-            uiState.value.copy(showKeyboardResize = false,
-                floatingWidthDp = SettingsPreferences.getFloatingWidthDp(this, landscape),
-                fixedWidthDp = SettingsPreferences.getFixedWidthDp(this, landscape)),
-            floating = true)
-        return com.kingzcheung.xime.ui.keyboard.floatingCardRect(hostWidthPx, hostHeightPx, size.width * density,
-            (size.height + resources.configuration.floatingFooterHeightDp) * density,
-            SettingsPreferences.getFloatingOffsetX(this, landscape) * density,
-            SettingsPreferences.getFloatingOffsetY(this, landscape, suggestedBottomDp()) * density, minBottom * density)
-    }
-
-    /** 读取目标模式的尺寸；恢复固定时透明度归零，保留各模式的位置。 */
     internal fun restoreKeyboardDisplayMode(enabled: Boolean, navBarDp: Int = 0, persist: Boolean = true) {
         val config = resources.configuration
         val landscape = config.screenWidthDp > config.screenHeightDp
-        val before = uiState.value
-        val restoringFixed = before.isFloatingMode && !enabled
-        val hostHeight = ((resources.displayMetrics.heightPixels / resources.displayMetrics.density).roundToInt() -
-            tryGetStatusBarHeightDp(this, window.window)).coerceAtLeast(1)
-        val savedWidth = SettingsPreferences.getFloatingWidthDp(this, landscape)
-        val savedFixedWidth = SettingsPreferences.getFixedWidthDp(this, landscape)
-        val savedX = SettingsPreferences.getFloatingOffsetX(this, landscape)
-        val savedY = SettingsPreferences.getFloatingOffsetY(this, landscape, suggestedBottomDp())
-        val availableWidth = if (::keyboardContainer.isInitialized)
-            (keyboardContainer.width / resources.displayMetrics.density).roundToInt().takeIf { it > 0 }
-                ?: config.screenWidthDp else config.screenWidthDp
-        val fixedRestore = if (!enabled) resolveFixedKeyboardRestore(availableWidth, before) else null
-        val targetSize = fixedRestore?.second ?: resolveKeyboardSize(availableWidth,
-            if (enabled || before.showKeyboardResize) hostHeight else config.screenHeightDp,
-            if (enabled) maxOf(navBarDp, floatingMinimumBottomDp())
-            else before.keyboardBottomPaddingDp +
-                imeBottomSpaceDp(fixedBottomInsetPxState.value, resources.displayMetrics.density),
-            before.copy(showKeyboardResize = false, floatingWidthDp = savedWidth, fixedWidthDp = savedFixedWidth),
-            floating = enabled)
-        val targetHeight = targetSize.height
-        if (persist) {
-            if (restoringFixed) SettingsPreferences.setKeyboardOpacity(this, 1f)
-            SettingsPreferences.setFloatingMode(this, enabled, landscape)
-        }
+        val targetHeight = KeyboardHeightProfiles.fixed(this, landscape)
         uiState.value = uiState.value.copy(
-            isFloatingMode = enabled,
-            keyboardOpacity = if (restoringFixed) 1f else before.keyboardOpacity,
+            isFloatingMode = false,
+            showKeyboardResize = false,
+            keyboardOpacity = 1f,
             keyboardHeightDp = targetHeight,
-            resizePreviewHeightDp = if (before.showKeyboardResize) targetHeight else 0,
-            resizePreviewWidthDp = if (before.showKeyboardResize && enabled) targetSize.width else 0,
-            floatingWidthDp = savedWidth,
-            fixedWidthDp = if (before.showKeyboardResize && !enabled) targetSize.width
-                else fixedRestore?.first?.fixedWidthDp ?: savedFixedWidth,
-            fixedOffsetX = fixedRestore?.first?.fixedOffsetX ?: SettingsPreferences.getFixedOffsetX(this, landscape),
-            floatingOffsetX = savedX,
-            floatingOffsetY = savedY,
-            floatingRotation = SettingsPreferences.getFloatingRotation(this, landscape),
         )
         refreshKeyboardGeometry()
         applyWindowBackground()
@@ -2324,31 +1898,11 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
 
     internal fun cancelKeyboardResize() {
         if (!uiState.value.showKeyboardResize) return
-        SettingsPreferences.setSplitKeyboardEnabled(this, uiState.value.resizeInitialSplit)
-        val isLandscape = resources.configuration.screenWidthDp > resources.configuration.screenHeightDp
-        uiState.value = uiState.value.copy(
-            showKeyboardResize = false,
-            isFloatingMode = uiState.value.resizeInitialFloating,
-            floatingOffsetX = uiState.value.resizeInitialX,
-            floatingOffsetY = uiState.value.resizeInitialY,
-            fixedWidthDp = SettingsPreferences.getFixedWidthDp(this, isLandscape),
-            fixedOffsetX = SettingsPreferences.getFixedOffsetX(this, isLandscape),
-            resizePreviewWidthDp = 0,
-            resizePreviewHeightDp = 0,
-            keyboardHeightDp = KeyboardHeightProfiles.selected(
-                this, uiState.value.resizeInitialFloating, isLandscape,
-                ((resources.displayMetrics.heightPixels / resources.displayMetrics.density).roundToInt() -
-                    tryGetStatusBarHeightDp(this, window.window)).coerceAtLeast(1),
-            ),
-            keyboardBottomPaddingDp = SettingsPreferences.getKeyboardBottomPaddingDp(this),
-            keyboardOpacity = SettingsPreferences.getKeyboardOpacity(this),
-        )
+        uiState.value = uiState.value.copy(showKeyboardResize = false)
         refreshKeyboardGeometry()
     }
 
-    /** 模式变化立即撤销旧卡片的高度/触摸区域，避免宿主缓存上一帧的浮动留白。 */
     internal fun refreshKeyboardGeometry() {
-        floatingCardBounds = null
         fixedCardBounds = null
         fixedCardBoundsDecorHeight = 0
         hardwareToolbarBounds.value = null
@@ -2460,10 +2014,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // Back leaves clipboard/emoji search the way its X does: back to the panel, keyboard kept.
         if (keyCode == KeyEvent.KEYCODE_BACK && uiState.value.clipboardSearchVisible) {
             if (event?.isCanceled != true) closeClipboardSearch(openBoard = true)
-            return true
-        }
-        if (keyCode == KeyEvent.KEYCODE_BACK && uiState.value.emojiSearchVisible) {
-            if (event?.isCanceled != true) closeEmojiSearch(openBoard = true)
             return true
         }
         val overlay = keyboardViewModel.page.value as? KeyboardPage.Overlay
@@ -2754,22 +2304,17 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // 获取最近30秒的剪切板内容
         ensureClipboardManagerInitialized()
         try {
-            if (clipboardManager.images.pasteFailure.value?.packageName != attribute?.packageName) clipboardManager.images.clearPasteFailure()
             clipboardManager.refreshClipboard()
-            // 「候选栏显示刚复制的内容」关掉时只剩验证码，图片也不冒出来。
+            // 「候选栏显示刚复制的内容」关掉时只剩验证码。
             val showCopied = com.kingzcheung.xime.clipboard.clipboardShowsInCandidateBar(this)
             recentClipboardItemsState.value = clipboardManager.getRecentItems(30, includeCopied = showCopied)
-            val recentImage = clipboardManager.images.preview.value?.takeIf { showCopied && it.timestamp >= (recentClipboardItemsState.value.maxOfOrNull { item -> item.timestamp } ?: 0) }
-            // 将最近剪切板内容显示在候选栏。没有可显示的就不标成「在显示剪贴板」：以前一律标上，
-            // 回到输入框（微信退出聊天再进来）第一下退格只去收起这个看不见的剪贴板，不删字（用户 11-01）。
             candidateState.value = candidateState.value.copy(
                 candidates = clipboardBarTexts(recentClipboardItemsState.value),
                 clipboardExtractedCount = com.kingzcheung.xime.clipboard.ClipboardLinkChoices.extractedCount(recentClipboardItemsState.value),
-                clipboardImage = recentImage,
                 smsVerificationCode = com.kingzcheung.xime.clipboard.TransientOtpStore.activeSuggestion()?.text
                     ?: clipboardManager.verificationCode.value?.text,
                 candidateComments = emptyList(),
-                isShowingRecentClipboard = recentClipboardItemsState.value.isNotEmpty() || recentImage != null
+                isShowingRecentClipboard = recentClipboardItemsState.value.isNotEmpty()
             )
         } catch (e: Exception) {
             FileLogger.e(TAG, "Failed to get recent clipboard items", e)
@@ -2782,15 +2327,13 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 clipboardManager.clipboardItems,
                 clipboardManager.verificationCode,
                 com.kingzcheung.xime.clipboard.TransientOtpStore.code,
-                clipboardManager.images.preview,
-            ) { _, _, _, _ -> Unit }.collect {
+            ) { _, _, _ -> Unit }.collect {
                 val showCopied = com.kingzcheung.xime.clipboard.clipboardShowsInCandidateBar(this@XimeInputMethodService)
                 val items = clipboardManager.getRecentItems(30, includeCopied = showCopied)
                 if (!canShowClipboardSuggestions(candidateState.value.isComposing,
                         candidateState.value.pendingEnglishText, inputCommands.hasPendingCommands)) return@collect
                 recentClipboardItemsState.value = items
-                val image = clipboardManager.images.preview.value?.takeIf { showCopied && it.timestamp >= (items.maxOfOrNull { item -> item.timestamp } ?: 0) }
-                if (items.isNotEmpty() || image != null) {
+                if (items.isNotEmpty()) {
                     // 先在主线程取消异步回调与更新状态，再将 Rime 清理串行提交到 InputCommandQueue。
                     expandedCandidateLoader.cancel()
                     val (clipCompRev, clipCandRev) = sessionController.onClipboardBarActivated()
@@ -2799,7 +2342,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                         candidateRevision = clipCandRev,
                         candidates = clipboardBarTexts(items),
                         clipboardExtractedCount = com.kingzcheung.xime.clipboard.ClipboardLinkChoices.extractedCount(items),
-                        clipboardImage = image,
                         smsVerificationCode = com.kingzcheung.xime.clipboard.TransientOtpStore.activeSuggestion()?.text
                             ?: clipboardManager.verificationCode.value?.text,
                         candidateComments = emptyList(),
@@ -2823,7 +2365,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                     // 如果没有recent items，清空候选栏
                     candidateState.value = candidateState.value.copy(
                         candidates = emptyList(),
-                        clipboardImage = null,
                         candidateComments = emptyList(),
                         isShowingRecentClipboard = false,
                         candidateActions = emptyList(),
@@ -2986,12 +2527,11 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                     } == true &&
                     keyboardCallbacks?.onPreeditCursorMove?.invoke("preedit_cursor:inline:$offset") == true) {
                     inlineComposition.moveCaret(offset)
-                } else if (!state.inputTarget.isInternal && schemaController.japaneseReadingOnScreen() &&
+                } else if (!state.inputTarget.isInternal &&
+                    false &&
                     TerminalEditor.inputTextLocation(this) == SettingsPreferences.INPUT_TEXT_INPUT_BOX &&
                     hostSelectionIsCurrent(newSelStart)) {
-                    // 日语：在输入框里点了读音中间，接着打的字插在那里（11-05 用户反馈：句中光标处输入的内容出现在句末）。
                     inlineComposition.moveCaret(offset)
-                    keyRouter.postRimeJob("japanese_caret") { japaneseInputController.placeCaret(offset) }
                 }
             }
         }
@@ -3267,7 +2807,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         super.onFinishInput()
         // 离开输入框：之后在网页等处复制的不算密码框里复制的（用户 11-09）。
         privacy.endEditor()
-        if (::clipboardManager.isInitialized) clipboardManager.images.dismissPresentedPreview()
         inlineSuggestionManager?.clear()
         setInputLifecycleResumed(false)
         clearInputState()
@@ -3297,14 +2836,11 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         if (!lockCompositionSuspended) discardInlinePinyinBeforeFrameworkFinish()
         // The search bar belongs to this keyboard session; leaving restores learning.
         closeClipboardSearch(openBoard = false)
-        closeEmojiSearch(openBoard = false)
         com.kingzcheung.xime.keyboard.VolareTouchSession.clear()
         super.onFinishInputView(finishingInput)
         softEditorBoundsOnScreen = null
         com.kingzcheung.xime.stats.TypingStats.flush()
         com.kingzcheung.xime.association.AssociationManager.flushLearning()
-        // 词库在线更新：键盘收起后才查、才部署，打字时不联网也不重编词库；每天最多一次。
-        com.kingzcheung.xime.settings.CellWordAutoUpdate.onKeyboardHidden(this)
     }
 
     /** 键盘收起后真正拆掉玻璃模糊窗口；见 [onWindowHidden]。 */
@@ -3335,8 +2871,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         mainHandler.postDelayed(quietHiddenKeyboard, HIDDEN_QUIET_DELAY_MS)
         hardwareToolbarBounds.value = null
         updateGlassSurface("hardware-toolbar", null)
-        if (::clipboardManager.isInitialized) clipboardManager.images.dismissPresentedPreview()
-        if (::clipboardManager.isInitialized) clipboardManager.images.setKeyboardVisible(false)
         cancelKeyboardResize()
         clearInputState()
         // 手动切到的数字面板只算这一次输入：收起键盘就回到主键盘，下次弹出不再停在数字面板（#334）。
@@ -3368,7 +2902,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         KeyboardThemes.refreshDynamicSchemes(this)
         // 短信弹窗里点「复制」时键盘被盖住，回来时输入框没变、不走 onStartInput，键盘重新显示时补读那一条。
         if (::clipboardManager.isInitialized) runCatching { clipboardManager.readMissedCopy() }
-        if (::clipboardManager.isInitialized) clipboardManager.images.setKeyboardVisible(true)
     }
 
     /** 设置页要求打开的键盘调节／排列面板：只在本应用的输入框里打开，与菜单入口走同一条路。 */
@@ -3583,8 +3116,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             com.kingzcheung.xime.rime.PinyinEditBuffer.keepsCase(schema),
             com.kingzcheung.xime.rime.PinyinEditBuffer.keepsSemicolon(schema))
         val prefix = snapshot[3]
-        val groups = if (uiState.value.inputProfile.layout == com.kingzcheung.xime.settings.InputLayout.MERGED14)
-            com.kingzcheung.xime.rime.merged14Groups else com.kingzcheung.xime.settings.CustomKeyboardLayouts.forSchema(schema)?.mergedGroups.orEmpty()
+        val groups = emptyList<String>()
         val display = com.kingzcheung.xime.rime.PinyinEditDisplay(raw, snapshot[4].removePrefix(prefix).trim(), groups = groups)
         val frame = com.kingzcheung.xime.rime.PinyinEditSession(sessionId, schema, input,
             input.take(confirmed), prefix, display.text, display.displayOffset(caret - confirmed), false)
@@ -3891,65 +3423,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             } else outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_FRAME
             return
         }
-        if (state.isFloatingMode) {
-            outInsets.apply {
-                contentTopInsets = resources.displayMetrics.heightPixels
-                visibleTopInsets = resources.displayMetrics.heightPixels
-                touchableInsets = Insets.TOUCHABLE_INSETS_REGION
-                val decor = window.window?.decorView ?: return
-                if (currentEffectiveKeyboardHeight <= 0) {
-                    val isLandscape = resources.configuration.screenWidthDp > resources.configuration.screenHeightDp
-                    val kbH = KeyboardHeightProfiles.floating(
-                        this@XimeInputMethodService, isLandscape,
-                        ((resources.displayMetrics.heightPixels / resources.displayMetrics.density).roundToInt() -
-                            tryGetStatusBarHeightDp(this@XimeInputMethodService, window.window)).coerceAtLeast(1),
-                    )
-                    currentEffectiveKeyboardHeight = kbH + resources.configuration.floatingFooterHeightDp
-                }
-                val density = resources.displayMetrics.density
-                val hostLocation = IntArray(2)
-                if (::keyboardContainer.isInitialized) keyboardContainer.getLocationInWindow(hostLocation)
-                val hostWidth = if (::keyboardContainer.isInitialized && keyboardContainer.width > 0)
-                    keyboardContainer.width else decor.width
-                val hostHeight = if (::keyboardContainer.isInitialized && keyboardContainer.height > 0)
-                    keyboardContainer.height else decor.height
-                // 卡片已测量到就直接用它；只有还没测到时才去算一次兜底尺寸（resolveKeyboardSize 不便宜）。
-                val measuredCard = floatingCardBounds
-                if (measuredCard != null) {
-                    if (com.kingzcheung.xime.ui.keyboard.isFloatingRotated(state.floatingRotation)) {
-                        // 卡片按当前角度转过去，用十几条横条近似；只在卡片或角度变了才重算。
-                        touchableRegion.set(rotatedTouchRegion(measuredCard, state.floatingRotation))
-                    } else touchableRegion.set(measuredCard)
-                } else {
-                    val minimumBottom = maxOf(
-                        tryGetVisibleNavBarHeightDp(this@XimeInputMethodService, window.window) * density,
-                        bottomInsetPxState.value.toFloat(),
-                    )
-                    val fallbackSize = resolveKeyboardSize((hostWidth / density).roundToInt(),
-                        (hostHeight / density).roundToInt(), kotlin.math.ceil(minimumBottom / density).toInt(), state)
-                    val fallback = com.kingzcheung.xime.ui.keyboard.floatingCardRect(
-                        hostWidth.toFloat(), hostHeight.toFloat(), fallbackSize.width * density,
-                        (if (currentFloatingCardHeightDp > 0) currentEffectiveKeyboardHeight
-                            else fallbackSize.height + resources.configuration.floatingFooterHeightDp) * density,
-                        state.floatingOffsetX * density, state.floatingOffsetY * density, minimumBottom,
-                    )
-                    touchableRegion.set(
-                        hostLocation[0] + fallback.left.roundToInt(),
-                        hostLocation[1] + fallback.top.roundToInt(),
-                        hostLocation[0] + fallback.right.roundToInt(),
-                        hostLocation[1] + fallback.bottom.roundToInt(),
-                    )
-                }
-                floatingCardBounds?.takeUnless { com.kingzcheung.xime.ui.keyboard.isFloatingRotated(state.floatingRotation) }
-                    ?.let { card -> splitKeyboardGap.hole(card.bottom.toFloat()) }?.let {
-                    touchableRegion.op(it.left.roundToInt(), it.top.roundToInt(),
-                        it.right.roundToInt(), it.bottom.roundToInt(), android.graphics.Region.Op.DIFFERENCE)
-                }
-                // 锁定按钮和亮着的四角把手各自收触摸，中间的空白仍交给底下的应用。
-                floatingCornerHandleBounds.forEach { touchableRegion.op(it, android.graphics.Region.Op.UNION) }
-            }
-        } else {
-            // 非浮动模式：窗口全屏，容器物理高度 = Compose 内容总高（含底部留白），
+        run {
+            // 固定模式：窗口全屏，容器物理高度 = Compose 内容总高（含底部留白），
             // 容器在窗口内底部对齐（gravity BOTTOM）。
             // contentTopInsets 直接用容器顶部在窗口中的 y 同步计算：
             // 容器高度变化（面板撑高/收起）→ View relayout → traversal → 本方法
@@ -3999,20 +3474,9 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 outInsets.contentTopInsets = reportedTop
                 outInsets.visibleTopInsets = reportedTop
                 // Transparent side gutters must not swallow touches to the host app.
-                val splitHole = card?.let { splitKeyboardGap.hole(it.bottom.toFloat()) }
-                if (card != null && (card.width() < keyboardContainer.width || splitHole != null)) {
-                    // 透明和触摸范围不改变固定键盘的避让高度。宿主底部操作栏也必须
-                    // 避让整张卡片（包含工具栏/候选栏），不能仅依赖编辑框的自动平移。
+                if (card != null && card.width() < keyboardContainer.width) {
                     outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
-                    // 「填满留空处」时两侧铺了键盘背景，点按不再让给后面的应用。
-                    if (SettingsPreferences.isKeyboardBlankFilled(this)) outInsets.touchableRegion.set(
-                        loc[0], topPx, loc[0] + keyboardContainer.width, card.bottom)
-                    else outInsets.touchableRegion.set(card.left, topPx, card.right, card.bottom)
-                    // 分体中缝不拦截触摸，点到的是下面的应用。
-                    splitHole?.let {
-                        outInsets.touchableRegion.op(it.left.roundToInt(), it.top.roundToInt(),
-                            it.right.roundToInt(), it.bottom.roundToInt(), android.graphics.Region.Op.DIFFERENCE)
-                    }
+                    outInsets.touchableRegion.set(card.left, topPx, card.right, card.bottom)
                 } else if (tabReserve > 0 && !editorBeside) {
                     // 顶线提上去了，不能再用「可见范围就是触摸范围」，否则空出来那条会吃掉点按。
                     outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
@@ -4060,16 +3524,11 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         if (!state.isShowingRecentClipboard) return
         if (::clipboardManager.isInitialized) {
             val pasted = runCatching { clipboardManager.getCurrentClipboardText() }.getOrNull()
-            when {
-                !pasted.isNullOrEmpty() -> clipboardManager.markConsumed(pasted)
-                // 剪贴板里是图片（胶囊只在图片比文字新时显示它）：粘的就是这张，下次弹出不再预览。
-                state.clipboardImage != null -> clipboardManager.images.dismissPreview(state.clipboardImage.uri)
-            }
+            if (!pasted.isNullOrEmpty()) clipboardManager.markConsumed(pasted)
         }
         candidateState.value = state.copy(
             candidates = emptyList(),
             candidateComments = emptyList(),
-            clipboardImage = null,
             clipboardExtractedCount = 0,
             isShowingRecentClipboard = false,
         )
@@ -4373,47 +3832,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             noteArchiveDeleteExpected(count)
             com.kingzcheung.xime.archive.LanguageArchiveRecorder.onHostDeletion(affectedChars = count)
         }
-    }
-
-    internal fun deleteKaomojiBeforeCursor(picked: String?): String? {
-        val state = candidateState.value
-        if (inputReadiness.ticket() == null || state.isComposing || state.inputText.isNotEmpty() ||
-            state.preeditText.isNotEmpty() || state.pendingEnglishText.isNotEmpty() || t9PartialSegments.isNotEmpty()) return null
-        val target = uiState.value.inputTarget
-        val limit = KaomojiData.maxFaceLength
-        if (target.isInternal) {
-            val editor = target.editText() ?: return null
-            val text = editor.text ?: return null
-            val end = editor.selectionEnd
-            if (end !in 1..text.length || end != editor.selectionStart) return null
-            val before = text.subSequence((end - limit).coerceAtLeast(0), end)
-            val face = KaomojiData.faceBeforeCursor(before, picked) ?: return null
-            text.delete(end - face.length, end)
-            return face
-        }
-        val connection = currentInputConnection ?: return null
-        // Check the host's live selection and text instead of the prediction cache.
-        val host = (connection as? TrackedInputConnection)?.base ?: connection
-        val deleted = runCatching {
-            val surrounding = host.readSurroundingWindow(limit, 0, 0)
-            val before = if (surrounding != null) {
-                val end = surrounding.selectionEnd
-                if (end != surrounding.selectionStart || end !in 0..surrounding.text.length) return null
-                surrounding.text.subSequence(0, end)
-            } else {
-                if (!host.getSelectedText(0).isNullOrEmpty()) return null
-                host.getTextBeforeCursor(limit, 0)
-            }
-            val face = KaomojiData.faceBeforeCursor(before, picked) ?: return null
-            face.takeIf { connection.deleteSurroundingText(it.length, 0) }
-        }.getOrNull() ?: return null
-        predictionManager.invalidatePendingPredictions()
-        candidateState.value = candidateState.value.copy(associationCandidates = emptyList())
-        if (!isSecretEditor() && !settingsPreviewEditor && !com.kingzcheung.xime.settings.IncognitoState.active) {
-            noteArchiveDeleteExpected(deleted.length)
-            com.kingzcheung.xime.archive.LanguageArchiveRecorder.onHostDeletion(affectedChars = deleted.length)
-        }
-        return deleted
     }
 
     private fun deleteEmptyPairAroundCursor(): Boolean {

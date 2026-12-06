@@ -81,12 +81,7 @@ private data class CostFacts(val on: Set<String>, val nineKey: Boolean, val t9Mo
 
 private fun readCostFacts(context: android.content.Context): CostFacts {
     val nineKey = PerformanceCosts.nineKey(context)
-    // 已应用的导入词库一共多少词（词库页「应用更改」之后才算）。
-    val words = runCatching {
-        val state = com.kingzcheung.xime.settings.CellDictionaryManager.store(context).read()
-        state.installed.filter { it.id in state.applied }.sumOf { it.count }
-    }.getOrDefault(0)
-    return CostFacts(PerformanceCosts.enabled(context), nineKey, nineKey && PerformanceCosts.t9ModelActive(context), words)
+    return CostFacts(PerformanceCosts.enabled(context), nineKey, nineKey && PerformanceCosts.t9ModelActive(context), 0)
 }
 private fun idleLabel(minutes: Int) = if (minutes == 0) "永不" else "$minutes 分钟"
 

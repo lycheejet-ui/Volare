@@ -179,7 +179,6 @@ class ChineseMixedEnglishAndShiftCapitalsTest {
     private lateinit var candidateState: androidx.compose.runtime.MutableState<CandidateState>
     private lateinit var fakeGateway: FakeMixedRimeGateway
     private lateinit var predictionManager: PredictionManager
-    private lateinit var japaneseInputController: JapaneseInputController
     private lateinit var keyboardViewModel: KeyboardViewModel
     private lateinit var candidateTransform: CandidateTransformCoordinator
     private lateinit var sessionController: ImeSessionController
@@ -215,7 +214,6 @@ class ChineseMixedEnglishAndShiftCapitalsTest {
             .commit()
 
         predictionManager = mock()
-        japaneseInputController = mock()
         keyboardViewModel = mock()
         candidateTransform = mock()
         textCommit = mock()
@@ -255,7 +253,6 @@ class ChineseMixedEnglishAndShiftCapitalsTest {
         whenever(service.recentClipboardItemsState).thenReturn(recentClipboard)
         whenever(service.keyboardViewModel).thenReturn(keyboardViewModel)
         whenever(service.predictionManager).thenReturn(predictionManager)
-        whenever(service.japaneseInputController).thenReturn(japaneseInputController)
         whenever(service.candidateTransform).thenReturn(candidateTransform)
         whenever(service.textCommit).thenReturn(textCommit)
         whenever(service.keyboardCallbacks).thenReturn(null)
@@ -275,12 +272,6 @@ class ChineseMixedEnglishAndShiftCapitalsTest {
         whenever(textCommit.isFullWidthPunctuation()).thenReturn(true)
         whenever(keyboardViewModel.keyboardState).thenReturn(keyboardStateFlow)
         whenever(predictionManager.lastCommittedText).thenReturn("")
-        runBlocking {
-            whenever(japaneseInputController.commit(any())).thenReturn(false)
-            whenever(japaneseInputController.handleKey(any(), any())).thenReturn(false)
-            whenever(japaneseInputController.deleteKana()).thenReturn(false)
-        }
-        whenever(japaneseInputController.normalizePreedit(any(), any())).thenAnswer { it.getArgument<String>(1) }
         whenever(candidateTransform.transformFor(any())).thenReturn(null)
         whenever(candidateTransform.transform(any(), any(), any(), any(), any())).thenReturn(null)
 
@@ -296,7 +287,6 @@ class ChineseMixedEnglishAndShiftCapitalsTest {
             "recentClipboardItemsState" to recentClipboard,
             "predictionManager" to predictionManager,
             // deepSeekCoordinator retired in AI-1
-            "japaneseInputController" to japaneseInputController,
             "candidateTransform" to candidateTransform,
             "textCommit" to textCommit,
         ).forEach { (name, value) ->
@@ -391,8 +381,6 @@ class ChineseMixedEnglishAndShiftCapitalsTest {
     @Test
     fun `schema capital helpers cover 26-key double pinyin while excluding T9 and 14-key`() {
         assertTrue(isDoublePinyin26CapitalSchema("double_pinyin_flypy"))
-        assertTrue(isDoublePinyin26CapitalSchema(DoublePinyinScheme.ZIRANMA_ID))
-        assertTrue(isDoublePinyin26CapitalSchema(DoublePinyinScheme.MICROSOFT_ID))
         assertTrue(isRimeIceCapitalSchema("double_pinyin_flypy"))
         assertTrue(typesEnglishCapitals("double_pinyin_flypy"))
         assertTrue(screenDigitKeepsCapitals("double_pinyin_flypy", "N"))

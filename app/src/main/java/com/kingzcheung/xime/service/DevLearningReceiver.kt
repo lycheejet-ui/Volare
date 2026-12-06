@@ -180,52 +180,7 @@ class DevLearningReceiver : BroadcastReceiver() {
                 com.kingzcheung.xime.settings.SpellingPatches.apply(app)
                 "perf_sync: done"
             }
-            "cell_state" -> {
-                val state = com.kingzcheung.xime.settings.CellDictionaryManager.store(app).read()
-                report("selected=${state.selected.sorted().joinToString(",")} applied=${state.applied.sorted().joinToString(",")} " +
-                    "english=${state.selectedEnglish} applied_english=${state.appliedEnglish} " +
-                    "installed=${state.installed.joinToString(",") { "${it.id}:${it.count}" }} " +
-                    "applying=$cellApplying last=${cellLast.replace(' ', '_')}")
-            }
-            "cell_set" -> {
-                if (cellApplying) { report("busy: still applying"); return }
-                val ids = intent.getStringExtra("ids").orEmpty().split(",").filter { it.isNotBlank() }.toSet()
-                val english = intent.getBooleanExtra("english", false)
-                cellApplying = true
-                cellLast = "running"
-                // Not in background(): applying deploys and takes the engine itself, for minutes.
-                thread(name = "dev-cell-set") {
-                    cellLast = runCatching {
-                        kotlinx.coroutines.runBlocking {
-                            val manager = com.kingzcheung.xime.settings.CellDictionaryManager
-                            val store = manager.store(app)
-                            val installed = store.read().installed.map { it.id }.toSet()
-                            ids.filter { it !in installed }.forEach { id ->
-                                val offer = com.kingzcheung.xime.settings.CellDictionaryCatalog.offers.firstOrNull { it.id == id }
-                                    ?: error("not installed and not in the catalog: $id")
-                                store.install(manager.download(offer), offer)
-                            }
-                            val state = store.read()
-                            state.installed.forEach { store.select(it.id, it.id in ids) }
-                            store.selectEnglish(english)
-                            com.kingzcheung.xime.rime.RimeConfigHelper.applyCellDictionaries(app)
-                            val after = store.read()
-                            check(after.applied == ids && after.appliedEnglish == english) { "applied ${after.applied}" }
-                            "ok words=${after.installed.filter { it.id in ids }.sumOf { it.count }}"
-                        }
-                    }.getOrElse { "failed: ${it.message}" }
-                    Log.i(TAG, "cell_set: $cellLast")
-                    cellApplying = false
-                }
-                report("cell_set: started")
-            }
-            "cell_remove" -> {
-                if (cellApplying) { report("busy: still applying"); return }
-                val store = com.kingzcheung.xime.settings.CellDictionaryManager.store(app)
-                val ids = intent.getStringExtra("ids").orEmpty().split(",").filter { it.isNotBlank() }
-                report("cell_remove: " + ids.joinToString(" ") { id -> "$id=" + runCatching { store.remove(id); "removed" }
-                    .getOrElse { "kept(${it.message})" }.replace(' ', '_') })
-            }
+            "cell_state", "cell_set", "cell_remove" -> report("disabled: cell dictionaries removed in Volare 3.0")
             "enter_info" -> report(EnterProbe.describe(EnterProbe.service?.get()?.currentInputEditorInfo))
             "enter_probe" -> {
                 val pending = goAsync()

@@ -55,7 +55,7 @@ object DictionaryExport {
         var skipped = 0
         for (entry in words) {
             if (entry.code.isBlank()) {
-                val letters = CellDictionaryEnglish.letters(entry.word)
+                val letters = englishLetters(entry.word)
                 if (keepsEnglish(format) && english.matches(entry.word) && letters.length >= 2) englishWords += entry.word
                 else skipped++
                 continue
@@ -72,7 +72,7 @@ object DictionaryExport {
             skipped += rows.size - MAX_JSON_WORDS
             rows = rows.take(MAX_JSON_WORDS)
         }
-        val englishLines = englishWords.joinToString("") { "$it\t${CellDictionaryEnglish.letters(it)}\t1\n" }
+        val englishLines = englishWords.joinToString("") { "$it\t${englishLetters(it)}\t1\n" }
         val bytes = when (format) {
             Format.CYIME -> json(name, rows).toByteArray(Charsets.UTF_8)
             Format.TEXT -> (lines(rows, "\n") { (w, p, c) -> "$w\t${p.joinToString(" ")}\t$c" } + englishLines)
@@ -141,7 +141,7 @@ object DictionaryExport {
             if (line.isBlank() || line.startsWith("#")) continue
             val cols = line.split('\t')
             if (cols.size < 3) continue
-            val commits = DictContributionRules.commitsOf(cols[2]) ?: continue
+            val commits = cols[2].split(' ').firstOrNull { it.startsWith("c=") }?.removePrefix("c=")?.toIntOrNull() ?: continue
             if (commits <= 0 || cols[1].isEmpty()) continue
             counts.merge(cols[1] to cols[0].trim().replace(Regex(" +"), " "), commits, Int::plus)
         }
@@ -162,4 +162,7 @@ object DictionaryExport {
         }
         return out
     }
+
+    private fun englishLetters(text: String): String =
+        text.lowercase(java.util.Locale.ROOT).filter { it in 'a'..'z' || it in '0'..'9' }
 }

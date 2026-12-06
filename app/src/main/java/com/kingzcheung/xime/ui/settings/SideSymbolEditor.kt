@@ -61,7 +61,6 @@ import com.kingzcheung.xime.ui.keyboard.QwertyBottomRowWeights
 import com.kingzcheung.xime.ui.keyboard.SideSymbolTarget
 import com.kingzcheung.xime.ui.keyboard.numberPadRows
 import com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences
-import com.kingzcheung.xime.ui.keyboard.strokeMainLabels
 import com.kingzcheung.xime.ui.keyboard.symbolGridGeometry
 
 internal fun sideSymbolPageTargets(target: SideSymbolTarget): List<SideSymbolTarget> = listOf(target)
@@ -269,7 +268,7 @@ private fun SlotRail(count: Int, canGrow: Boolean, fillWhenFew: Boolean, modifie
 @Composable
 private fun NineGridSketch(target: SideSymbolTarget, count: Int, canGrow: Boolean, cell: @Composable (Int, Modifier) -> Unit) {
     val stroke = target == SideSymbolTarget.STROKE
-    val mainRows = if (stroke) strokeMainLabels().chunked(3)
+    val mainRows = if (stroke) listOf(listOf("一", "丨", "丿"), listOf("丶", "乛", "*"), listOf("，", "。", "？"))
         else listOf(listOf("分词", "ABC", "DEF"), listOf("GHI", "JKL", "MNO"), listOf("PQRS", "TUV", "WXYZ"))
     Row(Modifier.fillMaxWidth().height(SketchRow * 4).testTag("side-symbol-sketch:${target.key}")) {
         Column(Modifier.weight(NineGridFrame.SIDE).fillMaxHeight()) {

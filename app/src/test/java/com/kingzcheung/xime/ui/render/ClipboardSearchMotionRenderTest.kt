@@ -76,9 +76,9 @@ class ClipboardSearchMotionRenderTest {
     private val frames = listOf(0L, 48L, 96L, 144L, 192L, 260L)
 
     @Composable
-    private fun Board(modifier: Modifier) = ClipboardBoardView(items, emptyList(), false, false, setOf("text:1"), false, null,
-        onBack = {}, onQuickSend = {}, onSelectText = {}, onSelectImage = {}, onSplit = { _, _ -> }, onAddQuick = {},
-        onPinsChange = {}, onRemove = {}, onPhotoAccess = {}, onPick = {}, onSystemPaste = {}, onShare = { _, _ -> },
+    private fun Board(modifier: Modifier) = ClipboardBoardView(items, setOf("text:1"),
+        onBack = {}, onQuickSend = {}, onSelectText = {}, onSplit = { _, _ -> }, onAddQuick = {},
+        onPinsChange = {}, onRemove = {},
         onPullRemote = null, searchQuery = null, searchChip = false, modifier = modifier)
 
     @Composable

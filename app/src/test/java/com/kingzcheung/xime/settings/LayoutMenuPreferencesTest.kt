@@ -26,8 +26,8 @@ class LayoutMenuPreferencesTest {
         assertEquals(listOf(InputLayout.T9, InputLayout.QWERTY), visible(layouts))
         LayoutMenuPreferences.reorder(ctx, zh, listOf(InputLayout.QWERTY.id, InputLayout.T9.id))
         LayoutMenuPreferences.setVisible(ctx, zh, layouts, InputLayout.STROKE.id, true)
-        assertEquals(listOf(InputLayout.STROKE, InputLayout.QWERTY, InputLayout.T9, InputLayout.MERGED14),
-            visible(layouts + InputLayout.MERGED14))
+        assertEquals(listOf(InputLayout.STROKE, InputLayout.QWERTY, InputLayout.T9),
+            visible(layouts))
         assertEquals(layouts, visible(layouts, InputLanguage.ENGLISH))
         LayoutMenuPreferences.setVisible(ctx, zh, layouts, InputLayout.QWERTY.id, false)
         val english = listOf(InputLayout.QWERTY, InputLayout("pinyin_colemak", "Colemak", LayoutKind.ALPHABETIC))

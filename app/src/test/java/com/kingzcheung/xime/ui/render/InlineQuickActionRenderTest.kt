@@ -22,7 +22,6 @@ import com.kingzcheung.xime.ui.keyboard.KeyboardCallbacks
 import com.kingzcheung.xime.ui.keyboard.KeyboardView
 import com.kingzcheung.xime.viewmodel.KeyboardUiState
 import com.kingzcheung.xime.viewmodel.KeyboardViewModel
-import com.kingzcheung.xime.rime.T9InputController
 import com.kingzcheung.xime.settings.KeysConfigHelper
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.ui.keyboard.AppFonts
@@ -61,7 +60,6 @@ class InlineQuickActionRenderTest {
         val vm = spy(KeyboardViewModel(app))
         vm.showOverlay(OverlayRoute.Menu)
         val callbacks = KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {}, onUpdateQuickActions = {})
-        doReturn(mock<T9InputController>()).whenever(vm).bindT9Controller(callbacks)
         rule.setContent {
             MaterialTheme {
                 KeyboardView(vm, KeyboardUiState(toolbarButtons = listOf("emoji"), menuButtons = emptyList()), callbacks,
@@ -83,7 +81,6 @@ class InlineQuickActionRenderTest {
         val state = KeyboardUiState(toolbarButtons = listOf("emoji", "clipboard"), menuButtons = listOf("settings", "sound"))
         var saved: QuickActionLayout? = null
         val callbacks = KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {}, onUpdateQuickActions = { saved = it })
-        doReturn(mock<T9InputController>()).whenever(vm).bindT9Controller(callbacks)
         rule.setContent {
             MaterialTheme {
                 KeyboardView(vm, state, callbacks, Modifier.width(360.dp).height(300.dp), inputSessionManagedByHost = true)
@@ -110,7 +107,6 @@ class InlineQuickActionRenderTest {
         AppFonts.initialize(app)
         val vm = spy(KeyboardViewModel(app))
         val callbacks = KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {}, onUpdateQuickActions = {})
-        doReturn(mock<T9InputController>()).whenever(vm).bindT9Controller(callbacks)
         rule.setContent {
             MaterialTheme {
                 KeyboardView(vm, KeyboardUiState(), callbacks, Modifier.width(360.dp).height(300.dp), inputSessionManagedByHost = true)
@@ -151,7 +147,6 @@ class InlineQuickActionRenderTest {
         var saved: QuickActionLayout? = null
         val callbacks = KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {},
             onUpdateQuickActions = { saved = it; state = state.copy(toolbarButtons = it.toolbar, menuButtons = it.menu) })
-        doReturn(mock<T9InputController>()).whenever(vm).bindT9Controller(callbacks)
         rule.setContent {
             MaterialTheme {
                 KeyboardView(vm, state, callbacks, Modifier.width(360.dp).height(300.dp), inputSessionManagedByHost = true)
@@ -206,7 +201,6 @@ class InlineQuickActionRenderTest {
         vm.showOverlay(OverlayRoute.Menu)
         val state = KeyboardUiState(toolbarButtons = listOf("emoji", "clipboard"), menuButtons = listOf("settings", "sound"))
         val callbacks = KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {}, onUpdateQuickActions = {})
-        doReturn(mock<T9InputController>()).whenever(vm).bindT9Controller(callbacks)
         rule.setContent {
             MaterialTheme {
                 KeyboardView(vm, state, callbacks, Modifier.width(360.dp).height(300.dp), inputSessionManagedByHost = true)
@@ -259,7 +253,6 @@ class InlineQuickActionRenderTest {
         var saved: QuickActionLayout? = null
         val callbacks = KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {},
             onUpdateQuickActions = { saved = it; state = state.copy(toolbarButtons = it.toolbar, menuButtons = it.menu) })
-        doReturn(mock<T9InputController>()).whenever(vm).bindT9Controller(callbacks)
         rule.setContent {
             MaterialTheme {
                 KeyboardView(vm, state, callbacks, Modifier.width(360.dp).height(300.dp), inputSessionManagedByHost = true)

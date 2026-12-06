@@ -52,8 +52,6 @@ enum class ToolbarButton(
     // 切换当前方案的输出字形；注音使用独立的简体设置。
     // 键盘上按当前状态显示“繁体”或“简体”（见 [stateLabel]）；图标随状态换「简」或「繁」（TraditionalGlyphIcons.kt、ToolbarButtonIcon）。
     TRADITIONAL("traditional", "简繁", SimplifiedGlyphIcon),
-    T9_FLICK("t9_flick", "九键拂动", Icons.TwoTone.SwipeRight),
-    FOURTEEN_SWIPE("fourteen_swipe", "14键滑选", Icons.TwoTone.SwipeRight),
     KANA_HINTS("kana_hints", "假名提示", Icons.TwoTone.Translate),
     FLICK_DISC("flick_disc", "拂动圆盘", Icons.TwoTone.Explore),
     AI_ASSISTANT("ai_assistant", "AI 助手", Icons.TwoTone.AutoAwesome),
@@ -64,14 +62,15 @@ enum class ToolbarButton(
         val DEFAULT_VISIBLE = linkedSetOf(EMOJI, CLIPBOARD)
 
         /** 菜单默认精简入口：屏蔽已裁剪特性与多余视觉开关，保留高价值输入/交互项。 */
-        val DEFAULT_MENU = listOf(SCHEMA, FLOAT, SOUND, INCOGNITO, FULL_SHAPE, ARRANGE)
-        /** 布局手势开关：默认排在菜单的“排列”之前（见 QuickActionLayout.defaultMenu），每个布局只显示适用的一两个。 */
-        val LAYOUT_GESTURES = listOf(T9_FLICK, FOURTEEN_SWIPE, KANA_HINTS, FLICK_DISC)
+        val DEFAULT_MENU = listOf(SCHEMA, SOUND, INCOGNITO, FULL_SHAPE, ARRANGE)
+        /** 布局手势开关：Volare 3.0 仅保留 26 键，清空多布局手势开关。 */
+        val LAYOUT_GESTURES = emptyList<ToolbarButton>()
         /** 开关类入口：菜单中显示开/关状态，工具栏中开启时高亮。 */
-        val TOGGLES = setOf(SOUND, FLOATING, GLASS, INCOGNITO, FULL_SHAPE) + LAYOUT_GESTURES
+        val TOGGLES = setOf(SOUND, INCOGNITO, FULL_SHAPE)
 
         private val VOLARE_EXCLUDED = setOf(
-            T9_FLICK, FOURTEEN_SWIPE, KANA_HINTS, FLICK_DISC, AI_ASSISTANT, TRADITIONAL
+            KANA_HINTS, FLICK_DISC, AI_ASSISTANT, TRADITIONAL,
+            FLOAT, FLOATING, GLASS
         )
         val CUSTOMIZABLE = entries.filterNot { it in VOLARE_EXCLUDED }
 

@@ -7,7 +7,6 @@ import com.kingzcheung.xime.BuildConfig
 import com.kingzcheung.xime.settings.PersonalDictManager
 import com.kingzcheung.xime.settings.SchemaConfigHelper
 import com.kingzcheung.xime.settings.SchemaManifestManager
-import com.kingzcheung.xime.settings.MarketVersionStore
 import com.kingzcheung.xime.settings.SchemaManager
 import com.kingzcheung.xime.settings.SettingsPreferences
 import kotlinx.coroutines.TimeoutCancellationException
@@ -89,7 +88,7 @@ object RimeConfigHelper {
         RimeEngine.getInstance().initialize(user, shared)
         val t2 = android.os.SystemClock.elapsedRealtime()
         PreparationProgress.enter(PreparationProgress.Step.COMPILE, "正在检查哪些词库要重新编译")
-        val usable = ensureDeployment(context) || (retryWithoutCellEnglish(context) && ensureDeployment(context)) ||
+        val usable = ensureDeployment(context) ||
             (addBuiltinWhenNothingCompiles(context) && ensureDeployment(context))
         FileLogger.w(TAG, "prepareEngine: data=${t1 - t0}ms init=${t2 - t1}ms deploy=${android.os.SystemClock.elapsedRealtime() - t2}ms usable=$usable")
         if (usable) PreparationProgress.enter(PreparationProgress.Step.DONE)
@@ -113,7 +112,7 @@ object RimeConfigHelper {
             PreparationProgress.enter(PreparationProgress.Step.ENGINE)
             RimeEngine.getInstance().initialize(user, shared)
             PreparationProgress.enter(PreparationProgress.Step.COMPILE, "正在检查哪些词库要重新编译")
-            val usable = ensureDeployment(context) || (retryWithoutCellEnglish(context) && ensureDeployment(context)) ||
+            val usable = ensureDeployment(context) ||
             (addBuiltinWhenNothingCompiles(context) && ensureDeployment(context))
             if (usable) PreparationProgress.enter(PreparationProgress.Step.DONE)
             preparedInProcess = usable
@@ -171,21 +170,7 @@ object RimeConfigHelper {
 
     /** Restore Chinese packs without the optional English translator. Keep the user's requested
      * setting pending so the dictionary screen can explicitly retry it after a successful startup. */
-    private fun retryWithoutCellEnglish(context: Context): Boolean {
-        val manager = com.kingzcheung.xime.settings.CellDictionaryManager
-        return try {
-            val store = manager.store(context)
-            val state = store.read()
-            if (!state.appliedEnglish) return false
-            manager.prepare(context, state.applied, english = false)
-            store.markApplied(state.applied, english = false)
-            FileLogger.w(TAG, "Optional English cell candidates disabled for Chinese startup")
-            true
-        } catch (e: Exception) {
-            FileLogger.w(TAG, "Could not restore Chinese cell packs: ${e.message}")
-            false
-        }
-    }
+    private fun retryWithoutCellEnglish(context: Context): Boolean = false
 
     /** Explicit repair from settings: initialize first, then validate both files and the live session. */
     suspend fun redeploy(context: Context): Boolean = preparationMutex.withLock {
@@ -269,7 +254,7 @@ object RimeConfigHelper {
             com.kingzcheung.xime.settings.DoublePinyinSchemes.isGenerated(id) ||
             // 双拼停顿纠错索引（cyime_pause_*）等依赖方案也是 CyIME 生成的，不列进「导入方案的语言」。
             com.kingzcheung.xime.settings.CyimeInputDefaults.isDependency(id) ||
-            com.kingzcheung.xime.settings.CustomKeyboardLayouts.isCustom(id) || bundledSchemaIds(context).contains(id)
+            id in com.kingzcheung.xime.settings.BuiltinLetterLayouts.ids || bundledSchemaIds(context).contains(id)
 
     @Volatile private var bundledSchemaIdsCache: Set<String>? = null
     private fun bundledSchemaIds(context: Context): Set<String> = bundledSchemaIdsCache ?: runCatching {
@@ -301,34 +286,20 @@ object RimeConfigHelper {
         recordProblem(context, "部署失败：${error.message ?: error.javaClass.simpleName}" + storageHint(context), usable = false)
     }
 
-    /** Apply the selected supplemental dictionaries through the same serialized deployment path. */
-    suspend fun applyCellDictionaries(context: Context): Boolean = preparationMutex.withLock {
-        val manager = com.kingzcheung.xime.settings.CellDictionaryManager
-        val store = manager.store(context)
-        val selected = store.read()
+    suspend fun applyGooglePinyinUserDict(context: Context): Boolean = preparationMutex.withLock {
         preparedInProcess = false
-        val (user, shared) = initializeRimeDataAsync(context, restoreCellDictionaries = false)
+        val (user, shared) = initializeRimeDataAsync(context)
         val engine = RimeEngine.getInstance()
         engine.initialize(user, shared)
-        synchronized(deploymentLock) {
-            store.activate(selected.selected, selected.selectedEnglish) { ids, english, revision ->
-                val bindings = manager.prepare(context, ids, english, revision)
-                // Recreate the live session, as ordinary incremental maintenance retains loaded tables.
-                // Native compilation still reuses unchanged dictionaries by checksum.
-                val usable = engine.deploy() && deploymentUsable(context) &&
-                    manager.verify(context, bindings)
-                SettingsPreferences.setDeploymentDone(context, usable)
-                check(usable) { "词库编译失败，已保留待应用选择" }
-                storeDeploymentHash(context)
-                preparedInProcess = true
-            }
-        }
+        val usable = ensureDeployment(context) ||
+            (addBuiltinWhenNothingCompiles(context) && ensureDeployment(context))
+        preparedInProcess = usable
         val prefs = SettingsPreferences.getPrefsPublic(context)
         prefs.edit().putLong(DEPLOYMENT_REVISION, prefs.getLong(DEPLOYMENT_REVISION, 0L) + 1L).apply()
-        true
+        usable
     }
 
-    suspend fun initializeRimeDataAsync(context: Context, restoreCellDictionaries: Boolean = true): Pair<String, String> = assetInitializationMutex.withLock {
+    suspend fun initializeRimeDataAsync(context: Context): Pair<String, String> = assetInitializationMutex.withLock {
         val rimeDir = File(context.filesDir, "rime")
         
         // 迁移旧目录结构 (rime/shared/ + rime/user/) → 单一 rime/ 目录
@@ -351,31 +322,13 @@ object RimeConfigHelper {
         val bundledStartedAt = android.os.SystemClock.elapsedRealtime()
         val bundledChanged = com.kingzcheung.xime.settings.BundledRimeSync.install(
             rimeDir, File(context.filesDir, "rime-upgrade-backups"),
-            com.kingzcheung.xime.model.CandidateModelAssets.filterBundledManifest(context,
-                context.assets.open("rime-bundled-manifest.tsv").bufferedReader().use { it.readText() }),
+            context.assets.open("rime-bundled-manifest.tsv").bufferedReader().use { it.readText() },
         ) { context.assets.open(it) }
         // 进共享日志：升级后第一次弹键盘慢时，看内置资源核对、替换用了多久。
         if (bundledChanged) FileLogger.w(TAG, "Bundled assets updated in ${android.os.SystemClock.elapsedRealtime() - bundledStartedAt}ms")
-        // 日语词典装不上只影响日语转换，不能连累其它输入方案启动。
-        // 词典和引擎在安装包里或是「日语」插件下载的（JapanesePack）；告诉日语翻译器下载的引擎在哪。
-        PreparationProgress.touch("安装日语词典")
-        try {
-            com.kingzcheung.xime.settings.JapanesePack.exportLibraryPath(context)
-            com.kingzcheung.xime.settings.JapanesePack.installDictionary(context)
-        } catch (e: Exception) {
-            FileLogger.e(TAG, "Failed to install the Japanese dictionary", e)
-        }
-        // Optional downloads become available at the normal engine initialization boundary.
-        // Never restart or replay an active editor merely because a model download finished.
-        PreparationProgress.touch("安装候选模型")
-        com.kingzcheung.xime.model.CandidateModelAssets.installAvailable(context)
-        com.kingzcheung.xime.model.CandidateModelAssets.dropSupersededDownloads(context)
         com.kingzcheung.xime.settings.ChineseSchemas.installOptionalLayoutSchemas(context, rimeDir)
         com.kingzcheung.xime.settings.DoublePinyinSchemes.install(context, rimeDir)
         check(installing.delete()) { "Cannot finish bundled asset installation" }
-        // 内置排列和自建布局是中文26键方案的副本：26 键方案随版本更新后，按当前方案重新生成，不停在旧快照。
-        com.kingzcheung.xime.settings.CustomKeyboardLayouts.followBaseSchema(context)
-        com.kingzcheung.xime.settings.CustomKeyboardLayouts.enableMeasuredCorrection(context)
         // F1: assets 会用内置 default.yaml 覆盖，这里把启用方案重新写回 schema_list
         SchemaManager.applyEnabledSchemasToDefaultYaml(context)
         // 为所有启用方案打个人词库补丁
@@ -387,20 +340,11 @@ object RimeConfigHelper {
         } catch (e: Exception) {
             FileLogger.e(TAG, "Failed to sync spelling patches", e)
         }
-        // 内置分类词库（如明日方舟）随 APK 更新，新装默认都关着；失败不影响输入法启动。
-        try {
-            com.kingzcheung.xime.settings.CellDictionaryManager.syncBuiltins(context)
-        } catch (e: Exception) {
-            FileLogger.e(TAG, "Failed to sync built-in cell dictionaries", e)
-        }
-        // 分类词库合不进某个方案（比如方案自定义文件写法不支持）时，prepare 一个文件都不写、原样保留上次的配置；
-        // 这是配置问题，重试也不会好，不能因此卡住整个键盘。「导入的词库」页点「应用更改」时仍会显示原因。
-        PreparationProgress.touch("合并分类词库")
-        if (restoreCellDictionaries) try {
-            com.kingzcheung.xime.settings.CellDictionaryManager.prepare(context)
-        } catch (e: Exception) {
-            FileLogger.w(TAG, "Cell dictionaries not merged, previous config kept: ${e.message}")
-            retryWithoutCellEnglish(context)
+        PreparationProgress.touch("同步个人用户词库")
+        runCatching {
+            com.kingzcheung.xime.settings.GooglePinyinUserDictStore.syncRimeDictFile(context, File(rimeDir, "cyime_cells"))
+        }.onFailure { e ->
+            FileLogger.w(TAG, "Google Pinyin user dict sync skipped: ${e.message}")
         }
         // 内置资源替换后部署哈希变了，由 ensureDeployment 增量维护：librime 按源文件校验和只重编变了的词库。
 
@@ -1029,11 +973,7 @@ object RimeConfigHelper {
      * （installedVersion != currentVersion）成立，从而向用户提示「更新」，把默认方案
      * 从市场更新到带真实版本号的版本。仅当该条目尚无版本记录时写入。
      */
-    private fun seedBuiltinPackageVersion(context: Context) {
-        if (MarketVersionStore.getSchemeVersion(context, BUILTIN_MARKET_ID) == null) {
-            MarketVersionStore.setSchemeVersion(context, BUILTIN_MARKET_ID, BUILTIN_PLACEHOLDER_VERSION)
-        }
-    }
+    private fun seedBuiltinPackageVersion(context: Context) = Unit
 
     /** 兜底确保 default.yaml 存在（首次复制失败/旧结构迁移时可能缺失），缺失才补且不覆盖已有内容。 */
     private fun ensureDefaultYaml(context: Context, targetDir: File) {

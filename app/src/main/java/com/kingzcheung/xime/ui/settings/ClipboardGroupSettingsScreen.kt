@@ -260,7 +260,6 @@ private fun ClipboardFilter.icon(): ImageVector = when (this) {
     ClipboardFilter.ADDRESS -> Icons.TwoTone.Place
     ClipboardFilter.PHONE -> Icons.TwoTone.Phone
     ClipboardFilter.EMAIL -> Icons.TwoTone.Email
-    ClipboardFilter.IMAGE -> Icons.TwoTone.Image
     else -> Icons.TwoTone.TextFields
 }
 
@@ -270,6 +269,5 @@ private fun ClipboardFilter.description(): String = when (this) {
     ClipboardFilter.ADDRESS -> "含地址的记录"
     ClipboardFilter.PHONE -> "含电话号码的记录"
     ClipboardFilter.EMAIL -> "含邮箱的记录"
-    ClipboardFilter.IMAGE -> "复制的图片和最近截图"
     else -> ""
 }

@@ -315,7 +315,6 @@ class SyllableSingleCharFallbackAndScenarioJvmTest {
     private lateinit var router: ImeKeyRouter
     private lateinit var sessionController: ImeSessionController
     private lateinit var predictionManager: PredictionManager
-    private lateinit var japaneseInputController: JapaneseInputController
     private lateinit var keyboardViewModel: KeyboardViewModel
     private lateinit var candidateTransform: CandidateTransformCoordinator
     private lateinit var mockService: XimeInputMethodService
@@ -363,7 +362,6 @@ class SyllableSingleCharFallbackAndScenarioJvmTest {
         acceptHostCommit = true
 
         predictionManager = mock()
-        japaneseInputController = mock()
         keyboardViewModel = mock()
         candidateTransform = mock()
         mockService = mock()
@@ -384,7 +382,6 @@ class SyllableSingleCharFallbackAndScenarioJvmTest {
         whenever(mockService.recentClipboardItemsState).thenReturn(recentClipboard)
         whenever(mockService.keyboardViewModel).thenReturn(keyboardViewModel)
         whenever(mockService.predictionManager).thenReturn(predictionManager)
-        whenever(mockService.japaneseInputController).thenReturn(japaneseInputController)
         whenever(mockService.candidateTransform).thenReturn(candidateTransform)
         whenever(mockService.keyboardCallbacks).thenReturn(null)
         whenever(mockService.currentInputConnection).thenReturn(null)
@@ -402,12 +399,6 @@ class SyllableSingleCharFallbackAndScenarioJvmTest {
         whenever(mockService.supportsEnglishCandidateReplace()).thenReturn(false)
         whenever(keyboardViewModel.keyboardState).thenReturn(keyboardStateFlow)
         whenever(predictionManager.lastCommittedText).thenReturn("")
-        runBlocking {
-            whenever(japaneseInputController.commit(any())).thenReturn(false)
-            whenever(japaneseInputController.handleKey(any(), any())).thenReturn(false)
-            whenever(japaneseInputController.deleteKana()).thenReturn(false)
-        }
-        whenever(japaneseInputController.normalizePreedit(any(), any())).thenAnswer { it.getArgument<String>(1) }
         whenever(candidateTransform.transformFor(any())).thenReturn(null)
         whenever(candidateTransform.transform(any(), any(), any(), any(), any())).thenReturn(null)
 
@@ -423,7 +414,6 @@ class SyllableSingleCharFallbackAndScenarioJvmTest {
             "recentClipboardItemsState" to recentClipboard,
             "predictionManager" to predictionManager,
             // deepSeekCoordinator retired in AI-1
-            "japaneseInputController" to japaneseInputController,
             "candidateTransform" to candidateTransform,
         ).forEach { (name, value) ->
             XimeInputMethodService::class.java.getDeclaredField(name).apply {

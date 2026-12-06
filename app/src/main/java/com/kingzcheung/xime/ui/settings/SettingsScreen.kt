@@ -33,8 +33,7 @@ fun SettingsScreen(
     // Shortcuts enter the existing settings graph with Main underneath, so Back
     // works exactly as it does when the page is opened from the settings home.
     LaunchedEffect(initialRoute) {
-        val route = if (initialRoute == "model_management") SettingsRoutes.ModelLocal else initialRoute
-        // 起始页已处理的几个之外，图里有的页面都可直接进（键盘菜单长按跳到对应设置）；不认识的留在首页。
+        val route = initialRoute
         if (route != null && route !in setOf(SettingsRoutes.Main, "manage_dict", SettingsRoutes.Schema)) {
             runCatching { navController.navigate(route) { launchSingleTop = true } }
         }
@@ -44,7 +43,6 @@ fun SettingsScreen(
         val request = navigationRequest ?: return@LaunchedEffect
         val destination = when (request.route) {
             "manage_dict" -> SettingsRoutes.Dictionary
-            "model_management" -> SettingsRoutes.ModelLocal
             else -> request.route
         }
         if (destination == SettingsRoutes.Main) {
@@ -75,9 +73,7 @@ fun SettingsScreen(
     val jump: (SettingsSearchEntry) -> Unit = { target ->
         SettingsSearchFocus.open(target)
         val current = navController.currentBackStackEntry
-        if (target.target == SEARCH_TARGET_CUSTOM_LAYOUT) {
-            context.startActivity(android.content.Intent(context, com.kingzcheung.xime.CustomLayoutActivity::class.java))
-        } else if (!settingsPageMatches(current?.destination?.route, { current?.arguments?.getString(it) }, target.target)) {
+        if (!settingsPageMatches(current?.destination?.route, { current?.arguments?.getString(it) }, target.target)) {
             runCatching { navController.navigate(target.target) }
         }
     }
@@ -98,12 +94,10 @@ fun SettingsScreen(
                 SettingsMainContent(
                     onNavigateToLanguages = { navController.navigate("languages") },
                     onNavigateToSchema = { navController.navigate(SettingsRoutes.Schema) },
-                    onNavigateToMarket = { navController.navigate(SettingsRoutes.Market) },
                     onNavigateToTheme = { navController.navigate(SettingsRoutes.Theme) },
                     onNavigateToKeyEffect = { navController.navigate(SettingsRoutes.KeyEffect) },
                     onNavigateToLayoutDisplay = { navController.navigate(SettingsRoutes.LayoutDisplay) },
                     onNavigateToDictionary = { navController.navigate(SettingsRoutes.Dictionary) },
-                    onNavigateToModelLocal = { navController.navigate(SettingsRoutes.ModelLocal) },
                     onNavigateToSmartPrediction = { navController.navigate(SettingsRoutes.SmartPrediction) },
                     onNavigateToAbout = { navController.navigate(SettingsRoutes.About) },
                     onNavigateToClipboard = { navController.navigate(SettingsRoutes.ClipboardPanel) },
@@ -151,50 +145,6 @@ fun SettingsScreen(
                 startImport = true,
             )
         }
-        composable(
-            "${SettingsRoutes.Market}?tab={tab}",
-            arguments = listOf(navArgument("tab") { type = NavType.IntType; defaultValue = 0 }),
-        ) { entry ->
-            MarketHubContent(
-                initialTab = entry.arguments?.getInt("tab")?.coerceIn(0, 1) ?: 0,
-                onBack = { navController.popBackStack() },
-                onNavigateToDetail = { schemeId ->
-                    navController.navigate("schema_market_detail/$schemeId")
-                },
-                onNavigateToModelDetail = { modelId ->
-                    navController.navigate("model_market_detail/$modelId")
-                },
-                // 方案的已安装管理与「语言与方案 › 已安装的方案」是同一页，不再另开一份本地方案页。
-                onNavigateToLocal = { navController.navigate(SettingsRoutes.Schema) },
-                onNavigateToModelLocal = { navController.navigate(SettingsRoutes.ModelLocal) },
-                onNavigateToLanguages = { navController.navigate("languages") },
-            )
-        }
-        composable(SettingsRoutes.ModelLocal) {
-            ModelLocalContent(
-                onBack = { navController.popBackStack() },
-            )
-        }
-        composable(
-            route = SettingsRoutes.SchemaMarketDetail,
-            arguments = listOf(navArgument("schemeId") { type = NavType.StringType }),
-        ) { backStackEntry ->
-            val schemeId = backStackEntry.arguments?.getString("schemeId") ?: return@composable
-            MarketSchemeDetailContent(
-                schemeId = schemeId,
-                onBack = { navController.popBackStack() },
-            )
-        }
-        composable(
-            route = SettingsRoutes.ModelMarketDetail,
-            arguments = listOf(navArgument("modelId") { type = NavType.StringType }),
-        ) { backStackEntry ->
-            val modelId = backStackEntry.arguments?.getString("modelId") ?: return@composable
-            MarketModelDetailContent(
-                modelId = modelId,
-                onBack = { navController.popBackStack() },
-            )
-        }
         composable(SettingsRoutes.Theme) {
             ThemeSettingsContent(
                 onBack = { navController.popBackStack() },
@@ -235,15 +185,7 @@ fun SettingsScreen(
         composable(SettingsRoutes.Dictionary) {
             DictionarySettingsContent(
                 onBack = { navController.popBackStack() },
-                onCellDictionaries = { navController.navigate(SettingsRoutes.CellDictionaries) },
-                onContribute = { navController.navigate(SettingsRoutes.DictContribute) }
             )
-        }
-        composable(SettingsRoutes.DictContribute) {
-            DictContributeScreen(onBack = { navController.popBackStack() })
-        }
-        composable(SettingsRoutes.CellDictionaries) {
-            CellDictionarySettingsContent(onBack = { navController.popBackStack() })
         }
         composable(SettingsRoutes.RimeFileBrowser) {
             RimeFileBrowserContent(
@@ -284,7 +226,6 @@ fun SettingsScreen(
         composable(SettingsRoutes.StorageSpace) {
             StorageSpaceScreen(
                 onBack = { navController.popBackStack() },
-                onNavigateToModels = { navController.navigate(SettingsRoutes.ModelLocal) },
                 onNavigateToPerformance = { navController.navigate(SettingsRoutes.Performance) }
             )
         }

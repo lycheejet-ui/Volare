@@ -163,7 +163,7 @@ class RealEditorFieldInputTest {
                 assertText("a!")
                 rule.runOnUiThread {
                     val event = KeyEvent(1L, 1L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_TAB, 0, KeyEvent.META_SHIFT_ON)
-                    actual.keyRouter.handleKeyPress("\t", true, hardwareEvent = event)
+                    actual.keyRouter.handleKeyPress("\t", true)
                 }
                 rule.waitUntil(10_000) { editor.tabDowns == 1 && editor.tabUps == 1 }
                 assertTrue("Tab retains Shift for backwards form navigation", editor.tabShifted)

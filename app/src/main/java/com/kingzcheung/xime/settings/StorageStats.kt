@@ -2,8 +2,6 @@ package com.kingzcheung.xime.settings
 
 import android.content.Context
 import com.kingzcheung.xime.clipboard.ClipboardManager
-import com.kingzcheung.xime.model.ModelManager
-import com.kingzcheung.xime.settings.SchemaManifestManager.BUILTIN_PACKAGE_ID
 import com.kingzcheung.xime.util.FileLogger
 import java.io.File
 import java.nio.file.Files
@@ -41,7 +39,6 @@ object StorageStats {
     const val ID_MODELS = "models"
     const val ID_PLUGINS = "plugins"
     const val ID_SCHEMAS = "schemas"
-    const val ID_MARKET_PACKAGES = "market_packages"
     const val ID_OCR_MODELS = "ocr_models"
     const val ID_SPEAKER = "speaker"
     const val ID_EXTERNAL = "external"
@@ -113,7 +110,6 @@ object StorageStats {
         val buildSize = counter.count(rimeBuildDir(context)) + counter.count(rimeLogsDir(context))
         val schemasSize = counter.count(rimeDir(context))
         val pluginsSize = counter.count(pluginsDir(context)) + counter.count(pluginIconsDir(context))
-        val marketSize = counter.count(marketDir(context))
         val clipboardSize = clipboardDbFiles(context).sumOf { counter.count(it) }
         val logsSize = counter.count(logsDir(context))
         val cacheSize = counter.count(context.cacheDir) + counter.count(context.externalCacheDir)
@@ -121,15 +117,6 @@ object StorageStats {
         val otherSize = counter.count(context.dataDir)
 
         return listOf(
-            Category(
-                id = ID_MODELS,
-                title = "离线模型",
-                description = "联想、手写和语音模型，清除后要重新下载",
-                sizeBytes = modelsSize,
-                clearable = true,
-                // 点进模型管理逐个删（11-04「更多对内存的控制」）；「清理」仍是一次全删。
-                navigable = true,
-            ),
             Category(
                 id = ID_SCHEMA_CACHE,
                 title = "方案编译缓存",
@@ -151,13 +138,6 @@ object StorageStats {
                 sizeBytes = pluginsSize,
                 clearable = false,
                 navigable = true,
-            ),
-            Category(
-                id = ID_MARKET_PACKAGES,
-                title = "已下载方案包",
-                description = "方案市场的安装包，不影响已安装的方案",
-                sizeBytes = marketSize,
-                clearable = true,
             ),
             Category(
                 id = ID_CLIPBOARD,
@@ -221,7 +201,6 @@ object StorageStats {
      */
     fun clearCategory(context: Context, id: String): Boolean {
         return when (id) {
-            ID_MODELS -> clearModels(context)
             ID_SCHEMA_CACHE -> clearSchemaCache(context)
             ID_CLIPBOARD -> {
                 // 走引擎清空：保留固定内容，回调通知各处刷新
@@ -230,36 +209,8 @@ object StorageStats {
             }
             ID_LOGS -> clearLogs(context)
             ID_CACHE -> deleteContents(context.cacheDir)
-            ID_MARKET_PACKAGES -> clearMarketPackages(context)
             else -> false
         }
-    }
-
-    /**
-     * 清除非内置的已下载方案包（与方案管理页"删除已下载"同语义）：
-     * 已安装方案不受影响；builtin 目录是内置方案包（系统依赖），必须保留。
-     * 逐个走 deleteSchemeArchive 以同步清理本地版本记录。
-     */
-    private fun clearMarketPackages(context: Context): Boolean {
-        var ok = true
-        marketDir(context).listFiles()?.forEach { pkg ->
-            if (pkg.name == BUILTIN_PACKAGE_ID) return@forEach
-            if (!SchemaManager.deleteSchemeArchive(context, pkg.name)) ok = false
-        }
-        return ok
-    }
-
-    private fun clearModels(context: Context): Boolean {
-        var ok = true
-        for (model in ModelManager.getAllModels()) {
-            if (!ModelManager.deleteModel(context, model)) ok = false
-        }
-        // 未知来源的残余模型目录（如旧版本残留）一并移除
-        modelsDir(context).listFiles()?.forEach { dir ->
-            if (!dir.deleteRecursively()) ok = false
-        }
-        if (!legacyAsrModelsDir(context).deleteRecursively()) ok = false
-        return ok
     }
 
     /**

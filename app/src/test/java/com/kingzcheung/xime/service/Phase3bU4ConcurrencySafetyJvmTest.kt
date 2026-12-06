@@ -240,7 +240,6 @@ class Phase3bU4ConcurrencySafetyJvmTest {
     private lateinit var candidateState: androidx.compose.runtime.MutableState<CandidateState>
     private lateinit var fakeGateway: FakeStaleRouterGateway
     private lateinit var predictionManager: PredictionManager
-    private lateinit var japaneseInputController: JapaneseInputController
     private lateinit var keyboardViewModel: KeyboardViewModel
     private lateinit var candidateTransform: CandidateTransformCoordinator
     private lateinit var sessionController: ImeSessionController
@@ -264,7 +263,6 @@ class Phase3bU4ConcurrencySafetyJvmTest {
         fakeGateway = FakeStaleRouterGateway()
 
         predictionManager = mock()
-        japaneseInputController = mock()
         keyboardViewModel = mock()
         candidateTransform = mock()
         service = mock()
@@ -286,7 +284,6 @@ class Phase3bU4ConcurrencySafetyJvmTest {
         whenever(service.recentClipboardItemsState).thenReturn(recentClipboard)
         whenever(service.keyboardViewModel).thenReturn(keyboardViewModel)
         whenever(service.predictionManager).thenReturn(predictionManager)
-        whenever(service.japaneseInputController).thenReturn(japaneseInputController)
         whenever(service.candidateTransform).thenReturn(candidateTransform)
         whenever(service.keyboardCallbacks).thenReturn(null)
         whenever(service.currentInputConnection).thenReturn(null)
@@ -304,12 +301,6 @@ class Phase3bU4ConcurrencySafetyJvmTest {
         whenever(service.supportsEnglishCandidateReplace()).thenReturn(false)
         whenever(keyboardViewModel.keyboardState).thenReturn(keyboardStateFlow)
         whenever(predictionManager.lastCommittedText).thenReturn("")
-        runBlocking {
-            whenever(japaneseInputController.commit(any())).thenReturn(false)
-            whenever(japaneseInputController.handleKey(any(), any())).thenReturn(false)
-            whenever(japaneseInputController.deleteKana()).thenReturn(false)
-        }
-        whenever(japaneseInputController.normalizePreedit(any(), any())).thenAnswer { it.getArgument<String>(1) }
         whenever(candidateTransform.transformFor(any())).thenReturn(null)
         whenever(candidateTransform.transform(any(), any(), any(), any(), any())).thenReturn(null)
 
@@ -325,7 +316,6 @@ class Phase3bU4ConcurrencySafetyJvmTest {
             "recentClipboardItemsState" to recentClipboard,
             "predictionManager" to predictionManager,
             // deepSeekCoordinator retired in AI-1
-            "japaneseInputController" to japaneseInputController,
             "candidateTransform" to candidateTransform,
         ).forEach { (name, value) ->
             XimeInputMethodService::class.java.getDeclaredField(name).apply {
@@ -876,19 +866,11 @@ class Phase3bU4ConcurrencySafetyJvmTest {
                 onReordered = { reorderedCalls.incrementAndGet() },
             )
 
-            assertTrue(requestStarted.await(3, TimeUnit.SECONDS))
-            // Composition advances while HTTP call is in flight
-            liveRev.set(11L)
-            liveInput.set("nihkm")
-            allowResponse.countDown()
-
-            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
-            while (coordinator.staleDroppedCount() == 0L && System.nanoTime() < deadline) {
-                Thread.sleep(5)
-            }
-
+            org.mockito.kotlin.verify(mockClient).cancelAllInFlight()
+            org.mockito.kotlin.verify(mockClient, org.mockito.kotlin.never())
+                .requestAutoCorrection(org.mockito.kotlin.any(), org.mockito.kotlin.any(), org.mockito.kotlin.any(), org.mockito.kotlin.any())
             assertEquals(0, reorderedCalls.get())
-            assertTrue(coordinator.staleDroppedCount() >= 1L)
+            assertEquals(0L, coordinator.staleDroppedCount())
         } finally {
             DeepSeekConfig.setMasterEnabled(context, false)
             DeepSeekConfig.setAutoCorrectEnabled(context, false)

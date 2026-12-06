@@ -43,11 +43,10 @@ class ClipboardPinnedMotionTest {
             ) {
                 MaterialTheme(colorScheme = darkColorScheme()) {
                     Box(Modifier.requiredSize(360.dp, 400.dp)) {
-                        ClipboardBoardView(history, emptyList(), false, false,
-                            records.mapTo(mutableSetOf()) { "text:${it.id}" }, false, null,
-                            onBack = {}, onQuickSend = {}, onSelectText = { pasted++ }, onSelectImage = {},
+                        ClipboardBoardView(history,
+                            records.mapTo(mutableSetOf()) { "text:${it.id}" },
+                            onBack = {}, onQuickSend = {}, onSelectText = { pasted++ },
                             onSplit = { _, _ -> }, onAddQuick = {}, onPinsChange = {}, onRemove = {},
-                            onPhotoAccess = {}, onPick = {}, onSystemPaste = {}, onShare = { _, _ -> },
                             onPullRemote = null)
                     }
                 }

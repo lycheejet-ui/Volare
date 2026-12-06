@@ -104,12 +104,7 @@ import com.kingzcheung.xime.keyboard.ToolbarButton
 import com.kingzcheung.xime.keyboard.ToolbarButtonItem
 import com.kingzcheung.xime.keyboard.QuickActionLayout
 import com.kingzcheung.xime.keyboard.resolveToolbarButtonItem
-import com.kingzcheung.xime.rime.T9InputController
 import com.kingzcheung.xime.service.CandidateState
-import com.kingzcheung.xime.service.highlightedCandidateIndex
-import com.kingzcheung.xime.service.shownPreedit
-import com.kingzcheung.xime.service.focusedT9AssociationIndex
-import com.kingzcheung.xime.service.usesT9CandidateNavigation
 import com.kingzcheung.xime.service.showsTypedEnglishWord
 import com.kingzcheung.xime.service.ExpandedCandidatePager
 import com.kingzcheung.xime.settings.KeysConfigHelper
@@ -144,19 +139,14 @@ internal const val DEPLOY_NOTICE_DELAY_MS = 600L
 internal fun usesSentenceDragEdit(profile: com.kingzcheung.xime.settings.InputProfile): Boolean =
     (profile.scheme == com.kingzcheung.xime.settings.InputScheme.DOUBLE_PINYIN ||
         profile.scheme == com.kingzcheung.xime.settings.InputScheme.PINYIN) &&
-        (profile.layout.kind == com.kingzcheung.xime.settings.LayoutKind.ALPHABETIC ||
-            profile.layout == com.kingzcheung.xime.settings.InputLayout.MERGED14 ||
-            (profile.layout.kind == com.kingzcheung.xime.settings.LayoutKind.MERGED &&
-                com.kingzcheung.xime.settings.KeysConfigHelper.isSingleLetterSection(profile.layout.id)))
+        profile.layout.kind == com.kingzcheung.xime.settings.LayoutKind.ALPHABETIC
 
 /**
  * 九键全拼首选上的拖选（11-20）：九键的引擎处理器全进程只有一个，开不了隔离会话列词，所以不开改局部的面板，
  * 而是走长按拆词已有的九键重选：从拖选开头所在的词起重选，光标放到拖选最后一个字后面，候选栏就只给这几个字。
  * 和 26 键一样，有了拖选就不再出长按拆词。九键双拼的注释是全拼、对不上数字键数，不打开。
  */
-internal fun usesT9DragReselect(profile: com.kingzcheung.xime.settings.InputProfile): Boolean =
-    profile.scheme == com.kingzcheung.xime.settings.InputScheme.PINYIN &&
-        profile.layout.kind == com.kingzcheung.xime.settings.LayoutKind.T9
+internal fun usesT9DragReselect(@Suppress("UNUSED_PARAMETER") profile: com.kingzcheung.xime.settings.InputProfile): Boolean = false
 
 /**
  * 首选上拖选改局部默认开（11-24 他：「默认打开 你只能在6个字以上生效」），只给超过 6 个字的长句：短句长按要能调词频、删词、固定位置，
@@ -191,32 +181,16 @@ fun KeyboardView(
     callbacks: KeyboardCallbacks,
     modifier: Modifier = Modifier,
     inlineSuggestions: List<*> = listOf<Any>(),
-    resizeOverlay: (@Composable () -> Unit)? = null,
     onCardPositioned: (left: Int, top: Int, right: Int, bottom: Int) -> Unit = { _: Int, _: Int, _: Int, _: Int -> },
-    /** 悬浮卡片外四角角标把手的热区（窗口坐标），宿主并进触摸区；角标没亮时为空表。 */
-    onCornerHandlesPositioned: (List<android.graphics.Rect>) -> Unit = {},
     candidateState: State<CandidateState> = remember { mutableStateOf(CandidateState()) },
     predictionTransition: kotlinx.coroutines.flow.StateFlow<Boolean>? = null,
-    /**
-     * 非按键交互（符号/表情面板、菜单栏、候选栏按钮等）的振动钩子。
-     * 按键本身的反馈走 onKeyPressDown 回调（服务层 FeedbackManager），
-     * 此处只覆盖没有经过按键回调链路的点击交互，宿主按按键振动同款语义实现。
-     */
     onHapticFeedback: (() -> Unit)? = null,
-    /** 固定键盘底边的系统留白，与 Service 正常显示分支完全相同。 */
     fixedBottomInsetDp: Int = 0,
     fixedHeightRange: IntRange? = null,
     inputSessionManagedByHost: Boolean = false,
-    /** Exact fixed-mode destination supplied by the service; absent means docking is unavailable. */
-    dockTarget: KeyboardDockTarget? = null,
     onPreviewArrangePositioned: ((android.graphics.Rect) -> Unit)? = null,
     previewLetterLayout: Boolean = false,
-    // Older hosts can discard the separate window touch region when the lock moves into the footer.
-    onFloatingLockPositioned: ((android.graphics.Rect?) -> Unit)? = null,
 ) {
-    if (onFloatingLockPositioned != null) {
-        LaunchedEffect(onFloatingLockPositioned) { onFloatingLockPositioned(null) }
-    }
     // 状态栏按钮走一次完整按键反馈，声音和振动均由用户设置控制。
     val toolbarFeedback = { callbacks.onKeyPressDown?.invoke("toolbar"); Unit }
     // Docking defaults also depend on reloaded gaps when the visible size stays unchanged.
@@ -227,7 +201,6 @@ fun KeyboardView(
     val hostLetterLayout = inputSessionManagedByHost && state.currentSchemaId.isNotEmpty() &&
         (pageKeyboardState == KeyboardLayoutState.English || pageKeyboardState == KeyboardLayoutState.Chinese)
     val keyboardState = if (previewLetterLayout || hostLetterLayout) initialKeyboardLayoutState(state.isAsciiMode, state.currentSchemaId) else pageKeyboardState
-    val pickedKaomoji = remember(state.inputSessionId) { ArrayDeque<String>() }
     val sessionPage by viewModel.page.collectAsStateWithLifecycle()
     val page = if (previewLetterLayout) KeyboardPage.Main(MainType.FULL) else sessionPage
     val underlyingPage = page.underlyingPage()
@@ -254,22 +227,12 @@ fun KeyboardView(
         viewModel.setCandidatePageExpanded(false)
     }
     val viewState by viewModel.viewState.collectAsStateWithLifecycle()
-    val isLandscape = if (state.isFloatingMode) false
-        else LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     SideEffect {
-        val active = (keyboardState is KeyboardLayoutState.Chinese || keyboardState is KeyboardLayoutState.Stroke || keyboardState is KeyboardLayoutState.T9Pinyin)
+        val active = (keyboardState is KeyboardLayoutState.Chinese)
             && underlyingPage is KeyboardPage.Main && underlyingPage.type == MainType.FULL
         if (!previewLetterLayout) callbacks.onKeyboardModeChange?.invoke(active)
-    }
-
-    val t9Controller = remember(viewModel) {
-        viewModel.bindT9Controller(callbacks)
-    }
-    val nineFuzzyReadings = rememberNineKeyFuzzyReadings(state.currentSchemaId, state.inputProfile)
-    SideEffect {
-        viewModel.bindT9Controller(callbacks)
-        t9Controller.fuzzyReadings = nineFuzzyReadings
     }
 
     LaunchedEffect(inputSessionManagedByHost, state.inputSessionId, state.t9ResetSignal) {
@@ -339,78 +302,24 @@ fun KeyboardView(
     val clipboardTab = (page as? KeyboardPage.Overlay)?.let {
         (it.route as? OverlayRoute.Clipboard)?.tab
     } ?: 0
-    val footerDp = LocalConfiguration.current.floatingFooterHeightDp
     val screenW = LocalConfiguration.current.screenWidthDp
     val screenH = LocalConfiguration.current.screenHeightDp
-    val wideFloating = !isT9Schema(state.currentSchemaId) && state.inputProfile.layout.kind != com.kingzcheung.xime.settings.LayoutKind.KANA_KEYPAD && keyboardState !is KeyboardLayoutState.Stroke
     val keyboardContext = androidx.compose.ui.platform.LocalContext.current
-    val portraitHeight = SettingsPreferences.getKeyboardHeightDp(androidx.compose.ui.platform.LocalContext.current, false)
-    // Service resolves normal geometry before sizing the IME window; expanded panels keep that width.
-    val cardWidthDp = state.keyboardWidthDp.takeIf { it > 0 } ?: resolvedFloatingWidth(
-        screenWidth = screenW,
-        screenHeight = screenH,
-        height = LocalClipboardPanelExpansion.current?.collapsedHeight ?: state.keyboardHeightDp,
-        portraitHeight = portraitHeight,
-        wide = wideFloating,
-        overrideWidth = if (state.resizePreviewWidthDp > 0) state.resizePreviewWidthDp else state.floatingWidthDp,
-    )
-    val floatScaleFactor = if (state.isFloatingMode) cardWidthDp.toFloat() / screenW.toFloat() else 0.85f
-    // 调节态不再读取 window 坐标，也不再依赖 onGloballyPositioned 回灌。
-    // 预览矩形直接使用 KeyboardView 根容器的本地坐标；真实卡片、边框、命中共用这一份 Rect。
-    val resizeActive = resizeOverlay != null
-    val opacityEditingState = remember(resizeActive) { mutableStateOf(false) }
     val resizeControlDensity = LocalDensity.current
-    val storedInputPreferences = rememberKeyboardInputPreferences(state.isDarkTheme)
-    // 屏幕太窄（手机竖屏）时分体自动用完整键盘：整个键盘（字母区、中缝、调节框）都按不分体排；
-    // 转到够宽的方向再分开。存着的「分体键盘」不改。
-    val splitFitsScreen = SplitKeyboardGeometry.fitsScreen(LocalConfiguration.current.screenWidthDp)
-    val inputPreferences = remember(storedInputPreferences, splitFitsScreen) {
-        if (storedInputPreferences.splitKeyboardEnabled && !splitFitsScreen)
-            storedInputPreferences.copy(splitKeyboardEnabled = false) else storedInputPreferences
-    }
-    // 分体中缝：服务提供同一份测量，触摸区与玻璃模糊也据此避开中缝。
-    val splitKeyboardGap = LocalSplitKeyboardGap.current ?: remember { SplitKeyboardGap() }
-    val splitGapPreview = remember(resizeActive) { mutableStateOf<Float?>(null) }
-    // 面板或展开候选盖住字母键盘时，不能在它们上面挖出中缝。
-    // 两半靠中缝的角和卡片外侧四角同一圆角：悬浮四角圆，固定看「顶部圆角」「底部圆角」（GitHub #78）。
-    val splitCornerPx = with(LocalDensity.current) { FloatingKeyboardCardCorner.toPx() }
-    val splitRoundedTop = rememberRoundedKeyboardTop()
-    val splitRoundedBottom = rememberRoundedKeyboardBottom()
-    SideEffect {
-        splitKeyboardGap.updateExposed(!(candidatePageExpanded || overlayVisible))
-        splitKeyboardGap.updateFilled(inputPreferences.fillBlankAreas)
-        splitKeyboardGap.updateCorners(splitCornerPx, state.isFloatingMode || splitRoundedTop,
-            state.isFloatingMode || splitRoundedBottom)
-    }
+    val inputPreferences = rememberKeyboardInputPreferences(state.isDarkTheme).copy(splitKeyboardEnabled = false)
     val keyboardLayerOpacity = state.keyboardOpacity
-    val previewModifier = if (resizeOverlay != null && !state.isFloatingMode) Modifier.graphicsLayer {
-        alpha = keyboardLayerOpacity
-        compositingStrategy = CompositingStrategy.Offscreen
-    } else Modifier
-    // 动态背景：背景图换到最底下单独一层（KeyboardBackgroundMotionLayer），每帧只动这一层；面板或展开候选盖住键盘时钟停。
     val backgroundMotion = com.kingzcheung.xime.ui.theme.LocalKeyboardBackgroundMotion.current
     val backgroundImageSlot = remember(backgroundMotion != null) {
         if (backgroundMotion != null) com.kingzcheung.xime.ui.theme.BackgroundImageSlot() else null
     }
     if (backgroundMotion != null) SideEffect { backgroundMotion.covered = candidatePageExpanded || overlayVisible }
-    // Compose background and keys into the same layer before applying opacity.
-    // 动态背景开着：键盘本体单独一层。背景每动一帧，导航条、玻璃键这些按动态背景画的地方要重画，
-    // 每次都会让整个界面的根重新录一遍；不在这层里时整块键盘（每个键的底、阴影）都跟着重录（11-23 平板：每帧主线程约 10 ms）。
-    // 单独一层后根只录一句「画这一层」，这层本身不动就不重录。不改样子：没有透明度、不离屏。
-    val motionIsolation = if (backgroundMotion != null) Modifier.graphicsLayer() else Modifier
-    val contentModifier = motionIsolation.then(previewModifier)
-    // 背景单独一段：悬浮时在卡片里往下画到拖动条底（bleedBottomOut/In），整张卡片一张图。
+    val contentModifier = if (backgroundMotion != null) Modifier.graphicsLayer() else Modifier
     val contentPaint = Modifier
         .keyboardBackground(themeScheme.keyboardBackground, state.isDarkTheme, keyboardBgColor,
             imageSlot = backgroundImageSlot)
-        .splitGapCutout(splitKeyboardGap)
     val panelMaterial = Modifier.inheritKeyboardBackground(true)
-    // 面板透出键盘本身的背景时（玻璃，或图片、渐变主题），面板下面的按键要挖掉；见 panelSeesKeyboardBackground。
     val panelsSeeKeyboardBackground = panelSeesKeyboardBackground(inputPreferences.frostedGlass.enabled,
         themeScheme.keyboardBackground)
-    val floatingBottomClearance = remember(state.isFloatingMode) { mutableFloatStateOf(0f) }
-    // 上拉变悬浮后接着跟手：换模式时这一层不变，由它接着读手指。
-    val undockFollow = remember { KeyboardUndockFollow() }
     val inlineMotionScope = rememberCoroutineScope()
     val inlineEditor = remember(state.inputSessionId) { InlineQuickActionEditor(inlineMotionScope) }
     var showInlineSaveHint by remember(state.inputSessionId) { mutableStateOf(false) }
@@ -424,46 +333,41 @@ fun KeyboardView(
     LaunchedEffect(page) {
         if ((page as? KeyboardPage.Overlay)?.route != OverlayRoute.Menu && inlineEditor.active) inlineEditor.cancel()
     }
-    // 设置里「在菜单里直接编辑」关着时，菜单右上角不出编辑按钮，和以前一样；编辑中被关掉就放弃这次编辑。
     val inlineEditingEnabled = rememberInlineQuickActionEditing()
     LaunchedEffect(inlineEditingEnabled) { if (!inlineEditingEnabled && inlineEditor.active) inlineEditor.cancel() }
     val punctuationFull = !state.isAsciiMode && !state.inputProfile.language.typesLettersDirectly && (state.schemaSwitches.firstOrNull { it.name == "full_shape" }?.currentIndex?.let { it == 1 }
         ?: SettingsPreferences.punctuationFullWidth(androidx.compose.ui.platform.LocalContext.current, true))
-    // 打开了「跟随全角半角」的字母键角标按它换写法（KeysConfigHelper.getKeyGesture）；在画键之前更新。
     com.kingzcheung.xime.settings.KeysConfigHelper.cornerFullWidth = punctuationFull
+    val roundedTop = rememberRoundedKeyboardTop()
+    val roundedBottom = rememberRoundedKeyboardBottom()
+    val cardTopCorner = if (roundedTop) FloatingKeyboardCardCorner else 0.dp
+    val cardBottomCorner = if (roundedBottom) FloatingKeyboardCardCorner else 0.dp
+    val cardShape = RoundedCornerShape(
+        topStart = cardTopCorner, topEnd = cardTopCorner,
+        bottomStart = cardBottomCorner, bottomEnd = cardBottomCorner,
+    )
+    val renderedBottomPaddingDp = state.keyboardBottomPaddingDp
+    val bottomLiftCursorOn = inputPreferences.bottomLiftCursor
     CompositionLocalProvider(
         LocalInlineQuickActionEditor provides inlineEditor,
-        LocalKeyboardUndockFollow provides undockFollow,
-        LocalKeyboardResizeOpacityEditing provides opacityEditingState.takeIf { resizeActive },
-        LocalSplitKeyboardGap provides splitKeyboardGap,
+        LocalKeyboardCardTopCorner provides cardTopCorner,
         LocalDpPerMillimeter provides rememberDpPerMillimeter(),
-        LocalSplitGapPreview provides splitGapPreview.takeIf { resizeActive },
-        LocalFloatingBottomClearance provides if (state.isFloatingMode) floatingBottomClearance else null,
         com.kingzcheung.xime.ui.theme.LocalMaterialPalette provides
             com.kingzcheung.xime.ui.theme.MaterialPalette(keyboardBgColor, accentColor),
-        LocalKeyboardExplicitWidth provides (state.keyboardWidthDp > 0 || (!state.isFloatingMode && (state.fixedWidthDp > 0 || resizeActive))),
-        LocalModeSlotWeight provides if (
-            (textLayout is KeyboardLayoutState.Chinese || textLayout is KeyboardLayoutState.English) &&
-            (state.isAsciiMode || state.inputProfile.layout.kind != com.kingzcheung.xime.settings.LayoutKind.KANA_KEYPAD) &&
-            !(inputPreferences.splitKeyboardEnabled && supportsSplitKeyboard(state.currentSchemaId, state.isAsciiMode))
-        ) 0.5f else 0.8f,
+        LocalKeyboardExplicitWidth provides (state.keyboardWidthDp > 0),
+        LocalModeSlotWeight provides 0.5f,
         LocalKeyCornerRadius provides kbKey.cornerRadius.dp,
-        // 汉字按当前输入语言的写法画（见 inputTextLocaleTag）：注音按台湾字形（#371：大陆字形把 ㄧ 画成竖线），
-        // 简体按大陆字形，日语、韩语各按自己的；日文系统上打中文不再是日本写法。系统字体没有那种字形时不变。
         androidx.compose.material3.LocalTextStyle provides androidx.compose.material3.LocalTextStyle.current.let { base ->
             inputTextLocaleTag(state.inputProfile.language, state.inputProfile.scheme, false)
                 ?.let { base.copy(localeList = remember(it) { androidx.compose.ui.text.intl.LocaleList(it) }) } ?: base
         },
         LocalTextModeLabel provides when {
             textLayout is KeyboardLayoutState.English -> "ABC"
-            state.inputProfile.layout.kind == com.kingzcheung.xime.settings.LayoutKind.KANA_KEYPAD ||
-                com.kingzcheung.xime.service.JapaneseTyping.usesKanaCase(state.currentSchemaId, false) -> "あいう"
             else -> state.inputProfile.language.displayName
         },
         LocalKeyboardPunctuation provides KeyboardPunctuation(
-            // 全角/半角只作用于中文与日文：英文键盘（含不开 ascii 的英文单词方案）的键面提示与上滑标点保持半角
             full = punctuationFull,
-            japanese = state.inputProfile.language == com.kingzcheung.xime.settings.InputLanguage.JAPANESE,
+            japanese = false,
             chinese = !state.isAsciiMode && state.inputProfile.language == com.kingzcheung.xime.settings.InputLanguage.CHINESE),
         LocalKeyboardInputPreferences provides inputPreferences,
         LocalDeleteDrag provides callbacks.startDeleteDrag.takeUnless { !inputPreferences.swipeDistanceDelete },
@@ -480,7 +384,6 @@ fun KeyboardView(
             },
             onCursorMove = callbacks.onCursorMove,
             onCursorMoveVertical = callbacks.onCursorMoveVertical,
-            // 进入移光标时键盘不压淡、不盖字（用户 11-15：遮罩把键缝动效挡住了）；提示写在空格自己上面（SpaceKeyButton）。
             onCursorModeChange = { if (it) callbacks.onPreeditCursorMove?.invoke("preedit_cursor:0") },
             schemas = com.kingzcheung.xime.settings.InputModes.available(state.schemas),
             currentInputModeId = com.kingzcheung.xime.settings.InputModes.selectedId(state.currentSchemaId, state.isAsciiMode),
@@ -490,145 +393,26 @@ fun KeyboardView(
             onCommitExactText = callbacks.onCommitExactText,
         ),
     ) {
-    // 调节态的坐标宿主。Service 在“悬浮 + 调节”时把这一层扩成整个可用 IME 区域；
-    // 因而这里的 (0,0) 就是卡片与调节框共同使用的唯一坐标原点。
-    BoxWithConstraints(modifier = Modifier.undockFollowTracker(undockFollow).then(modifier).fillMaxSize()) {
-        val hostWidthPx = with(resizeControlDensity) { maxWidth.toPx() }
-        val hostHeightPx = with(resizeControlDensity) { maxHeight.toPx() }
-        val dragBarPx = with(resizeControlDensity) { footerDp.dp.toPx() }
-
-        val hostLandscape = screenW > screenH
-        val hostHeightDp = maxHeight.value.roundToInt().coerceAtLeast(1)
-        val heightFloorDp = rememberKeyboardHeightFloorDp()
-        val fixedRange = fixedHeightRange ?: keyboardHeightBounds(screenH, hostLandscape, minHeightDp = heightFloorDp)
-        val minBottomPx = state.floatingMinOffsetY.coerceAtLeast(0) * resizeControlDensity.density
-        val normalFloatingRect = floatingCardRect(
-            hostWidthPx = hostWidthPx,
-            hostHeightPx = hostHeightPx,
-            widthPx = (state.keyboardWidthDp.takeIf { it > 0 }?.toFloat()
-                ?: (maxWidth.value * floatScaleFactor)) * resizeControlDensity.density,
-            totalHeightPx = state.keyboardHeightDp * resizeControlDensity.density + dragBarPx,
-            horizontalOffsetPx = state.floatingOffsetX * resizeControlDensity.density,
-            bottomOffsetPx = state.floatingOffsetY * resizeControlDensity.density,
-            minBottomInsetPx = minBottomPx,
-        )
-        // 转着的悬浮键盘按旋转规则摆的位置可能超出直角限位；调节从它真实所在的位置开始。
-        val rotatedFloatingRect = if (state.isFloatingMode) floatingRotatedCardRect(hostWidthPx, hostHeightPx,
-            normalFloatingRect.width, normalFloatingRect.height, state.floatingOffsetX.toFloat(),
-            state.floatingOffsetY.toFloat(), state.floatingMinOffsetY.coerceAtLeast(0).toFloat(),
-            state.floatingRotation, resizeControlDensity.density, footerDp) else null
-        val seedPreviewRect = if (state.isFloatingMode) rotatedFloatingRect ?: normalFloatingRect else fixedKeyboardRect(
-            hostWidthPx, hostHeightPx,
-            state.keyboardHeightDp * resizeControlDensity.density,
-            state.keyboardBottomPaddingDp.coerceAtLeast(0) * resizeControlDensity.density,
-            fixedBottomInsetDp.coerceAtLeast(0) * resizeControlDensity.density,
-            widthPx = (state.keyboardWidthDp.takeIf { it > 0 }
-                ?: resolvedFixedKeyboardWidth(maxWidth.value.roundToInt(), state.fixedWidthDp)) * resizeControlDensity.density,
-            horizontalOffsetPx = state.fixedOffsetX * resizeControlDensity.density,
-            density = resizeControlDensity.density,
-        )
-        // 调节里关掉分体时退回的非分体位置：分体期间服务不改存着的宽度和水平位置（见 onGeometryChange），
-        // 所以一进调节就是分体的也能退回原来的窄键盘。悬浮没存过宽度时为 null，保持原样。
-        val nonSplitPreviewRect = if (state.isFloatingMode)
-            (state.resizePreviewWidthDp.takeIf { it > 0 } ?: state.floatingWidthDp.takeIf { it > 0 })?.let { widthDp ->
-                floatingCardRect(
-                    hostWidthPx = hostWidthPx,
-                    hostHeightPx = hostHeightPx,
-                    widthPx = widthDp * resizeControlDensity.density,
-                    totalHeightPx = state.keyboardHeightDp * resizeControlDensity.density + dragBarPx,
-                    horizontalOffsetPx = state.floatingOffsetX * resizeControlDensity.density,
-                    bottomOffsetPx = state.floatingOffsetY * resizeControlDensity.density,
-                    minBottomInsetPx = minBottomPx,
-                )
-            }
-        else fixedKeyboardRect(
-            hostWidthPx, hostHeightPx,
-            state.keyboardHeightDp * resizeControlDensity.density,
-            state.keyboardBottomPaddingDp.coerceAtLeast(0) * resizeControlDensity.density,
-            fixedBottomInsetDp.coerceAtLeast(0) * resizeControlDensity.density,
-            widthPx = resolvedFixedKeyboardWidth(maxWidth.value.roundToInt(), state.fixedWidthDp) * resizeControlDensity.density,
-            horizontalOffsetPx = state.fixedOffsetX * resizeControlDensity.density,
-            density = resizeControlDensity.density,
-        )
-        // 只在进入调节、切模式或视口变化时创建事务。主题/透明度/偏好监听不能重置它。
-        val sessionKey = listOf(resizeActive, state.isFloatingMode, maxWidth, maxHeight, fixedBottomInsetDp,
-            state.keyboardBottomPaddingDp)
-        val initialPreviewRect = remember(sessionKey) { seedPreviewRect }
-        val initialPadding = remember(sessionKey) { state.keyboardBottomPaddingDp }
-        val resizePreviewRect = remember(sessionKey) { mutableStateOf(initialPreviewRect) }
-        val previewPaddingDp = remember(sessionKey) { mutableIntStateOf(initialPadding) }
-        // 调节界面里转动的角度：只在本次调节里改，确认才写回，取消即丢。
-        val resizeRotation = remember(sessionKey) { mutableFloatStateOf(if (state.isFloatingMode) state.floatingRotation else 0f) }
-        val renderedBottomPaddingDp = if (resizeActive && !state.isFloatingMode)
-            previewPaddingDp.intValue else state.keyboardBottomPaddingDp
-        // 调节键盘时底部留白在被拖动改高度，不当移光标区。
-        val bottomLiftCursorOn = inputPreferences.bottomLiftCursor && !resizeActive && !state.isFloatingMode
-
-    FloatingKeyboardContainer(
-        isFloatingMode = state.isFloatingMode,
-        opacity = keyboardLayerOpacity,
-        scaleFactor = floatScaleFactor,
-        // KeyButton already fits text to the actual key bounds; do not shrink it again against the tablet screen.
-        fontScaleFactor = 1f,
-        offsetX = state.floatingOffsetX,
-        offsetY = state.floatingOffsetY,
-        minOffsetY = state.floatingMinOffsetY,
-        availableHeightDp = state.floatingScreenHeightDp,
-        // A floating card holds the search results and bar above its keys; without them in its height
-        // the results squeezed the keys.
-        contentHeightDp = state.keyboardHeightDp + clipboardSearchExtraHeight(
-            state.isFloatingMode && (state.clipboardSearchVisible || state.emojiSearchVisible), state.clipboardSearchResultsHeight,
-            state.clipboardSearchInline) + state.preeditStripDp,
-        temporaryExtraHeightDp = clipboardSearchExtraHeight(
-            state.isFloatingMode && (state.clipboardSearchVisible || state.emojiSearchVisible), state.clipboardSearchResultsHeight,
-            state.clipboardSearchInline) + state.preeditStripDp,
-        bottomContentPaddingDp = renderedBottomPaddingDp,
-        bottomKeyClearance = floatingBottomClearance,
-        fixedWidthDp = state.fixedWidthDp,
-        fixedOffsetX = state.fixedOffsetX,
-        resolvedWidthDp = state.keyboardWidthDp,
-        dockTarget = dockTarget,
-        backgroundColor = keyboardBgColor,
-        dragIndicatorColor = floatingDragIndicatorColor,
-        onDrag = { dx, dy -> callbacks.onFloatingKeyboardDrag?.invoke(dx, dy) },
-        onDragEnd = { callbacks.onFloatingKeyboardDragEnd?.invoke() },
-        onDock = { callbacks.onFloatingModeChange?.invoke(false) },
-        // 固定键盘顶边的把手：往上拉变悬浮，和工具栏「悬浮」同一个切换。平板都有；手机上卡片比屏幕窄时也有
-        // （横屏收窄居中、两边露出应用，看着就像悬浮，用户往上拽就该真的变悬浮，GitHub #155 等好几人当成悬浮）。
-        onUndock = callbacks.onFloatingModeChange?.takeIf {
-            val configuration = LocalConfiguration.current
-            val cardWidthDp = state.keyboardWidthDp.takeIf { w -> w > 0 }
-                ?: resolvedFixedKeyboardWidth(configuration.screenWidthDp, state.fixedWidthDp)
-            !state.isFloatingMode && !resizeActive &&
-                (configuration.smallestScreenWidthDp >= 600 || cardWidthDp < configuration.screenWidthDp - 1)
-        }?.let { change -> { change(true) } },
-        rotationDegrees = state.floatingRotation,
-        previewRotationState = if (resizeActive && state.isFloatingMode) resizeRotation else null,
-        previewRectState = if (resizeActive) resizePreviewRect else null,
-        onCardPositioned = onCardPositioned,
-        // 普通悬浮：亮着的四角角标拖动即调大小，点一下打开调节界面。剪贴板搜索临时撑高卡片时不调。
-        onCornerResize = callbacks.onFloatingKeyboardResize?.takeIf {
-            state.isFloatingMode && !resizeActive && !state.clipboardSearchVisible && !state.emojiSearchVisible
-        }?.let { save -> { g: ResizeGeometry -> save(g.widthDp, g.heightDp, g.horizontalOffsetDp, g.bottomOffsetDp) } },
-        cornerResizeAspect = KeyboardAspectLimits.forLayout(state.inputProfile.layout.kind),
-        cornerResizeHeightOnly = inputPreferences.splitKeyboardEnabled &&
-            supportsSplitKeyboard(state.currentSchemaId, state.isAsciiMode),
-        onCornerTap = callbacks.onKeyboardResize,
-        onCornerHandlesPositioned = onCornerHandlesPositioned,
-        sidesFilled = inputPreferences.fillBlankAreas,
-    ) {
-        // 候选栏随键盘半速放大：按卡片实际尺寸算，调节尺寸时跟着预览走；剪贴板上拉和搜索时卡片临时变高，不跟。
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val totalHeightDp = state.keyboardHeightDp + renderedBottomPaddingDp + state.preeditStripDp
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(totalHeightDp.dp)
+                .clip(cardShape)
+                .onGloballyPositioned { coords ->
+                    val r = coords.boundsInWindow()
+                    onCardPositioned(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt())
+                },
+        ) {
         val barScaleFrozen = LocalClipboardPanelExpansion.current != null || state.clipboardSearchVisible
         val candidateBarScaleState = remember {
             mutableFloatStateOf(candidateBarScale(
-                (if (state.isFloatingMode) cardWidthDp else state.keyboardWidthDp.takeIf { it > 0 }
-                    ?: state.fixedWidthDp.takeIf { it > 0 } ?: screenW).toFloat(),
+                (state.keyboardWidthDp.takeIf { it > 0 } ?: screenW).toFloat(),
                 state.keyboardHeightDp.toFloat()))
         }
-        // 「候选字大小」超过 22sp 时候选栏整条放大的倍数（11-22）；面板让开候选栏时要按放大后的高度算。
         val candidateZoom = candidateTextZoom(rememberCandidateTextSize())
-        // 气泡、小标签和方块都浮在键盘上沿之外，不通过 PreeditTabInsets 长期顶开宿主输入框，
-        // 避免空闲/非输入态下工具栏与宿主输入框之间出现无功用空白带；「整行」模式由键盘自身预留行高。
         val tabReservePx = 0
         val insetsHost = LocalView.current
         SideEffect {
@@ -637,13 +421,9 @@ fun KeyboardView(
                 insetsHost.requestLayout()
             }
         }
-        // 候选栏上面那一截的高度（翻译栏、工具面板、剪贴板搜索、拼音编辑条）；菜单等面板据此让开工具栏，见 belowCandidateBar。
         val aboveCandidateBarPx = remember { mutableIntStateOf(0) }
-        val backgroundBleed = LocalFloatingBackgroundBleed.current?.takeIf { state.isFloatingMode }
-        val bleedPx = if (contentPaint != null) backgroundBleed?.px ?: 0 else 0
-        SideEffect { backgroundBleed?.consumed = contentPaint != null }
         Box(modifier = Modifier.fillMaxSize().then(contentModifier)
-            .then(if (contentPaint == null) Modifier else Modifier.bleedBottomOut(bleedPx).then(contentPaint).bleedBottomIn(bleedPx))
+            .then(contentPaint)
             .inlineQuickActionGestures(inlineEditor).onSizeChanged { size ->
             if (!barScaleFrozen && size.width > 0 && size.height > 0) {
                 candidateBarScaleState.floatValue = candidateBarScale(size.width / resizeControlDensity.density,
@@ -651,8 +431,8 @@ fun KeyboardView(
             }
         }) {
         if (backgroundMotion != null && backgroundImageSlot != null) {
-            KeyboardBackgroundMotionLayer(backgroundImageSlot, backgroundMotion, splitKeyboardGap,
-                glass = inputPreferences.frostedGlass.enabled, bleedPx = bleedPx)
+            KeyboardBackgroundMotionLayer(backgroundImageSlot, backgroundMotion,
+                glass = inputPreferences.frostedGlass.enabled, bleedPx = 0)
         }
         // 长按候选删除自造词：确认覆盖层状态（键盘视图内渲染，不弹独立
         // 窗口——焦点型弹窗会抢焦点导致 IME 被系统收起）
@@ -893,8 +673,7 @@ fun KeyboardView(
             }
             callbacks.onPreeditKeyInput = if (sentenceEdit != null) ({ key ->
                 val owner = sentenceEdit
-                val typed = sentenceEditKey(key,
-                    state.inputProfile.layout == com.kingzcheung.xime.settings.InputLayout.MERGED14 && !state.isAsciiMode)
+                val typed = sentenceEditKey(key, false)
                 when {
                     owner == null -> false
                     sentenceApplying -> true
@@ -954,10 +733,7 @@ fun KeyboardView(
                 } else if (strokeCode && (key == "word_separator" || key == "*")) {
                     editPreedit(key = if (key == "*") "*" else "'"); true
                 } else if (key == "delete" || key == "'" || key.length == 1 &&
-                    (key[0].lowercaseChar() in 'a'..'z' || t9 && key[0] in '1'..'9') ||
-                    // 14 键的合并键（qw）：挪过光标后接着点，插在光标处（11-13：原来关掉编辑，插到哪、显示什么都乱）。
-                    com.kingzcheung.xime.rime.MergedLetterInput.isGroup(key,
-                        state.inputProfile.layout == com.kingzcheung.xime.settings.InputLayout.MERGED14 && !state.isAsciiMode)) {
+                    (key[0].lowercaseChar() in 'a'..'z' || t9 && key[0] in '1'..'9')) {
                     editPreedit(key = key); true
                 } else { closePreeditEditor(); false }
             }) else null
@@ -975,7 +751,7 @@ fun KeyboardView(
                 closeSentenceEdit()
             }
         }
-        LaunchedEffect(underlyingPage, resizeOverlay != null, inputPreferences.showCodeInCandidateBar) { closePreeditEditor() }
+        LaunchedEffect(underlyingPage, inputPreferences.showCodeInCandidateBar) { closePreeditEditor() }
         val closePreeditOnEmpty by rememberUpdatedState { closePreeditEditor() }
         LaunchedEffect(Unit) {
             snapshotFlow { candidateState.value.isComposing || candidateState.value.inputText.isNotEmpty() }
@@ -1013,7 +789,6 @@ fun KeyboardView(
                     ToolbarButton.SETTINGS -> ({ callbacks.onSettings?.invoke(); viewModel.closeOverlay() })
                     ToolbarButton.ARRANGE -> ({ viewModel.showOverlay(OverlayRoute.ToolbarCustomize) })
                     // 布局手势开关只在适用的布局出现；排列页用同一规则（[quickAction] 为 null 即不列出）。
-                    ToolbarButton.T9_FLICK, ToolbarButton.FOURTEEN_SWIPE,
                     ToolbarButton.KANA_HINTS, ToolbarButton.FLICK_DISC ->
                         if (item.button.appliesTo(state.inputProfile.layout.kind))
                             ({ item.button.flipGesture(quickContext, inputPreferences) }) else return null
@@ -1160,40 +935,6 @@ fun KeyboardView(
                 )
             }
 
-            if (state.emojiSearchVisible) {
-                EmojiSearchResultsStrip(
-                    query = state.emojiSearchQuery,
-                    textColor = keyTextColor,
-                    accentColor = accentColor,
-                    cardBgColor = keyBgColor,
-                    heightDp = state.clipboardSearchResultsHeight,
-                    onSelectEmoji = { emoji -> callbacks.onEmojiSearchSelect?.invoke(emoji) },
-                    onQuickChip = { chip ->
-                        com.kingzcheung.xime.service.ToolPanelEditTextHolder.editText?.let { et ->
-                            et.setText(chip)
-                            runCatching { et.setSelection(chip.length) }
-                        }
-                        callbacks.onEmojiSearchQueryChange?.invoke(chip)
-                    },
-                )
-                ToolPanel(
-                    title = "搜索表情",
-                    isFocused = true,
-                    backgroundColor = Color.Transparent,
-                    textColor = keyTextColor,
-                    accentColor = accentColor,
-                    cardBgColor = keyBgColor,
-                    onClose = { callbacks.onEmojiSearchClose?.invoke() },
-                    onFocusChange = { focused -> callbacks.onToolPanelFocusChange?.invoke(focused) },
-                    heightDp = clipboardSearchPanelHeight(state.clipboardSearchInline),
-                    hint = "输入中文/拼音/英文搜表情",
-                    statusText = "",
-                    singleLine = true,
-                    onTextChange = { q -> callbacks.onEmojiSearchQueryChange?.invoke(q) },
-                    inline = state.clipboardSearchInline,
-                )
-            }
-
             val editFrame = preeditFrame.takeIf { inputPreferences.showCodeInCandidateBar && preeditEditSession != null }
             // 点小签、气泡时记下拼音原来在哪，编辑条从那里渐渐长成原样（11-21）；编辑条关掉就清掉。
             val preeditOrigin = remember { mutableStateOf<PreeditOrigin?>(null) }
@@ -1252,8 +993,8 @@ fun KeyboardView(
             val candidateBarState = remember(
                 cs.candidates, cs.candidateComments, cs.inputText, cs.preeditText, cs.isComposing,
                 cs.associationCandidates, cs.pendingEnglishText, cs.isShowingRecentClipboard, cs.hasNextPage,
-                railExpanded, expandedDataMode, cs.smsVerificationCode, cs.clipboardImage, cs.clipboardExtractedCount,
-                cs.candidateFocus, cs.engineRevision, cs.candidateActions, state.inputProfile,
+                railExpanded, expandedDataMode, cs.smsVerificationCode, cs.clipboardExtractedCount,
+                cs.engineRevision, cs.candidateActions, state.inputProfile,
                 sentenceEdit, sentenceCode, sentenceWord, sentenceWords, sentenceConfirmed,
             ) {
                 if (sentenceEdit != null) {
@@ -1271,7 +1012,7 @@ fun KeyboardView(
                         candidates = barTexts,
                         candidateComments = barComments,
                         inputText = cs.inputText,
-                        preeditText = cs.shownPreedit(state.inputProfile),
+                        preeditText = cs.preeditText,
                         isComposing = cs.isComposing,
                         associationCandidates = if (cs.showsTypedEnglishWord) {
                             listOf(cs.pendingEnglishText) + cs.associationCandidates
@@ -1281,11 +1022,9 @@ fun KeyboardView(
                         isShowingRecentClipboard = cs.isShowingRecentClipboard,
                         hasNextPage = cs.hasNextPage,
                         smsVerificationCode = cs.smsVerificationCode,
-                        clipboardImage = cs.clipboardImage,
                         clipboardExtractedCount = cs.clipboardExtractedCount,
-                        highlightIndex = if (expandedDataMode || !cs.usesT9CandidateNavigation(state.inputProfile)) 0
-                            else cs.highlightedCandidateIndex,
-                        associationHighlightIndex = cs.focusedT9AssociationIndex,
+                        highlightIndex = 0,
+                        associationHighlightIndex = null,
                         // 英文补全不出 ▾，同 1.15.101（11-21 恢复）。
                         expandAssociations = cs.pendingEnglishText.isEmpty(),
                     )
@@ -1325,9 +1064,6 @@ fun KeyboardView(
                 LocalLearnedCandidates provides if (learnedMarkVisible) cs.learnedCandidates else emptySet(),
                 LocalCorrectedCandidates provides correctionMarks,
                 LocalPreeditLineCorrections provides if (lineCorrected) allCorrectionMarks else emptyMap(),
-                // 笔画方案的编码在组字区里自己画（11-23）。
-                LocalStrokeGlyphDrawing provides (!state.isAsciiMode &&
-                    state.inputProfile.scheme == com.kingzcheung.xime.settings.InputScheme.STROKE),
                 LocalSentenceSelection provides sentenceDragOwnerState,
                 LocalPreeditOrigin provides preeditOrigin,
                 LocalSentenceCandidateHighlight provides sentenceEdit?.let { owner ->
@@ -1404,8 +1140,6 @@ fun KeyboardView(
                         callbacks.onDismissClipboardPreview?.invoke()
                         viewModel.showOverlay(OverlayRoute.Clipboard(0))
                     },
-                    onClipboardImageSelect = callbacks.onClipboardImageSelect,
-                    onExpandClipboardImages = callbacks.onExpandClipboardImages,
                     onCandidateSelect = select@{ index ->
                         if (sentenceEdit != null) {
                             if (index == 0) applySentenceEdit(true)
@@ -1434,9 +1168,9 @@ fun KeyboardView(
                         }
                     },
                     onCandidateStripNearEnd = {
-                        // 只在引擎第一页、没有键盘焦点时接：展开列表从第一个候选排起，位置才对得上。
-                        if (!candidatePageExpanded && cs.hasNextPage &&
-                            !cs.hasPrevPage && cs.candidateFocus == null) callbacks.onExtendCandidateStrip?.invoke()
+                        if (!candidatePageExpanded && cs.hasNextPage && !cs.hasPrevPage) {
+                            callbacks.onExtendCandidateStrip?.invoke()
+                        }
                     },
                     onCandidateLongPress = { index ->
                         if (sentenceEdit != null) return@CandidateBarCallbacks
@@ -1559,19 +1293,12 @@ fun KeyboardView(
                 // 左栏符号复刻当前键盘左栏：九键/笔画各自的可自定义 side_symbols
                 // （configVersion 参与重组，保证设置改动后刷新）；其余布局用默认快捷符号
                 val configVersion by KeysConfigHelper.configVersion.collectAsStateWithLifecycle()
-                val customRailSymbols = remember(configVersion, keyboardState) {
-                    when (keyboardState) {
-                        is KeyboardLayoutState.T9Pinyin -> KeysConfigHelper.getT9SideSymbols()
-                        is KeyboardLayoutState.Stroke -> KeysConfigHelper.getStrokeSideSymbols()
-                        else -> null
-                    }
-                }
-                val isT9Layout = keyboardState is KeyboardLayoutState.T9Pinyin
+                val isT9Layout = false
                 val syllableRevision = candidateState.value.engineRevision
-                val canChooseSyllable = sentenceEdit == null && !isT9Layout && !state.isAsciiMode &&
+                val canChooseSyllable = sentenceEdit == null && !state.isAsciiMode &&
                     state.inputProfile.language == com.kingzcheung.xime.settings.InputLanguage.CHINESE &&
                     state.inputProfile.capabilities.editablePinyin && candidateState.value.isComposing
-                val merged14 = state.inputProfile.layout == com.kingzcheung.xime.settings.InputLayout.MERGED14
+                val merged14 = false
                 var syllableChoices by remember(state.inputSessionId, state.currentSchemaId, merged14) {
                     mutableStateOf<com.kingzcheung.xime.rime.PinyinSyllableChoices?>(null)
                 }
@@ -1586,15 +1313,9 @@ fun KeyboardView(
                     try { kotlinx.coroutines.awaitCancellation() }
                     finally { if (request == syllableRequest) syllableRequest++ }
                 }
-                val railPinyinOptions =
-                    if (isT9Layout) t9Controller.firstOptions.map { it.pinyin }
-                    else syllableChoices?.labels.orEmpty()
-                val railPinyinNear = if (isT9Layout) t9Controller.firstOptions.map { it.near } else emptyList()
-                val railSelectedPinyinIndex =
-                    if (isT9Layout && t9Controller.leftPanelState ==
-                        T9InputController.LeftPanelState.SELECTION
-                    ) t9Controller.firstOptions.indexOf(t9Controller.selectedOption)
-                    else if (!isT9Layout) syllableChoices?.selectedIndex ?: -1 else -1
+                val railPinyinOptions = syllableChoices?.labels.orEmpty()
+                val railPinyinNear = emptyList<Boolean>()
+                val railSelectedPinyinIndex = syllableChoices?.selectedIndex ?: -1
                 // 仅过滤并保留引擎索引；首帧全量未拉完时以当前页候选+统一插件候选兜底，保证首帧即可响应点击。
                 val rimeSource = if (allExpanded.isNotEmpty()) allExpanded else {
                     cs.candidates.mapIndexed { idx, txt ->
@@ -1734,7 +1455,7 @@ fun KeyboardView(
                     if (!usesQwerty) null else {
                         val custom = KeysConfigHelper.letterLayout(state.currentSchemaId, ascii)
                         candidateQwertyGeometry(custom?.typingRows() ?: KeysConfigHelper.getKeyRows(state.currentSchemaId, ascii),
-                            fourteenKey = !ascii && state.inputProfile.layout == com.kingzcheung.xime.settings.InputLayout.MERGED14,
+                            fourteenKey = false,
                             custom = custom != null,
                             split = inputPreferences.splitKeyboardEnabled && supportsSplitKeyboard(state.currentSchemaId, ascii))
                     }
@@ -1764,7 +1485,7 @@ fun KeyboardView(
                         keyBackgroundColor = keyBgColor,
                         bottomPaddingDp = renderedBottomPaddingDp,
                         singleCharFilter = singleCharFilter,
-                        railSymbols = if (sentenceEdit != null || canChooseSyllable && merged14) emptyList() else customRailSymbols?.takeIf { it.isNotEmpty() },
+                        railSymbols = null,
                         railPinyinOptions = if (sentenceEdit != null) sentenceOptions.map { it.pinyin } else railPinyinOptions,
                         railPinyinNear = railPinyinNear,
                         choosingMergedLetter = syllableChoices?.letterGroup != null,
@@ -1861,12 +1582,6 @@ fun KeyboardView(
                                     sentenceSelected = sentenceSelected.takeWhile { it.end <= option.start } + option
                                     refreshSentenceWords(owner)
                                 }
-                            } else if (isT9Layout) {
-                                // 与九键键盘左栏同语义：切换音节选项，引擎重组后
-                                // 服务层重拉全量候选，展开页内容随之刷新
-                                t9Controller.firstOptions.getOrNull(index)?.let {
-                                    t9Controller.onChoiceSelected(it)
-                                }
                             } else {
                                 val snapshot = syllableChoices
                                 if (snapshot != null && snapshot.engineRevision == candidateState.value.engineRevision) {
@@ -1879,44 +1594,19 @@ fun KeyboardView(
                         },
                         onCommitText = { text ->
                             onHapticFeedback?.invoke()
-                            if (customRailSymbols != null) {
-                                // 九键/笔画左栏符号：与键盘本体左栏同路径（onKeyPress，
-                                // 由 rime punctuator 决定顶屏/上屏行为）
-                                callbacks.onKeyPress(text, false)
-                            } else {
-                                callbacks.onCommitText?.invoke(text)
-                            }
+                            callbacks.onCommitText?.invoke(text)
                         },
                         onDelete = {
-                            if (isT9Layout) {
-                                // 与九键键盘本体退格键（T9KeyboardLayout.handleDelete）
-                                // 完全同路径：T9 撤销模型（删未分配数字/撤销左栏选择/
-                                // 撤销上屏），buffer→rime 经 FlushRimeInput 同步；
-                                // 引擎不消费时才转服务层普通删除。此前直接走
-                                // onKeyPress("delete") 缺 flush，T9 buffer 已回退但
-                                // rime composition 不刷新，表现为连按多次才删掉
-                                t9Controller.onDeleted { result ->
-                                    when (result) {
-                                        T9InputController.DeleteResult.UNDO_COMMIT ->
-                                            t9Controller.clearRimeAndResend()
-                                        T9InputController.DeleteResult.NOT_CONSUMED ->
-                                            callbacks.onKeyPress("delete", false)
-                                        else -> {}
-                                    }
+                            val snapshot = syllableChoices
+                            val undo = callbacks.onUndoPinyinSyllable
+                            if (snapshot != null && snapshot.chosen > 0 && undo != null &&
+                                snapshot.engineRevision == candidateState.value.engineRevision) {
+                                val request = syllableRequest
+                                undo(snapshot, { callbacks.onKeyPress("delete", false) }) { updated ->
+                                    if (request == syllableRequest) syllableChoices = updated
                                 }
                             } else {
-                                // 与九键左栏同一规则：选过拼音时，删除键先撤销最后选的那个拼音，没有可撤销的才删字。
-                                val snapshot = syllableChoices
-                                val undo = callbacks.onUndoPinyinSyllable
-                                if (snapshot != null && snapshot.chosen > 0 && undo != null &&
-                                    snapshot.engineRevision == candidateState.value.engineRevision) {
-                                    val request = syllableRequest
-                                    undo(snapshot, { callbacks.onKeyPress("delete", false) }) { updated ->
-                                        if (request == syllableRequest) syllableChoices = updated
-                                    }
-                                } else {
-                                    callbacks.onKeyPress("delete", false)
-                                }
+                                callbacks.onKeyPress("delete", false)
                             }
                         },
                         onClear = { callbacks.onKeyPress("clear_all", false) },
@@ -1987,10 +1677,7 @@ fun KeyboardView(
                                     val (shiftedKey, shifted) = shiftedKeyPress(key, shift,
                                         com.kingzcheung.xime.service.ExplicitLowercase.isPending(key))
                                     callbacks.onKeyPress(shiftedKey, shifted)
-                                    if (shift == com.kingzcheung.xime.viewmodel.ShiftMode.HELD ||
-                                        !com.kingzcheung.xime.service.JapaneseTyping.usesKanaCase(state.currentSchemaId, state.isAsciiMode)) {
-                                        viewModel.onCharacterTyped()
-                                    }
+                                    viewModel.onCharacterTyped()
                                 }
                             }
                         }
@@ -2032,43 +1719,14 @@ fun KeyboardView(
                                 else -> callbacks.onKeyPress(key, false)
                             }
                         }
-                        val strokeOnKeyPress: (String) -> Unit = { key ->
-                            when (key) {
-                                "abc" -> viewModel.setKeyboardState(keyboardState.transition(
-                                    KeyboardLayoutAction.SwitchToFull, state.isAsciiMode
-                                ))
-                                "number" -> viewModel.enterPanel(PanelType.NUMBER)
-                                "symbol" -> viewModel.showOverlay(OverlayRoute.Symbol)
-                                "emoji" -> viewModel.showOverlay(OverlayRoute.Emoji)
-                                else -> callbacks.onKeyPress(key, false)
-                            }
-                        }
-                        val t9OnKeyPress: (String) -> Unit = { key ->
-                            when (key) {
-                                "abc" -> viewModel.setKeyboardState(
-                                    initialKeyboardLayoutState(state.isAsciiMode, state.currentSchemaId)
-                                )
-                                "number" -> {
-                                    callbacks.onCommitTypedBeforeModeChange?.invoke()
-                                    viewModel.enterPanel(PanelType.NUMBER)
-                                }
-                                "symbol" -> viewModel.showOverlay(OverlayRoute.Symbol)
-                                "emoji" -> viewModel.showOverlay(OverlayRoute.Emoji)
-                                "ime_switch" -> {
-                                    callbacks.onCommitTypedBeforeModeChange?.invoke()
-                                    callbacks.onKeyPress(key, false)
-                                }
-                                else -> callbacks.onKeyPress(key, false)
-                            }
-                        }
                         val currentOnKeyPress = when (keyboardState) {
                             is KeyboardLayoutState.Chinese,
                             is KeyboardLayoutState.English -> fullScreenOnKeyPress
                             is KeyboardLayoutState.Number -> numberOnKeyPress
                             is KeyboardLayoutState.CommonSymbol -> commonSymbolOnKeyPress
-                            is KeyboardLayoutState.Stroke -> strokeOnKeyPress
-                            is KeyboardLayoutState.T9Pinyin -> t9OnKeyPress
-                            is KeyboardLayoutState.Symbol -> symbolOnKeyPress
+                            is KeyboardLayoutState.Symbol,
+                            is KeyboardLayoutState.Stroke,
+                            is KeyboardLayoutState.T9Pinyin -> symbolOnKeyPress
                         }
                         CompositionLocalProvider(
                             LocalSuppressCursorMove provides suppressCursorMove,
@@ -2084,7 +1742,6 @@ fun KeyboardView(
                                     else callbacks,
                                 onKeyPress = currentOnKeyPress,
                                 modifier = Modifier.weight(1f).then(cursorMod),
-                                t9Controller = t9Controller,
                             )
                             BottomLiftSpacer(renderedBottomPaddingDp, bottomLiftCursorOn, callbacks.onCursorMove)
                         }
@@ -2334,15 +1991,6 @@ fun KeyboardView(
                             viewModel.closeOverlay()
                             callbacks.onQuickSendEditItem?.invoke(id, text, code)
                         },
-                        onImageSelect = { image ->
-                            callbacks.onClipboardRecordCommitted?.invoke()
-                            callbacks.onClipboardImageSelect?.invoke(image)
-                        },
-                        onImageShare = callbacks.onClipboardImageShare,
-                        onSystemImagePaste = callbacks.onClipboardImageSystemPaste,
-                        imagesExpanded = state.clipboardImagesExpanded,
-                        onExpandImages = callbacks.onExpandClipboardImages,
-                        onCollapseImages = callbacks.onCollapseClipboardImages,
                         onOpenSearch = callbacks.onClipboardSearchOpen,
                     )
                     is OverlayRoute.ToolbarCustomize -> ToolbarCustomizeView(
@@ -2408,18 +2056,14 @@ fun KeyboardView(
                         modifier = panelMaterial.fillMaxWidth().fillMaxHeight(),
                     )
                     is OverlayRoute.Emoji -> EmojiKeyboardLayout(
-                        onDeleteFace = callbacks.onDeleteKaomoji,
-                        pickedKaomoji = pickedKaomoji,
                         onEmojiSelect = { emoji ->
                             onHapticFeedback?.invoke()
                             if (emoji == "delete") {
                                 callbacks.onKeyPress("delete", false)
                             } else {
-                            // 顔文字和表情插件的成品文本须保留原字符，不受标点全半角影响。
-                            (callbacks.onCommitExactText ?: callbacks.onCommitText)?.invoke(emoji)
+                                (callbacks.onCommitExactText ?: callbacks.onCommitText)?.invoke(emoji)
                             }
                         },
-                        onImageEmojiSelect = callbacks.onCommitImage,
                         onBack = { viewModel.closeOverlay() },
                         backgroundColor = keyboardBgColor,
                         textColor = keyTextColor,
@@ -2427,7 +2071,6 @@ fun KeyboardView(
                         bottomPaddingDp = renderedBottomPaddingDp,
                         modifier = panelMaterial.fillMaxWidth().fillMaxHeight(),
                         onHapticFeedback = onHapticFeedback,
-                        onOpenSearch = callbacks.onEmojiSearchOpen,
                     )
                     // 底栏「中文」「123」是 KeyButton，松手震动靠 LocalKeyReleaseFeedback（11-23 平板实测只震一下）；
                     // 符号格是点按（松手才出字、才震），不走这里，不会震两次。
@@ -2499,100 +2142,9 @@ fun KeyboardView(
                 })
         }
     }
-    } // FloatingKeyboardContainer: resize overlay must stay outside the floating card.
-    resizeOverlay?.let { controls ->
-        val splitActive = inputPreferences.splitKeyboardEnabled &&
-            supportsSplitKeyboard(state.currentSchemaId, state.isAsciiMode)
-        val splitLandscape = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
-        val splitContext = LocalContext.current
-        val splitPitchDp = rememberCalibratedKeyPitchDp()
-        val splitGapSetting = splitGapPreview.value
-            ?: if (splitLandscape) inputPreferences.splitGapLandscape else inputPreferences.splitGapPortrait
-        // 只订阅预览矩形的宽度：纯移动时位置变、宽度不变，不让整个 KeyboardView 重算。
-        val resizePreviewWidthPx by remember(sessionKey) { derivedStateOf { resizePreviewRect.value.width } }
-        val splitGapFraction = SplitKeyboardGeometry.resolvedGap(splitGapSetting,
-            resizePreviewWidthPx / resizeControlDensity.density,
-            SplitKeyboardGeometry.gutterDp(state.isFloatingMode), splitPitchDp)
-        KeyboardResizeControlsHost(
-            previewRect = resizePreviewRect,
-            initialRect = initialPreviewRect,
-            previewPaddingDp = previewPaddingDp,
-            fixedHeightRange = fixedRange,
-            fixedBottomInsetDp = fixedBottomInsetDp,
-            bounds = if (state.isFloatingMode) floatingViewportBounds(hostWidthPx, hostHeightPx, minBottomPx)
-                else ResizeRect(0f, 0f, hostWidthPx,
-                    (hostHeightPx - fixedBottomInsetDp * resizeControlDensity.density).coerceAtLeast(1f)),
-            initialBottomPaddingDp = initialPadding,
-            bottomKeyClearance = floatingBottomClearance,
-            density = resizeControlDensity,
-            aspectLimits = KeyboardAspectLimits.forLayout(state.inputProfile.layout.kind, splitActive, splitGapFraction),
-            squareSnap = KeyboardSquareSnap.forLayout(state.inputProfile.layout.kind, splitActive, splitGapFraction,
-                inputPreferences.wideKeys, numberRow = inputPreferences.numberRow,
-                numberRowFullHeight = inputPreferences.numberRowFullHeight)
-                ?.copy(candidateZoom = candidateTextZoom(rememberCandidateTextSize())),
-            splitGapFraction = splitGapSetting,
-            splitPitchDp = splitPitchDp,
-            onSplitGapChange = { splitGapPreview.value = it },
-            onSplitGapCommit = {
-                splitGapPreview.value?.let { SettingsPreferences.setSplitGapFraction(splitContext, splitLandscape, it) }
-            },
-            rotation = if (state.isFloatingMode) resizeRotation else null,
-            nonSplitRect = nonSplitPreviewRect,
-            controls = controls,
-        )
     }
 }
 }
-}
-
-@Composable
-private fun KeyboardResizeControlsHost(
-    previewRect: androidx.compose.runtime.MutableState<ResizeRect>,
-    initialRect: ResizeRect,
-    previewPaddingDp: androidx.compose.runtime.MutableIntState,
-    fixedHeightRange: IntRange,
-    fixedBottomInsetDp: Int,
-    bounds: ResizeRect,
-    initialBottomPaddingDp: Int,
-    bottomKeyClearance: State<Float>,
-    density: androidx.compose.ui.unit.Density,
-    aspectLimits: KeyboardAspectLimits,
-    squareSnap: KeyboardSquareSnap?,
-    splitGapFraction: Float?,
-    splitPitchDp: Float?,
-    onSplitGapChange: (Float) -> Unit,
-    onSplitGapCommit: () -> Unit,
-    rotation: androidx.compose.runtime.MutableFloatState?,
-    nonSplitRect: ResizeRect?,
-    controls: @Composable () -> Unit,
-) {
-    // The controls and measured keyboard share one live rectangle.
-    val session = KeyboardResizePreviewState(
-        rect = previewRect.value,
-        initialRect = initialRect,
-        onRectChange = { previewRect.value = it },
-        bounds = bounds,
-        fixedHeightRange = fixedHeightRange,
-        fixedBottomInsetDp = fixedBottomInsetDp,
-        bottomPaddingDp = previewPaddingDp.intValue,
-        floatingBottomClearanceDp = bottomKeyClearance.value,
-        initialBottomPaddingDp = initialBottomPaddingDp,
-        onBottomPaddingChange = { previewPaddingDp.intValue = it },
-        aspectLimits = aspectLimits,
-        squareSnap = squareSnap,
-        splitGapFraction = splitGapFraction,
-        splitPitchDp = splitPitchDp,
-        onSplitGapChange = onSplitGapChange,
-        onSplitGapCommit = onSplitGapCommit,
-        rotation = rotation,
-        nonSplitRect = nonSplitRect,
-    )
-    CompositionLocalProvider(
-        LocalDensity provides density,
-        LocalKeyboardResizePreviewState provides session,
-    ) {
-        Box(Modifier.fillMaxSize()) { controls() }
-    }
 }
 
 /** 词库加载与错误遮罩：从 KeyboardView 主体拆出，避免单个 Compose lambda 寄存器溢出引发 ART VerifyError。 */
@@ -3029,7 +2581,7 @@ private fun ClipboardSearchResults(
     showControls: Boolean = true,
 ) {
     val field by clipboard.boardQuery.collectAsStateWithLifecycle()
-    val composing = candidateState.value.let { if (it.isComposing) it.shownPreedit(profile) else "" }
+    val composing = candidateState.value.let { if (it.isComposing) it.preeditText else "" }
     val query = remember(field, composing, t9) { com.kingzcheung.xime.clipboard.ClipboardLiveQuery(field, composing, t9) }
     // The space is there from the first frame; the results rise into it with the panel motion.
     // Only the layer moves, so nothing is measured or recomposed while it runs.
@@ -3037,12 +2589,11 @@ private fun ClipboardSearchResults(
     LaunchedEffect(Unit) { reveal.animateTo(1f, keyboardPanelMotion(true)) }
     Box(modifier.clipToBounds()) {
     com.kingzcheung.xime.ui.menubar.ConnectedClipboardBoard(
-        items, initialImages = false, expanded = false,
+        items,
         onBack = {}, onQuickSend = {},
         onSelectText = { text -> callbacks.onClipboardSearchSelect?.invoke(text) },
         onRemoveText = onRemoveText, onAddQuick = {}, onSplit = { _, _ -> },
-        onImageSelect = { image -> callbacks.onClipboardSearchImageSelect?.invoke(image) },
-        onImageShare = { _, _ -> }, onSystemPaste = {}, onPullRemote = null,
+        onPullRemote = null,
         keepQueryOnDispose = true, liveQuery = query, showControls = showControls,
         modifier = Modifier.fillMaxSize().graphicsLayer {
             translationY = (1f - reveal.value) * size.height
@@ -3106,84 +2657,6 @@ private fun keyboardSwipeCursor(onCursorMove: ((Int) -> Unit)?, inputPreferences
                     }
                 }
             } while (true)
-        }
-    }
-}
-
-@Composable
-private fun EmojiSearchResultsStrip(
-    query: String,
-    textColor: Color,
-    accentColor: Color,
-    cardBgColor: Color,
-    heightDp: Int,
-    onSelectEmoji: (String) -> Unit,
-    onQuickChip: (String) -> Unit,
-) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val results = remember(query) { com.kingzcheung.xime.data.EmojiSearchIndex.search(query) }
-    val recent = remember {
-        com.kingzcheung.xime.data.RecentUsageStore.get(
-            context,
-            com.kingzcheung.xime.data.RecentUsageStore.KEY_RECENT_EMOJIS,
-        )
-    }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(heightDp.coerceAtLeast(84).dp)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        val chips = listOf("笑", "爱", "赞", "火", "咖啡", "电脑", "happy", "ok")
-        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(chips.size) { idx ->
-                val chip = chips[idx]
-                val selected = query.trim() == chip
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (selected) accentColor.copy(alpha = 0.24f) else cardBgColor)
-                        .clickable { onQuickChip(chip) }
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                ) {
-                    Text(
-                        text = chip,
-                        color = if (selected) accentColor else textColor.copy(alpha = 0.88f),
-                        fontSize = 11.sp,
-                    )
-                }
-            }
-        }
-        val shown = when {
-            query.isNotBlank() -> results
-            recent.isNotEmpty() -> recent
-            else -> com.kingzcheung.xime.data.EmojiSearchIndex.search("笑")
-        }
-        if (shown.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("未找到匹配的离线表情", color = textColor.copy(alpha = 0.6f), fontSize = 12.sp)
-            }
-        } else {
-            androidx.compose.foundation.lazy.LazyRow(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                items(shown.size) { idx ->
-                    val emoji = shown[idx]
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(cardBgColor)
-                            .clickable { onSelectEmoji(emoji) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(text = emoji, fontSize = 24.sp)
-                    }
-                }
-            }
         }
     }
 }

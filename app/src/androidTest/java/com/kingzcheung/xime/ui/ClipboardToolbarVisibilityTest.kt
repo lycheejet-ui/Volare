@@ -23,20 +23,19 @@ import org.junit.Test
 class ClipboardToolbarVisibilityTest {
     @get:Rule val rule = createComposeRule()
 
-    @Test fun allClipboardTabsKeepNavigationAboveContentIncludingExpandedHandwriting() {
+    @Test fun allClipboardTabsKeepNavigationAboveContent() {
         val vm = KeyboardViewModel(ApplicationProvider.getApplicationContext<Application>())
-        val handwriting = mutableStateOf(false)
         rule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, 1.3f)) {
                 MaterialTheme {
-                    KeyboardView(vm, KeyboardUiState(handwritingExpanded = handwriting.value),
+                    KeyboardView(vm, KeyboardUiState(),
                         KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {}),
                         modifier = Modifier.size(280.dp, 220.dp).testTag("clipboard-keyboard"))
                 }
             }
         }
-        for (expanded in listOf(false, true)) for (tab in 0..2) {
-            rule.runOnIdle { handwriting.value = expanded; vm.showOverlay(OverlayRoute.Clipboard(tab)) }
+        for (tab in 0..2) {
+            rule.runOnIdle { vm.showOverlay(OverlayRoute.Clipboard(tab)) }
             val toolbar = rule.onNodeWithTag("toolbar-order-row").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
             val panel = rule.onNodeWithTag("keyboard-overlay").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
             rule.onNodeWithContentDescription("剪贴板").assertIsSelected()
@@ -45,7 +44,7 @@ class ClipboardToolbarVisibilityTest {
             rule.runOnIdle { assertEquals(OverlayRoute.Emoji, (vm.page.value as KeyboardPage.Overlay).route) }
             rule.onNodeWithContentDescription("返回").performClick()
             rule.runOnIdle { assertFalse(vm.page.value is KeyboardPage.Overlay) }
-            if (!expanded) rule.onNodeWithContentDescription("剪贴板").assertIsNotSelected()
+            rule.onNodeWithContentDescription("剪贴板").assertIsNotSelected()
             rule.runOnIdle { vm.showOverlay(OverlayRoute.Clipboard(tab)) }
             rule.onNodeWithContentDescription("剪贴板").performClick()
             rule.runOnIdle { assertFalse("same tool closes from every category", vm.page.value is KeyboardPage.Overlay) }

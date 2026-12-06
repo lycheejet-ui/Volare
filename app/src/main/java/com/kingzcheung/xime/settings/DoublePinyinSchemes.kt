@@ -200,8 +200,7 @@ object DoublePinyinSchemes {
         importedOnLayout = keep
     }
 
-    private fun mergedLayouts(context: Context) =
-        runCatching { CustomKeyboardLayouts.load(context) }.getOrDefault(emptyList()).filter { it.mergedGroups.isNotEmpty() }
+    private fun mergedLayouts(context: Context): List<CustomKeyboardLayout> = emptyList()
 
     /**
      * 旧版（1.15.94、1.15.95）每个双拼方案生成过一份「双拼纠错索引」（cyime_edit_*），现在换成了停顿纠错索引
@@ -365,7 +364,7 @@ object DoublePinyinSchemes {
 
     /** 与自定义布局共用一次“应用方案更改”：输入法收到后重新部署。 */
     private fun notifyChanged(context: Context) {
-        SettingsPreferences.getPrefsPublic(context).edit().putString(CustomKeyboardLayouts.STATUS, "等待应用双拼方案")
-            .putLong(CustomKeyboardLayouts.REVISION, System.currentTimeMillis()).apply()
+        SettingsPreferences.getPrefsPublic(context).edit()
+            .putLong(SpellingPatches.REVISION, System.currentTimeMillis()).apply()
     }
 }

@@ -105,11 +105,7 @@ fun SchemaListView(
                 unavailableNotes = InputProfileSelection.unavailableNotes(current, switches),
                 rowHeight = layoutHeight,
                 qwertyPreviewStagger = qwertyStagger,
-                onManage = {
-                    context.startActivity(Intent(context, com.kingzcheung.xime.CustomLayoutActivity::class.java)
-                        .putExtra(com.kingzcheung.xime.CustomLayoutActivity.EXTRA_LANGUAGE, current.profile.language.id)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                },
+                onManage = null,
                 containerColor = keyBgColor, contentColor = keyTextColor, accentColor = accentColor) { id ->
                 layoutId = id
                 // This is an explicit combination choice, not a layout rebind: one tap switches,

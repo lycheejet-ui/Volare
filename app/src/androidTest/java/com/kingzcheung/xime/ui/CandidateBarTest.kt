@@ -20,7 +20,6 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.kingzcheung.xime.rime.RimeCandidate
-import com.kingzcheung.xime.service.CandidateFocus
 import com.kingzcheung.xime.service.CandidateState
 import com.kingzcheung.xime.service.hasSameSelectionSource
 import com.kingzcheung.xime.settings.KeysConfigHelper
