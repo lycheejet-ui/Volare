@@ -52,14 +52,12 @@ object KeyboardThemes {
     private val tonalById = TonalThemes.create().associateBy { it.id }
     private val hhkbById = HhkbThemes.create().associateBy { it.id }
 
-    /** Volare 3.0 固定 6 套平面纯色主题（含无刻主题，SoftBlue 为默认及兜底）。 */
+    /** Volare 3.0 固定 4 套平面纯色主题（雾青、HHKB 静雪、灰樱、无刻；SoftBlue 为默认及兜底）。 */
     private val defaultThemes: List<KeyboardColorScheme> = listOf(
         SoftBlueTheme.create(),
         hhkbById.getValue(HhkbThemes.SNOW_ID),
         tonalById.getValue("sakura_pink"),
         BlankKeycapsTheme.create(),
-        hhkbById.getValue(HhkbThemes.CLASSIC_ID),
-        tonalById.getValue("mint_green"),
     )
 
     internal val VALID_THEME_IDS: Set<String> = defaultThemes.map { it.id }.toSet()

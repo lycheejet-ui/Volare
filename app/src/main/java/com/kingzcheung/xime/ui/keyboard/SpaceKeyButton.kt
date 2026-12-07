@@ -272,6 +272,8 @@ fun SpaceKeyButton(
                 KeyFlickLabel(KeyFlickPreview(swipeUpLabel, swipeUpProgress, KeyFlickOrigin.TOP_END), textColor,
                     keyW, keyH, cornerSize, size)
             }
+        } else if (LocalBlankKeycaps.current && !cursorActive) {
+            Box(Modifier.semantics { contentDescription = "空格" })
         } else if (cursorActive) {
             SpaceCursorHint(textColor, maxWidth.value, maxHeight.value, density.fontScale, !settings.hideFunctionKeyHints)
         } else if (!settings.hideFunctionKeyHints && SpaceLanguageFlash.isLanguageName(displayName) && labelSize >= 8f) {

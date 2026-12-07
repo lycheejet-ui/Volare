@@ -963,10 +963,15 @@ internal fun ToolbarActionButton(
 ) {
     val inlineEditor = LocalInlineQuickActionEditor.current
     val pressed by source.collectIsPressedAsState()
+    val isStealthButton = (action.item as? com.kingzcheung.xime.keyboard.ToolbarButtonItem.Builtin)?.button in setOf(
+        com.kingzcheung.xime.keyboard.ToolbarButton.CLIPBOARD,
+        com.kingzcheung.xime.keyboard.ToolbarButton.EMOJI,
+        com.kingzcheung.xime.keyboard.ToolbarButton.AI_ASSISTANT,
+    ) && inlineEditor?.active != true
     // Hover/focus events must not cancel a release fade and leave a permanent glow.
     val pressAlpha by animateFloatAsState(if (pressed) 1f else 0f,
         animationSpec = tween(if (pressed) 0 else 300), label = "toolbar-press")
-    val iconTint = if (action.active) visuals.accentColor else tint
+    val iconTint = if (action.active && !isStealthButton) visuals.accentColor else tint
     BoxWithConstraints(
         modifier.widthIn(min = 36.dp).height(40.dp).inlineQuickActionTarget(action.item.id)
             .graphicsLayer { alpha = if (inlineEditor?.dragging == action.item.id) 0f else 1f }
@@ -979,13 +984,21 @@ internal fun ToolbarActionButton(
             .size(toolbarPillSize(maxWidth))
             .clip(CircleShape)
             .background(
-                if (action.active) visuals.accentColor.copy(alpha = 0.28f)
+                if (isStealthButton) Color.Transparent
+                else if (action.active) visuals.accentColor.copy(alpha = 0.28f)
                 else if (visuals.isDarkTheme) Color.White.copy(alpha = 0.25f * pressAlpha)
                 else Color(0xFFE0E0E0).copy(alpha = pressAlpha)
             ),
         contentAlignment = Alignment.Center,
     ) {
-        ToolbarButtonIcon(action.item, tint = iconTint, modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current), active = action.active)
+        ToolbarButtonIcon(
+            action.item,
+            tint = iconTint,
+            modifier = Modifier
+                .size(22.dp * LocalCandidateSizeFactor.current)
+                .then(if (isStealthButton) Modifier.graphicsLayer { alpha = if (pressed) 0.28f else 0f } else Modifier),
+            active = action.active,
+        )
     }
     }
 }

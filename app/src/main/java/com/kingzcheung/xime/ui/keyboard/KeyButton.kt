@@ -1192,12 +1192,19 @@ fun IconKeyButton(
             )), materialLevel = com.kingzcheung.xime.ui.theme.MaterialLevel.RAISED),
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            painter = icon,
-            contentDescription = contentDescription,
-            tint = iconColor,
-            modifier = Modifier.size(keyIconSizeDp(maxWidth.value, maxHeight.value, iconSize.value).dp)
-        )
+        val blankKeycaps = LocalBlankKeycaps.current
+        if (blankKeycaps) {
+            Box(Modifier.semantics {
+                if (contentDescription != null) this.contentDescription = contentDescription
+            })
+        } else {
+            Icon(
+                painter = icon,
+                contentDescription = contentDescription,
+                tint = iconColor,
+                modifier = Modifier.size(keyIconSizeDp(maxWidth.value, maxHeight.value, iconSize.value).dp)
+            )
+        }
 
         // 右上角小圆点指示 — 仅在 isHighlighted 时显示
         if (isHighlighted) {

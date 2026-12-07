@@ -665,6 +665,7 @@ fun KeyboardLayout(
                                 shadowElevation = shadowElevation,
                                 shadowShapeRadius = shadowShapeRadius,
                             ) {
+                            CompositionLocalProvider(LocalBlankKeycaps provides blankKeycaps) {
                             ShiftCapsKeyButton(
                                 viewModel = viewModel,
                                 shiftMode = shiftMode,
@@ -685,6 +686,7 @@ fun KeyboardLayout(
                                     { candidateState.value.inputText.endsWith(SYLLABLE_SEPARATOR) }
                                 } else null,
                             )
+                            }
                             }
                             }
 
@@ -822,7 +824,9 @@ fun KeyboardLayout(
                             }
                             }
 
-                            deleteKey(Modifier.weight(letterDeleteKeyWeight - fourteenMExtra))
+                            CompositionLocalProvider(LocalBlankKeycaps provides blankKeycaps) {
+                                deleteKey(Modifier.weight(letterDeleteKeyWeight - fourteenMExtra))
+                            }
                         }
                     }
 
@@ -917,7 +921,10 @@ fun KeyboardLayout(
                             .fillMaxWidth()
                             .weight(1f),
                     ) {
-                        CompositionLocalProvider(LocalKeyboardPunctuation provides null) {
+                        CompositionLocalProvider(
+                            LocalKeyboardPunctuation provides null,
+                            LocalBlankKeycaps provides blankKeycaps,
+                        ) {
                             CtrlSymbolKeyButton(
                                     text = "?123",
                                     targets = shiftSlideTargets,

@@ -3,6 +3,7 @@ package com.kingzcheung.xime.ui.keyboard
 import android.view.inputmethod.EditorInfo
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -13,13 +14,19 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -32,9 +39,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -182,10 +193,11 @@ fun AiSelectionActionPanel(
     Column(
         modifier = modifier
             .background(backgroundColor)
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 12.dp, vertical = 10.dp)
             .padding(bottom = bottomPaddingDp)
             .testTag("ai_selection_action_panel"),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         // Header bar
         Row(
@@ -276,18 +288,57 @@ fun AiSelectionActionPanel(
                         )
                     }
                     AiSelectionManager.CaptureResult.EmptyOrUnavailable -> {
+                        var inputFocused by remember { mutableStateOf(false) }
                         Text(
-                            text = "未读取到选区（部分编辑器不支持直接读取），可手动输入并仅复制结果：",
-                            color = textColor.copy(alpha = 0.72f),
+                            text = "未读取到选区（部分编辑器不支持直接读取），可手动输入并仅复制结果",
+                            color = textColor.copy(alpha = 0.68f),
                             fontSize = 11.sp,
+                            lineHeight = 15.sp,
                         )
-                        OutlinedTextField(
-                            value = manualFallbackText,
-                            onValueChange = { manualFallbackText = it },
-                            singleLine = true,
-                            placeholder = { Text("在此输入待处理文本…", fontSize = 12.sp) },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 52.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(backgroundColor.copy(alpha = 0.55f))
+                                .border(
+                                    width = 1.dp,
+                                    color = if (inputFocused) accentColor.copy(alpha = 0.55f)
+                                    else textColor.copy(alpha = 0.14f),
+                                    shape = RoundedCornerShape(10.dp),
+                                )
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                        ) {
+                            BasicTextField(
+                                value = manualFallbackText,
+                                onValueChange = { manualFallbackText = it },
+                                minLines = 2,
+                                maxLines = 4,
+                                textStyle = TextStyle(
+                                    color = textColor,
+                                    fontSize = 13.sp,
+                                    lineHeight = 18.sp,
+                                ),
+                                cursorBrush = SolidColor(accentColor),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .onFocusChanged { inputFocused = it.isFocused },
+                                decorationBox = { innerTextField ->
+                                    Box(modifier = Modifier.fillMaxWidth()) {
+                                        if (manualFallbackText.isEmpty()) {
+                                            Text(
+                                                text = "在此输入待处理文本…",
+                                                color = textColor.copy(alpha = 0.42f),
+                                                fontSize = 13.sp,
+                                                lineHeight = 18.sp,
+                                            )
+                                        }
+                                        innerTextField()
+                                    }
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -295,19 +346,39 @@ fun AiSelectionActionPanel(
 
         if (showPayloadPreview) {
             Surface(
-                color = keyBgColor.copy(alpha = 0.85f),
+                color = keyBgColor.copy(alpha = 0.72f),
                 shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
+                border = BorderStroke(0.5.dp, textColor.copy(alpha = 0.14f)),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("外发内容预览（仅确认发送后上传）", color = accentColor, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                    Text("指令：${instructionDraft.trim()}", color = textColor, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text("文本：${effectiveSourceText.ifEmpty { "(空)" }}", color = textColor, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Column(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Info,
+                            contentDescription = null,
+                            tint = textColor.copy(alpha = 0.62f),
+                            modifier = Modifier.size(13.dp),
+                        )
+                        Text(
+                            text = "外发内容预览（仅确认发送后上传）",
+                            color = textColor.copy(alpha = 0.78f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                    Text("指令：${instructionDraft.trim()}", color = textColor.copy(alpha = 0.85f), fontSize = 11.sp, lineHeight = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text("文本：${effectiveSourceText.ifEmpty { "(空)" }}", color = textColor.copy(alpha = 0.85f), fontSize = 11.sp, lineHeight = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(
                         text = "表达风格：${if (writingProfileBlock.isNotEmpty()) writingProfileBlock else "未注入"}",
-                        color = textColor.copy(alpha = 0.78f),
+                        color = textColor.copy(alpha = 0.68f),
                         fontSize = 11.sp,
+                        lineHeight = 15.sp,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )

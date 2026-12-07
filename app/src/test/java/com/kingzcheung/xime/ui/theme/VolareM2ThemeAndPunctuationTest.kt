@@ -14,22 +14,29 @@ import org.junit.Test
 class VolareM2ThemeAndPunctuationTest {
 
     @Test
-    fun strictlySixPureFlatThemesWithSoftBlueFallback() {
+    fun strictlyFourPureFlatThemesWithSoftBlueFallback() {
         val expectedIds = listOf(
             SoftBlueTheme.ID,
             HhkbThemes.SNOW_ID,
             "sakura_pink",
             BlankKeycapsTheme.ID,
-            HhkbThemes.CLASSIC_ID,
-            "mint_green",
         )
         assertEquals(expectedIds, KeyboardThemes.themes.map { it.id })
         KeyboardThemes.themes.forEach { scheme ->
             assertNull("Expected flat theme without background image/gradient: ${scheme.id}", scheme.keyboardBackground)
             assertFalse("Expected non-dynamic theme: ${scheme.id}", scheme.isDynamic)
         }
-        // Retired/unknown IDs fall back to soft_blue
-        for (retired in listOf("volare_clean", "pure_black", "transparent_glass", "lavender_purple", "dynamic_monet", "unknown_xyz")) {
+        // Retired/unknown IDs (including removed hhkb_classic & mint_green) fall back to soft_blue
+        for (retired in listOf(
+            HhkbThemes.CLASSIC_ID,
+            "mint_green",
+            "volare_clean",
+            "pure_black",
+            "transparent_glass",
+            "lavender_purple",
+            "dynamic_monet",
+            "unknown_xyz",
+        )) {
             assertEquals(SoftBlueTheme.ID, KeyboardThemes.getThemeById(retired).id)
         }
     }

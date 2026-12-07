@@ -98,7 +98,7 @@ class VolarePhase6AcceptanceTest {
         val defaultTheme = KeyboardThemes.getThemeById(SoftBlueTheme.ID)
         assertEquals(SoftBlueTheme.ID, defaultTheme.id)
         assertTrue(defaultTheme in KeyboardThemes.themes)
-        assertEquals(6, KeyboardThemes.themes.size)
+        assertEquals(4, KeyboardThemes.themes.size)
 
         val prefs = SettingsPreferences.getPrefsPublic(context)
         prefs.edit().clear().apply()
