@@ -916,15 +916,13 @@ fun KeyboardLayout(
                         )
                         }
                     // 第四行（控制行）
+                    CompositionLocalProvider(LocalBlankKeycaps provides blankKeycaps) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
                     ) {
-                        CompositionLocalProvider(
-                            LocalKeyboardPunctuation provides null,
-                            LocalBlankKeycaps provides blankKeycaps,
-                        ) {
+                        CompositionLocalProvider(LocalKeyboardPunctuation provides null) {
                             CtrlSymbolKeyButton(
                                     text = "?123",
                                     targets = shiftSlideTargets,
@@ -1235,6 +1233,7 @@ fun KeyboardLayout(
                                 // 「回车发送」时长按换行（#169）；按着 !@# 时照旧 Ctrl+回车。
                                 onLongClick = enterLongPressNewline(enterKeyText) { if (!shiftSlideTargets.ctrlEnter()) shiftEnter() },
                             )
+                    }
                     }
                 }
             }
@@ -1576,7 +1575,9 @@ internal fun ShiftCapsKeyButton(
     ) {
         // 空心箭头＝小写，实心＝下一个字母大写，实心加底横线＝大写锁定。
         // Shift 键分词开着并且在打拼音：键面写「分词」，点了就是它（印什么出什么）。
-        if (splitLabel) Text(composingSplitLabel, color = colors.foreground,
+        if (LocalBlankKeycaps.current) {
+            Box(Modifier.semantics { contentDescription = ShiftKeyIcons.description(shiftMode) })
+        } else if (splitLabel) Text(composingSplitLabel, color = colors.foreground,
             fontSize = if (composingSplitLabel.length > 1) 14.sp else 20.sp, maxLines = 1,
             modifier = Modifier.testTag("shift-key-split"))
         else if (tapLabel != null) {

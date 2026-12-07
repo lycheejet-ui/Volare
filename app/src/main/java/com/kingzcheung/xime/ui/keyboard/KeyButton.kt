@@ -872,7 +872,7 @@ fun SwipeableKeyButton(
         }, contentAlignment = if (layoutMode == ButtonLayout.COMPACT) Alignment.TopStart else Alignment.Center) {
             if (layoutMode == ButtonLayout.COMPACT) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    if (icon != null) {
+                    if (icon != null && !blankKeycaps) {
                         Icon(
                             painter = icon,
                             contentDescription = text,
@@ -947,7 +947,7 @@ fun SwipeableKeyButton(
                     }
                 }
             } else {
-                if (icon != null) {
+                if (icon != null && !blankKeycaps) {
                     Icon(
                         painter = icon,
                         contentDescription = text,
@@ -1365,6 +1365,7 @@ fun SwipeableIconKeyButton(
         Box(Modifier.fillMaxSize().graphicsLayer {
             alpha = 1f - (flickPreview?.progress ?: 0f)
         }, contentAlignment = Alignment.Center) {
+        if (!LocalBlankKeycaps.current) {
         Icon(
             painter = icon,
             contentDescription = null,
@@ -1389,6 +1390,7 @@ fun SwipeableIconKeyButton(
                 modifier = Modifier.offset(y = -hintOffset),
                 fontFamily = keyLabelFontFamily
             )
+        }
         }
         }
         flickPreview?.let {
