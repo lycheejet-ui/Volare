@@ -3,7 +3,7 @@ package com.kingzcheung.xime.ui.theme
 import androidx.compose.ui.graphics.Color
 
 /**
- * Volare 3.0 新增的四款自然系主题（与 HHKB 静雪、无刻、珊瑚海、青瓷并列）。
+ * Volare 3.0 新增的四款自然系主题（与 HHKB 静雪、无刻、珊瑚深海、青瓷暖白并列）。
  *
  * 四款的共同标准：低饱和、克制的面积比例、以键帽材质感为主，不做渐变与光效。
  * 每款的主色都取自参考图里的功能键/强调键，而不是凭空配一个"主题色"：
@@ -28,7 +28,7 @@ object NaturalThemes {
     fun pineIvory() = KeyboardColorScheme(
         id = PINE_IVORY_ID,
         name = "松针暖瓷",
-        // 底板比键帽深半档，托住整块键盘；不做整块深绿，避免变成青瓷的深色版。
+        // 底板比键帽深半档，托住整块键盘；不做整块深绿，避免变成青瓷暖白的深色版。
         keyboardBgLight = Color(0xFFE6E4D9),
         keyboardBgDark = Color(0xFF161A13),
         surfaceLight = Color(0xFFE6E4D9),

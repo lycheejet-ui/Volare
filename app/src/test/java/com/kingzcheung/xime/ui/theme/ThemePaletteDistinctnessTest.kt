@@ -126,7 +126,7 @@ class ThemePaletteDistinctnessTest {
                 Triple("$id 浅色选中候选", s.candidateSelectedTextColorLight, s.candidateBarBgLight),
                 Triple("$id 深色选中候选", s.candidateSelectedTextColorDark, s.candidateBarBgDark),
             )
-            // 新增四款按 4.5 卡；原有四款保持既有设计不动（珊瑚海的珊瑚橙回车是 3.1，属既有观感），只守住 3.0。
+            // 新增四款按 4.5 卡；原有四款保持既有设计不动（珊瑚深海的珊瑚橙回车是 3.1，属既有观感），只守住 3.0。
             val floor = if (id in newThemes) 4.5 else 3.0
             for ((label, fg, bg) in pairs) {
                 val c = contrast(fg, bg)

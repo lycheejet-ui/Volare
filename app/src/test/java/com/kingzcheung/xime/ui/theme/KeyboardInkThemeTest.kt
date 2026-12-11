@@ -8,15 +8,15 @@ import org.junit.Test
 
 /**
  * Volare 3.0.5 墨色 token 回归：浅色键帽统一 80% 黑，深色键帽保留主题对比色。
- * 覆盖全部八款在售主题（HHKB 静雪 / 无刻 / 珊瑚海 / 青瓷 / 松针暖瓷 / 古铜橘墨 / 蜂蜜砂岩 / 炭墨陶土）的两套配色。
+ * 覆盖全部八款在售主题（HHKB 静雪 / 无刻 / 珊瑚深海 / 青瓷暖白 / 松针暖瓷 / 古铜橘墨 / 蜂蜜砂岩 / 炭墨陶土）的两套配色。
  */
 class KeyboardInkThemeTest {
 
     private val targetThemes = listOf(
         "hhkb_snow",          // HHKB 静雪
         "blank_keycaps",      // 无刻
-        "coral_sea",          // 珊瑚海
-        "celadon",            // 青瓷
+        "coral_sea",          // 珊瑚深海
+        "celadon",            // 青瓷暖白
         "pine_ivory",         // 松针暖瓷
         "bronze_ink",         // 古铜橘墨
         "honey_sandstone",    // 蜂蜜砂岩

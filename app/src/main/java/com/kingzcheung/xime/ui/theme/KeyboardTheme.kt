@@ -57,7 +57,7 @@ object KeyboardThemes {
 
     /**
      * Volare 3.0 固定 8 套平面纯色主题：
-     * 原有四款（HHKB 静雪、无刻、珊瑚海、青瓷）+ 新增四款自然系（松针暖瓷、古铜橘墨、蜂蜜砂岩、炭墨陶土）。
+     * 原有四款（HHKB 静雪、无刻、珊瑚深海、青瓷暖白）+ 新增四款自然系（松针暖瓷、古铜橘墨、蜂蜜砂岩、炭墨陶土）。
      */
     private val defaultThemes: List<KeyboardColorScheme> = listOf(
         hhkbById.getValue(HhkbThemes.SNOW_ID),
