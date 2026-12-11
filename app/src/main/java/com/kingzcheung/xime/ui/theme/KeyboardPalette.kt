@@ -27,23 +27,32 @@ fun resolveKeyboardPalette(themeId: String, dark: Boolean): KeyboardPalette {
         KeyboardThemes.getRenderingScheme(themeId), dark,
         (if (dark) legacy.specialKeyBgColorDark else legacy.specialKeyBgColor)?.let(::color)
     )
+    val keyBackground = KeyboardThemes.getKeyBgColorOverride(themeId, dark)
+        ?: color(if (dark) legacy.keyBgColorDark else legacy.keyBgColor)
+    val candidateBackground = KeyboardThemes.getCandidateBarBackgroundColor(themeId, dark)
     return KeyboardPalette(
         background = background,
-        key = KeyboardThemes.getKeyBgColorOverride(themeId, dark)
-            ?: color(if (dark) legacy.keyBgColorDark else legacy.keyBgColor),
-        text = KeyboardThemes.getKeyTextColorOverride(themeId, dark)
-            ?: color(if (dark) legacy.keyTextColorDark else legacy.keyTextColor),
+        key = keyBackground,
+        // 浅色键帽统一 88% 黑；深色键帽保留主题对比色（见 KeyboardInk）。
+        text = KeyboardInk.on(
+            keyBackground,
+            KeyboardThemes.getKeyTextColorOverride(themeId, dark)
+                ?: color(if (dark) legacy.keyTextColorDark else legacy.keyTextColor),
+        ),
         accent = KeyboardThemes.getAccentColor(themeId, dark),
         function = function,
-        functionText = KeyboardThemes.getSpecialKeyTextColor(themeId, dark),
+        functionText = KeyboardInk.on(function, KeyboardThemes.getSpecialKeyTextColor(themeId, dark)),
         enter = KeyboardThemes.getEnterKeyColor(themeId, dark),
-        candidateText = KeyboardThemes.getCandidateTextColorOverride(themeId, dark)
-            ?: color(if (dark) legacy.candidateTextColorDark else legacy.candidateTextColor),
+        candidateText = KeyboardInk.on(
+            candidateBackground,
+            KeyboardThemes.getCandidateTextColorOverride(themeId, dark)
+                ?: color(if (dark) legacy.candidateTextColorDark else legacy.candidateTextColor),
+        ),
         selectedText = KeyboardThemes.getCandidateSelectedTextColorOverride(themeId, dark)
             ?: KeyboardThemes.getCandidateSelectedTextColor(themeId, dark),
         surface = background,
         enterText = KeyboardThemes.getEnterKeyTextColor(themeId, dark),
-        candidateBackground = KeyboardThemes.getCandidateBarBackgroundColor(themeId, dark),
+        candidateBackground = candidateBackground,
         primaryContainer = KeyboardThemes.getPrimaryContainerColor(themeId, dark),
         divider = KeyboardThemes.getDividerColor(themeId, dark),
     )
@@ -54,47 +63,6 @@ internal val LocalKeyboardPalette = staticCompositionLocalOf<KeyboardPalette?> {
 /** 功能键使用带少量主题色的中性容器，避免直接把高饱和主色铺满深色键盘。 */
 internal fun softDarkKeyContainer(accent: Color): Color =
     lerp(Color(0xFF30343C), accent, 0.30f)
-
-/** 蓝鼠雾青（Ainezumi Slate）：Volare 3.0 默认及兜底主题。 */
-object SoftBlueTheme {
-    const val ID = "soft_blue"
-
-    fun create(id: String = ID, name: String = "蓝鼠雾青") = KeyboardColorScheme(
-        id = id,
-        name = name,
-        specialKeyLight = Color(0xFFC9D7E3),
-        specialKeyDark = Color(0xFF1D272F),
-        accentLight = Color(0xFF42627A),
-        accentDark = Color(0xFFA1BFD7),
-        primaryLight = Color(0xFF42627A),
-        primaryDark = Color(0xFFA1BFD7),
-        primaryContainerLight = Color(0xFFCBDCEA),
-        primaryContainerDark = Color(0xFF1D272F),
-        surfaceLight = Color(0xFFDFE8EF),
-        surfaceDark = Color(0xFF151C21),
-        keyboardBgLight = Color(0xFFDFE8EF),
-        keyboardBgDark = Color(0xFF151C21),
-        keyBgLight = Color(0xFFF5F8FB),
-        keyBgDark = Color(0xFF2B343C),
-        candidateBarBgLight = Color(0xFFE7EDF3),
-        candidateBarBgDark = Color(0xFF192026),
-        keyTextColorLight = Color(0xFF192229),
-        keyTextColorDark = Color(0xFFE3E9ED),
-        specialKeyTextColorLight = Color(0xFF1E2932),
-        specialKeyTextColorDark = Color(0xFFDAE1E6),
-        enterKeyLight = Color(0xFF42627A),
-        enterKeyDark = Color(0xFF3C5A71),
-        enterKeyTextColorLight = Color(0xFFF4F8FA),
-        enterKeyTextColorDark = Color(0xFFEBEFF2),
-        candidateTextColorLight = Color(0xFF465058),
-        candidateTextColorDark = Color(0xFFB4BEC5),
-        candidateSelectedTextColorLight = Color(0xFF2A4B64),
-        candidateSelectedTextColorDark = Color(0xFFB7D4EA),
-        dividerColorLight = Color(0xFFC5CED6),
-        dividerColorDark = Color(0xFF293137),
-        useThemeColors = true,
-    )
-}
 
 /** 无刻主题（Blank Keycaps）：主键盘隐藏 26 字母、顶排数字、角标与逗号字样，保留图标与符号页。 */
 object BlankKeycapsTheme {

@@ -140,7 +140,7 @@ object SettingsPreferences {
     
     /** 默认主题 ID，可从 xime.yaml 的 style.color_scheme 初始化。 */
     @JvmStatic
-    var defaultKeyboardTheme: String = com.kingzcheung.xime.ui.theme.SoftBlueTheme.ID
+    var defaultKeyboardTheme: String = com.kingzcheung.xime.ui.theme.KeyboardThemes.DEFAULT_THEME_ID
 
     /** 默认显示模式，可从 xime.yaml 的 style.dark_mode 初始化。 */
     @JvmStatic
@@ -973,14 +973,18 @@ object SettingsPreferences {
         }.apply()
     }
 
+    /**
+     * 读主题。已下线的两款（蓝鼠雾青、梅鼠灰樱）按 [KeyboardThemes.RETIRED_THEME_MIGRATIONS] 换成最接近的在售主题，
+     * 换完立刻写回；其他不认识的 id 落回默认。只动主题这一个键，不碰其他键盘偏好与学习数据。
+     */
     fun getKeyboardTheme(context: Context): String {
         val prefs = getPrefs(context)
         val stored = prefs.getString(KEY_KEYBOARD_THEME, defaultKeyboardTheme) ?: defaultKeyboardTheme
-        if (stored !in com.kingzcheung.xime.ui.theme.KeyboardThemes.VALID_THEME_IDS) {
-            prefs.edit().putString(KEY_KEYBOARD_THEME, com.kingzcheung.xime.ui.theme.SoftBlueTheme.ID).apply()
-            return com.kingzcheung.xime.ui.theme.SoftBlueTheme.ID
-        }
-        return stored
+        if (stored in com.kingzcheung.xime.ui.theme.KeyboardThemes.VALID_THEME_IDS) return stored
+        val migrated = com.kingzcheung.xime.ui.theme.KeyboardThemes.RETIRED_THEME_MIGRATIONS[stored]
+            ?: com.kingzcheung.xime.ui.theme.KeyboardThemes.DEFAULT_THEME_ID
+        prefs.edit().putString(KEY_KEYBOARD_THEME, migrated).apply()
+        return migrated
     }
 
     const val KEY_VISUAL_STYLE = "cyime_visual_style"
@@ -1006,7 +1010,7 @@ object SettingsPreferences {
         val normalized = if (themeId in com.kingzcheung.xime.ui.theme.KeyboardThemes.VALID_THEME_IDS) {
             themeId
         } else {
-            com.kingzcheung.xime.ui.theme.SoftBlueTheme.ID
+            com.kingzcheung.xime.ui.theme.KeyboardThemes.DEFAULT_THEME_ID
         }
         getPrefs(context).edit().putString(KEY_KEYBOARD_THEME, normalized).apply()
     }

@@ -21,7 +21,6 @@ import com.kingzcheung.xime.service.CandidateAction
 import com.kingzcheung.xime.settings.IncognitoState
 import com.kingzcheung.xime.settings.PersonalDictManager
 import com.kingzcheung.xime.settings.SettingsPreferences
-import com.kingzcheung.xime.ui.theme.SoftBlueTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -162,6 +161,9 @@ class VolareRemediationWiringTest {
         val prefs = context.getSharedPreferences("kime_settings", Context.MODE_PRIVATE)
         prefs.edit().clear().commit()
 
+        // AI 默认关、默认不发送上文（隐私优先）；开关仍可显式打开再关回。
+        assertFalse(DeepSeekConfig.readSettings(context).sendContextEnabled)
+        DeepSeekConfig.setSendContextEnabled(context, true)
         assertTrue(DeepSeekConfig.readSettings(context).sendContextEnabled)
         DeepSeekConfig.setSendContextEnabled(context, false)
         assertFalse(DeepSeekConfig.readSettings(context).sendContextEnabled)
@@ -226,11 +228,12 @@ class VolareRemediationWiringTest {
     }
 
     @Test
-    fun freshInstallDefaultsToVolareCleanTheme() {
+    fun freshInstallDefaultsToTheShippedTheme() {
         val prefs = SettingsPreferences.getPrefsPublic(context)
         prefs.edit().clear().commit()
-        SettingsPreferences.defaultKeyboardTheme = SoftBlueTheme.ID
+        SettingsPreferences.defaultKeyboardTheme = com.kingzcheung.xime.ui.theme.KeyboardThemes.DEFAULT_THEME_ID
         SettingsPreferences.applyForkThemeDefaults(context)
-        assertEquals(SoftBlueTheme.ID, SettingsPreferences.getKeyboardTheme(context))
+        assertEquals(com.kingzcheung.xime.ui.theme.KeyboardThemes.DEFAULT_THEME_ID,
+            SettingsPreferences.getKeyboardTheme(context))
     }
 }

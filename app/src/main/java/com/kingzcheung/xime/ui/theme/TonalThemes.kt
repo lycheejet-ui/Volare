@@ -3,9 +3,12 @@ package com.kingzcheung.xime.ui.theme
 import androidx.compose.ui.graphics.Color
 
 /**
- * 保留的自然纯色主题：
- * - sakura_pink：梅鼠灰樱
- * - mint_green：利休青磁
+ * 保留的自然纯色主题（只列仍在售的）：
+ * - coral_sea：珊瑚海
+ * - celadon：青瓷
+ *
+ * 梅鼠灰樱（sakura_pink）已下线，旧值由 KeyboardThemes.RETIRED_THEME_MIGRATIONS 迁移。
+ * mint_green（利休青磁）从未进入默认列表，保留定义给旧存档读值用。
  */
 object TonalThemes {
     private fun tonal(id: String, name: String, light: LongArray, dark: LongArray): KeyboardColorScheme {
@@ -34,16 +37,26 @@ object TonalThemes {
 
     fun create(): List<KeyboardColorScheme> = listOf(
         tonal(
-            "sakura_pink",
-            "梅鼠灰樱",
-            longArrayOf(0xF1E3E3, 0xF4EAEA, 0xFBF6F6, 0xE4CFCF, 0x291D1D, 0x322324, 0x7A5153, 0xFBF6F6, 0x7A5153, 0x643A3D, 0x594A4B, 0xECD2D3, 0xD7C9CA),
-            longArrayOf(0x211819, 0x261D1D, 0x3C2F30, 0x2F2222, 0xEDE6E6, 0xE6DDDD, 0x724A4C, 0xF2EDED, 0xD8AFB0, 0xECC4C5, 0xC6B8B9, 0x3B2929, 0x372D2D),
-        ),
-        tonal(
             "mint_green",
             "利休青磁",
             longArrayOf(0xDFEAE2, 0xE7EFE9, 0xF5F8F6, 0xCADACE, 0x1A231C, 0x1F2B22, 0x466650, 0xF4F8F5, 0x466650, 0x2F503A, 0x47524A, 0xCCDFD1, 0xC6D0C9),
             longArrayOf(0x161D17, 0x1A211C, 0x2C362E, 0x1E2820, 0xE4E9E5, 0xDBE2DC, 0x425F48, 0xECF0EC, 0xA7C3AC, 0xBDD8C1, 0xB5BFB7, 0x243326, 0x2A322C),
+        ),
+        // 珊瑚海：取自 IQUNIX「CORAL SEA」——深钢蓝底板与功能键、奶白字母键、珊瑚橙强调键。
+        // 低饱和处理：珊瑚橙压到 #D9614F 一档，避免长期使用的灼热感。
+        tonal(
+            "coral_sea",
+            "珊瑚海",
+            longArrayOf(0xE3E9EE, 0xEDF1F4, 0xFAFBFC, 0x33506A, 0x2A3946, 0xE9EFF4, 0xE4695A, 0xFFF6F3, 0xD9614F, 0xB24A3C, 0x24313B, 0xDCE6ED, 0xCBD5DC),
+            longArrayOf(0x1E3242, 0x1A2A37, 0x33495B, 0x22323F, 0xE8EEF3, 0xDCE6ED, 0xD9614F, 0xFFF6F3, 0xF08A78, 0xF08A78, 0xC9D6DF, 0x2A3E4E, 0x3A4E5E),
+        ),
+        // 青瓷：取自 KEY BOY Advance——青瓷绿机身、暖白键帽、陶土橙单点强调。
+        // 键帽接近暖白而非纯白，底板保留一点灰绿，避免塑料感。
+        tonal(
+            "celadon",
+            "青瓷",
+            longArrayOf(0xE9EBE6, 0xE4E8E2, 0xF4F4F0, 0xCFD8CE, 0x3A443D, 0x3C4A42, 0xC9662F, 0xFFF7F1, 0xB85E2C, 0xA6531F, 0x3E4A42, 0xD8E0D6, 0xC9D1C7),
+            longArrayOf(0x20241F, 0x1A1E19, 0x32382F, 0x262B24, 0xE6E8DF, 0xD5DBD0, 0xC9662F, 0xFFF7F1, 0xE08A54, 0xE08A54, 0xC8CEC3, 0x2B3129, 0x3A4038),
         ),
     )
 }

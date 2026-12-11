@@ -260,18 +260,27 @@ internal fun ThemeKeyboardPreview(
     val specialKeyColor = com.kingzcheung.xime.ui.theme.resolvedSpecialKeyColor(theme, isDark,
         (if (isDark) kbColors.specialKeyBgColorDark else kbColors.specialKeyBgColor)?.let(longToColor))
     val enterKeyColor = KeyboardThemes.getEnterKeyColor(colorThemeId, isDark)
-    val specialTextColor = KeyboardThemes.getSpecialKeyTextColor(colorThemeId, isDark)
+    val specialTextColor = com.kingzcheung.xime.ui.theme.KeyboardInk.on(
+        specialKeyColor,
+        KeyboardThemes.getSpecialKeyTextColor(colorThemeId, isDark),
+    )
     val enterTextColor = KeyboardThemes.getEnterKeyTextColor(colorThemeId, isDark)
     val candidateBarBg = if (isDark) theme.candidateBarBgDark else theme.candidateBarBgLight
     val dividerColor = if (isDark) theme.dividerColorDark else theme.dividerColorLight
     val previewCandidateBg = candidateBarBg
-    val textColor = KeyboardThemes.getKeyTextColorOverride(colorThemeId, isDark)
-        ?: if (isDark) longToColor(kbColors.keyTextColorDark) else longToColor(kbColors.keyTextColor)
     val keyColor = KeyboardThemes.getKeyBgColorOverride(colorThemeId, isDark)
         ?: if (isDark) longToColor(kbColors.keyBgColorDark) else longToColor(kbColors.keyBgColor)
-    val candidateTextColor = KeyboardThemes.getCandidateTextColorOverride(colorThemeId, isDark)
-        ?: if (isDark) longToColor(kbColors.candidateTextColorDark)
-        else longToColor(kbColors.candidateTextColor)
+    val textColor = com.kingzcheung.xime.ui.theme.KeyboardInk.on(
+        keyColor,
+        KeyboardThemes.getKeyTextColorOverride(colorThemeId, isDark)
+            ?: if (isDark) longToColor(kbColors.keyTextColorDark) else longToColor(kbColors.keyTextColor),
+    )
+    val candidateTextColor = com.kingzcheung.xime.ui.theme.KeyboardInk.on(
+        previewCandidateBg,
+        KeyboardThemes.getCandidateTextColorOverride(colorThemeId, isDark)
+            ?: if (isDark) longToColor(kbColors.candidateTextColorDark)
+            else longToColor(kbColors.candidateTextColor),
+    )
     val selectedTextColor = KeyboardThemes.getCandidateSelectedTextColorOverride(colorThemeId, isDark)
         ?: if (isDark) theme.candidateSelectedTextColorDark else theme.candidateSelectedTextColorLight
     val context = LocalContext.current

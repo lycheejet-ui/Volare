@@ -1851,15 +1851,15 @@ object KeysConfigHelper {
     /** 从 xime.yaml 加载默认主题 ID（style.color_scheme 的 light 字段）。 */
     fun loadDefaultThemeId(context: Context): String {
         val merged = loadMergedConfig(context)
-        return merged.style?.colorScheme?.light ?: com.kingzcheung.xime.ui.theme.SoftBlueTheme.ID
+        return merged.style?.colorScheme?.light ?: com.kingzcheung.xime.ui.theme.KeyboardThemes.DEFAULT_THEME_ID
     }
 
     /** 根据显示模式加载对应的默认主题 ID。 */
     fun loadThemeIdForMode(context: Context, isDark: Boolean): String {
         val merged = loadMergedConfig(context)
-        val cs = merged.style?.colorScheme ?: return com.kingzcheung.xime.ui.theme.SoftBlueTheme.ID
-        return if (isDark) (cs.dark ?: cs.light ?: com.kingzcheung.xime.ui.theme.SoftBlueTheme.ID)
-               else cs.light ?: com.kingzcheung.xime.ui.theme.SoftBlueTheme.ID
+        val cs = merged.style?.colorScheme ?: return com.kingzcheung.xime.ui.theme.KeyboardThemes.DEFAULT_THEME_ID
+        return if (isDark) (cs.dark ?: cs.light ?: com.kingzcheung.xime.ui.theme.KeyboardThemes.DEFAULT_THEME_ID)
+               else cs.light ?: com.kingzcheung.xime.ui.theme.KeyboardThemes.DEFAULT_THEME_ID
     }
 
     /** 从 xime.yaml 加载默认显示模式（style.dark_mode）。 */

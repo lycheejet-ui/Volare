@@ -52,12 +52,28 @@ object KeyboardThemes {
     private val tonalById = TonalThemes.create().associateBy { it.id }
     private val hhkbById = HhkbThemes.create().associateBy { it.id }
 
-    /** Volare 3.0 固定 4 套平面纯色主题（雾青、HHKB 静雪、灰樱、无刻；SoftBlue 为默认及兜底）。 */
+    /** 兜底与出厂默认：HHKB 静雪（中性冷灰，深浅两套都耐看）。 */
+    const val DEFAULT_THEME_ID = HhkbThemes.SNOW_ID
+
+    /**
+     * Volare 3.0 固定 8 套平面纯色主题：
+     * 原有四款（HHKB 静雪、无刻、珊瑚海、青瓷）+ 新增四款自然系（松针暖瓷、古铜橘墨、蜂蜜砂岩、炭墨陶土）。
+     */
     private val defaultThemes: List<KeyboardColorScheme> = listOf(
-        SoftBlueTheme.create(),
         hhkbById.getValue(HhkbThemes.SNOW_ID),
-        tonalById.getValue("sakura_pink"),
         BlankKeycapsTheme.create(),
+        tonalById.getValue("coral_sea"),
+        tonalById.getValue("celadon"),
+    ) + NaturalThemes.create()
+
+    /**
+     * 已下线主题的迁移：只换主题，不动其他键盘偏好与学习数据。
+     * - 蓝鼠雾青（冷调蓝灰）→ HHKB 静雪（同为冷调中性，明暗层级最接近）。
+     * - 梅鼠灰樱（低饱和灰粉）→ 炭墨陶土（同为暖调、以低饱和陶土红收尾）。
+     */
+    val RETIRED_THEME_MIGRATIONS: Map<String, String> = mapOf(
+        "soft_blue" to HhkbThemes.SNOW_ID,
+        "sakura_pink" to NaturalThemes.CHARCOAL_CLAY_ID,
     )
 
     internal val VALID_THEME_IDS: Set<String> = defaultThemes.map { it.id }.toSet()
@@ -79,10 +95,8 @@ object KeyboardThemes {
     val themes: List<KeyboardColorScheme>
         get() = themesCache
 
-    fun getThemeById(id: String): KeyboardColorScheme {
-        val cache = themesCache
-        return themesMapCache[id] ?: cache.first { it.id == SoftBlueTheme.ID }
-    }
+    fun getThemeById(id: String): KeyboardColorScheme =
+        themesMapCache[id] ?: themesMapCache.getValue(DEFAULT_THEME_ID)
 
     fun getRenderingScheme(id: String): KeyboardColorScheme = getThemeById(id)
 
