@@ -15,6 +15,9 @@ import com.kingzcheung.xime.ui.keyboard.isT9Schema
 import com.kingzcheung.xime.util.FileLogger
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.io.OutputStream
 import java.util.UUID
 import java.util.concurrent.ArrayBlockingQueue
@@ -812,10 +815,79 @@ object PersonalInputRecorder {
         )
     }
 
-    fun exportToStream(context: Context, outputStream: OutputStream): Int {
-        val doc = buildCurrentExportDocument(context)
-        PersonalInputJsonExporter.writeToStream(outputStream, doc, pretty = true)
-        return doc.events.size
+    /**
+     * 导出为明文 JSON。
+     *
+     * 以前是 buildCurrentExportDocument() 把全部事件拼成一份文档，再 encodeToJsonString() 出完整
+     * JSON String、toByteArray() 出完整字节数组，5,000 条时这三份各约 120–240 MB 同时在堆里，
+     * 于是出现 `Failed to allocate a 241012128 byte allocation`。
+     *
+     * 现在头信息（很小）先写，事件由 [PersonalInputEventStore.forEachLatestEventPage] 从加密日志里
+     * 分批读、逐条序列化、立刻写进输出流，内存里最多一个批次（默认 200 条）。
+     * 事件集合的条数、字段、顺序、时间戳格式与旧格式完全一致。
+     *
+     * 先写应用私有临时文件，成功后再流式复制到目标 URI：中途失败不会在用户选的位置留下半个文件。
+     *
+     * @param onProgress 已写出的事件条数（每批一次，调用方自己切回主线程）
+     * @return 写出的事件条数
+     */
+    fun exportToStream(
+        context: Context,
+        outputStream: OutputStream,
+        onProgress: ((Int) -> Unit)? = null,
+    ): Int {
+        ensureInitialized(context)
+        val meta: RecordedSessionMetadata
+        val prof: PersonalInputProfile
+        val evalSummary: PersonalizationEvaluationSummary
+        val nowMs = clockMillisProvider()
+        synchronized(stateLock) {
+            meta = currentSession
+            prof = currentProfile
+            evalSummary = evaluationConsumer.snapshot(
+                nowMs = nowMs,
+                profile = prof,
+                storeBlockedForIntegrity = storeIntegrityBlocked,
+            )
+        }
+        // 密钥失效/完整性受阻时数据读不出来：宁可报错，也不导出一份空文件冒充成功。
+        if (storeIntegrityBlocked) {
+            throw IllegalStateException("学习数据当前无法解密（密钥不可用或文件完整性受阻），请先处理存储状态再导出")
+        }
+        val store = storeRef.get()
+            ?: PersonalInputEventStore(PersonalInputEventStore.defaultDir(context)).also { storeRef.set(it) }
+
+        val appCtx = context.applicationContext ?: context
+        val tempFile = File(appCtx.cacheDir, "personal_input_export_${System.currentTimeMillis()}.json")
+        val count: Int
+        try {
+            FileOutputStream(tempFile).use { fileOut ->
+                count = PersonalInputJsonExporter.writeStreaming(
+                    outputStream = fileOut,
+                    appVersionName = BuildConfig.VERSION_NAME,
+                    appVersionCode = BuildConfig.VERSION_CODE,
+                    session = meta,
+                    profile = prof,
+                    evaluationSummary = evalSummary,
+                    eventSource = { batchSize, consumer -> store.forEachLatestEventPage(batchSize, consumer) },
+                    exportedAtMs = nowMs,
+                    onProgress = onProgress,
+                )
+            }
+            // 生成成功后再流式复制到用户选的 SAF 位置，64 KB 一块，不在内存里留整份文件。
+            FileInputStream(tempFile).use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n <= 0) break
+                    outputStream.write(buffer, 0, n)
+                }
+            }
+            outputStream.flush()
+        } finally {
+            runCatching { tempFile.delete() }
+        }
+        return count
     }
 
     fun flushAsync() {
@@ -865,6 +937,13 @@ object PersonalInputRecorder {
             correlationManager.clearAll()
             currentSession = RecordedSessionMetadata(session_id = "", status = RecordingSessionStatus.OFF)
             currentProfile = PersonalInputProfile.EMPTY
+            // 真进程重启时这些内存计数是 0，必须从落盘值恢复；测试里也照此清空，才测得出恢复逻辑。
+            eligibleXiaoheCounter.set(0L)
+            rejectedHostCommitCounter.set(0L)
+            abandonedCompositionCounter.set(0L)
+            queueDroppedCounter.set(0L)
+            persistenceFailureCounter.set(0L)
+            queueHighWaterMark.set(0)
         }
         ensureInitialized(appCtx)
         awaitIdleForTest()
@@ -951,6 +1030,7 @@ object PersonalInputRecorder {
             loadRes.status == PersonalInputStoreStatus.INTEGRITY_ERROR
         val loadedMeta = store.loadSessionMetadata()
         val loadedProfile = store.loadProfile()
+        val loadedAggregates = store.loadAggregates()
         val nowMs = clockMillisProvider()
 
         val callerSession = currentSession
@@ -987,6 +1067,24 @@ object PersonalInputRecorder {
             evaluationConsumer.seedFromEvents(loadRes.events.values)
         } else {
             evaluationConsumer.reset()
+        }
+
+        // 累计计数：优先用落盘值；旧版本没有这个文件时，从已有事件里把能算的算出来，
+        // 避免升级后第一次启动把这些数字显示成 0（用户看到的就是「统计清空」）。
+        val derivedEligible = if (!isBlocked) {
+            loadRes.events.values.count { it.input.raw_code.isNotEmpty() && it.input.layout.isNotEmpty() }
+        } else {
+            0
+        }
+        val restoredEligible = loadedAggregates?.eligible_xiaohe ?: derivedEligible.toLong()
+        eligibleXiaoheCounter.set(restoredEligible)
+        rejectedHostCommitCounter.set(loadedAggregates?.rejected_host_commit ?: 0L)
+        abandonedCompositionCounter.set(loadedAggregates?.abandoned_composition ?: 0L)
+        queueDroppedCounter.set(loadedAggregates?.queue_dropped ?: 0L)
+        persistenceFailureCounter.set(loadedAggregates?.persistence_failure ?: 0L)
+        queueHighWaterMark.set((loadedAggregates?.queue_high_water ?: 0L).toInt())
+        if (loadedAggregates == null && !isBlocked && loadRes.events.isNotEmpty()) {
+            store.saveAggregates(snapshotAggregateCountersLocked())
         }
 
         val checkpointExact = !isBlocked &&
@@ -1270,6 +1368,17 @@ object PersonalInputRecorder {
         uiStateVersion.update { it + 1L }
     }
 
+    /** 当前累计计数（只读，不锁：AtomicLong 各自原子）。 */
+    private fun snapshotAggregateCountersLocked(): PersonalInputAggregateCounters =
+        PersonalInputAggregateCounters(
+            eligible_xiaohe = eligibleXiaoheCounter.get(),
+            rejected_host_commit = rejectedHostCommitCounter.get(),
+            abandoned_composition = abandonedCompositionCounter.get(),
+            queue_dropped = queueDroppedCounter.get(),
+            persistence_failure = persistenceFailureCounter.get(),
+            queue_high_water = queueHighWaterMark.get().toLong(),
+        )
+
     private fun persistProfileCheckpointLocked(store: PersonalInputEventStore, nowMs: Long): Boolean {
         val profSnapshot = synchronized(stateLock) {
             profileBuilder.snapshot(
@@ -1279,6 +1388,7 @@ object PersonalInputRecorder {
         }
         val ok = store.saveProfile(profSnapshot)
         if (ok) {
+            store.saveAggregates(snapshotAggregateCountersLocked())
             uncheckpointedDurableOps = 0
             firstUncheckpointedAtMs = 0L
         } else {

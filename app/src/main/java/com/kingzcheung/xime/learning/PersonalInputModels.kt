@@ -106,6 +106,22 @@ enum class PersonalizationDecisionReason {
     BASE_U5_UNAVAILABLE,
 }
 
+/**
+ * 跨进程/跨版本累计的采集计数（只存数字，不含任何输入内容）。
+ *
+ * 这几个计数以前只在内存里，进程重启（含 APK 覆盖升级后的重启）就从 0 开始，
+ * 用户看到的就是「统计被清空」。现在跟 Profile 检查点一起加密落盘，启动时读回来。
+ */
+@Serializable
+data class PersonalInputAggregateCounters(
+    val eligible_xiaohe: Long = 0,
+    val rejected_host_commit: Long = 0,
+    val abandoned_composition: Long = 0,
+    val queue_dropped: Long = 0,
+    val persistence_failure: Long = 0,
+    val queue_high_water: Long = 0,
+)
+
 @Serializable
 data class RecordedAppMetadata(
     val version_name: String,

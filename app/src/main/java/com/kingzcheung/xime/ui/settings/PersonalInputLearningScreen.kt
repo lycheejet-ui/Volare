@@ -84,10 +84,14 @@ fun PersonalInputLearningScreen(
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
+            statusMessage = "正在导出…"
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     context.contentResolver.openOutputStream(uri)?.use { out ->
-                        PersonalInputRecorder.exportToStream(context, out)
+                        // 每批回报一次进度；流式导出不占整份文件的内存，5,000 条也不会 OOM。
+                        PersonalInputRecorder.exportToStream(context, out) { written ->
+                            scope.launch { statusMessage = "正在导出… 已写入 $written 条" }
+                        }
                     } ?: error("无法打开导出目标文件")
                 }
             }

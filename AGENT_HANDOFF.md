@@ -1,10 +1,53 @@
 # AGENT_HANDOFF.md — Volare 工程交接文档
 
-> **生成时间**：2026-12-06 19:12 (+08:00)  
+> **最近更新**：2026-12-13 09:20 (+08:00)（3.0.7 导出 OOM / 升级统计清零修复）  
 > **仓库根目录**：`/Users/JethroLai/agy-test/volāre/volare-dev`（注：`/Users/JethroLai/Downloads/volāre` 为指向 `/Users/JethroLai/agy-test/volāre` 的软链接，同级 `_archive_refs/` 存放历史参考仓）  
 > **当前分支**：`feat/volare-2.0.0-personal-input-learning`  
-> **当前 HEAD**：`ad576b06f094afd676da837441011fd7c015c0f9`（`2026-12-06`）  
-> **当前版本**：`versionName = "2.2.2"` / `versionCode = 10613`（Debug 构建产物 `app/build/outputs/apk/debug/Volare-2.2.2-debug-arm64-v8a.apk`，约 `57 MB`）
+> **当前 HEAD**：`d804b99`（主题改名；3.0.7 修复见下方「3.0.7 修复记录」提交）  
+> **当前版本**：`versionName = "3.0.7"` / `versionCode = 10621`（Release 产物 `app/build/outputs/apk/release/Volare-3.0.7-arm64-v8a.apk`，`31,573,312 B`，Debug 签名身份）
+
+---
+
+## 3.0.7 修复记录（2026-12-13）
+
+### 1. 导出 OOM
+
+- **根因**：`exportToStream` 依次构造「全量事件 List → 整份 JSON String → 整份 UTF-8 字节数组」，5,000 条时三份副本各约 120–240 MB；用户堆增长上限 256 MB，`Failed to allocate a 241012128 byte allocation` 即其中一份。
+- **改法**：
+  - `PersonalInputEventStore.forEachLatestEventPage(batchSize = 200)`：两遍扫加密日志（第一遍只抠 `event_id` 记最后帧偏移，第二遍只解最终版本），按批回调，内存里最多一批。
+  - `PersonalInputJsonExporter.writeStreaming()`：头信息 + 逐条事件写 64 KB `BufferedOutputStream`；JSON 字段/顺序/时间戳格式与旧版一致（`PersonalInputExportStreamingJvmTest` 用同一 serializer 解析后逐字段比对）。
+  - `PersonalInputRecorder.exportToStream(context, out, onProgress)`：先写 `cacheDir` 临时文件，成功后 64 KB 块复制到 SAF；失败不留半个文件；`storeIntegrityBlocked` 时直接报错而不是导出空文件。
+  - 界面按批显示「正在导出… 已写入 N 条」。
+- **实测（JVM）**：1 万条 151 MB / 存活集峰值 +3 MB / 1.2 s；5 万条 762 MB / +10 MB / 5.2 s；10 万条 1525 MB / +17 MB / 10.9 s（单事件约 15 KB JSON）。
+
+### 2. 升级后统计清零
+
+- **根因**：`eligibleXiaohe` / `rejectedHostCommit` / `abandonedComposition` / `queueDropped` / `persistenceFailure` / `queueHighWater` 六个计数只在内存里（`AtomicLong`），进程重启即归零；覆盖升级必然重启进程，于是「符合条件小鹤输入」等数字变 0。**原始事件、Profile、会话元数据本身没有丢**（已用模拟器覆盖升级实测确认）。
+- **改法**：
+  - 新增 `PersonalInputAggregateCounters` + `aggregates_v1.enc`（与 Profile 同一套 AES-256-GCM 原子写），随检查点保存、启动读回；`deleteAllFiles()` 一并删除。
+  - 旧版本没有该文件时，从事件推出 `eligible_xiaohe`（`raw_code` 非空的事件数）并立即落盘；其余诊断计数不可推导，从 0 起算（「峰值」会从旧值降为 0，仅诊断展示）。
+  - `simulateProcessRestartForTest` 现在会像真进程一样把内存计数清零，测试才测得到恢复逻辑。
+- **实测（模拟器 emulator-5554）**：
+  - 3.0.6（Debug）+ 60 条真实 Keystore 加密事件：升级前页面显示 事件 60 / 完整上屏 60 / U5 完成 60 / **小鹤输入 0**（正是缺陷现象）。
+  - `adb install -r Volare-3.0.7-arm64-v8a.apk`（同一 Debug 签名，versionCode 10620 → 10621）：事件 60 / 完整上屏 60 / U5 完成 60 / 会话开始时间 `2026-12-13T08:55:18` 不变 / **小鹤输入 60**。
+  - 再次 force-stop 重启：仍为 60 / 60。
+
+### 3. 未验证项（勿当成已验证）
+
+- 「升级后再打字继续累计」在模拟器上没能通过 UI 自动点击验证：`adb input tap` 驱动 Volare 键盘提交后事件数未增长（Gboard 抢占、编辑器 `NO_PERSONALIZED_LEARNING`、以及 `force-stop` 抢在落盘前都可能干扰），**尚未定位是环境还是产品**。追加/重启后的累计由 `PersonalInputUpgradePersistenceTest`、`PersonalInputStoreDataIntegrityTest`、`PersonalInputIncrementalLearningTest` 在 JVM 层覆盖。
+- 真机（vivo Android 16）未测。
+
+### 4. 关键文件
+
+```
+learning/PersonalInputCryptoAndStore.kt   forEachLatestEventPage / scanFrames / writeStreaming / aggregates 读写
+learning/PersonalInputRecorder.kt         exportToStream（临时文件 + 进度）、计数恢复与落盘
+learning/PersonalInputModels.kt           PersonalInputAggregateCounters
+ui/settings/PersonalInputLearningScreen.kt 导出进度文案
+test/.../PersonalInputExportStreamingJvmTest.kt   导出格式/内存/不改源文件
+test/.../PersonalInputUpgradePersistenceTest.kt   重启保留、旧版推导、清空才归零
+androidTest/.../LearningDataSeederTest.kt         升级测试播种（仅模拟器验收用）
+```
 
 ---
 

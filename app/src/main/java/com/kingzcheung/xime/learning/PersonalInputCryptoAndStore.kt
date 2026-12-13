@@ -5,6 +5,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import androidx.annotation.VisibleForTesting
 import com.kingzcheung.xime.util.FileLogger
+import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
@@ -19,6 +20,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 import java.util.zip.CRC32
+import kotlinx.serialization.builtins.serializer
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -226,6 +228,7 @@ internal class PersonalInputEventStore(
     private val eventsFile: File get() = File(storageDir, EVENTS_LOG_FILE)
     private val profileFile: File get() = File(storageDir, PROFILE_FILE)
     private val sessionFile: File get() = File(storageDir, SESSION_FILE)
+    private val aggregatesFile: File get() = File(storageDir, AGGREGATES_FILE)
 
     private var totalLogFrames: Int = 0
     private var deadOrSupersededFrames: Int = 0
@@ -780,6 +783,129 @@ internal class PersonalInputEventStore(
     fun needsCompaction(inMemoryCount: Int): Boolean =
         deadOrSupersededFrames >= COMPACT_THRESHOLD_FRAMES || inMemoryCount > MAX_STORED_EVENTS
 
+    /**
+     * 导出专用：按批从加密日志里读出「每个事件的最新版本」，内存里同时只留一个批次。
+     *
+     * 事件日志是追加写、同一 event_id 可能有多帧（U5 结果后到会重写一帧），所以分两遍扫：
+     * 第一遍只记每个 id 最后一帧的偏移（几千条，几百 KB），第二遍只把「最后一帧是 UPSERT」的
+     * 那些帧解出来交给 [consumer]。这样导出不再需要把整份事件集合、整段 JSON 字符串和
+     * UTF-8 字节数组同时放在内存里（5,000 条时那三份副本各约 120–240 MB，正是导出 OOM 的来源）。
+     *
+     * 读到撕裂的尾巴（进程被杀时没写完的帧）就停下，和 [loadAllEvents] 一样只导出已经写完整的记录；
+     * 帧边界不可信时同样停下，不会把后面的字节当成事件。
+     *
+     * @return 实际交给 [consumer] 的事件条数
+     */
+    fun forEachLatestEventPage(
+        batchSize: Int = DEFAULT_EXPORT_BATCH_SIZE,
+        consumer: (List<PersonalInputEvent>) -> Unit,
+    ): Int {
+        val file = eventsFile
+        if (!file.exists() || file.length() == 0L) return 0
+        val cipher = runCatching { cipherProvider() }.getOrElse {
+            throw IllegalStateException("无法读取学习数据：加密组件不可用", it)
+        }
+        val safeBatch = batchSize.coerceAtLeast(1)
+
+        // 第一遍：每个 event_id 最后一帧的位置与操作类型。只从明文里抠出 id，不建事件对象。
+        val lastOffsetById = HashMap<String, Long>(1024)
+        val lastOpById = HashMap<String, Byte>(1024)
+        scanFrames(file, cipher, decodeEvent = false) { offset, op, eventId, _ ->
+            lastOffsetById[eventId] = offset
+            lastOpById[eventId] = op
+        }
+
+        // 第二遍：只输出最终版本，按批交给调用方，批与批之间不留引用。
+        var written = 0
+        var batch = ArrayList<PersonalInputEvent>(safeBatch)
+        scanFrames(file, cipher, decodeEvent = true) { offset, op, eventId, event ->
+            if (op == OP_UPSERT && event != null &&
+                lastOpById[eventId] == OP_UPSERT && lastOffsetById[eventId] == offset
+            ) {
+                batch.add(event)
+                if (batch.size >= safeBatch) {
+                    written += batch.size
+                    consumer(batch)
+                    batch = ArrayList(safeBatch)
+                }
+            }
+        }
+        if (batch.isNotEmpty()) {
+            written += batch.size
+            consumer(batch)
+        }
+        return written
+    }
+
+    /**
+     * 顺序扫一遍帧。任何异常（魔数不对、长度越界、CRC 不符、解不开）都停在这一帧之前，
+     * 已经交出去的都是完整帧。绝不跳过坏帧继续往后读，避免把错位的字节解成事件。
+     */
+    private inline fun scanFrames(
+        file: File,
+        cipher: PersonalInputCipher,
+        decodeEvent: Boolean,
+        onFrame: (offset: Long, op: Byte, eventId: String, event: PersonalInputEvent?) -> Unit,
+    ) {
+        FileInputStream(file).use { input ->
+            val header = ByteArray(FRAME_HEADER_BYTES)
+            var offset = 0L
+            while (true) {
+                val read = readFully(input, header)
+                if (read < FRAME_HEADER_BYTES) return
+                if (header[0] != MAGIC_0 || header[1] != MAGIC_1 || header[2] != MAGIC_2 || header[3] != MAGIC_3) return
+                val op = header[4]
+                val buf = ByteBuffer.wrap(header, 5, 8)
+                val cipherLen = buf.int
+                val expectedCrc = buf.int
+                if (cipherLen <= 0 || cipherLen > MAX_SINGLE_FRAME_BYTES) return
+                val payload = ByteArray(cipherLen)
+                if (readFully(input, payload) < cipherLen) return
+                val crc = CRC32().apply { update(payload) }.value.toInt()
+                if (crc != expectedCrc) return
+                val plain = runCatching { cipher.decrypt(payload) }.getOrElse { return }
+                val payloadStr = String(plain, Charsets.UTF_8)
+                if (op == OP_UPSERT) {
+                    if (!decodeEvent) {
+                        // 第一遍只要 id：canonicalJson 里 event_id 是第一个字段，直接抠字符串，
+                        // 省掉把整条事件反序列化成对象再丢掉的开销（一万条时就是上百 MB 的垃圾）。
+                        val id = extractEventId(payloadStr) ?: return
+                        onFrame(offset, op, id, null)
+                    } else {
+                        val event = PersonalInputSchemaMigrator.decodeEvent(payloadStr) ?: return
+                        onFrame(offset, op, event.event_id, event)
+                    }
+                } else if (op == OP_DELETE) {
+                    onFrame(offset, op, payloadStr, null)
+                } else {
+                    return
+                }
+                offset += FRAME_HEADER_BYTES + cipherLen
+            }
+        }
+    }
+
+    /** 从 canonical JSON 里取 event_id；取不到返回 null（调用方当作坏帧停下）。 */
+    private fun extractEventId(json: String): String? {
+        val key = "\"event_id\":\""
+        val start = json.indexOf(key)
+        if (start < 0) return null
+        val from = start + key.length
+        val end = json.indexOf('"', from)
+        if (end <= from) return null
+        return json.substring(from, end)
+    }
+
+    private fun readFully(input: FileInputStream, buffer: ByteArray): Int {
+        var filled = 0
+        while (filled < buffer.size) {
+            val n = input.read(buffer, filled, buffer.size - filled)
+            if (n <= 0) break
+            filled += n
+        }
+        return filled
+    }
+
     fun compactEvents(events: Collection<PersonalInputEvent>): Boolean =
         compactEventsLocked(events.associateByTo(LinkedHashMap()) { it.event_id })
 
@@ -851,13 +977,33 @@ internal class PersonalInputEventStore(
         if (eventsFile.exists()) eventsFile.delete()
         if (profileFile.exists()) profileFile.delete()
         if (sessionFile.exists()) sessionFile.delete()
+        if (aggregatesFile.exists()) aggregatesFile.delete()
         File(storageDir, "$EVENTS_LOG_FILE.tmp").delete()
         File(storageDir, "$PROFILE_FILE.tmp").delete()
         File(storageDir, "$SESSION_FILE.tmp").delete()
+        File(storageDir, "$AGGREGATES_FILE.tmp").delete()
         totalLogFrames = 0
         deadOrSupersededFrames = 0
         true
     }.getOrDefault(false)
+
+    /** 累计计数：跟 Profile 检查点一起写，启动时读回。读不出来（旧版本没有这个文件）返回 null。 */
+    fun saveAggregates(counters: PersonalInputAggregateCounters): Boolean = writeEncryptedAtomically(
+        aggregatesFile,
+        PersonalInputSchemaMigrator.canonicalJson
+            .encodeToString(PersonalInputAggregateCounters.serializer(), counters)
+            .toByteArray(Charsets.UTF_8),
+    )
+
+    fun loadAggregates(): PersonalInputAggregateCounters? {
+        val bytes = readDecryptedAtomically(aggregatesFile) ?: return null
+        return runCatching {
+            PersonalInputSchemaMigrator.canonicalJson.decodeFromString(
+                PersonalInputAggregateCounters.serializer(),
+                String(bytes, Charsets.UTF_8),
+            )
+        }.getOrNull()
+    }
 
     fun deleteProfileOnly(): Boolean = runCatching {
         if (profileFile.exists()) profileFile.delete()
@@ -924,6 +1070,7 @@ internal class PersonalInputEventStore(
         private const val EVENTS_LOG_FILE = "events_v1.elog"
         private const val PROFILE_FILE = "profile_v1.enc"
         private const val SESSION_FILE = "session_meta_v1.enc"
+        private const val AGGREGATES_FILE = "aggregates_v1.enc"
         private const val MAGIC_0: Byte = 'V'.code.toByte()
         private const val MAGIC_1: Byte = 'P'.code.toByte()
         private const val MAGIC_2: Byte = 'I'.code.toByte()
@@ -934,6 +1081,8 @@ internal class PersonalInputEventStore(
         private const val MAX_SINGLE_FRAME_BYTES = 1024 * 1024
         const val MAX_STORED_EVENTS = 5_000
         private const val COMPACT_THRESHOLD_FRAMES = 128
+        /** 流式导出一批的事件数：太小加密调用多，太大峰值内存高。 */
+        const val DEFAULT_EXPORT_BATCH_SIZE = 200
 
         fun defaultDir(context: Context): File = File(context.filesDir, "personal_input_learning")
     }
@@ -1024,6 +1173,77 @@ object PersonalInputJsonExporter {
         outputStream.write(bytes)
         outputStream.flush()
     }
+
+    /**
+     * 流式写出与 [writeToStream] 同一份 JSON（字段、顺序、类型都不变），但内存里只保留
+     * 头信息（很小）和调用方给的一批事件：
+     *
+     * ```
+     * { "schema_version": ..., "exported_at": ..., "app": {...}, "recording_session": {...},
+     *   "profile_summary": {...}, "evaluation_summary": ..., "events": [ {...}, {...} ] }
+     * ```
+     *
+     * [eventSource] 负责按批取事件（见 `PersonalInputEventStore.forEachLatestEventPage`），
+     * 每批序列化完立刻写进 [outputStream]，写完就丢，不累积。
+     *
+     * @return 实际写进文件的事件条数
+     */
+    fun writeStreaming(
+        outputStream: OutputStream,
+        appVersionName: String,
+        appVersionCode: Int,
+        session: RecordedSessionMetadata,
+        profile: PersonalInputProfile,
+        evaluationSummary: PersonalizationEvaluationSummary?,
+        eventSource: PersonalInputEventSource,
+        batchSize: Int = PersonalInputEventStore.DEFAULT_EXPORT_BATCH_SIZE,
+        exportedAtMs: Long = System.currentTimeMillis(),
+        onProgress: ((Int) -> Unit)? = null,
+    ): Int {
+        val out = BufferedOutputStream(outputStream, STREAM_BUFFER_BYTES)
+        val json = PersonalInputSchemaMigrator.prettyExportJson
+        var written = 0
+        var firstEvent = true
+        fun raw(text: String) = out.write(text.toByteArray(Charsets.UTF_8))
+        /** 把一段 pretty JSON 按 [indent] 缩进后写出去（值本身很小，只有单个事件那么大）。 */
+        fun value(json: String, indent: String) = raw(json.replace("\n", "\n$indent"))
+
+        raw("{\n  \"schema_version\": ")
+        value(json.encodeToString(String.serializer(), PERSONAL_INPUT_SCHEMA_VERSION), "  ")
+        raw(",\n  \"exported_at\": ")
+        value(json.encodeToString(String.serializer(), formatIsoTimestamp(exportedAtMs)), "  ")
+        raw(",\n  \"part_index\": 1,\n  \"total_parts\": 1,\n  \"app\": ")
+        value(json.encodeToString(RecordedAppMetadata.serializer(),
+            RecordedAppMetadata(version_name = appVersionName, version_code = appVersionCode)), "  ")
+        raw(",\n  \"recording_session\": ")
+        value(json.encodeToString(RecordedSessionMetadata.serializer(), session), "  ")
+        raw(",\n  \"profile_summary\": ")
+        value(json.encodeToString(PersonalInputExportProfileSummary.serializer(), profile.toExportSummary()), "  ")
+        raw(",\n  \"evaluation_summary\": ")
+        if (evaluationSummary == null) raw("null")
+        else value(json.encodeToString(PersonalizationEvaluationSummary.serializer(), evaluationSummary), "  ")
+        raw(",\n  \"events\": [")
+
+        eventSource.forEachPage(batchSize) { batch ->
+            for (event in batch) {
+                raw(if (firstEvent) "\n    " else ",\n    ")
+                value(json.encodeToString(PersonalInputEvent.serializer(), event), "    ")
+                firstEvent = false
+            }
+            written += batch.size
+            onProgress?.invoke(written)
+        }
+        raw(if (firstEvent) "]\n}\n" else "\n  ]\n}\n")
+        out.flush()
+        return written
+    }
+
+    /** 导出事件来源：按批回调，避免调用方把整份集合交给导出器。 */
+    fun interface PersonalInputEventSource {
+        fun forEachPage(batchSize: Int, consumer: (List<PersonalInputEvent>) -> Unit): Int
+    }
+
+    private const val STREAM_BUFFER_BYTES = 64 * 1024
 
     fun buildMultiPartExport(
         appVersionName: String,

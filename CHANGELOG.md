@@ -5,6 +5,26 @@
 
 ---
 
+## [3.0.7] — 修复个人学习导出 OOM 与升级后统计清零（2026-12-13）
+
+### Fixed
+- **个人输入学习导出 OOM（`Failed to allocate a 241012128 byte allocation`）**：
+  - 原实现 `PersonalInputRecorder.exportToStream` → `buildCurrentExportDocument()`（全量事件 List）→ `encodeToJsonString()`（整份 JSON String）→ `.toByteArray()`（整份 UTF-8 字节数组），5,000 条事件时这三份副本各约 120–240 MB 同时驻留，在 256 MB growth limit 上必然 OOM。
+  - 新增 `PersonalInputEventStore.forEachLatestEventPage()`：按帧扫两遍加密日志，第一遍只从明文里抠出 `event_id` 记下最后一帧位置，第二遍只解出最终版本，按批（默认 200 条）交给调用方；撕裂尾巴/坏帧处停下，不跳过。
+  - 新增 `PersonalInputJsonExporter.writeStreaming()`：头信息先写，事件逐条序列化后立刻写入 64 KB 缓冲流；字段、顺序、时间戳格式与旧 JSON 完全一致，旧文件读取兼容。
+  - 导出先写应用私有临时文件，成功后再流式复制到 SAF URI：中途失败不会在用户选的位置留下半个文件；界面按批显示「正在导出… 已写入 N 条」。
+- **覆盖升级后个人学习统计清零**：
+  - 根因：`eligibleXiaohe` / `rejectedHostCommit` / `abandonedComposition` / `queueDropped` / `persistenceFailure` / `queueHighWater` 六个计数只存在进程内存里，任何重启（覆盖安装必然触发）都从 0 开始，界面看起来就是「统计被清空」；原始事件与 Profile 本身没有丢。
+  - 新增 `PersonalInputAggregateCounters` 与 `aggregates_v1.enc`（与 Profile 同一套 AES-256-GCM 原子写），随 Profile 检查点一起落盘，启动时读回。
+  - 老版本没有该文件时，从已有事件推出 `符合条件小鹤输入`（`raw_code` 非空的事件数）并立即落盘，升级当次也不会显示 0；其余不可推导的诊断计数从 0 起算。
+  - 只有「清空全部学习数据」才会删除该文件并归零。
+
+### Changed & Verified
+- 版本号由 `3.0.6`（`versionCode = 10620`）升级至 `3.0.7`（`versionCode = 10621`）；Release 继续使用既有 Debug 签名身份、R8 与 arm64-v8a。
+- 新增回归：`PersonalInputExportStreamingJvmTest`（格式兼容、最新版本覆盖、DELETE/撕裂尾巴、导出不改源文件、1 万条内存）、`PersonalInputUpgradePersistenceTest`（重启后计数保留、旧版本无 aggregates 时从事件推导、清空数据才归零）。
+- 导出规模实测（JVM，单事件约 15 KB JSON）：1 万条 151 MB / 存活集峰值 +3 MB / 1.2 s；5 万条 762 MB / +10 MB / 5.2 s；10 万条 1525 MB / +17 MB / 10.9 s。
+- 模拟器覆盖升级实测：3.0.6（真实 Keystore 加密的 60 条事件）→ `adb install -r` 3.0.7 Release → 事件 60、完整上屏 60、U5 完成 60、会话开始时间不变；「符合条件小鹤输入」由升级前的 0 恢复为 60，二次重启仍为 60。
+
 ## [2.2.2] — 修复键盘无法弹出 / 点击「显示键盘」闪退与内置资源清单同步（2026-12-06）
 
 ### Fixed
