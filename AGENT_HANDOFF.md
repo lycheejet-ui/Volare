@@ -1,10 +1,26 @@
 # AGENT_HANDOFF.md — Volare 工程交接文档
 
-> **最近更新**：2026-12-13 14:29 (+08:00)（3.0.9 集成最新主题设计，八套主题重做）  
+> **本文件是本仓库唯一的交接文档。** 旧 `HANDOFF.md`（记录到 3.0.6）已于 2026-12-13 合并进本文件并删除，
+> 其内容按主题拆入「3.0.6 主题改造」「D. Current Engineering State」「J. 复现命令与调试约定」三处。**不要再去别处找交接文档。**
+>
+> **最近更新**：2026-12-13 14:50 (+08:00)（合并旧 `HANDOFF.md`；刷新全量单测基线与工作区状态；3.0.9 主题集成已完成）  
 > **仓库根目录**：`/Users/JethroLai/agy-test/volāre/volare-dev`（注：`/Users/JethroLai/Downloads/volāre` 为指向 `/Users/JethroLai/agy-test/volāre` 的软链接，同级 `_archive_refs/` 存放历史参考仓）  
 > **当前分支**：`feat/volare-2.0.0-personal-input-learning`  
-> **当前 HEAD**：`83c655b`（3.0.9 文档收尾；功能提交为 `7cce46b`，3.0.8 微调见 `0a50ee6`，3.0.7 修复见 `d76a4a6`）  
+> **当前 HEAD**：文档基线 `b7371a8`（本文件自身的更新提交在其之上，用 `git log -1 --oneline` 查看）。功能提交：3.0.9 为 `7cce46b`、3.0.8 微调 `0a50ee6`、3.0.7 修复 `d76a4a6`、3.0.6 主题改造 `60d7529` + `d804b99`  
 > **当前版本**：`versionName = "3.0.9"` / `versionCode = 10623`（Release 产物 `app/build/outputs/apk/release/Volare-3.0.9-arm64-v8a.apk`，`31,568,676 B`，SHA-256 `3b04935ed333a4055bb59f1b51063caa2f12398d687737c3cd5dc852c6f52382`，Debug 签名身份，与 3.0.8 同一密钥）
+
+---
+
+## 0. 三十秒速览（接手先看这张表）
+
+| 维度 | 状态 |
+|---|---|
+| 当前版本 | `3.0.9` / `10623`，Release APK 已构建（30.1 MiB，1 DEX，Debug 签名） |
+| 主题系统 | 八套主题已全部重做为最新设计，真机（模拟器）渲染 **16/16 场景 128 项断言全通过** |
+| 全量 JVM 单测 | **2903 个：42 失败 / 16 个类 / 10 跳过**（约 2m35s）。这些是「还没有回归网」，不是「产品坏了」 |
+| 工作区 | **51 个已修改 + 6 个未跟踪**（均为 3.0.3→3.0.6 遗留打磨，与 3.0.9 无关，详见 D.2） |
+| 物理真机（vivo Android 16） | **从未验证过**。所有「已验证」字样一律指模拟器 `emulator-5554` |
+| 最大未闭环项 | 物理真机验收 + 42 个基线失败 + 设置页深色模式枚举错位一格（详见 D.5） |
 
 ---
 
@@ -99,6 +115,48 @@
 
 护栏：`ThemePaletteDistinctnessTest.functionKeysSitOneStepBelowLetterKeys` 锁住"深一档但不深成块、不与回车同色"。
 实拍：`docs/theme-showcase-3.0.8-function-keys.png`（七款 26 键，emulator-5554）。
+
+---
+
+## 3.0.6 主题改造（2026-12-11，历史归档）
+
+> 本节的架构描述（`NaturalThemes.kt` / `TonalThemes.kt` / `HhkbThemes.kt` 三套并存）**在 3.0.9 已被推翻**：
+> 三个文件连同 `BlankKeycapsTheme` 全部删除，统一收敛到 `ui/theme/VolareThemes.kt` 单一工厂（见文首 3.0.9 节）。
+> 保留本节只为说明 ID 的来源与迁移链，**不要照着本节的文件名去找代码**。
+
+### 交付内容
+
+- `60d7529` 新增 `NaturalThemes.kt`：`pine_ivory` 松针暖瓷、`bronze_ink` 古铜橘墨、`honey_sandstone` 蜂蜜砂岩、`charcoal_clay` 炭墨陶土，每款浅/深两套、26 个色 token。
+- `60d7529` 下线 `soft_blue`（蓝鼠雾青）与 `sakura_pink`（梅鼠灰樱）：删定义与注册，`KeyboardThemes.RETIRED_THEME_MIGRATIONS` 做旧值迁移（`soft_blue→hhkb_snow`、`sakura_pink→charcoal_clay`），`SettingsPreferences.getKeyboardTheme` 读到即写回，**只改 `keyboard_theme` 一个键**。
+- `d804b99` 只改 `TonalThemes.kt` 的 `name` 字段（珊瑚海→珊瑚深海、青瓷→青瓷暖白），**id 与色值未动**，已存偏好不受影响。
+- 默认/兜底主题改为 `KeyboardThemes.DEFAULT_THEME_ID = hhkb_snow`；`ThemeSettingsViewModel` 删掉重复的 `OFFERED_THEMES`，列表改由 `KeyboardThemes.themes` 单一来源提供。
+- 护栏测试 `ThemePaletteDistinctnessTest`（OKLab ΔE + 对比度）、`KeyboardInkThemeTest`（八款 × 深浅的 80% 墨色规则）。
+- 归档：`docs/theme-screenshots/`（3.0.6 时期实拍）、`docs/theme-showcase-4-new.png`。
+
+### ID 迁移链（3.0.6 → 3.0.9，读旧偏好时按序归一化）
+
+| 3.0.6 及更早的 ID | 3.0.9 的 ID | 中文名 |
+|---|---|---|
+| `soft_blue` | `hhkb_snow` | HHKB 静雪 |
+| `sakura_pink` | `rouge_moon` | 胭脂月白 |
+| `hhkb_classic` | `mono` | 无刻 |
+| `mint_green` | `celadon_mist` | 青瓷薄雾 |
+| `blank_keycaps` | `mono` | 无刻 |
+| `pine_ivory` | `pine_paper` | 松针暖纸 |
+| `bronze_ink` | `celadon_mist` | 青瓷薄雾 |
+| `charcoal_clay` | `hhkb_snow` | HHKB 静雪 |
+| `honey_sandstone` | `honey_sandstone` | 蜂蜜砂岩（未变） |
+
+旧值仍可被 `SettingsPreferences.getKeyboardTheme` 读入并归一化，不会因为升级而丢主题。
+
+### 3.0.6 时期遗留的主题侧证据缺口（3.0.9 已补齐）
+
+3.0.6 当时只实拍了四款新主题中文 26 键（浅色）、炭墨陶土候选栏与符号页第 1 页、八款主题选择页；
+深色键盘、英文 26 键、符号页第 2 页、数字键盘等**未实拍**。
+原因：Robolectric（含 `GraphicsMode.NATIVE`）下 `decorView.draw()` 抓不到 Compose 内容，`captureToImage()` 走 PixelCopy 也不可用，只能靠模拟器实拍；曾写过一个仪器测试批量出图，因同样原因输出全白，已删除，**不要重复踩**。
+
+> **3.0.9 已补**：八套主题 × 明暗共 16 张键盘截图 + 符号页 + 主题选择器，见 `docs/theme-screenshots/3.0.9/`。
+> **仍未补**：符号页第 2 页、数字键盘、小屏/大屏主题页。Robolectric 出图的结论仍然成立，别再试。
 
 ---
 
@@ -205,28 +263,77 @@ androidTest/.../LearningDataSeederTest.kt         升级测试播种（仅模拟
 | **架构不变量守卫与精简 `AGENTS.md`** | `af4966e`, `9ee188d` (2026-12-05) | 新增 `VolareArchitectureInvariantsTest.kt` 固化清单/备份/隔离/AI 下线不变量；合并精简 Agent 文档为根目录 `AGENTS.md` | 通过 | N/A | N/A |
 | **输入系统收敛与个人化整合（v2.2.1）** | `7d3f91c` (2026-12-06, 70 文件) | 内置方案收敛为小鹤双拼+全拼+英文；双拼仅保留小鹤；移除 5 个中文输出开关、九键/14 键入口与 `123`/`!@#` 对调；删除明文 `TouchAdaptationModel`/`Store`，新增 `PersonalizationController.kt` | 30 类 / 179 定向单测通过；APK 构建成功 | **未测导致漏放严重崩溃** | **真机失败**（键盘弹不出、点「显示键盘」直接 FC） |
 | **v2.2.2 紧急修复（VerifyError + 资源清单同步）** | `ad576b0` (2026-12-06, 5 文件) | ① 从 `KeyboardView.kt` 拆出 `KeyboardDeployOverlay` 与 `KeyboardDeletePendingOverlay`，消除 D8 寄存器溢出引发的 `KeyboardViewKt` ART `VerifyError`；② 将 `app/build.gradle.kts` 排除的 30 项文件同步进 `tasks-rime-manifest.gradle.kts` 修复冷启动 `FileNotFoundException`；③ 补回归测试并升版至 `2.2.2`（`10613`） | `VolareCleanupAndPersonalizationTest` + `VolareArchitectureInvariantsTest` 通过；APK `85` 项清单 `Missing=0` | **`Medium_Phone_API_37.0` 已通过**：`pm clear` 清数据冷启动→`prepareEngine usable=true`→向导 `Ready`→点「Show keyboard」弹出且 `mInputShown=true`→键盘点击与语言页切换零崩溃 | **待真机实测**（`Volare-2.2.2-debug-arm64-v8a.apk` 尚未在 vivo Android 16 实机安装） |
-| **Volare 3.0 M1（架构瘦身与遗留清理）** | 待本次提交 (`refactor(volare): remove unused input architectures`) | 删除图片剪贴板/`coil`/`READ_MEDIA_IMAGES`、复杂 Emoji 搜索与颜文字/肤色弹窗、悬浮/分体/自由缩放键盘、九键/14键/笔画/日韩注音/自建布局及方案市场/在线模型更新/细胞词库；保留通讯录、`play-services-auth-api-phone` 短信验证码、本地 SAF 导入、Google 拼音词库导出、文本剪贴板、基础 Emoji、AI 选中动作、`t9_ngram.lm` | 核心 156 项 JVM 单测全通过；`:app:compileDebugUnitTestKotlin`、`:app:compileDebugAndroidTestKotlin`、`:app:assembleDebug` 均成功 | **`Medium_Phone_API_37.0` 已通过**：`pm clear` 冷启动→向导完成→`mInputShown=true`→`prepareEngine usable=true`→点击打字零 `VerifyError`/`FileNotFoundException`/`FATAL EXCEPTION` | **UNKNOWN**（尚未在 vivo Android 16 物理机实测；按计划暂保持 `2.2.2` / `10613`） |
+| **Volare 3.0 M1（架构瘦身与遗留清理）** | `baf220d` (2026-12-06) | 删除图片剪贴板/`coil`/`READ_MEDIA_IMAGES`、复杂 Emoji 搜索与颜文字/肤色弹窗、悬浮/分体/自由缩放键盘、九键/14键/笔画/日韩注音/自建布局及方案市场/在线模型更新/细胞词库；保留通讯录、`play-services-auth-api-phone` 短信验证码、本地 SAF 导入、Google 拼音词库导出、文本剪贴板、基础 Emoji、AI 选中动作、`t9_ngram.lm` | 核心 156 项 JVM 单测全通过；`:app:compileDebugUnitTestKotlin`、`:app:compileDebugAndroidTestKotlin`、`:app:assembleDebug` 均成功 | **`Medium_Phone_API_37.0` 已通过**：`pm clear` 冷启动→向导完成→`mInputShown=true`→`prepareEngine usable=true`→点击打字零 `VerifyError`/`FileNotFoundException`/`FATAL EXCEPTION` | **UNKNOWN**（尚未在 vivo Android 16 物理机实测） |
 
 ---
 
 ## D. Current Engineering State
 
-- **当前版本**：`versionName = "2.2.2"`，`versionCode = 10613`（定义于 [app/build.gradle.kts](app/build.gradle.kts#L68-L69)）。
-- **当前分支**：`feat/volare-2.0.0-personal-input-learning`，`HEAD = ad576b06f094afd676da837441011fd7c015c0f9`。
-- **工作区状态**（已执行 `git status --short` 实查）：
-  - 无任何已暂存（staged）变更，无任何未提交的应用源码改动。
-  - 4 个受保护子模块处于 `m` 状态（合法，构建补丁所致）。
-  - 2 个历史遗留基准产物未动：`M docs/benchmarks/phase3b_u5_evaluation_summary.json`、`?? docs/benchmarks/phase1_spatial_calibration_report.md`。
-- **已完成模块**：
-  - 小鹤双拼/全拼/英文 QWERTY 主输入链路、U5 纠错（Shadow + 本机词频/容错）、个人输入学习 P0-1~P0-3、个人语言档案 P0-4、AI 选中文本操作 AI-1、统一「个人化输入」控制中心 `PersonalizationController`、`2.2.2` 键盘崩溃与资源清单修复。
-- **尚未完成或待验证项**：
-  - `Volare-2.2.2-debug-arm64-v8a.apk` 在 **vivo Android 16 真机**上的完整安装、键盘弹出、打字及硬件特性（`P-01` 纯净模式拦截、`P-02` 后台持久化保活、`P-03` 线性马达触感）验收。
-- **已知技术债务与代码/文档差异（新 Agent 务必注意）**：
-  1. **文档与默认行为存在一处未对齐**：`AGENTS.md`（停留在 `2.2.0` 时期）与 `VOLARE_PERSONAL_INTELLIGENCE_SPEC.md` 均写「三大个人智能系统默认全关」。实际代码中 `learning/`（`PersonalInputRecorder`）与 `archive/`（`LanguageArchiveRecorder`）确为默认 `STOPPED`；但 `2.2.1` 引入的 `PersonalizationController` 默认 `RunMode = SHADOW`、`LearningState = ENABLED`（沿用 `SettingsPreferences.getPersonalizationMode` 默认值 `"shadow"`），会把触点记录同步为 `RECORDING + Shadow`。同时用户在早期 P0-1 曾口头希望三套系统「默认开启、本地保留」。**改动默认值前必须先向用户二次确认。**
-  2. **英文文案残留**：在模拟器实测中观察到 `app/src/main/assets/i18n/en.tsv` 的部分副标题仍写有旧功能字样（如 `"9-key, 14-key, Wubi"`、`"T9 and 14-key"`），而中文设置页与入口已收敛清理。
-  3. **`KeyboardView.kt` 体积风险**：`KeyboardView` 主 Composable 编译后仍是非常大的函数（此前 lambda 曾达 11,380+ 条 DEX 指令 / 277+ 寄存器并诱发 D8 寄存器复用 Bug）。后续若继续修改 `KeyboardView.kt`，优先把新 UI 块抽成独立 `@Composable`，且必须通过模拟器运行拉起键盘。
-  4. **历史基线全量单测失败**：上游 CyIME 遗留全量 3,540+ 单测存在已知无关基线失败（`SlimThreeItemToolbarTest`、`VolareV141BugfixTest`、`VolareRemediationWiringTest.deepSeekContext...` 及 `-Xmx512m` 内存溢出）。日常开发跑定向测试即可。
-  5. **Release 签名与 `keystore.properties` 状态**：`UNKNOWN`（本轮交接排查未构建 Release 包）。
+> **本节已于 2026-12-13 全量刷新为 3.0.9 实测数据**（旧版停留在 `2.2.2` / `10613`，已作废）。
+> 历史里程碑（`2.2.2`、3.0-M1~M4 各阶段）见 [C. Completed Work](#c-completed-work) 与文末「Volare 3.0 执行进度记录」。
+
+### D.1 版本与现场
+
+- **当前版本**：`versionName = "3.0.9"`，`versionCode = 10623`（[app/build.gradle.kts](app/build.gradle.kts) L68-69）。
+- **当前分支**：`feat/volare-2.0.0-personal-input-learning`。
+- **Release 产物**：`app/build/outputs/apk/release/Volare-3.0.9-arm64-v8a.apk`，`31,568,676 B`（30.1 MiB），**1 个 DEX**，
+  含 `assets/dexopt/baseline.prof`；SHA-256 `3b04935ed333a4055bb59f1b51063caa2f12398d687737c3cd5dc852c6f52382`；
+  签名身份 `C=US, O=Android, CN=Android Debug`，证书 SHA-256 `d14756d9…325a9d`，**与 3.0.8 同一密钥**，可直接 `adb install -r` 覆盖升级。
+
+### D.2 工作区状态（2026-12-13 14:45 实查 `git status --short`）
+
+**51 个已修改 + 6 个未跟踪**（不含 `HANDOFF.md`，本次已删除）。这些改动**全部来自 3.0.3→3.0.6 的打磨与上一轮测试基线修复，与 3.0.9 主题无关**，3.0.9 是单独提交的（`7cce46b`）。
+
+按性质分四组：
+
+| 组 | 内容 |
+|---|---|
+| **A. 真 bug 修复（建议优先提交）** | `settings/BackupManager.kt`：`localBackupFiles` 补回 `cell-dictionaries` 扫描（`baf220d` 误删）——此前**导出缺词库、恢复却能读**，换机后导入的分类词库静默消失，`BackupManagerTest` 31/31 通过。`ui/settings/LayoutDisplaySettingsScreen.kt`：移除候选栏「经典（右侧 ×）」卡片（V1.4 已固定最右为 ▼/▲，留卡会「点得到却选不上」）。`clipboard/SmsConsentActivity.kt` + `platform/AndroidPlatform.kt`：版本判断改走 `AndroidPlatform.activityOverrideTransition`，补 `PlatformFeature` 与 `@ChecksSdkIntAtLeast`。`settings/PerformanceCosts.kt` + `assets/perf_costs.json`：键缝动效/液态玻璃分项随总开关剪枝，删除已下线项 `recent_screenshots`。 |
+| **B. 测试基线修复（约 40 个测试文件）** | 起点是全量 2883 个测试 **124 失败 / 52 类**，已修到 **42 失败 / 16 类**。详见 D.3。 |
+| **C. 3.0.3–3.0.6 产品改动** | `ui/keyboard/KeyboardCandidateTypography.kt`（新）、`CandidateBar.kt`、`CandidatePage.kt`、`KeyboardLayout.kt`、`KeyboardLayoutScreen.kt`、`Fonts.kt`、`res/font/`、`samsung-sans/`、`KeyboardCandidateTypographyTest.kt`、`RailFittedFontSizeTest.kt`。 |
+| **D. 其他** | `docs/benchmarks/phase1_spatial_calibration_report.md`（未跟踪）、`docs/benchmarks/phase3b_u5_evaluation_summary.json`（已修改）——**预存基准文件，勿动**。 |
+
+- **4 个受保护子模块**（`app/src/main/assets/rime`、`jni/librime`、`jni/librime-lua-deps`、`jni/librime-octagram`）处于 `m` 状态，来自 `:app:applyCyimeSourcePatches` 注入的编译补丁，**合法、勿动**。另有 `jni/librime-lua`、`jni/librime-predict` 两个子模块正常。
+
+### D.3 全量单测基线：2903 个 / 42 失败 / 16 类 / 10 跳过
+
+`./gradlew :app:testDebugUnitTest --offline`，约 2m35s。逐类明细：
+
+| 类 | 失败/总数 | 根因判断 |
+|---|---|---|
+| `SettingsSearchTest` | 11/25 | **设置页条目被裁剪，搜索索引没跟着改**：`everyAnchorExistsOnItsPage` 报 20+ 个找不到。要按当前页面重建索引，删掉指向已下线项的条目。 |
+| `InlineQuickActionRenderTest` | 6/6 | 工具栏重构后 `toolbar-leading` / `menu-item:*` 不再存在，脚手架整体过期。 |
+| `SchemaForLayoutTest` | 4/8 | fixture 仍用 `pinyin_14jian` / `t9_pinyin` / 微软双拼；`letterLayoutKeepsEnglishAndRomajiEntries` 里「排列 id 当 schema 条目」的假设失效。 |
+| `PersonalDictManagerTest` | 3/50 | 2 条 t9 / 微软双拼僵尸（对应 `custom_phrase_t9.txt` 等文件已不存在，`FileNotFoundException`）；1 条 `digit phrase codes get a recognizer rule` 期望 `[DG1, dh1]` 实得 `[dh1]`，**可能是真缺陷**（数字短语识别规则漏生成）。 |
+| `SyllableSingleCharFallbackAndScenarioJvmTest` | 2/3 | **`OutOfMemoryError: Java heap space`**，纯测试堆配置，给 `testDebugUnitTest` 加 `maxHeapSize` 即可。 |
+| `MenuSwipeBackTest` | 2/9 | 页面标题/结构变了（找不到 `Volare Settings`、`double-pinyin-new`）。 |
+| `SettingsHomeRequestTest` | 2/2 | 同上，找不到 `Volare 设置`。 |
+| `KeyTipsTest` | 2/3 | 键位提示文案/合并键规则变了。 |
+| `LanguageRowsTest` | 2/5 | 语言列表折叠规则变了（德语等未折叠）。 |
+| `MenuSettingsLinksTest` | 2/4 | 「繁体输出 / 假名方向提示 / 拂动圆盘」设置项已下线，链接索引没删。 |
+| `PersonalInputProfileAndIsolationJvmTest` | 1/5 | **flaky，不是产品问题**：单独跑 5/5 全绿；全量时被进程级录制状态污染（`PersonalInputRecorder` 全局单例）。期望 200 实得 0。建议 `@FixMethodOrder` 或每个用例前强制 reset。 |
+| `LayoutPanelSlideInTest` / `SchemePanelMatchesSettingsTest` / `SymbolEditorVariantsRenderTest` / `ClipboardPanelSettingsTest` / `JapaneseSettingsVisibilityTest` | 各 1 | 锚点/文案/超时（`ComposeTimeoutException`）类，逐个对现状。 |
+
+**处理原则（后续照此办理）**：产品已下线的功能，测试改成「功能已下线」的断言，而不是直接删；产品决策变了的，断言改为从单一来源取值（`CyimeInputDefaults` / `KeyboardThemes` / `BuildConfig`），不写死清单与版本号。
+
+**不要**把这 42 条当发布门禁的充分条件——它们是「还没有回归网」，不是「产品坏了」。
+
+### D.4 建议的接手顺序
+
+1. **拆分提交工作区那 51 个改动**（避免越拖越大）：`fix(backup)`（`BackupManager.kt` + `BackupManagerTest`）→ `fix(candidate)`（`LayoutDisplaySettingsScreen.kt` + `CandidateRightKeySettingTest` 等）→ `refactor(platform)`（`SmsConsentActivity.kt` + `AndroidPlatform.kt`）→ `test(baseline)`（其余测试）。
+2. **修 2 个低成本项**：`testDebugUnitTest` 的 `maxHeapSize`（解 OOM）、`PersonalInputProfileAndIsolationJvmTest` 的用例隔离（解 flaky）。
+3. **清 3 个「结构性」类**：`SettingsSearchTest`（重建索引）→ `InlineQuickActionRenderTest`（工具栏脚手架）→ `SchemaForLayoutTest`（fixture 换新 id）。
+4. **确认 `PersonalDictManagerTest` 的数字短语识别规则**是不是真缺陷。
+5. 之后再谈物理真机验收（P0）。
+
+### D.5 已知缺陷与技术债务（新 Agent 务必注意）
+
+1. **【3.0.9 新发现，未修】设置页深色模式枚举错位一格**：设置页分段控件声明 `1 to "跟随系统" / 2 to "始终浅色" / 3 to "始终深色"`，而 `XimeInputMethodService`（L188-190）的 prefs 语义是 `DARK_MODE_LIGHT=0 / DARK_MODE_DARK=1 / DARK_MODE_SYSTEM=2`。两套枚举错位一格，**点「跟随系统」实际写入 1（始终深色）**。与主题无关，独立修。
+2. **【调试坑】`run-as sed -i` 改 prefs 必须冷重启**：直接改 `shared_prefs/kime_settings.xml` 会绕过 `SharedPreferences` 内存缓存，进程内监听器不触发、界面不刷新。调试时务必 `am force-stop` → `ime set` → 重开。
+3. **文档与默认行为存在一处未对齐**：`AGENTS.md` 与 `VOLARE_PERSONAL_INTELLIGENCE_SPEC.md` 部分描述停留在 `2.2.x` 时期。**改动三大个人智能系统的默认开关前必须先向用户二次确认**，不可擅自改动默认隐私/采集行为。
+4. **英文文案残留**：`app/src/main/assets/i18n/en.tsv` 的部分副标题仍写有旧功能字样（如 `"9-key, 14-key, Wubi"`、`"T9 and 14-key"`），而中文设置页与入口已收敛清理。
+5. **`KeyboardView.kt` 体积风险**：`KeyboardView` 主 Composable 编译后仍是非常大的函数（此前 lambda 曾达 11,380+ 条 DEX 指令 / 277+ 寄存器并诱发 D8 寄存器复用 Bug）。后续若继续修改 `KeyboardView.kt`，优先把新 UI 块抽成独立 `@Composable`，且**必须**通过模拟器运行拉起键盘。
+6. **物理真机从未验证**：vivo Android 16 上的一切行为均为 `UNKNOWN`。严禁把 JVM 单测或模拟器结果写成「物理真机已验证」。
 
 ---
 
@@ -242,11 +349,11 @@ androidTest/.../LearningDataSeederTest.kt         升级测试播种（仅模拟
 - 键盘底排模式键固定 `!@#` 在左、`123` 在右（`modeSlotOrder() = listOf(1, 2)`）。
 
 ### 2. 已达成一致但仍未闭环的流程约定
-- vivo Android 16 物理真机验收（`2.2.2` 冒烟 + `P-01` 纯净模式 / `P-02` 后台保活 / `P-03` 马达触感）。
-- 每次修改 APK 都递增版本号并记录 `CHANGELOG.md`，且在交付 APK 前完成模拟器真实弹键盘验收。
+- vivo Android 16 物理真机验收（`3.0.9` 冒烟 + `P-01` 纯净模式 / `P-02` 后台保活 / `P-03` 马达触感）。
+- 每次修改 APK 都递增版本号并记录 `CHANGELOG.md`，且在交付 APK 前完成**模拟器真实弹键盘**验收（不是只跑单测）。
 
 ### 3. 待用户确认或后续评估的提议
-- 明确拍板 `PersonalInputRecorder` 与 `LanguageArchiveRecorder` 出厂是维持默认 `STOPPED` 还是改为默认 `RECORDING`，并同步更新 `AGENTS.md` 与 `VOLARE_PERSONAL_INTELLIGENCE_SPEC.md` 至 `2.2.2`。
+- 明确拍板 `PersonalInputRecorder` 与 `LanguageArchiveRecorder` 出厂是维持默认 `STOPPED` 还是改为默认 `RECORDING`，并同步更新 `AGENTS.md` 与 `VOLARE_PERSONAL_INTELLIGENCE_SPEC.md` 至 `3.0.9`。
 - `PersonalInputLearning`（P0-3 Shadow 评估）积累足够样本后，评估是否接入线上候选排序加权（当前明确未接入）。
 - `AI Selection Action` 在真实日常使用中的体验反馈与是否需要继续迭代。
 
@@ -254,29 +361,32 @@ androidTest/.../LearningDataSeederTest.kt         升级测试播种（仅模拟
 
 ## F. Pending Tasks
 
-### P0 — `Volare-2.2.2-debug-arm64-v8a.apk` vivo Android 16 物理真机验收
-- **目标**：验证 `2.2.2` 彻底解决真机键盘弹不出与「显示键盘」FC，并完成 `P-01`/`P-02`/`P-03` 物理机硬件验收。
-- **当前状态**：`PENDING`（等待用户连接真机测试）。
-- **相关位置**：`app/build/outputs/apk/debug/Volare-2.2.2-debug-arm64-v8a.apk`、`app/src/main/java/com/kingzcheung/xime/ui/keyboard/KeyboardView.kt`。
-- **前置条件**：vivo Android 16 物理机（注意若覆盖旧包需签名一致或卸载重装；建议先提醒用户使用个人语言档案口令备份功能保护历史数据）。
-- **验收标准**：设置页点「显示键盘」不崩溃且键盘弹出；任意外部输入框可正常弹出 Volare 键盘并完成小鹤双拼/全拼/英文输入；`P-01`/`P-02`/`P-03` 验证结果记录入文档。
-- **已知风险**：物理机厂商 ROM（vivo OriginOS 纯净模式、后台内存回收、Android 16 ART/窗口 insets 差异）仍可能暴露模拟器未覆盖的窗口或后台持久化问题。
+> **2026-12-13 校正**：P0/P1/P2 原来写的都是 `2.2.2` 时期的包名与目标，已按 3.0.9 现状重写。
+> 注意 P0 的待验包**不再是** `Volare-2.2.2-debug-arm64-v8a.apk`，而是 3.0.9 Release。
+
+### P0 — `Volare-3.0.9-arm64-v8a.apk` vivo Android 16 物理真机验收
+- **目标**：验证 3.0.9 在真实厂商 ROM 上键盘能弹出、打字正常、八套主题观感可接受，并完成 `P-01`/`P-02`/`P-03` 物理机硬件验收。
+- **当前状态**：`PENDING`（等待用户连接真机）。**这是整个项目唯一阻塞项。**
+- **相关位置**：`app/build/outputs/apk/release/Volare-3.0.9-arm64-v8a.apk`（`31,568,676 B`，Debug 签名，可直接 `adb install -r` 覆盖升级）。
+- **前置条件**：vivo Android 16 物理机。**升级前先提醒用户用「个人语言档案口令备份」保护历史学习数据**。
+- **验收标准**：设置页点「显示键盘」不崩溃且键盘弹出；任意外部输入框可正常弹出 Volare 键盘并完成小鹤双拼/全拼/英文输入；八套主题 × 明暗在真实屏幕上与模拟器观感一致；`P-01`/`P-02`/`P-03` 结果回填本文件。
+- **已知风险**：vivo OriginOS 纯净模式、后台内存回收、Android 16 ART/窗口 insets 差异，可能暴露模拟器未覆盖的窗口或持久化问题。
 
 ### P1 — 确认个人智能默认开关策略并清理残留文案/规格文档
-- **目标**：与用户确认三大系统的默认开启状态（`STOPPED` vs `RECORDING`/`SHADOW`）；清理 `en.tsv` 中遗留的九键/14键/五笔副标题；将 `AGENTS.md` 和 `VOLARE_PERSONAL_INTELLIGENCE_SPEC.md` 同步到 `2.2.2`（补充 `PersonalizationController`、AI-1、P0-1~P0-4、`2.2.1/2.2.2` 状态）。
+- **目标**：与用户确认三大系统的默认开启状态（`STOPPED` vs `RECORDING`/`SHADOW`）；清理 `en.tsv` 中遗留的九键/14 键/五笔副标题；将 `AGENTS.md` 和 `VOLARE_PERSONAL_INTELLIGENCE_SPEC.md` 同步到 `3.0.9`。
 - **当前状态**：`PENDING`。
 - **相关位置**：`AGENTS.md`、`VOLARE_PERSONAL_INTELLIGENCE_SPEC.md`、`app/src/main/assets/i18n/en.tsv`、`PersonalizationController.kt`、`PersonalInputRecorder.kt`、`LanguageArchiveRecorder.kt`。
 - **前置条件**：先得到用户对默认开关的明确答复，不可擅自改动默认隐私/采集行为。
 - **验收标准**：文档与真实代码 100% 一致；英文/中文设置页不再出现已裁剪方案的残留提示；`VolareArchitectureInvariantsTest` 全绿。
 - **已知风险**：`AGENTS.md` 需保持极简精炼，切勿重新膨胀。
 
-### P2 — 模拟器补测次级个性化设置页 & 验证 Release 构建配置
-- **目标**：在模拟器上完整走查「个人化输入」（`SmartPredictionSettingsScreen`）与「触点分布可视化」（`PersonalTouchModelScreen`）二级页面无崩溃，并确认 Release 构建签名流程是否可用。
-- **当前状态**：`PENDING`。
-- **相关位置**：`app/src/main/java/com/kingzcheung/xime/ui/settings/SmartPredictionSettingsScreen.kt`、`PersonalTouchModelScreen.kt`、`app/build.gradle.kts`。
-- **前置条件**：无（本地可直接使用 `Medium_Phone_API_37.0` AVD，冷启动加 `-no-snapshot -no-audio -no-boot-anim -no-metrics -gpu host` 并确保清空代理环境变量，避免 QEMU 挂起）。
-- **验收标准**：上述页面打开、切换模式、触发重置对话均无异常；`assembleRelease` 签名配置状态核清。
-- **已知风险**：本会话未实测该二三级 Compose 设置页面与 Release 构建。
+### P2 — 模拟器补测次级个性化设置页（Release 构建配置已核清，此项部分完成）
+- **目标**：在模拟器上完整走查「个人化输入」（`SmartPredictionSettingsScreen`）与「触点分布可视化」（`PersonalTouchModelScreen`）二级页面无崩溃。
+- **当前状态**：`PENDING`。**Release 构建那一半已完成**：3.0.9 Release 包已构建、1 DEX、含 baseline profile、签名与 3.0.8 同密钥，无需再核。
+- **相关位置**：`app/src/main/java/com/kingzcheung/xime/ui/settings/SmartPredictionSettingsScreen.kt`、`PersonalTouchModelScreen.kt`。
+- **前置条件**：无（本地可直接用 `Medium_Phone_API_37.0` AVD，冷启动加 `-no-snapshot -no-audio -no-boot-anim -no-metrics -gpu host` 并清空代理环境变量，避免 QEMU 挂起）。
+- **验收标准**：上述页面打开、切换模式、触发重置对话均无异常。
+- **已知风险**：该二三级 Compose 设置页至今未实测。
 
 ### P3 — Shadow 评估观察与 AI 选中动作实测调优
 - **目标**：根据用户真实使用后积累的 P0-3 评估指标与 `AI Selection Action` 使用体验，评估下一步算法/Prompt/交互迭代方向。
@@ -288,22 +398,24 @@ androidTest/.../LearningDataSeederTest.kt         升级测试播种（仅模拟
 
 ## G. Immediate Next Task
 
-> **关键事实核对说明（消除规格与现状的时间差）**：  
-> 任务交接背景中提到的「Volare 输入功能收敛与个人化整合（6 项内容）」，经核查真实 Git 提交（`7d3f91c` + `ad576b0`）与源码，**其代码开发、回归单测、APK 打包及模拟器弹键盘验证目前已实际完成（状态：`IMPLEMENTED + EMULATOR-VERIFIED`，待物理真机验证）**，并非待编码状态：
->
-> 1. 仅保留小鹤双拼、全拼、英文 —— **已实现**（`7d3f91c`，`CyimeInputDefaults.kt`）
-> 2. 双拼仅保留小鹤双拼 —— **已实现**（`7d3f91c`，`DoublePinyinScheme.kt` / `DoublePinyinSchemes.kt` / `DoublePinyinSettingsScreen.kt`）
-> 3. 移除不需要的中文输出选项及对应资源 —— **已实现并补齐打包清单同步**（`7d3f91c` + `ad576b0`）
-> 4. 移除九键及九键专用纠错 —— **已实现**（`7d3f91c`）
-> 5. 移除 `123` / `!@#` 对调设置 —— **已实现**（`7d3f91c`，`KeyboardModeNavigation.kt` 固定 `listOf(1, 2)`）
-> 6. 整合个人触点与候选排序管理架构、各自保留独立职责与既有学习数据、严格遵守受保护目录与 Git 规则 —— **已实现**（`7d3f91c`，`PersonalizationController.kt` + 保留加密 `PersonalTouchRecorder`、`PersonalEntityStore`、`RecentUsageStore`）
+> **本节已于 2026-12-13 重写。** 旧版让人「核实 2.2.2 真机、拍板 3.0 删减方案」——那些早已完成（`3.0-M1`~`M4` + `3.0.6`~`3.0.9` 全部落地），留着只会误导。
 
-**因此，下一次新对话（准备升级 Volare 3.0）启动后最直接的第一步应该是**：
-1. 先运行 `cd /Users/JethroLai/agy-test/volāre/volare-dev && git status --short && git log -n 5 --oneline` 确认当前现场仍位于 `ad576b0`（`2.2.2`）且受保护子模块未被误动。
-2. 与用户核实两件事后再动手删代码：
-   - ① `Volare-2.2.2-debug-arm64-v8a.apk` 在 vivo Android 16 真机是否已验证通过（若尚未测，先让用户测通或顺便抓真实问题）；
-   - ② 让用户对下方 **I 节《Volare 3.0 深度精简与极速打字整改方案》** 的 **Tier 1/2/3 删减清单、Rime 滤镜/词库裁剪范围、以及个人智能默认开关策略** 一次性拍板。
-3. 随后严格按 `3.0-M1 → 3.0-M4` 分阶段推进，每个阶段都在 `Medium_Phone_API_37.0` 模拟器上实测键盘弹出、打字延迟前后对比与无崩溃日志。
+**当前唯一真正卡住的事情是物理真机验收**，其余都是「可以并行推进的工程债」。按优先级：
+
+1. **先跑一遍现场确认**（30 秒）：
+   ```bash
+   cd /Users/JethroLai/agy-test/volāre/volare-dev && git status --short && git log -n 5 --oneline
+   ```
+   预期：4 个受保护子模块 `m`；51 个 `M` + 6 个 `??`（见 D.2）；HEAD 在本文件更新提交之上。
+
+2. **把 3.0.9 Release APK 装到 vivo Android 16 物理机**（P0，唯一阻塞项）：
+   `app/build/outputs/apk/release/Volare-3.0.9-arm64-v8a.apk`，Debug 签名身份，可直接 `adb install -r` 覆盖升级。
+   **升级前先提醒用户用「个人语言档案口令备份」保护历史数据**，验完再回填结果（重点看键盘能否弹出、点「显示键盘」是否 FC、八套主题在真实屏幕上的观感）。
+
+3. **并行清工程债**：按 D.4 的顺序拆提交 → 修 2 个低成本测试项（OOM + flaky）→ 清 3 个结构性失败类 → 修 D.5.1 的深色模式枚举错位。
+
+4. **不要再做的事**：本文件 I 节的 Tier 1/2/3 删减清单**已全部执行完毕**（见文末 M1/M2 记录），不要照着再删一遍；
+   `3.0-M1 → M4` 路线图**已完成**，M4 结论为 `VOLARE 3.0 PARTIALLY COMPLETE — PHYSICAL DEVICE VERIFICATION PENDING`，缺的正是第 2 步。
 
 ---
 
@@ -312,14 +424,23 @@ androidTest/.../LearningDataSeederTest.kt         升级测试播种（仅模拟
 | 文件路径 | 用途说明 |
 |---|---|
 | [AGENTS.md](AGENTS.md) | 精简版强制约束、受保护子模块清单与常用构建命令（新 Agent 首读） |
-| [CHANGELOG.md](CHANGELOG.md) | `1.4.1` → `2.2.2` 全量变更与验证基线记录 |
-| [VOLARE_PERSONAL_INTELLIGENCE_SPEC.md](VOLARE_PERSONAL_INTELLIGENCE_SPEC.md) | 三大个人智能系统设计架构与安全约束（注意版本号尚需随 `2.2.2` 同步） |
+| [CHANGELOG.md](CHANGELOG.md) | `1.4.1` → `3.0.9` 全量变更与验证基线记录（最新在文件顶部） |
+| [VOLARE_PERSONAL_INTELLIGENCE_SPEC.md](VOLARE_PERSONAL_INTELLIGENCE_SPEC.md) | 三大个人智能系统设计架构与安全约束（注意版本号尚需随 `3.0.9` 同步） |
 | [docs/DEVELOPMENT_GIT_WORKFLOW.md](docs/DEVELOPMENT_GIT_WORKFLOW.md) | 本地 Git 分支规范、子模块保护说明与 APK 归档约定 |
 | [docs/P0_4_LANGUAGE_ARCHIVE_SCALABILITY.md](docs/P0_4_LANGUAGE_ARCHIVE_SCALABILITY.md) | 个人语言档案增量 checkpoint/索引设计与大文件导出架构 |
 | [docs/AI_1_SELECTION_ACTION.md](docs/AI_1_SELECTION_ACTION.md) | AI 选中文本操作设计边界与隐私协议 |
-| [app/build.gradle.kts](app/build.gradle.kts) | 版本号（`2.2.2`/`10613`）、ABI（`arm64-v8a`）及 `ignoreAssetsPatterns` 资产排除规则 |
+| [VOLARE_3_0_M4_RELEASE_REPORT.md](VOLARE_3_0_M4_RELEASE_REPORT.md) | M4 RC 构建与验收报告（结论：待物理真机） |
+| [app/build.gradle.kts](app/build.gradle.kts) | 版本号（`3.0.9`/`10623`）、ABI（`arm64-v8a`）及 `ignoreAssetsPatterns` 资产排除规则 |
 | [app/build-logic/tasks-rime-manifest.gradle.kts](app/build-logic/tasks-rime-manifest.gradle.kts) | 生成 `rime-bundled-manifest.tsv`，`ignoredBasenames` 必须与 `app/build.gradle.kts` 保持一致 |
 | [app/src/main/java/com/kingzcheung/xime/ui/keyboard/KeyboardView.kt](app/src/main/java/com/kingzcheung/xime/ui/keyboard/KeyboardView.kt) | 键盘主视图 Compose 入口（含 `2.2.2` 拆出的 `KeyboardDeployOverlay` / `KeyboardDeletePendingOverlay`） |
+| **[ui/theme/VolareThemes.kt](app/src/main/java/com/kingzcheung/xime/ui/theme/VolareThemes.kt)** | **3.0.9 唯一主题工厂**：`Palette` → `KeyboardColorScheme` 14 字段。改主题只看这一个文件 |
+| [ui/theme/KeyboardTheme.kt](app/src/main/java/com/kingzcheung/xime/ui/theme/KeyboardTheme.kt) | 主题清单、默认 id、下线迁移表（`RETIRED_THEME_MIGRATIONS`） |
+| [ui/theme/KeyboardInk.kt](app/src/main/java/com/kingzcheung/xime/ui/theme/KeyboardInk.kt) | 基于表面亮度的自适应图例墨色（`KeyboardInk.on(surface, fallback)`） |
+| [ui/settings/ThemeSettingsScreen.kt](app/src/main/java/com/kingzcheung/xime/ui/settings/ThemeSettingsScreen.kt) | 主题页（2 列卡片，吃 `uiState.colorThemes`） |
+| [ui/settings/ThemePreviewSheet.kt](app/src/main/java/com/kingzcheung/xime/ui/settings/ThemePreviewSheet.kt) | 预览弹层（真配色，非手绘） |
+| [viewmodel/ThemeSettingsViewModel.kt](app/src/main/java/com/kingzcheung/xime/viewmodel/ThemeSettingsViewModel.kt) | 主题选择 ViewModel |
+| [settings/SettingsPreferences.kt](app/src/main/java/com/kingzcheung/xime/settings/SettingsPreferences.kt) | `getKeyboardTheme`（含旧 ID 迁移）/ `setKeyboardTheme` |
+| [docs/theme-screenshots/3.0.9/](docs/theme-screenshots/3.0.9/) | 3.0.9 实拍 18 张：8 主题 × 明暗 + 符号页 + 主题选择器 |
 | [app/src/main/java/com/kingzcheung/xime/personalization/PersonalizationController.kt](app/src/main/java/com/kingzcheung/xime/personalization/PersonalizationController.kt) | 「个人化输入」二维控制中心（协调触点模型与候选排序） |
 | [app/src/main/java/com/kingzcheung/xime/service/XimeInputMethodService.kt](app/src/main/java/com/kingzcheung/xime/service/XimeInputMethodService.kt) | IME 主服务生命周期、Rime 初始化与授权提交边界 |
 | [app/src/main/java/com/kingzcheung/xime/learning/PersonalInputCryptoAndStore.kt](app/src/main/java/com/kingzcheung/xime/learning/PersonalInputCryptoAndStore.kt) | 个人输入学习加密存储（P0-1 数据不丢修复所在） |
@@ -332,6 +453,10 @@ androidTest/.../LearningDataSeederTest.kt         升级测试播种（仅模拟
 ---
 
 ## I. Volare 3.0 深度精简与极速打字整改方案（基于 2.2.2 源码实测审计）
+
+> **⚠️ 本节是 2026-12-06 的历史方案稿，其中 Tier 1/2/3 删减清单已全部执行完毕**（见文末 M1/M2 记录）。
+> 保留它只为留存「为什么当时要删这些」的审计依据与体积数据，**不要照着再删一遍**——那些代码已经不在仓库里了。
+> 仍未落地的只有第 3 节里的性能优化项（Baseline Profile 已接入、`KeyButton` 零重组与 `KeyboardUiState` 拆分尚未完成），可作为后续性能工作参考。
 
 > 以下数据均于 `2026-12-06` 对 `HEAD = ad576b0` 真实代码库及 `Volare-2.2.2-debug-arm64-v8a.apk` 实测统计得出，可作为 Volare 3.0 的工程基准与执行蓝图。
 
@@ -448,4 +573,101 @@ androidTest/.../LearningDataSeederTest.kt         升级测试播种（仅模拟
 - **签名策略（最终确认）**：Volare 为私人自用 APK，沿用与 `2.2.2` 一致的 Debug 签名身份（v2 签名），不新建 Release Keystore，不卸载旧应用，直接 `adb install -r` 覆盖升级。
 - **验收报告**：详见 `VOLARE_3_0_M4_RELEASE_REPORT.md`。
 - **唯一剩余项**：连接物理 vivo Android 16 真机执行覆盖升级、数据完整性检查与实机输入验收（`PENDING`）。
+
+---
+
+## J. 复现命令、调试约定与踩坑记录
+
+> 本节由旧 `HANDOFF.md` 的第 7/8/9 节合并而来（2026-12-13），命令已按 3.0.9 现场校正。
+
+### J.1 常用命令
+
+```bash
+cd /Users/JethroLai/agy-test/volāre/volare-dev
+
+# 编译（离线，仓库依赖已缓存）
+./gradlew :app:assembleDebug --offline
+./gradlew :app:assembleRelease --offline -PallowDebugSignedRelease=true
+
+# 主题专项（最快，约 20s）
+./gradlew :app:testDebugUnitTest --offline \
+  --tests "com.kingzcheung.xime.ui.theme.*" \
+  --tests "com.kingzcheung.xime.VolarePhase6AcceptanceTest" \
+  --tests "com.kingzcheung.xime.VolareRemediationWiringTest"
+
+# 全量（约 2m35s，当前 2903 个 / 42 红 / 16 类）
+./gradlew :app:testDebugUnitTest --offline
+
+# 模拟器（必须用后台任务托管，勿 nohup/&；进程会随 shell 退出被回收）
+~/Library/Android/sdk/emulator/emulator -avd Medium_Phone_API_37.0 \
+  -no-snapshot-load -no-boot-anim -gpu swiftshader_indirect
+
+# 装包 + 直接打开主题页
+adb install -r app/build/outputs/apk/release/Volare-3.0.9-arm64-v8a.apk
+adb shell am start -n com.volare.ime/com.kingzcheung.xime.MainActivity -e open_fragment theme
+
+# 仪器测试（connectedDebugAndroidTest 离线缺 UTP 依赖，用下面这条绕过）
+./gradlew :app:assembleDebugAndroidTest --offline
+adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell am instrument -w -e class <全类名> com.volare.ime.test/androidx.test.runner.AndroidJUnitRunner
+
+# 签名校验（apksigner 不在 PATH 上，要写全路径）
+$(ls -d ~/Library/Android/sdk/build-tools/*/ | tail -1)apksigner verify --print-certs \
+  app/build/outputs/apk/release/Volare-3.0.9-arm64-v8a.apk
+```
+
+界面坐标可先用 `adb shell uiautomator dump` 取 `bounds`，再 `adb shell input tap x y`
+（Compose 节点能读到；BottomSheet 内的节点有时读不到，需截图判断）。
+**注意：Compose 键盘的按键不带 `content-desc`，`uiautomator dump` 读不到键位标签**，只能靠像素分割按 `fn` / `accent` token 定位（3.0.9 验证脚本就是这么做的）。
+
+### J.2 主题调试的完整冷重启链路
+
+`SettingsPreferences` 会缓存 `SharedPreferences` 实例，`run-as sed -i` 改 XML **绕过内存缓存**、监听器不触发、IME 继续用旧颜色。所以必须冷重启：
+
+```bash
+# 1. 写 prefs（用 sed 改 shared_prefs/kime_settings.xml 里的 keyboard_theme / dark_mode）
+# 2. 冷启动三连
+adb shell am force-stop com.volare.ime
+adb shell ime set com.volare.ime/.XimeInputMethodService   # force-stop 会把 IME 槽位让给 Gboard，必须重设
+adb shell am start -n com.volare.ime/com.kingzcheung.xime.MainActivity -e open_fragment theme
+```
+
+- `-e open_fragment theme` 这个 extra **只在 Activity 冷启动时生效**。
+- 主题页有可靠的「Show keyboard」按钮，坐标约 `(540, 2242)`（Medium_Phone_API_37.0）。
+- 判断键盘真的弹出来，要同时满足两条：
+  `dumpsys input_method` 里 `mInputShown=true`，**且** `dumpsys window windows` 里 `Window #… InputMethod}: … isVisible=true`。
+- Rime 首次 deploy 最长可达 282 s，但主题颜色在 `onCreate` 阶段就进了 `uiState`，与部署进度无关，不必等。
+- 截图前要等两帧完全一致再取（动画未结束时会量到空几何）。
+
+### J.3 坑与约定（血泪清单）
+
+- **Robolectric 不能出图**：含 `GraphicsMode.NATIVE` 时 `decorView.draw()` 抓不到 Compose 内容，`captureToImage()` 走 PixelCopy 也不可用。**不要写「渲染截图」单测**，只能模拟器实拍。
+- **`connectedDebugAndroidTest` 离线不可用**（缺 `android-test-plugin-host-additional-test-output`），用 `am instrument` 绕过。
+- **`nohup … &` 会被回收**：模拟器、长构建等必须用后台任务托管，否则 shell 退出即被杀。
+- **全局单例污染**：`PersonalInputRecorder`、`KeyboardThemes`、`LetterLayouts` 都是进程级状态，Compose/Robolectric 用例之间会串；新增测试请在 `@Before`/`@After` 复位。
+- **测试里点不到 0×0 节点**：`KeyboardView` 在 280–300dp 高的容器里，候选栏两端会量成 0 高，按坐标点不中；用 `performSemanticsAction(OnClick)`（见 `ExpandedAssociationRowTest` 的 `clickBySemantics`）。
+- **主题的单一来源**：`KeyboardThemes.themes` / `DEFAULT_THEME_ID` / `RETIRED_THEME_MIGRATIONS`；**不要再在 UI 层复制一份主题清单**（3.0.6 的 `OFFERED_THEMES` 就是这么删掉的）。
+- **提交纪律**：不 `git add .`、不 `reset --hard`、不 `clean -fd`、不 `push`；只按路径暂存本次相关文件。
+
+### J.4 主题侧文件索引（3.0.9 现状）
+
+```
+ui/theme/VolareThemes.kt              唯一主题工厂（Palette → KeyboardColorScheme）
+ui/theme/KeyboardTheme.kt             主题清单、默认 id、下线迁移表
+ui/theme/KeyboardInk.kt               自适应图例墨色
+ui/theme/KeyboardPalette.kt           token 解析辅助
+ui/settings/ThemeSettingsScreen.kt    主题页（2 列卡片）
+ui/settings/ThemePreviewSheet.kt      预览弹层（真配色）
+viewmodel/ThemeSettingsViewModel.kt   主题选择 ViewModel
+settings/SettingsPreferences.kt       getKeyboardTheme（迁移）/ setKeyboardTheme
+test/.../ThemePaletteDistinctnessTest.kt  辨识度 + 对比度护栏
+test/.../KeyboardInkThemeTest.kt          墨色规则护栏
+docs/theme-screenshots/3.0.9/         18 张实拍（8 主题 × 明暗 + 符号页 + 选择器）
+docs/theme-showcase-3.0.8-function-keys.png   3.0.8 功能键前后对比
+docs/theme-showcase-4-new.png                 3.0.6 四款新主题并排
+```
+
+> 已删除（3.0.9）：`ui/theme/HhkbThemes.kt`、`ui/theme/TonalThemes.kt`、`ui/theme/NaturalThemes.kt`、`BlankKeycapsTheme`。
+> 若在这几个文件名里找不到代码，是**正常的**，不是文档写错。
+
 
