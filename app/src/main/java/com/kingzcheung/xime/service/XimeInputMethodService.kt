@@ -935,6 +935,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         com.kingzcheung.xime.stats.TypingStats.init(this)
         com.kingzcheung.xime.personalization.PersonalizationController.initialize(this)
         com.kingzcheung.xime.archive.LanguageArchiveRecorder.initializeAsync(this)
+        com.kingzcheung.xime.assets.PersonalLanguageAssetsObserver.initializeAsync(this)
         com.kingzcheung.xime.ui.keyboard.CursorLineMetrics.requester = cursorLineRequester
         com.kingzcheung.xime.ui.keyboard.ImeHighRefresh.apply = highRefreshVote
         // 键盘开着换到九键（14 键、注音）：补读新方案的词组模型，不等头几键读盘。
@@ -2648,6 +2649,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         )
         com.kingzcheung.xime.touch.PersonalTouchRecorder.flushAsync()
         com.kingzcheung.xime.archive.LanguageArchiveRecorder.flushAsync()
+        com.kingzcheung.xime.assets.PersonalLanguageAssetsObserver.flushAsync()
         suspendCompositionForScreenOff()
         KeyboardPanelLaunch.previewVisible = false
         DictionaryPrefetch.onHide()
@@ -3082,6 +3084,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         com.kingzcheung.xime.learning.PersonalInputRecorder.flushAsync()
         com.kingzcheung.xime.touch.PersonalTouchRecorder.flushAsync()
         com.kingzcheung.xime.archive.LanguageArchiveRecorder.flushAsync()
+        com.kingzcheung.xime.assets.PersonalLanguageAssetsObserver.flushAsync()
         sessionController.shadowCoordinator.close()
         ImeServiceLiveness.alive = false
         if (EnterProbe.service?.get() === this) EnterProbe.service = null
@@ -3380,7 +3383,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // Invalidate before delivery: a queued prediction or English completion must
         // not reappear after a paste, including rejected/internal-editor pastes.
         if (isPaste) dismissPredictionsForPaste()
-        val result = commitTextSilently(text, isPaste, caret = caret)
+        val deliveredText = com.kingzcheung.xime.settings.DynamicPhraseVariables.expand(text)
+        val result = commitTextSilently(deliveredText, isPaste, caret = caret)
         if (result != TextCommitResult.ACCEPTED_HOST || isPaste || !allowPrediction) return result
         if (isSecretEditor() || editorInputPolicy.directInput) return result
         if (!canPredictAfter(text)) {

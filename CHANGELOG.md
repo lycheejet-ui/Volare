@@ -5,6 +5,73 @@
 
 ---
 
+## [3.3.0] — Personal Language Intelligence（个人语言资产与持续学习，2026-12-14）
+
+### Added
+- **个人语言资产系统**（`assets/PersonalLanguageAssetsModels.kt`、`PersonalLanguageAssetsStore.kt`、`PersonalLanguageAssetsObserver.kt`）：
+  - 独立版本化本地存储（`filesDir/personal_language_assets/assets_v1.json`，已排除在 `backup_rules.xml` 与 `data_extraction_rules.xml` 之外），支持原子写盘、失败回滚、幂等 JSON 导入与流式导出。
+  - **个人词汇（Personal Lexicon）**：通过 `RimeEngine.exportUserDict()` 检测已有 `rime_ice.userdb` 学习结果，绝不覆盖既有权重，仅对缺失词条以保守 `commits=1` 通过 `RimeEngine.learn()` 补齐；停用/删除调用 `unlearn()` 并记录墓碑防止重复导入。
+  - **个人短语库（Personal Phrase Library）**：区分 `PREFIX`（可继续输入前缀）与 `FIXED`（固定短语），严禁方括号占位符上屏；合并同步至 `PersonalDictManager`（`custom_phrase.txt` 自动派生 `custom_phrase_sp_double_pinyin_flypy.txt`），严格保留用户原有手工短语。
+  - **持续学习观察器**：零 I/O 热路径挂接（遵守无痕、密码框与 `IME_FLAG_NO_PERSONALIZED_LEARNING` 排除），持续累计 `n/d/s` 与主动选词次数，并在达到稳定性门槛后生成待确认学习建议。
+- **个人语言资产管理界面**（`ui/settings/PersonalLanguageAssetsScreen.kt`）：接入「个人数据与智能」中心页，提供个人词汇、个人短语、语言档案三页签管理与本地导入导出。
+
+---
+
+## [3.2.0] — Gboard 小鹤双拼解码机制融合与 U5 算法升级（2026-12-13）
+
+### Added
+- **A3. U5 五维纠错诊断指标**（`rime/u5/U5CorrectionDiagnostics.kt`）：对齐 Gboard `misorder` (`TRANSPOSITION`) / `missing` (`DELETION`) / `redundancy` (`INSERTION`) / `replacement` (`SUBSTITUTION`) / `fuzzy` (`fuzzyMask` popcount) 五维计数，保留 `MULTI_EDIT` 与 `valid`/`unknown` 披露，区分事件数与编辑操作数，按 `compositionRevision` 去重；纯本地只读 Shadow 诊断，绝不进入 `unifiedScore` 或改变决策。
+- **B1. 统一 `TwoKeyEdit` 度量口径**（`UnifiedEditMetrics`）：在 Kotlin 侧镜像 C++ `candidate_policy.cc:177-181` 的 `KeyEdit`/`TwoKeyEdit` 统计口径，无法判定时返回 `UNKNOWN`，不改变 C++ 或 Kotlin 实际纠错行为。
+- **A2. U5 受控裸声母旁路**（`XiaoheSyllableCodec.segmentWithOptionalBareInitials` + `XiaoheU5CandidateExpander`）：保持 `segmentExactSyllables` 原样不变；新增独立旁路，仅在精确解析失败、奇数长度、≤10 键、23 个裸声母键（不含 `a/e/o`，按 `FLYPY` 推导 `BY_KEY` 规则）且**切分唯一**时启用，歧义立即返回 `null` 退回 base。
+- **B2. P2/U5 路径协调**：`U5CorrectionRequest` 新增只读 `baseAlreadyCoversBareInitial`（由 `SpellingPatches.doublePinyinAbbreviation` 注入），P2 开启时 U5 自动跳过裸声母扩展，避免重复派生。
+
+### Verified
+- **118 组 Gboard 语料四路离线评估**（`Volare320GboardFusionEvalTest`）：
+  - P2 无条件裸声母在 25/25 正常 `BASELINE` 输入上均引入额外切分歧义，故保持 `double_pinyin_abbreviation` 默认 `false`（保留用户手动开关）。
+  - Volare 3.2 U5+A2 在 `BASELINE` 保持 25/25（零退化），`D_MISSING` 召回由 5/8 提升至 6/8，16 条歧义奇数码安全返回 `null`，平均耗时 55 μs。
+  - 670 条自然输入基准在仓库中仅存历史注释（`tasks-chinese.gradle.kts:1048`），无独立原始语料文件，未编造复测数字。
+- 定向 JVM 回归全绿：`Volare320GboardFusionEvalTest`、`Volare310UpgradeTest`、`VolareArchitectureInvariantsTest`、`PlatformApiGuardTest`、`SpellingPatchesTest`、`Phase3b*`、`Phase2e*`、`XiaoheCorrectionEngineTest`。
+- ARM64 R8 Release APK：`Volare-3.2.0-arm64-v8a.apk`（`versionCode = 10625`，`31,614,856 B`，SHA-256 `436e33813295bfc9bcfadcebbdeff69164b0dc1f46c868a20145eef77a7f43b6`，Debug 签名身份 `d14756d9…325a9d` 与 3.1.0/3.0.9 一致）。
+- 模拟器 `Medium_Phone_API_37.0` 覆盖安装与启动验证零崩溃；vivo Android 16 物理真机验收：`PENDING`。
+
+---
+
+## [3.1.0] — 输入表现统计、个人触点解释、语言资产中心与效率能力升级（2026-12-13）
+
+### Added
+- **输入表现与智能统计中心**：
+  - 新增双指标输入质量统计：**首选一次完成率**与**分段首选率**，向后兼容旧版 11 列统计文件，自 3.1.0 起增量累计、不伪造历史数据。
+  - 所有比率指标显式披露有效样本量与未知样本量（`有效 N · 未知 M`）及样本不足原因。
+  - 新增近 7 天 / 近 30 天首选率与分段首选率历史趋势折线图（突出今日、支持点击查看单日详情）。
+  - 新增真实数据最近更新时间与统计截至日期展示，页面停留期间每 5 秒自动刷新快照。
+  - 统计页默认突出 3 张核心卡片（今日概览、双指标输入质量与趋势、每日字数），其余 5 张详细卡片按需展开。
+- **Personal Touch Model 个人触点模型升级**：
+  - 新增四类布局维度样本统计（紧凑竖屏 / 单手左侧 / 单手右侧 / 横屏），显示样本数、可建模状态与样本不足回退提示（不引入分裂键盘）。
+  - 将原始 `geometryFingerprint` 哈希改为人性化 `dp` 几何信息展示。
+  - 在概率椭圆旁明确增加「椭圆表示二维触点概率质量分布，不是实际判键边界」说明。
+  - Shadow 对照区展示算法改判率、一致比例、低置信度回退与偏移明显键位 Top 3，并明确标注「改判率为算法内部对照指标，不代表真实误触率下降」；将 p50/p95 耗时收入高级诊断折叠区。
+- **Personal Language Archive 个人语言资产中心**：
+  - 新增纯本地语言画像与表达习惯卡片：平均会话字数、短/中/长会话分布、长会话占比、中英混合比例、句末标点习惯与每日会话趋势，明确披露统计口径，不调用云端 LLM。
+  - 新增统一聚合入口「个人数据与智能」（`PersonalAssetsHubScreen`），在一级设置页中提升个人数据与效率入口可达性。
+- **输入效率图鉴与离线动态日期变量**：
+  - 新增「输入效率图鉴」（`EfficiencyGuideScreen`），仅收录源码已确认的 9 项高价值技巧并附设置直达入口。
+  - 新增纯离线 `DynamicPhraseVariables`，支持 `{date}`、`{date:<pattern>}`、`{time}`、`{weekday}` 与 1900–2100 含闰月离线农历 `{lunar}`，保留原始模板并在候选提交与剪贴板粘贴时动态替换。
+- **个人纠错案例库**：
+  - 新增独立本地 `feedback/` 模块与 `CorrectionCaseLibraryScreen`（零改动键盘热路径 UI），支持手动记录「这不是我要的」纠错案例、按已标记/待补充筛选、编辑期望结果、删除与 JSONL 导出，严格隔离不直接进入 U5 训练。
+
+### Fixed
+- 打通 `ImeKeyRouter → ImeSessionController → CandidateState → PersonalInputCorrelationManager` 的 `correctedTags` 数据链，不再丢弃 U4 lattice 结构标签。
+- 抽离 `shouldSkipXiaoheFastPath` 判定，修复无触点样本且 Rime 未能完整解析音节时误跳过 U4 的边界行为；保留 U5 Shadow 模式与既有 Stage 3.5 门控不变。
+- 修复 3.0.9 已知缺陷：设置页深色模式分段控件枚举错位（修正为 `2=跟随系统 / 0=始终浅色 / 1=始终深色`）。
+
+### Verification
+- 定向 JVM 单测 131/131 全绿（`Volare310UpgradeTest`、`VolareArchitectureInvariantsTest`、`PlatformApiGuardTest`、`stats.*`、`touch.*`、`archive.*`、`rime.Phase3b*`）。
+- ARM64 R8 Release APK：`Volare-3.1.0-arm64-v8a.apk`（`versionCode = 10624`，`31,608,924 B`，SHA-256 `b517e8e70c09cf64b1cb5d6cffb1c60acf7cd75f6e69263bb76b6dd71af86f42`，Debug 签名身份 `d14756d9…325a9d` 与 3.0.9 一致）。
+- 模拟器 `Medium_Phone_API_37.0` 覆盖安装、6 个核心新/升级页面启动与实拍截图（`docs/screenshots/3.1.0/`）全部零崩溃。
+- vivo Android 16 物理真机验收：`PENDING`。
+
+---
+
 ## [3.0.9] — 集成最新主题设计：八套主题全部重做（2026-12-13）
 
 ### Changed

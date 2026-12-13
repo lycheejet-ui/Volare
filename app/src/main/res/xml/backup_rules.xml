@@ -25,4 +25,6 @@
     <exclude domain="file" path="personal_input_learning" />
     <exclude domain="file" path="personal_touch_model" />
     <exclude domain="file" path="personal_language_archive" />
+    <exclude domain="file" path="personal_language_assets" />
+    <exclude domain="file" path="correction_cases" />
 </full-backup-content>

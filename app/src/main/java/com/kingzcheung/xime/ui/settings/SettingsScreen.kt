@@ -110,6 +110,22 @@ fun SettingsScreen(
         composable(SettingsRoutes.PersonalInputLearning) { PersonalInputLearningScreen { navController.popBackStack() } }
         composable(SettingsRoutes.PersonalTouchModel) { PersonalTouchModelScreen { navController.popBackStack() } }
         composable(SettingsRoutes.PersonalLanguageArchive) { PersonalLanguageArchiveScreen { navController.popBackStack() } }
+        composable(SettingsRoutes.PersonalLanguageAssets) { PersonalLanguageAssetsScreen { navController.popBackStack() } }
+        composable(SettingsRoutes.PersonalAssetsHub) {
+            PersonalAssetsHubScreen(
+                onBack = { navController.popBackStack() },
+                onNavigateToRoute = { navController.navigate(it) },
+            )
+        }
+        composable(SettingsRoutes.EfficiencyGuide) {
+            EfficiencyGuideScreen(
+                onBack = { navController.popBackStack() },
+                onNavigateToRoute = { navController.navigate(it) },
+            )
+        }
+        composable(SettingsRoutes.CorrectionCaseLibrary) {
+            CorrectionCaseLibraryScreen(onBack = { navController.popBackStack() })
+        }
         composable("languages") {
             LanguageSettingsContent(onBack = { navController.popBackStack() },
                 onOpenSchemaResources = { navController.navigate(SettingsRoutes.Schema) },

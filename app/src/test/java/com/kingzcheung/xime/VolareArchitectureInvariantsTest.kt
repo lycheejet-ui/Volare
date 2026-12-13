@@ -51,6 +51,7 @@ class VolareArchitectureInvariantsTest {
             "personal_input_learning",
             "personal_touch_model",
             "personal_language_archive",
+            "personal_language_assets",
         )
         return requiredExclusions
             .filter { it !in xmlText }

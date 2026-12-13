@@ -31,5 +31,9 @@ object SettingsRoutes {
     const val PersonalInputLearning = "personal_input_learning"
     const val PersonalTouchModel = "personal_touch_model"
     const val PersonalLanguageArchive = "personal_language_archive"
+    const val PersonalLanguageAssets = "personal_language_assets"
+    const val PersonalAssetsHub = "personal_assets_hub"
+    const val EfficiencyGuide = "efficiency_guide"
+    const val CorrectionCaseLibrary = "correction_case_library"
     const val Other = "other_settings"
 }

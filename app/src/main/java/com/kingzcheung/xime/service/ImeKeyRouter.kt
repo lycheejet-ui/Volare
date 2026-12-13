@@ -854,12 +854,11 @@ internal class ImeKeyRouter(
         ) {
             val rawSamples = com.kingzcheung.xime.keyboard.VolareTouchSession.snapshotSamples()
             val fuzzyOff = com.kingzcheung.xime.rime.XiaoheCorrectionEngine.fuzzyMaskFrom(service) == 0
-            // 快速通道：无触控偏移（脚本/精确点击/空样本）或轻偏移且全音节匹配时，直接跳过同步二次引擎解码。
-            val canSkipXiaoheDecode = fuzzyOff && (
-                rawSamples.isEmpty() || (
-                    rawSamples.all { kotlin.math.abs(it.relDx) < 0.22 && kotlin.math.abs(it.relDy) < 0.25 } &&
-                        result.preeditText.count { it.isLetter() } >= result.inputText.count { it.isLetter() }
-                )
+            val canSkipXiaoheDecode = shouldSkipXiaoheFastPath(
+                fuzzyOff = fuzzyOff,
+                rawSamples = rawSamples,
+                preeditText = result.preeditText,
+                inputText = result.inputText,
             )
             if (canSkipXiaoheDecode) {
                 null
@@ -901,6 +900,7 @@ internal class ImeKeyRouter(
             result.copy(candidates = it.candidates.toTypedArray())
         } ?: result
         val finalActions = xiaoheApplied?.actions ?: baseActions
+        val finalXiaoheTags = xiaoheApplied?.correctedTags ?: emptyMap()
         val enrichedTrace = (trace ?: CandidateLatencyTracker.startTrace(tTransformStart)).copy(
             transformUs = ((tTransformEnd - tTransformStart) / 1000L).coerceAtLeast(0L),
             xiaoheUs = ((tXiaoheEnd - tXiaoheStart) / 1000L).coerceAtLeast(0L),
@@ -916,6 +916,7 @@ internal class ImeKeyRouter(
                 finalActions,
                 clearPreviousAssociation = clearPreviousAssociation,
                 keyTrace = enrichedTrace,
+                xiaoheCorrectedTags = finalXiaoheTags,
             )
             if (caretSnapshot != null) service.showInlinePinyinCaret(caretSnapshot, state.inputSessionId, state.currentSchemaId)
             if (afterUpdate != null) afterUpdate()
@@ -3030,11 +3031,6 @@ internal class ImeKeyRouter(
             com.kingzcheung.xime.keyboard.VolareTouchSession.clear()
             return
         }
-        com.kingzcheung.xime.stats.TypingStats.onCandidatePicked(
-            index,
-            snapshot.correctedCandidates[selectedCandidate].orEmpty(),
-        )
-
         // T9：跳过 service.rimeEngine.commit()，用用户点选的 selectedCandidate 作为权威上屏文本。
         val committedText = selection?.committedText.orEmpty()
         // T9 模式下 fullyConsumed 是判断 full/partial commit 的唯一权威：
@@ -3045,6 +3041,11 @@ internal class ImeKeyRouter(
         } else {
             committedText.isNotEmpty()
         }
+        com.kingzcheung.xime.stats.TypingStats.onCandidatePicked(
+            index,
+            snapshot.correctedCandidates[selectedCandidate].orEmpty(),
+            finishesComposition = isFullCommit,
+        )
         if (isFullCommit) {
             // T9 full commit：以用户点选的候选词文本为权威上屏文本；
             // 非 T9 仍用 RIME committedText（可能含简繁转换等处理）。
@@ -3277,6 +3278,18 @@ internal class ImeKeyRouter(
                 }
                 if (outcome.accepted) {
                     com.kingzcheung.xime.touch.PersonalTouchRecorder.onCompositionCommitted()
+                    val noPersonalized = ((service.currentInputEditorInfo?.imeOptions ?: 0) and
+                        android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
+                    val assetsBlocked = stamped.isPrivate ||
+                        com.kingzcheung.xime.settings.IncognitoState.active ||
+                        runCatching { service.isSecretEditor() }.getOrDefault(false) ||
+                        noPersonalized
+                    com.kingzcheung.xime.assets.PersonalLanguageAssetsObserver.onAcceptedCommit(
+                        text = text,
+                        isCandidateSelection = stamped.learnSelection,
+                        sessionId = service.uiState.value.inputSessionId.toString(),
+                        isPrivateOrBlocked = assetsBlocked,
+                    )
                     val capture = stamped.learningCapture
                     if (capture != null) {
                         notifyAcceptedLearningCommit(text, outcome, capture)
@@ -3823,11 +3836,12 @@ internal class ImeKeyRouter(
                 return
             }
         }
+        val committedText = selection.committedText
         com.kingzcheung.xime.stats.TypingStats.onCandidatePicked(
             entry.globalIndex,
             clickedState.correctedCandidates[entry.text].orEmpty(),
+            finishesComposition = committedText.isNotEmpty() && selection.inputText.isEmpty(),
         )
-        val committedText = selection.committedText
         val expCaptured = clickedState.captureSelection(
             index = entry.globalIndex,
             trigger = SelectionTrigger.EXPANDED_TAP,
@@ -3939,9 +3953,12 @@ internal class ImeKeyRouter(
                 is com.kingzcheung.xime.rime.RimeSelectionOutcome.Unavailable,
                 -> return
             }
-            com.kingzcheung.xime.stats.TypingStats.onCandidatePicked(globalIndex,
-                snapshot.correctedCandidates[expandedCandidate.text].orEmpty())
             val committedText = selection.committedText
+            com.kingzcheung.xime.stats.TypingStats.onCandidatePicked(
+                globalIndex,
+                snapshot.correctedCandidates[expandedCandidate.text].orEmpty(),
+                finishesComposition = committedText.isNotEmpty() && selection.inputText.isEmpty(),
+            )
             val globalCaptured = snapshot.captureSelection(
                 index = globalIndex,
                 trigger = SelectionTrigger.EXPANDED_TAP,

@@ -125,3 +125,7 @@ keystore.properties
 # 单测/运行时临时生成的触点适应文件不得落入源码目录
 volare_touch_adaptation.json
 app/volare_touch_adaptation.json
+
+# Volare 3.3 私人语言资产导入文件（仅本机使用，严禁进入 Git）
+/private-assets/
+volare-personal-language-assets-*.json
