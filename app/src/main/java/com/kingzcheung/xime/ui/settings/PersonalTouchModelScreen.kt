@@ -78,6 +78,8 @@ import com.kingzcheung.xime.touch.PersonalTouchProfile
 import com.kingzcheung.xime.touch.PersonalTouchRecorder
 import com.kingzcheung.xime.touch.TouchConfidenceTier
 import com.kingzcheung.xime.touch.TouchContourLevel
+import com.kingzcheung.xime.touch.TouchGeometryDisplay
+import com.kingzcheung.xime.touch.TouchOrientationClass
 import com.kingzcheung.xime.touch.TouchModelConfig
 import com.kingzcheung.xime.touch.TouchRecordingState
 import com.kingzcheung.xime.touch.TouchUiSummary
@@ -152,7 +154,7 @@ fun PersonalTouchModelScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = "个人触点模型",
+                        text = "触点模型",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -305,7 +307,16 @@ fun PersonalTouchModelScreen(
                             }
                         }
 
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(6.dp))
+                        // 概率分布说明（防止误解椭圆为判键硬边界）
+                        Text(
+                            text = "椭圆表示二维触点概率质量分布，不是实际判键边界；实际判键受置信度、中心保护区与邻键距离约束。",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("ptm_probability_disclaimer"),
+                        )
+
+                        Spacer(Modifier.height(8.dp))
                         LayerToggleRow(
                             label = "默认模型 · 点线",
                             checked = showDefaultDotted,
@@ -450,12 +461,45 @@ fun PersonalTouchModelScreen(
                         KeyValueRow(label = "待确认样本", value = numberFmt.format(shadowProfile.totalProvisionalSamples))
                         KeyValueRow(label = "纠错关联样本（已隔离）", value = numberFmt.format(shadowProfile.totalCorrectionSamples))
                         KeyValueRow(label = "离群 / 已排除手势", value = numberFmt.format(shadowProfile.totalOutliers + shadowProfile.totalExcludedCount))
-                        if (summary.geometryFingerprint.isNotEmpty()) {
+                        if (summary.geometryFingerprint.isNotEmpty() || summary.geometry != null) {
+                            Spacer(Modifier.height(8.dp))
+                            TouchModelRowDivider()
+                            val densityVal = androidx.compose.ui.platform.LocalDensity.current.density
+                            KeyValueRow(
+                                label = "当前兼容几何",
+                                value = TouchGeometryDisplay.formatHumanReadable(summary.geometryFingerprint, summary.geometry, densityVal),
+                            )
+                            KeyValueRow(
+                                label = "当前布局有效样本",
+                                value = numberFmt.format(shadowProfile.totalTrustedSamples),
+                            )
+                        }
+                        if (summary.layoutBuckets.isNotEmpty()) {
+                            Spacer(Modifier.height(8.dp))
+                            TouchModelRowDivider()
                             Text(
-                                text = "当前几何分桶：${summary.geometryFingerprint}",
+                                text = "各布局样本统计",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(top = 6.dp, bottom = 4.dp),
+                            )
+                            summary.layoutBuckets.forEach { bucket ->
+                                val statusText = if (bucket.canModel) {
+                                    "可建模（${bucket.eligibleKeyCount}/26 键达标）"
+                                } else {
+                                    "样本不足"
+                                }
+                                KeyValueRow(
+                                    label = bucket.label,
+                                    value = "${numberFmt.format(bucket.sampleCount)} · $statusText",
+                                )
+                            }
+                            Text(
+                                text = "切换横竖屏或单手布局后，若对应布局样本不足，触点模型将自动回退原生热区。",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 6.dp),
+                                modifier = Modifier.padding(top = 4.dp),
                             )
                         }
                     }
@@ -473,19 +517,57 @@ fun PersonalTouchModelScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                        KeyValueRow(label = "Shadow 对比总次数", value = numberFmt.format(shadowSummary.totalComparisons))
-                        KeyValueRow(label = "与默认命中一致", value = numberFmt.format(shadowSummary.identicalResults))
-                        KeyValueRow(label = "存在候选改判", value = numberFmt.format(shadowSummary.changedPredictions))
+                        var showAdvancedDiag by remember { mutableStateOf(false) }
+                        val totalCmp = shadowSummary.totalComparisons
+                        val changeRateText = if (totalCmp > 0) {
+                            String.format(java.util.Locale.US, "%.1f%%（%s/%s）",
+                                shadowSummary.changedPredictions * 100.0 / totalCmp,
+                                numberFmt.format(shadowSummary.changedPredictions),
+                                numberFmt.format(totalCmp))
+                        } else "暂无对照样本"
+                        val agreeRateText = if (totalCmp > 0) {
+                            String.format(java.util.Locale.US, "%.1f%%",
+                                shadowSummary.identicalResults * 100.0 / totalCmp)
+                        } else "暂无"
+                        val topShifted = remember(shadowProfile) {
+                            shadowProfile.keys.values
+                                .filter { it.trustedSamples >= 10 }
+                                .sortedByDescending { kotlin.math.hypot(it.deviationX, it.deviationY) }
+                                .take(3)
+                                .joinToString(" · ") { it.keyChar.uppercaseChar().toString() }
+                        }
+
+                        KeyValueRow(label = "Shadow 对比总次数", value = numberFmt.format(totalCmp))
+                        KeyValueRow(label = "算法改判率", value = changeRateText)
+                        KeyValueRow(label = "与原始模型一致比例", value = agreeRateText)
+                        KeyValueRow(label = "低置信度回退次数", value = numberFmt.format(shadowSummary.lowConfidenceFallbacks))
                         KeyValueRow(label = "边界冲突回退原生", value = numberFmt.format(shadowSummary.boundaryConflicts))
                         KeyValueRow(label = "达标字母数 (≥30 可信)", value = "${shadowProfile.shadowEligibleKeyCount} / 26")
-                        KeyValueRow(
-                            label = "自适应命中耗时 p50 / p95",
-                            value = if (summary.adaptiveLatency.sampleCount > 0) {
-                                "${formatUs(summary.adaptiveLatency.p50Us)} / ${formatUs(summary.adaptiveLatency.p95Us)} μs"
-                            } else {
-                                "暂无"
-                            },
+                        if (topShifted.isNotEmpty()) {
+                            KeyValueRow(label = "偏移较明显键位", value = topShifted)
+                        }
+                        Text(
+                            text = "说明：改判率为算法内部对照指标，仅反映自适应模型与默认模型的判键差异，不代表真实误触率下降。",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp, bottom = 6.dp),
                         )
+                        TextButton(
+                            onClick = { showAdvancedDiag = !showAdvancedDiag },
+                            modifier = Modifier.padding(0.dp),
+                        ) {
+                            Text(if (showAdvancedDiag) "收起高级诊断" else "展开高级诊断（耗时 p50/p95）")
+                        }
+                        if (showAdvancedDiag) {
+                            KeyValueRow(
+                                label = "自适应命中耗时 p50 / p95",
+                                value = if (summary.adaptiveLatency.sampleCount > 0) {
+                                    "${formatUs(summary.adaptiveLatency.p50Us)} / ${formatUs(summary.adaptiveLatency.p95Us)} μs"
+                                } else {
+                                    "暂无"
+                                },
+                            )
+                        }
 
                         Spacer(Modifier.height(10.dp))
                         Button(

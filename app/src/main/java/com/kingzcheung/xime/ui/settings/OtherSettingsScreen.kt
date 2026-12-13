@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.twotone.Backup
+import androidx.compose.material.icons.twotone.Lightbulb
 import androidx.compose.material.icons.twotone.Speed
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -57,10 +57,10 @@ fun OtherSettingsContent(onBack: () -> Unit, onNavigateToRoute: (String) -> Unit
         ) {
             SettingsSection(title = stringResource(R.string.section_system), searchKey = "其他设置", content = {
                 SettingsItem(
-                    icon = Icons.TwoTone.Backup,
-                    title = stringResource(R.string.item_backup_title), searchKey = "备份与恢复",
-                    subtitle = stringResource(R.string.item_backup_summary),
-                    onClick = { onNavigateToRoute(SettingsRoutes.Backup) },
+                    icon = Icons.TwoTone.Speed,
+                    title = stringResource(R.string.item_performance_title), searchKey = "性能与省电",
+                    subtitle = stringResource(R.string.item_performance_summary),
+                    onClick = { onNavigateToRoute(SettingsRoutes.Performance) },
                     showArrow = true
                 )
                 HorizontalDivider(
@@ -69,10 +69,10 @@ fun OtherSettingsContent(onBack: () -> Unit, onNavigateToRoute: (String) -> Unit
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                 )
                 SettingsItem(
-                    icon = Icons.TwoTone.Speed,
-                    title = stringResource(R.string.item_performance_title), searchKey = "性能与省电",
-                    subtitle = stringResource(R.string.item_performance_summary),
-                    onClick = { onNavigateToRoute(SettingsRoutes.Performance) },
+                    icon = Icons.TwoTone.Lightbulb,
+                    title = "输入效率图鉴", searchKey = "输入效率图鉴",
+                    subtitle = "发现删除手势、空格移光标、纠错标记、动态日期等实用技巧",
+                    onClick = { onNavigateToRoute(SettingsRoutes.EfficiencyGuide) },
                     showArrow = true
                 )
                 // 界面语言：默认跟随系统；选英文时设置各页按 assets/i18n/en.tsv 显示英文。

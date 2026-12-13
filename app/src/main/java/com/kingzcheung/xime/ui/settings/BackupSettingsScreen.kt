@@ -133,7 +133,7 @@ fun BackupSettingsContent(onBack: () -> Unit) {
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
             TopAppBar(
-                title = { Text("备份与恢复") },
+                title = { Text("本地数据管理") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -157,6 +157,36 @@ fun BackupSettingsContent(onBack: () -> Unit) {
                 .settingsVerticalScroll(),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            val assetsSummary = remember {
+                runCatching {
+                    val s = com.kingzcheung.xime.assets.PersonalLanguageAssetsStore.defaultStore(context).loadState()
+                    "个人语言资产 schema v${s.schemaVersion} · 词汇 ${s.lexicon.size} 条 · 短语 ${s.phrases.size} 条"
+                }.getOrDefault("个人语言资产 schema v1")
+            }
+            SettingsSection(
+                title = "数据版本与迁移状态",
+                content = {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = "当前版本：Volare ${com.kingzcheung.xime.BuildConfig.VERSION_NAME} (${com.kingzcheung.xime.BuildConfig.VERSION_CODE})",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Text(
+                            text = assetsSummary,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = "升级保护：Rime userdb、个人输入学习、触点模型、个人语言档案与手工短语均按原路径保留，覆盖升级不会重置。",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            )
             SettingsSection(
                 title = "备份内容",
                 content = {

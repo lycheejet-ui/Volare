@@ -107,7 +107,12 @@ fun SettingsScreen(
             }
         }
         composable(SettingsRoutes.TypingStats) { TypingStatsScreen { navController.popBackStack() } }
-        composable(SettingsRoutes.PersonalInputLearning) { PersonalInputLearningScreen { navController.popBackStack() } }
+        composable(SettingsRoutes.PersonalInputLearning) {
+            PersonalInputLearningScreen(
+                onBack = { navController.popBackStack() },
+                onNavigateToRoute = { navController.navigate(it) },
+            )
+        }
         composable(SettingsRoutes.PersonalTouchModel) { PersonalTouchModelScreen { navController.popBackStack() } }
         composable(SettingsRoutes.PersonalLanguageArchive) { PersonalLanguageArchiveScreen { navController.popBackStack() } }
         composable(SettingsRoutes.PersonalLanguageAssets) { PersonalLanguageAssetsScreen { navController.popBackStack() } }

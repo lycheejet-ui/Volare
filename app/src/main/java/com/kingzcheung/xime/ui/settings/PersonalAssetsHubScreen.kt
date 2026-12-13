@@ -11,9 +11,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.twotone.MenuBook
 import androidx.compose.material.icons.twotone.AutoAwesome
 import androidx.compose.material.icons.twotone.Backup
-import androidx.compose.material.icons.twotone.ContentPaste
-import androidx.compose.material.icons.twotone.Edit
-import androidx.compose.material.icons.twotone.Lightbulb
 import androidx.compose.material.icons.twotone.QueryStats
 import androidx.compose.material.icons.twotone.Swipe
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -31,8 +28,8 @@ import androidx.compose.ui.unit.dp
 import com.kingzcheung.xime.ui.i18n.Text
 
 /**
- * Volare 3.1.0 统一「个人数据与智能」资产聚合入口：
- * 保持 Volare 现有设置架构，聚合高频个人资产与效率入口，零云端同步。
+ * Volare 3.3.0 「个人数据智能」唯一二级导航中心：
+ * 严格遵循单一归属原则，收敛为 5 个正式二级入口，零重复入口、零云端同步。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -45,7 +42,7 @@ fun PersonalAssetsHubScreen(
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
             TopAppBar(
-                title = { Text("个人数据与智能") },
+                title = { Text("个人数据智能") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
@@ -63,88 +60,44 @@ fun PersonalAssetsHubScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            SettingsSection(title = "输入表现与模型", content = {
+            SettingsSection(title = "个人数据智能", content = {
                 SettingsItem(
                     icon = Icons.TwoTone.QueryStats,
-                    title = "打字统计与双指标趋势",
-                    subtitle = "首选一次完成率、分段首选率、历史趋势与误触热力图",
+                    title = "输入统计",
+                    subtitle = "打字统计趋势、个人输入学习统计与语言档案统计（分口径汇总）",
                     onClick = { onNavigateToRoute(SettingsRoutes.TypingStats) },
-                    showArrow = true,
-                )
-                HubDivider()
-                SettingsItem(
-                    icon = Icons.TwoTone.Swipe,
-                    title = "个人触点模型",
-                    subtitle = "按布局分桶样本、二维概率质量分布与 Shadow 改判对照",
-                    onClick = { onNavigateToRoute(SettingsRoutes.PersonalTouchModel) },
                     showArrow = true,
                 )
                 HubDivider()
                 SettingsItem(
                     icon = Icons.TwoTone.AutoAwesome,
                     title = "个人输入学习",
-                    subtitle = "本机加密学习记录与 Shadow 偏好画像",
+                    subtitle = "学习开关、采集控制、记录管理、个人语言档案与纠错案例库",
                     onClick = { onNavigateToRoute(SettingsRoutes.PersonalInputLearning) },
                     showArrow = true,
                 )
-            })
-
-            SettingsSection(title = "个人语言资产", content = {
+                HubDivider()
+                SettingsItem(
+                    icon = Icons.TwoTone.Swipe,
+                    title = "触点模型",
+                    subtitle = "触点模型状态、触点分布可视化、热区参数与模型重置",
+                    onClick = { onNavigateToRoute(SettingsRoutes.PersonalTouchModel) },
+                    showArrow = true,
+                )
+                HubDivider()
                 SettingsItem(
                     icon = Icons.AutoMirrored.TwoTone.MenuBook,
                     title = "个人语言资产",
-                    subtitle = "管理个人词汇、短语前缀、学习建议与本地导入导出",
+                    subtitle = "个人词汇、个人短语前缀、语言习惯建议与本地资产导入导出",
                     onClick = { onNavigateToRoute(SettingsRoutes.PersonalLanguageAssets) },
                     showArrow = true,
                 )
                 HubDivider()
                 SettingsItem(
-                    icon = Icons.AutoMirrored.TwoTone.MenuBook,
-                    title = "个人语言档案",
-                    subtitle = "语言画像、表达习惯摘要、分片导出与口令加密备份",
-                    onClick = { onNavigateToRoute(SettingsRoutes.PersonalLanguageArchive) },
-                    showArrow = true,
-                )
-                HubDivider()
-                SettingsItem(
-                    icon = Icons.TwoTone.Edit,
-                    title = "个人纠错案例库",
-                    subtitle = "记录「这不是我要的」纠错案例、补填期望词并本地导出",
-                    onClick = { onNavigateToRoute(SettingsRoutes.CorrectionCaseLibrary) },
-                    showArrow = true,
-                )
-                HubDivider()
-                SettingsItem(
-                    icon = Icons.AutoMirrored.TwoTone.MenuBook,
-                    title = "个人词库与动态短语",
-                    subtitle = "自定义短语支持 {date} / {lunar} 离线动态日期变量",
-                    onClick = { onNavigateToRoute(SettingsRoutes.Dictionary) },
-                    showArrow = true,
-                )
-                HubDivider()
-                SettingsItem(
-                    icon = Icons.TwoTone.ContentPaste,
-                    title = "剪贴板",
-                    subtitle = "本地剪贴板历史、分组与快捷模板",
-                    onClick = { onNavigateToRoute(SettingsRoutes.ClipboardPanel) },
-                    showArrow = true,
-                )
-                HubDivider()
-                SettingsItem(
                     icon = Icons.TwoTone.Backup,
-                    title = "本地备份与恢复",
-                    subtitle = "离线无损导出个人配置与词库，无需云账号",
+                    title = "本地数据管理",
+                    subtitle = "本地备份与恢复、Google 拼音词库导入、数据版本与迁移状态",
                     onClick = { onNavigateToRoute(SettingsRoutes.Backup) },
-                    showArrow = true,
-                )
-            })
-
-            SettingsSection(title = "效率发现", content = {
-                SettingsItem(
-                    icon = Icons.TwoTone.Lightbulb,
-                    title = "输入效率图鉴",
-                    subtitle = "发现删除手势、空格移光标、纠错标记、动态日期等实用技巧",
-                    onClick = { onNavigateToRoute(SettingsRoutes.EfficiencyGuide) },
                     showArrow = true,
                 )
             })

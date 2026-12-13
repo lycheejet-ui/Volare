@@ -394,12 +394,10 @@ fun SmartPredictionSettingsContent(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        SettingsItem(
-                            icon = Icons.TwoTone.Swipe,
-                            title = "触点分布与热区可视化",
-                            subtitle = "查看 26 键加密落点分布、置信度与 Shadow 对照详情",
-                            onClick = onOpenTouchModel,
-                            showArrow = true,
+                        Text(
+                            text = "触点模型状态、触点分布可视化与参数维护已统一归入「个人数据智能 → 触点模型」。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         OutlinedButton(
                             onClick = viewModel::resetTouchModelToDefault,

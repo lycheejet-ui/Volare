@@ -58,6 +58,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun PersonalInputLearningScreen(
     onBack: () -> Unit,
+    onNavigateToRoute: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -384,87 +385,39 @@ fun PersonalInputLearningScreen(
                 }
             }
 
-            // Card 2: Collection Statistics (aggregate counts only, zero raw text)
-            LearningCard(title = "采集统计") {
-                val profileStatusLabel = when {
-                    prof.eligible_full_commit_samples == 0 -> "未积累样本"
-                    prof.learned_code_preferences == 0 -> "样本积累中（未达最小证据阈值）"
-                    else -> "已就绪（本地 Shadow 评估激活，不改候选）"
-                }
-                LearningMetricRow("已记录事件数", metrics.recordedEventCount.toString())
-                LearningMetricRow("符合条件小鹤输入", metrics.eligibleXiaoheInputCount.toString())
-                LearningMetricRow("完整上屏数", metrics.fullCommitCount.toString())
-                LearningMetricRow("分段上屏数", metrics.partialCommitCount.toString())
-                LearningMetricRow("U5 完成评估数", metrics.u5CompletedCount.toString())
-                LearningMetricRow("U5 未就绪/过期/取消数", metrics.u5UnavailableOrStaleCount.toString())
+            // 统计指标已统一归入「个人数据智能 → 输入统计」，此处仅保留管理状态提示与关联采集入口
+            LearningCard(title = "统计与关联采集管理") {
                 val healthLabel = when (summary.recordingHealthStatus) {
                     RecordingHealthStatus.NORMAL -> "正常"
                     RecordingHealthStatus.PENDING_PERSISTENCE -> "待落盘（${summary.pendingPersistenceCount} 条排队中）"
-                    RecordingHealthStatus.TEMPORARY_PERSISTENCE_FAILURE -> "持久化暂时失败（已安全重试，未丢弃旧盘）"
-                    RecordingHealthStatus.PAUSED_STORAGE_UNAVAILABLE -> "存储不可用已暂停（不影响正常输入）"
-                    RecordingHealthStatus.QUEUE_SATURATED_DROPPED -> "队列饱和已丢弃 ${metrics.queueDroppedCount} 条新事件"
+                    RecordingHealthStatus.TEMPORARY_PERSISTENCE_FAILURE -> "持久化暂时失败（已安全重试）"
+                    RecordingHealthStatus.PAUSED_STORAGE_UNAVAILABLE -> "存储不可用已暂停"
+                    RecordingHealthStatus.QUEUE_SATURATED_DROPPED -> "队列饱和已丢弃 ${metrics.queueDroppedCount} 条"
                 }
-                LearningMetricRow("本地画像有效样本数", prof.eligible_full_commit_samples.toString())
-                LearningMetricRow("当前画像状态", profileStatusLabel)
-                LearningMetricRow("持久化状态", healthLabel)
-                LearningMetricRow(
-                    "队列/落盘异常计数",
-                    "丢弃 ${metrics.queueDroppedCount} · 落盘失败 ${metrics.persistenceFailureCount} · 峰值 ${metrics.queueHighWaterMark}",
-                )
-            }
-
-            // Card 3: Local Profile Summary (aggregate summary only, zero raw content)
-            LearningCard(title = "本地偏好画像摘要") {
-                LearningMetricRow("已习得编码偏好词条数", prof.learned_code_preferences.toString())
-                LearningMetricRow("高频次选/非首选偏好模式数", prof.lower_rank_preference_count.toString())
-                LearningMetricRow(
-                    "选词位次分布",
-                    "首选 ${summary.profile.rankZeroCount} · 次选 ${summary.profile.rankOneCount} · 3+位 ${summary.profile.rankTwoPlusCount}",
-                )
-                LearningMetricRow(
-                    "U5 纠错建议反馈",
-                    "采纳 ${prof.u5_suggestion_accepted_count} 次 · 改选原候选 ${prof.u5_suggestion_rejected_count} 次",
-                )
-                LearningMetricRow(
-                    "Base U5 vs 个性化 Shadow",
-                    "评估 ${prof.base_vs_personalized_evaluated} 次 · 差异 ${prof.base_vs_personalized_diverged} 次",
-                )
-            }
-
-            // Card 3.5: Personalization Shadow Evaluation Consumer (observational aggregate only)
-            LearningCard(title = "个性化学习效果") {
-                val evalAll = summary.evaluationSummary.allTime
-                val maturity = summary.evaluationSummary.profileMaturity
-                val evalEvidenceLabel = when {
-                    summary.evaluationSummary.storeBlockedForIntegrity -> "存储已保护锁定（暂不统计）"
-                    evalAll.evidenceStatus == EvaluationEvidenceStatus.EMPTY -> "暂无评估数据"
-                    evalAll.evidenceStatus == EvaluationEvidenceStatus.INSUFFICIENT_DATA ->
-                        "数据不足（有效对比 ${evalAll.eligibleComparisonSampleCount} / ${com.kingzcheung.xime.learning.PersonalizationEvaluationClassifier.MIN_ELIGIBLE_COMPARISON_SAMPLES}）"
-                    else -> "证据充足（近7天 ${summary.evaluationSummary.last7Days.eligibleComparisonSampleCount} 条）"
-                }
-                LearningMetricRow(
-                    "当前学习与评估状态",
-                    "$evalEvidenceLabel · 成熟模式 ${maturity.patternsWithSufficientEvidenceCount}/${maturity.learnedInputPatternsCount}",
-                )
-                LearningMetricRow("有效对比评估数", evalAll.validPersonalizedEvalCount.toString())
-                LearningMetricRow("Base 与个性化建议一致", evalAll.baseAndPersonalizedAgreeCount.toString())
-                LearningMetricRow("个性化修改建议次数", evalAll.personalizedChangedSuggestionCount.toString())
-                LearningMetricRow("实际选词匹配 Base", evalAll.commitMatchesBaseCount.toString())
-                LearningMetricRow("实际选词匹配个性化", evalAll.commitMatchesPersonalizedCount.toString())
-                LearningMetricRow(
-                    "排除或未标注样本数",
-                    (evalAll.excludedPartialOrAmbiguousCount +
-                        evalAll.staleOrInvalidCorrelationCount +
-                        evalAll.insufficientProfileEvidenceCount +
-                        evalAll.unavailablePersonalizedCount).toString(),
-                )
+                LearningMetricRow("持久化健康状态", healthLabel)
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "以上数据反映算法建议与实际选词之间的关系。用户选择不等于真实意图，因此这些指标不代表算法准确率。",
-                    fontSize = 11.sp,
+                    text = "详细采集计数、画像摘要与 Shadow 对照统计已统一汇总至「个人数据智能 → 输入统计」，避免重复展示。",
+                    fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    lineHeight = 16.sp,
+                    lineHeight = 17.sp,
                 )
+                Spacer(modifier = Modifier.height(8.dp))
+                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = { onNavigateToRoute(SettingsRoutes.PersonalLanguageArchive) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("个人语言档案（采集、JSONL/Markdown 导出与口令备份）")
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                OutlinedButton(
+                    onClick = { onNavigateToRoute(SettingsRoutes.CorrectionCaseLibrary) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("个人纠错案例库（「这不是我要的」记录与导出）")
+                }
             }
 
             // Card 4: Data Actions & Safe Management

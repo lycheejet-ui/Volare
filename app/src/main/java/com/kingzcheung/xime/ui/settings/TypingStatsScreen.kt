@@ -35,6 +35,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,9 +48,23 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.material3.OutlinedButton
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -72,33 +87,280 @@ import kotlinx.coroutines.withContext
 @Composable
 fun TypingStatsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     var data by remember { mutableStateOf<TypingStatsData?>(null) }
     var enabled by remember { mutableStateOf(TypingStats.isEnabled(context)) }
-    LaunchedEffect(Unit) { data = withContext(Dispatchers.IO) { TypingStats.snapshot(context) } }
+    var showMoreDetails by remember { mutableStateOf(false) }
+    val learningStateVersion by com.kingzcheung.xime.learning.PersonalInputRecorder.uiStateVersion.collectAsState()
+    val learningSummary = remember(learningStateVersion) {
+        com.kingzcheung.xime.learning.PersonalInputRecorder.readUiSummary(context)
+    }
+    val archiveSummary by com.kingzcheung.xime.archive.LanguageArchiveRecorder.uiSummary.collectAsState()
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            com.kingzcheung.xime.learning.PersonalInputRecorder.ensureInitialized(context)
+            com.kingzcheung.xime.archive.LanguageArchiveRecorder.initializeAsync(context)
+        }
+    }
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                data = withContext(Dispatchers.IO) { TypingStats.snapshot(context) }
+                delay(5_000L)
+            }
+        }
+    }
     val today = remember { TypingStats.today() }
 
     Scaffold(modifier = Modifier.testTag("typing-stats"), containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
-            TopAppBar(title = { Text("打字统计") }, navigationIcon = {
+            TopAppBar(title = { Text("输入统计") }, navigationIcon = {
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
             }, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface))
         }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             val stats = data ?: TypingStatsData()
+            DataFreshnessBanner(stats)
+            // 默认突出 3 张核心卡片：今日概览、双指标输入质量与趋势、每日字数
             TodayCard(stats, today)
+            InputQualityDualCard(stats, today)
             DailyCard(stats, today)
-            HoursCard(stats)
-            EfficiencyCard(stats)
-            ComboSpeedCard(stats)
-            CorrectionCard(stats)
-            FunCard(stats)
+            // 分口径汇总：个人输入学习统计与个人语言档案统计（独立口径，不与基础打字字数混算）
+            SettingsSection(title = "个人输入学习统计（小鹤事件口径）", content = {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val m = learningSummary.metrics
+                    val p = learningSummary.profileSummary
+                    val eval = learningSummary.evaluationSummary.allTime
+                    Text("已记录事件：${m.recordedEventCount} · 符合条件小鹤输入：${m.eligibleXiaoheInputCount}", style = MaterialTheme.typography.bodyMedium)
+                    Text("完整上屏：${m.fullCommitCount} · 分段上屏：${m.partialCommitCount} · U5 评估：${m.u5CompletedCount}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("已习得编码偏好：${p.learned_code_preferences} 条 · Shadow 对照评估：${eval.validPersonalizedEvalCount} 次", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("口径说明：仅统计小鹤双拼学习事件，与上方基础打字字数口径独立，不叠加。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            })
+            SettingsSection(title = "个人语言档案统计（Commit 事件口径）", content = {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val aStats = archiveSummary.stats
+                    Text("已记录 Commit：${aStats.totalEvents} · 会话数：${aStats.totalSessions} · 覆盖日期：${archiveSummary.availableDates.size} 天", style = MaterialTheme.typography.bodyMedium)
+                    Text("口径说明：按独立上屏 Commit 事件计数，与基础打字字数及小鹤学习事件独立。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            })
+            OutlinedButton(
+                onClick = { showMoreDetails = !showMoreDetails },
+                modifier = Modifier.fillMaxWidth().testTag("typing-stats-toggle-more"),
+            ) {
+                Text(if (showMoreDetails) "收起更多详细统计" else "展开更多详细统计（时段、速度、纠错热力图、累计）")
+            }
+            if (showMoreDetails) {
+                HoursCard(stats)
+                EfficiencyCard(stats)
+                ComboSpeedCard(stats)
+                CorrectionCard(stats)
+                FunCard(stats)
+            }
             SettingsSection(title = "设置", content = {
                 SettingsToggleItem(Icons.TwoTone.QueryStats, "记录打字统计", "关闭后停止计数，已有数据保留",
                     checked = enabled, onCheckedChange = { enabled = it; TypingStats.setEnabled(context, it) },
                     costItem = com.kingzcheung.xime.settings.PerformanceCosts.Item.TYPING_STATS)
             })
             SettingsNote("只在本机计数，不记录输入内容，不联网。密码框和无痕模式不计数。")
+        }
+    }
+}
+
+private fun formatDayIndexDate(dayIndex: Int): String {
+    if (dayIndex <= 0) return "—"
+    val ms = dayIndex.toLong() * 86_400_000L
+    return SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(ms))
+}
+
+private fun formatDayIndexShort(dayIndex: Int): String {
+    val ms = dayIndex.toLong() * 86_400_000L
+    return SimpleDateFormat("M/d", Locale.getDefault()).format(Date(ms))
+}
+
+@Composable
+private fun DataFreshnessBanner(stats: TypingStatsData) {
+    val updatedText = if (stats.lastUpdatedMs > 0L) {
+        SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(stats.lastUpdatedMs))
+    } else {
+        "暂无新写入（仅历史快照）"
+    }
+    val cutoffText = stats.latestRecordedDay()?.let { formatDayIndexDate(it) } ?: "暂无记录"
+    Text(
+        text = "数据更新于：$updatedText · 统计截至：$cutoffText",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.testTag("typing-stats-freshness"),
+    )
+}
+
+@Composable
+private fun InputQualityDualCard(stats: TypingStatsData, today: Int) {
+    val oneShot = stats.oneShotFirstPickStat()
+    val segment = stats.segmentFirstPickStat()
+    val legacyFirstPick = stats.firstPickStat()
+    var rangeDays by remember { mutableStateOf(7) }
+    var useSegmentTrend by remember { mutableStateOf(false) }
+    val series = remember(stats, today, rangeDays, useSegmentTrend) {
+        if (useSegmentTrend) stats.dailySegmentFirstPickSeries(today, rangeDays)
+        else stats.dailyFirstPickSeries(today, rangeDays)
+    }
+    var selectedIdx by remember(rangeDays, useSegmentTrend) { mutableStateOf(series.lastIndex.coerceAtLeast(0)) }
+
+    SettingsSection(title = "输入质量与趋势", content = {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                DualMetricTile(
+                    title = "首选一次完成率",
+                    stat = oneShot,
+                    unit = "过程",
+                    modifier = Modifier.weight(1f),
+                )
+                DualMetricTile(
+                    title = "分段首选率",
+                    stat = segment,
+                    unit = "步",
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            val startNote = if (stats.dualMetricStartDay > 0) {
+                "双指标自 ${formatDayIndexDate(stats.dualMetricStartDay)}（3.1.0）起增量累计，不伪造历史数据。"
+            } else {
+                "双指标自 3.1.0 起增量累计；开始候选选词后将自动记录。"
+            }
+            Text(startNote, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+            // 历史趋势入口与 7天 / 30天 切换
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Pill("近 7 天", rangeDays == 7) { rangeDays = 7 }
+                    Pill("近 30 天", rangeDays == 30) { rangeDays = 30 }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Pill("首选率", !useSegmentTrend) { useSegmentTrend = false }
+                    Pill("分段首选", useSegmentTrend) { useSegmentTrend = true }
+                }
+            }
+
+            val todayPoint = series.lastOrNull()
+            val todayRateText = todayPoint?.rate?.let(TypingStatsText::percent) ?: "暂无"
+            Text(
+                text = "今日（${formatDayIndexShort(today)}）：$todayRateText" +
+                    if (todayPoint != null && todayPoint.denominator > 0)
+                        "（${todayPoint.numerator}/${todayPoint.denominator}）"
+                    else "",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+
+            val lineColor = MaterialTheme.colorScheme.primary
+            val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+            val surfaceColor = MaterialTheme.colorScheme.surface
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(92.dp)
+                    .pointerInput(series) {
+                        detectTapGestures { offset ->
+                            if (series.isNotEmpty() && size.width > 0) {
+                                val step = size.width.toFloat() / series.size.coerceAtLeast(1)
+                                selectedIdx = (offset.x / step).toInt().coerceIn(0, series.lastIndex)
+                            }
+                        }
+                    },
+            ) {
+                val padY = 8.dp.toPx()
+                val h = (size.height - padY * 2).coerceAtLeast(1f)
+                val dash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
+                // 100% 和 80% 参考线
+                drawLine(gridColor, Offset(0f, padY), Offset(size.width, padY), strokeWidth = 1.dp.toPx(), pathEffect = dash)
+                val y80 = padY + h * 0.2f
+                drawLine(gridColor, Offset(0f, y80), Offset(size.width, y80), strokeWidth = 1.dp.toPx(), pathEffect = dash)
+
+                val n = series.size.coerceAtLeast(1)
+                val stepX = if (n > 1) size.width / (n - 1) else 0f
+                val path = Path()
+                var started = false
+                series.forEachIndexed { idx, pt ->
+                    val r = pt.rate ?: return@forEachIndexed
+                    val x = if (n > 1) idx * stepX else size.width / 2f
+                    val y = padY + h * (1f - r.toFloat().coerceIn(0f, 1f))
+                    if (!started) { path.moveTo(x, y); started = true } else { path.lineTo(x, y) }
+                }
+                if (started) {
+                    drawPath(path, lineColor, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
+                }
+                series.forEachIndexed { idx, pt ->
+                    val r = pt.rate ?: return@forEachIndexed
+                    val x = if (n > 1) idx * stepX else size.width / 2f
+                    val y = padY + h * (1f - r.toFloat().coerceIn(0f, 1f))
+                    val isSelected = idx == selectedIdx || idx == series.lastIndex
+                    val radius = if (isSelected) 4.dp.toPx() else 2.5.dp.toPx()
+                    drawCircle(lineColor, radius = radius, center = Offset(x, y))
+                    if (idx == selectedIdx) {
+                        drawCircle(surfaceColor, radius = 1.8.dp.toPx(), center = Offset(x, y))
+                    }
+                }
+            }
+            AxisLabels(listOf(formatDayIndexShort(today - rangeDays + 1), formatDayIndexShort(today)))
+
+            series.getOrNull(selectedIdx)?.let { pt ->
+                val rateStr = pt.rate?.let(TypingStatsText::percent) ?: "无有效样本"
+                Text(
+                    text = "点选查看 · ${formatDayIndexDate(pt.dayIndex)}：$rateStr（有效 ${pt.denominator} · 未知 ${pt.unknown}）",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (legacyFirstPick.denominator > 0) {
+                Text(
+                    text = "累计首选率（含历史）：${legacyFirstPick.rate?.let(TypingStatsText::percent) ?: "样本不足"} · 有效 ${legacyFirstPick.denominator} 次 · 未知 ${legacyFirstPick.unknown} 次",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    })
+}
+
+@Composable
+private fun DualMetricTile(
+    title: String,
+    stat: TypingStatsData.RatioStat,
+    unit: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            text = stat.rate?.let(TypingStatsText::percent) ?: "样本不足",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = if (stat.rate != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = "有效 ${stat.denominator} $unit · 未知 ${stat.unknown}",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (stat.isInsufficient) {
+            Text(
+                text = "需至少 ${stat.minThreshold} $unit 有效样本",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+            )
         }
     }
 }
@@ -246,7 +508,12 @@ private fun EfficiencyCard(stats: TypingStatsData) {
     SettingsSection(title = "效率", content = {
         Column(Modifier.padding(16.dp)) {
             StatRow("平均码长", stats.keysPerChar()?.let { String.format(java.util.Locale.US, "%.1f", it) } ?: "—")
-            StatRow("首选率", stats.firstPickRate()?.let(TypingStatsText::percent) ?: "—")
+            val fpStat = stats.firstPickStat()
+            StatRow(
+                "首选率",
+                fpStat.rate?.let { "${TypingStatsText.percent(it)}（有效 ${fpStat.denominator}）" }
+                    ?: "样本不足（${fpStat.denominator}/${fpStat.minThreshold}）",
+            )
             StatRow("联想上屏", "${TypingStatsText.count(stats.total[Day.ASSOC_CHARS])} 字")
             StatRow("粘贴", "${TypingStatsText.count(stats.total[Day.PASTED])} 字")
             val sum = stats.sources.sum()

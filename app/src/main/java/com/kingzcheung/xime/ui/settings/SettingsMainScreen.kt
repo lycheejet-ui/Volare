@@ -347,6 +347,18 @@ fun SettingsMainContent(
             item {
                 SettingsSection(title = stringResource(R.string.section_smart), searchKey = "智能", content = {
                     SettingsItem(
+                        icon = Icons.TwoTone.AutoAwesome,
+                        title = "个人数据智能", searchKey = "个人数据智能",
+                        subtitle = "输入统计、个人输入学习、触点模型、个人语言资产与本地数据管理",
+                        onClick = { onNavigateToRoute(SettingsRoutes.PersonalAssetsHub) },
+                        showArrow = true
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 56.dp),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+                    SettingsItem(
                         icon = Icons.AutoMirrored.TwoTone.MenuBook,
                         title = stringResource(R.string.item_dictionary_title), searchKey = "词库",
                         subtitle = stringResource(R.string.item_dictionary_summary),
@@ -373,50 +385,8 @@ fun SettingsMainContent(
                     SettingsItem(
                         icon = Icons.TwoTone.AutoAwesome,
                         title = "DeepSeek AI 助手", searchKey = "DeepSeek AI 助手",
-                        subtitle = "官方 DeepSeek API、实时纠错（默认关）、语法润色续写",
+                        subtitle = "官方 DeepSeek API、选中文本 AI 润色续写",
                         onClick = { onNavigateToRoute(SettingsRoutes.AiAssistant) },
-                        showArrow = true
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 56.dp),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                    TypingStatsSmartRow { onNavigateToRoute(SettingsRoutes.TypingStats) }
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 56.dp),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                    SettingsItem(
-                        icon = Icons.TwoTone.QueryStats,
-                        title = "个人输入学习", searchKey = "个人输入学习",
-                        subtitle = "默认关闭 · 本机加密记录 7 天并生成个人偏好画像（Shadow 模式）",
-                        onClick = { onNavigateToRoute(SettingsRoutes.PersonalInputLearning) },
-                        showArrow = true
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 56.dp),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                    SettingsItem(
-                        icon = Icons.TwoTone.Swipe,
-                        title = "触点分布可视化", searchKey = "个人触点模型",
-                        subtitle = "由「个人化输入」统一控制 · 26 键加密落点分布与热区查看",
-                        onClick = { onNavigateToRoute(SettingsRoutes.PersonalTouchModel) },
-                        showArrow = true
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 56.dp),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                    SettingsItem(
-                        icon = Icons.AutoMirrored.TwoTone.MenuBook,
-                        title = "个人语言档案", searchKey = "个人语言档案",
-                        subtitle = "默认关闭 · 本机加密保存写作历史 · 支持 AI 导出与口令备份",
-                        onClick = { onNavigateToRoute(SettingsRoutes.PersonalLanguageArchive) },
                         showArrow = true
                     )
                 })
