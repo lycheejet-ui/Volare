@@ -3,10 +3,10 @@
 > **本文件是本仓库唯一的交接文档。** 旧 `HANDOFF.md`（记录到 3.0.6）已于 2026-12-13 合并进本文件并删除，
 > 其内容按主题拆入「3.0.6 主题改造」「D. Current Engineering State」「J. 复现命令与调试约定」三处。**不要再去别处找交接文档。**
 >
-> **最近更新**：2026-12-13 14:50 (+08:00)（合并旧 `HANDOFF.md`；刷新全量单测基线与工作区状态；3.0.9 主题集成已完成）  
+> **最近更新**：2026-12-13 15:04 (+08:00)（合并旧 `HANDOFF.md`；刷新全量单测基线 2903/42/16/10 与工作区 51 M + 6 ??；M1–M4 进度记录补 commit 号；3.0.9 主题集成已完成）  
 > **仓库根目录**：`/Users/JethroLai/agy-test/volāre/volare-dev`（注：`/Users/JethroLai/Downloads/volāre` 为指向 `/Users/JethroLai/agy-test/volāre` 的软链接，同级 `_archive_refs/` 存放历史参考仓）  
 > **当前分支**：`feat/volare-2.0.0-personal-input-learning`  
-> **当前 HEAD**：文档基线 `b7371a8`（本文件自身的更新提交在其之上，用 `git log -1 --oneline` 查看）。功能提交：3.0.9 为 `7cce46b`、3.0.8 微调 `0a50ee6`、3.0.7 修复 `d76a4a6`、3.0.6 主题改造 `60d7529` + `d804b99`  
+> **当前 HEAD**：本文档最近一次更新提交为 `5fb7848`（合并 HANDOFF.md 为 `13aaba6`）。由于提交哈希会随每次文档修改而变化，**以 `git log -1 --oneline` 为准**。功能提交：3.0.9 为 `7cce46b`、3.0.8 微调 `0a50ee6`、3.0.7 修复 `d76a4a6`、3.0.6 主题改造 `60d7529` + `d804b99`  
 > **当前版本**：`versionName = "3.0.9"` / `versionCode = 10623`（Release 产物 `app/build/outputs/apk/release/Volare-3.0.9-arm64-v8a.apk`，`31,568,676 B`，SHA-256 `3b04935ed333a4055bb59f1b51063caa2f12398d687737c3cd5dc852c6f52382`，Debug 签名身份，与 3.0.8 同一密钥）
 
 ---
