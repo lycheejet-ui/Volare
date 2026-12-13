@@ -540,13 +540,17 @@ androidTest/.../LearningDataSeederTest.kt         升级测试播种（仅模拟
 
 ---
 
-## Volare 3.0 执行进度记录（M1 → M3-B）
+## Volare 3.0 执行进度记录（M1 → M4，历史归档）
+
+> **本节是 2026-12-06 ~ 12-08 的施工记录，M1–M4 全部已提交入库。**
+> 文中出现的 `2.2.2` / `10613` / `Volare-2.2.2-*.apk` 都是当时的版本号，**不是现在的版本**（现在是 `3.0.9` / `10623`，见 `## 0` 与 D.1）。
+> 看到「待提交」字样一律按下方已补的 commit 号理解。
 
 ### M1（已完成，commit `baf220d`）
 - 删除九键/14 键/笔画/自建布局、日韩注音仓颉五笔遗留、在线方案市场/远程下载、悬浮/分体键盘、图片剪贴板、颜文字与复杂 Emoji 搜索；保留通讯录、Google Play 短信验证码、本地 SAF 导入、普通文本剪贴板、基础 Emoji 与 AI 选区动作。
 - 验证：156 个核心 JVM 单测通过；`:app:compileDebugAndroidTestKotlin :app:assembleDebug` 通过；`emulator-5554` 冒烟通过。
 
-### M2（已完成，待提交）
+### M2（已完成，commit `21ef458`，2026-12-07 `refactor(volare): simplify keyboard themes and rendering`）
 - **主题精简与无刻主题**：保留 6 套扁平主题（`soft_blue`、`hhkb_snow`、`sakura_pink`、`blank_keycaps`、`hhkb_classic`、`mint_green`，未知 ID 回退 `soft_blue`）；新增 `BlankKeycapsTheme` 与局部 `LocalBlankKeycaps`（仅作用于主 26 键区域），保留无障碍 `contentDescription`。
 - **视觉特效清理**：删除 30 个毛玻璃/液态玻璃/缝隙光效/蜂窝键帽/动态背景/多图标切换源文件及 1 个背景图资源，清理 72 个过时单测、16 个过时 `androidTest` 与 `en.tsv` 中 11 条旧词条；`KeyButton` 按下反馈下沉到绘制阶段；新增 `OpticalPunctuationCentering.kt` 优化中文标点视觉居中；空格左侧逗号改为纯逗号（`alternate = ""`），`qwerty_period_key_v3` 默认 `false`。
 - **验证**：
@@ -559,14 +563,14 @@ androidTest/.../LearningDataSeederTest.kt         升级测试播种（仅模拟
 - **持续本地记录与统一 V3 迁移**：移除 `PersonalInputRecorder` 7 天自动过期与进程重启自动暂停；在 `PersonalizationController.initialize()` 中新增 `KEY_PERSONALIZATION_V3_MIGRATION_VERSION = 1` 一次性迁移，协调 `PersonalInputRecorder.migrateToV3DefaultActive()` 与 `LanguageArchiveRecorder.migrateToV3DefaultActive()`（全新安装与旧版 `ACTIVE`/`EXPIRED`/重启自动暂停迁移为持续记录，显式 `STOPPED` 与手动 `PAUSED` 严格保留）；更新 `PersonalInputLearningScreen.kt`、`AGENTS.md` 与 `VOLARE_PERSONAL_INTELLIGENCE_SPEC.md`。
 - **验证**：`personalization.*`（含新增 `VolareM3PersonalizationMigrationTest`）、`PersonalInputCaptureAndCorrelationJvmTest`、`archive.*` 共 24 个 JVM 单测全部通过（0 失败）。
 
-### M3-B（已完成，待提交；M4 前暂停）
+### M3-B（已完成，commit `f4a20c1`，2026-12-07 `perf(volare): optimize 26-key input pipeline`）
 - **Rime 构建期裁剪（零修改受保护子模块）**：在 `app/build-logic/tasks-chinese.gradle.kts` 移除 `cyime_rare_chars`、`lunar`（含 `lunar.db`）、`uuid`、`calc_translator`、`radical_pinyin`，并同步写入 `app/build.gradle.kts`（`ignoreAssetsPatterns`）与 `app/build-logic/tasks-rime-manifest.gradle.kts`（`ignoredBasenames`）；`:app:prepareChineseDictionaries :app:prepareRimeManifest` 验证通过，4 个受保护子模块零改动。
 - **26 键热路径与 R8 / Baseline Profile**：为 `KeyboardUiState` 补充 `@Immutable` 稳定性注解；引入 `androidx.profileinstaller:1.4.1` 与 `app/src/main/baseline-prof.txt`；在 `app/proguard-rules.pro` 补齐 `kotlinx.serialization` 保留规则。
 - **产物与验证**：
   - Debug & AndroidTest：`:app:compileDebugAndroidTestKotlin :app:assembleDebug` 通过（`Volare-2.2.2-debug-arm64-v8a.apk`，57 MB，20 DEX）。
   - Release（R8，`-PallowDebugSignedRelease=true`）：`:app:assembleRelease` 通过（`Volare-2.2.2-arm64-v8a.apk`，**30 MB**，**1 DEX**，已打包 `assets/dexopt/baseline.prof` 13,177 B + `baseline.profm` 1,552 B）。
   - 模拟器（`emulator-5554`）：`v2.2.2` Debug APK 覆盖升级至 M3-B Release（Debug-signed）APK 安装并启动 `IconOriginal` 通过，`logcat` 零崩溃异常。
-  - 真机（vivo Android 16）：全部真机性能与手感指标为 `UNKNOWN`（按计划在 M4 前暂停，保持 `versionName = "2.2.2"` / `versionCode = 10613`，等待用户用 `app/build/outputs/apk/release/Volare-2.2.2-arm64-v8a.apk` 真机覆盖安装验收后再推进 M4 封版 `3.0.0`）。
+  - 真机（vivo Android 16）：全部真机性能与手感指标为 `UNKNOWN`（按计划在 M4 前暂停，保持 `versionName = "2.2.2"` / `versionCode = 10613`，等待用户用 `app/build/outputs/apk/release/Volare-2.2.2-arm64-v8a.apk` 真机覆盖安装验收后再推进 M4 封版 `3.0.0`）。**（M4 随后已执行完毕，见下一节；当前版本已是 `3.0.9`。）**
 
 ### M4（RC 已构建，结论：`VOLARE 3.0 PARTIALLY COMPLETE — PHYSICAL DEVICE VERIFICATION PENDING`）
 - **版本与产物**：`versionName = "3.0.0-rc.1"`、`versionCode = 10614`；RC APK 位于 `app/build/outputs/apk/release/Volare-3.0.0-rc.1-arm64-v8a.apk`（`31,169,544` bytes / `29.73 MiB`，`1` DEX，含 `assets/dexopt/baseline.prof`，SHA-256：`b9308d1af8363c0ea66d2cd2df0aae5a0ae2f386a2032efd4d73bad30eb4e683`）。
