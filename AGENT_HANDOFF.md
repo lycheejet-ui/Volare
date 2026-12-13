@@ -1,10 +1,30 @@
 # AGENT_HANDOFF.md — Volare 工程交接文档
 
-> **最近更新**：2026-12-13 09:20 (+08:00)（3.0.7 导出 OOM / 升级统计清零修复）  
+> **最近更新**：2026-12-13 11:05 (+08:00)（3.0.8 五套主题功能键配色微调）  
 > **仓库根目录**：`/Users/JethroLai/agy-test/volāre/volare-dev`（注：`/Users/JethroLai/Downloads/volāre` 为指向 `/Users/JethroLai/agy-test/volāre` 的软链接，同级 `_archive_refs/` 存放历史参考仓）  
 > **当前分支**：`feat/volare-2.0.0-personal-input-learning`  
 > **当前 HEAD**：`d804b99`（主题改名；3.0.7 修复见下方「3.0.7 修复记录」提交）  
-> **当前版本**：`versionName = "3.0.7"` / `versionCode = 10621`（Release 产物 `app/build/outputs/apk/release/Volare-3.0.7-arm64-v8a.apk`，`31,573,312 B`，Debug 签名身份）
+> **当前版本**：`versionName = "3.0.8"` / `versionCode = 10622`（Release 产物 `app/build/outputs/apk/release/Volare-3.0.8-arm64-v8a.apk`，`31,573,188 B`，Debug 签名身份）
+
+---
+
+## 3.0.8 主题微调（2026-12-13）
+
+四颗功能键（左 Shift、?123、地球、退格）共用 `KeyboardColorScheme.specialKeyLight/Dark` 一个 Token，
+回车键另有 `enterKeyLight/Dark` 覆盖，所以只改这一个 Token 即可精确命中，不动其他按键。
+
+| 主题 | 浅色 前 → 后 | 深色 前 → 后 | 浅色 ΔL（相对字母键） |
+|---|---|---|---|
+| 珊瑚深海 | `#33506A` → `#BAD2EA` | `#22323F` → `#2E3B46` | -0.134 |
+| 松针暖瓷 | `#40583A` → `#C1D7BD` | `#38503A` → `#1E251C` | -0.107 |
+| 古铜橘墨 | `#1C4A47` → `#B7D7D3` | `#24443E` → `#162321` | -0.099 |
+| 蜂蜜砂岩 | `#A08D74` → `#E0CEB5` | `#4A4133` → `#272118` | -0.099 |
+| 炭墨陶土 | `#2C2D30` → `#CED0D6` | `#3A3A3E` → `#1F2024` | -0.103 |
+
+参考：HHKB 静雪 `#C8CFD9`（ΔL -0.130）、青瓷暖白 `#CFD8CE`（ΔL -0.094）。
+
+护栏：`ThemePaletteDistinctnessTest.functionKeysSitOneStepBelowLetterKeys` 锁住"深一档但不深成块、不与回车同色"。
+实拍：`docs/theme-showcase-3.0.8-function-keys.png`（七款 26 键，emulator-5554）。
 
 ---
 

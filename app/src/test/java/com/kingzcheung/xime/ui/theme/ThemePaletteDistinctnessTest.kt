@@ -12,12 +12,15 @@ import kotlin.math.min
 import kotlin.math.pow
 
 /**
- * 主题辨识度的硬性护栏（对应「四款新主题不能互相近似、也不能和现有四款雷同」）：
+ * 主题辨识度的硬性护栏：
  *
- * 1. 功能键与强调键的色相/明度必须拉开距离（OKLab ΔE×100），主背景与字母键也要有差异；
- * 2. 每一款在浅色与深色两套下，刻字/候选字对比度都要够（≥ 4.5，主键刻字 ≥ 7）。
+ * 1. 功能键（左 Shift、?123、地球、退格）统一按 HHKB 静雪 / 青瓷暖白的层级：
+ *    浅色比字母键深一档（ΔL -0.075 ~ -0.17，明度不低于 0.80，不能退化成深色块），
+ *    深色比字母键深一档（ΔL -0.02 ~ -0.09）；两种模式下都不能与回车键同色。
+ * 2. 四款自然系之间的区别由底板与强调键承担，功能键允许统一成淡彩。
+ * 3. 每一款在浅色与深色两套下，刻字/候选字对比度都要够（按真实渲染的 KeyboardInk 取字色）。
  *
- * 这里用数值守住"不能靠改名字制造区别"，真实观感还要配合模拟器截图人工复核。
+ * 这里用数值守住层级与可读性，真实观感还要配合模拟器截图人工复核。
  */
 class ThemePaletteDistinctnessTest {
     private val newThemes = listOf(
@@ -70,21 +73,17 @@ class ThemePaletteDistinctnessTest {
             val n = scheme(newId)
             for (oldId in existingThemes) {
                 val o = scheme(oldId)
-                val func = deltaE(n.specialKeyLight, o.specialKeyLight)
                 val enter = deltaE(n.enterKeyLight ?: n.specialKeyLight, o.enterKeyLight ?: o.specialKeyLight)
                 val bg = deltaE(n.keyboardBgLight, o.keyboardBgLight)
-                assertTrue(
-                    "$newId 的功能键和 $oldId 太像（ΔE=${"%.1f".format(func)}）",
-                    func >= 5.0,
-                )
                 assertTrue(
                     "$newId 的强调键和 $oldId 太像（ΔE=${"%.1f".format(enter)}）",
                     enter >= 5.0,
                 )
-                // 功能键和强调键不能同时接近：两处都只差一点时整块键盘就会撞脸。
+                // 功能键统一成"比字母键深一档的淡彩"，主题身份由底板与回车承担：
+                // 底板或回车至少有一处要拉开距离，不能两处都撞脸。
                 assertTrue(
-                    "$newId 与 $oldId 的功能键+强调键都太近（${"%.1f".format(func)} / ${"%.1f".format(enter)}）",
-                    func + enter >= 12.0,
+                    "$newId 与 $oldId 的底板和强调键都太近（${"%.1f".format(bg)} / ${"%.1f".format(enter)}）",
+                    bg + enter >= 6.0,
                 )
                 assertTrue("$newId 与 $oldId 的底板几乎同色（ΔE=${"%.1f".format(bg)}）", bg >= 0.8)
             }
@@ -96,13 +95,12 @@ class ThemePaletteDistinctnessTest {
         for (i in newThemes.indices) for (j in i + 1 until newThemes.size) {
             val a = scheme(newThemes[i])
             val b = scheme(newThemes[j])
-            val func = deltaE(a.specialKeyLight, b.specialKeyLight)
             val enter = deltaE(a.enterKeyLight ?: a.specialKeyLight, b.enterKeyLight ?: b.specialKeyLight)
-            assertTrue("${newThemes[i]} 与 ${newThemes[j]} 的功能键太像（ΔE=${"%.1f".format(func)}）", func >= 4.0)
+            val bg = deltaE(a.keyboardBgLight, b.keyboardBgLight)
             assertTrue("${newThemes[i]} 与 ${newThemes[j]} 的强调键太像（ΔE=${"%.1f".format(enter)}）", enter >= 5.0)
             assertTrue(
-                "${newThemes[i]} 与 ${newThemes[j]} 整体太近（${"%.1f".format(func)} / ${"%.1f".format(enter)}）",
-                func + enter >= 12.0,
+                "${newThemes[i]} 与 ${newThemes[j]} 整体太近（${"%.1f".format(bg)} / ${"%.1f".format(enter)}）",
+                bg + enter >= 6.0,
             )
         }
     }
@@ -115,8 +113,11 @@ class ThemePaletteDistinctnessTest {
             val pairs = listOf(
                 Triple("$id 浅色刻字", s.keyTextColorLight, s.keyBgLight),
                 Triple("$id 深色刻字", s.keyTextColorDark, s.keyBgDark),
-                Triple("$id 浅色功能键字", s.specialKeyTextColorLight ?: s.specialKeyLight, s.specialKeyLight),
-                Triple("$id 深色功能键字", s.specialKeyTextColorDark ?: s.specialKeyDark, s.specialKeyDark),
+                // 功能键字色和真实渲染一致：浅色表面由 KeyboardInk 收敛到 80% 黑。
+                Triple("$id 浅色功能键字", KeyboardInk.on(s.specialKeyLight, s.specialKeyTextColorLight ?: s.specialKeyLight),
+                    s.specialKeyLight),
+                Triple("$id 深色功能键字", KeyboardInk.on(s.specialKeyDark, s.specialKeyTextColorDark ?: s.specialKeyDark),
+                    s.specialKeyDark),
                 Triple("$id 浅色回车字", s.enterKeyTextColorLight ?: s.specialKeyTextColorLight ?: s.specialKeyLight,
                     s.enterKeyLight ?: s.specialKeyLight),
                 Triple("$id 深色回车字", s.enterKeyTextColorDark ?: s.specialKeyTextColorDark ?: s.specialKeyDark,
@@ -132,6 +133,40 @@ class ThemePaletteDistinctnessTest {
                 val c = contrast(fg, bg)
                 assertTrue("$label 对比度只有 ${"%.1f".format(c)}（下限 $floor）", c >= floor)
             }
+        }
+    }
+
+    /**
+     * 四颗功能键（左 Shift、?123、地球、退格）共用 specialKey 这一 Token，层级必须和参考主题一致：
+     * 比字母键深一档、不能深成色块、不能和回车键同色。八款主题（含参考两款）都要满足。
+     */
+    @Test
+    fun functionKeysSitOneStepBelowLetterKeys() {
+        for (id in KeyboardThemes.themes.map { it.id }) {
+            val s = scheme(id)
+            fun l(c: Color): Double {
+                val (v, _, _) = oklab(c)
+                return v
+            }
+            val lightDelta = l(s.specialKeyLight) - l(s.keyBgLight)
+            val darkDelta = l(s.specialKeyDark) - l(s.keyBgDark)
+            assertTrue("$id 浅色功能键没有比字母键更深（ΔL=${"%.3f".format(lightDelta)}）",
+                lightDelta in -0.17..-0.075)
+            assertTrue("$id 浅色功能键过深，成了深色块（L=${"%.3f".format(l(s.specialKeyLight))}）",
+                l(s.specialKeyLight) >= 0.80)
+            assertTrue("$id 深色功能键没有比字母键更深（ΔL=${"%.3f".format(darkDelta)}）",
+                darkDelta in -0.09..-0.02)
+
+            val lightEnter = s.enterKeyLight ?: s.specialKeyLight
+            val darkEnter = s.enterKeyDark ?: s.specialKeyDark
+            assertTrue("$id 浅色功能键与回车同色（ΔE=${"%.1f".format(deltaE(s.specialKeyLight, lightEnter))}）",
+                deltaE(s.specialKeyLight, lightEnter) >= 10.0)
+            assertTrue("$id 深色功能键与回车同色（ΔE=${"%.1f".format(deltaE(s.specialKeyDark, darkEnter))}）",
+                deltaE(s.specialKeyDark, darkEnter) >= 10.0)
+            assertTrue("$id 浅色功能键与字母键分不开（ΔE=${"%.1f".format(deltaE(s.specialKeyLight, s.keyBgLight))}）",
+                deltaE(s.specialKeyLight, s.keyBgLight) >= 7.0)
+            assertTrue("$id 深色功能键与字母键分不开（ΔE=${"%.1f".format(deltaE(s.specialKeyDark, s.keyBgDark))}）",
+                deltaE(s.specialKeyDark, s.keyBgDark) >= 3.0)
         }
     }
 
