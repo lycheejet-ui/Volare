@@ -1,9 +1,9 @@
 # AGENT_HANDOFF.md — Volare 工程交接文档
 
-> **最近更新**：2026-12-13 14:10 (+08:00)（3.0.9 集成最新主题设计，八套主题重做）  
+> **最近更新**：2026-12-13 14:29 (+08:00)（3.0.9 集成最新主题设计，八套主题重做）  
 > **仓库根目录**：`/Users/JethroLai/agy-test/volāre/volare-dev`（注：`/Users/JethroLai/Downloads/volāre` 为指向 `/Users/JethroLai/agy-test/volāre` 的软链接，同级 `_archive_refs/` 存放历史参考仓）  
 > **当前分支**：`feat/volare-2.0.0-personal-input-learning`  
-> **当前 HEAD**：`7cce46b`（3.0.9 主题集成；3.0.8 微调见 `d804b99`，3.0.7 修复见下方「3.0.7 修复记录」）  
+> **当前 HEAD**：`83c655b`（3.0.9 文档收尾；功能提交为 `7cce46b`，3.0.8 微调见 `0a50ee6`，3.0.7 修复见 `d76a4a6`）  
 > **当前版本**：`versionName = "3.0.9"` / `versionCode = 10623`（Release 产物 `app/build/outputs/apk/release/Volare-3.0.9-arm64-v8a.apk`，`31,568,676 B`，SHA-256 `3b04935ed333a4055bb59f1b51063caa2f12398d687737c3cd5dc852c6f52382`，Debug 签名身份，与 3.0.8 同一密钥）
 
 ---
