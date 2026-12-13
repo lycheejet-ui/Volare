@@ -57,9 +57,15 @@
 （`rows=[(1673,1803),(1820,1950),(1967,2097),(2114,2244)]`，Enter `(891,2114)-(1051,2244)`），
 四色占比 37.95 / 46.68 / 7.57 / 2.58 %，与字母页差异 79,733 px 证明确有换页。
 
+**英文布局**：设备 `enabled_input_languages` 仅含 `en`，`current_schema = rime_ice`，故 16 组验证采样本就是英文 QWERTY 布局，
+无需另跑一套。首行按键宽 31–43 px，符合 QWERTY 十键 + 行内偏移。
+
+**主题选择器**：`docs/theme-screenshots/3.0.9/theme-picker-8.png` 中八套主题的明暗双色预览**全部命中且像素数完全相同（各 28,644 px）**，
+证明 8 张卡片均按新 Palette 渲染、无遗漏无回退。注：根目录 `docs/theme-screenshots/theme-picker-8.png` 是 3.0.8 时期存档，**未覆盖**。
+
 **持久化**：不写 prefs，连续三次冷启动（force-stop → `ime set` → 重开设置页）主题与明暗均保持，四色占比逐次完全一致。
 
-**截图**：`docs/theme-screenshots/3.0.9/keyboard-<theme>[-dark].png`（16 张，已入库）。
+**截图**：`docs/theme-screenshots/3.0.9/` 共 18 张 —— `keyboard-<theme>[-dark].png` 16 张 + `symbol-page1-coral-deepsea-dark.png` + `theme-picker-8.png`（已入库）。
 
 ### 测量方法上的两个坑（写下来避免重犯）
 
