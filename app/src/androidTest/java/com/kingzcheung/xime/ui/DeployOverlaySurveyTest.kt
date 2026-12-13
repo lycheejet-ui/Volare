@@ -36,7 +36,6 @@ import com.kingzcheung.xime.settings.SchemaInfo
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.ui.keyboard.KeyboardCallbacks
 import com.kingzcheung.xime.ui.keyboard.KeyboardView
-import com.kingzcheung.xime.ui.theme.BlankKeycapsTheme
 import com.kingzcheung.xime.ui.theme.KeyboardThemes
 import com.kingzcheung.xime.ui.theme.XimeTheme
 import com.kingzcheung.xime.viewmodel.KeyboardUiState
@@ -73,10 +72,10 @@ class DeployOverlaySurveyTest {
         KeysConfigHelper.setActiveKeyboardSchema(SettingsPreferences.getCurrentSchema(app))
     }
 
-    @Test fun snow() = survey("hhkb_snow")
-    @Test fun blank() = survey(BlankKeycapsTheme.ID)
-    @Test fun pineIvory() = survey(com.kingzcheung.xime.ui.theme.NaturalThemes.PINE_IVORY_ID)
-    @Test fun charcoalClay() = survey(com.kingzcheung.xime.ui.theme.NaturalThemes.CHARCOAL_CLAY_ID)
+    @Test fun snow() = survey(com.kingzcheung.xime.ui.theme.VolareThemes.HHKB_SNOW_ID)
+    @Test fun mono() = survey(com.kingzcheung.xime.ui.theme.VolareThemes.MONO_ID)
+    @Test fun pinePaper() = survey(com.kingzcheung.xime.ui.theme.VolareThemes.PINE_PAPER_ID)
+    @Test fun rougeMoon() = survey(com.kingzcheung.xime.ui.theme.VolareThemes.ROUGE_MOON_ID)
     @Test fun blue() = survey(KeyboardThemes.DEFAULT_THEME_ID)
 
     private fun survey(themeId: String) {

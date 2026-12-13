@@ -7,40 +7,45 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Volare 3.0.5 墨色 token 回归：浅色键帽统一 80% 黑，深色键帽保留主题对比色。
- * 覆盖全部八款在售主题（HHKB 静雪 / 无刻 / 珊瑚深海 / 青瓷暖白 / 松针暖瓷 / 古铜橘墨 / 蜂蜜砂岩 / 炭墨陶土）的两套配色。
+ * 墨色 token 回归（3.0.9）：主题声明的 `label` / `candDim` 只要够清楚就直接生效，
+ * 拉不开对比度时才回退到中性墨色。覆盖全部八款在售主题的两套配色。
  */
 class KeyboardInkThemeTest {
 
     private val targetThemes = listOf(
-        "hhkb_snow",          // HHKB 静雪
-        "blank_keycaps",      // 无刻
-        "coral_sea",          // 珊瑚深海
-        "celadon",            // 青瓷暖白
-        "pine_ivory",         // 松针暖瓷
-        "bronze_ink",         // 古铜橘墨
-        "honey_sandstone",    // 蜂蜜砂岩
-        "charcoal_clay",      // 炭墨陶土
+        VolareThemes.CORAL_DEEPSEA_ID,
+        VolareThemes.HONEY_SANDSTONE_ID,
+        VolareThemes.PINE_PAPER_ID,
+        VolareThemes.CELADON_MIST_ID,
+        VolareThemes.HHKB_SNOW_ID,
+        VolareThemes.DUSK_VIOLET_ID,
+        VolareThemes.ROUGE_MOON_ID,
+        VolareThemes.MONO_ID,
     )
+
+    private fun contrast(a: Color, b: Color): Float {
+        val la = a.luminance(); val lb = b.luminance()
+        return (maxOf(la, lb) + 0.05f) / (minOf(la, lb) + 0.05f)
+    }
 
     @Test
     fun `primary ink is 80 percent black`() {
         assertEquals(Color.Black, KeyboardInk.Primary.copy(alpha = 1f))
-        // alpha 以 8 位通道存储：0.80 → 204/255 ≈ 0.8000。
         assertEquals(0.80f, KeyboardInk.Primary.alpha, 0.005f)
     }
 
     @Test
-    fun `light keycaps of all four themes use the unified ink`() {
+    fun `light keycaps use the theme label color`() {
         for (id in targetThemes) {
             val scheme = KeyboardThemes.getRenderingScheme(id)
             val background = scheme.keyBgLight
             assertTrue("$id 的浅色键帽应为浅色表面", background.luminance() >= 0.5f)
             assertEquals(
-                "$id 的浅色键帽文字应统一为 80% 黑",
-                KeyboardInk.Primary,
+                "$id 的浅色键帽文字应使用主题 label",
+                scheme.keyTextColorLight,
                 KeyboardInk.on(background, scheme.keyTextColorLight),
             )
+            assertTrue("$id 的 label 与键帽对比度不足", contrast(scheme.keyTextColorLight, background) >= 4.0f)
         }
     }
 
@@ -56,5 +61,13 @@ class KeyboardInkThemeTest {
                 KeyboardInk.on(background, scheme.keyTextColorDark),
             )
         }
+    }
+
+    /** 主题色与表面确实拉不开时（例如用户把键帽改成同色），仍要回退到可读的中性墨色。 */
+    @Test
+    fun `low contrast fallback drops to neutral ink`() {
+        val white = Color(0xFFFAFCFE)
+        assertEquals(KeyboardInk.Primary, KeyboardInk.on(white, Color(0xFFF2F3F4)))
+        assertEquals(Color.White, KeyboardInk.on(Color(0xFF14121D), Color(0xFF15131E)))
     }
 }

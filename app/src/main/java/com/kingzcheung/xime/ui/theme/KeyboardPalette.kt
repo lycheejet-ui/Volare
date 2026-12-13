@@ -65,46 +65,6 @@ internal fun softDarkKeyContainer(accent: Color): Color =
     lerp(Color(0xFF30343C), accent, 0.30f)
 
 /** 无刻主题（Blank Keycaps）：主键盘隐藏 26 字母、顶排数字、角标与逗号字样，保留图标与符号页。 */
-object BlankKeycapsTheme {
-    const val ID = "blank_keycaps"
-
-    fun create() = KeyboardColorScheme(
-        id = ID,
-        name = "无刻主题",
-        specialKeyLight = Color(0xFFD3D5D9),
-        specialKeyDark = Color(0xFF202227),
-        accentLight = Color(0xFF3A434E),
-        accentDark = Color(0xFF9FB0C4),
-        primaryLight = Color(0xFF3A434E),
-        primaryDark = Color(0xFF9FB0C4),
-        primaryContainerLight = Color(0xFFD3D5D9),
-        primaryContainerDark = Color(0xFF272C34),
-        surfaceLight = Color(0xFFE5E6E8),
-        surfaceDark = Color(0xFF16171A),
-        keyboardBgLight = Color(0xFFE5E6E8),
-        keyboardBgDark = Color(0xFF16171A),
-        keyBgLight = Color(0xFFF6F6F7),
-        keyBgDark = Color(0xFF2B2D33),
-        candidateBarBgLight = Color(0xFFECEDEF),
-        candidateBarBgDark = Color(0xFF1B1D21),
-        keyTextColorLight = Color(0xFF1F2328),
-        keyTextColorDark = Color(0xFFE8EAEE),
-        specialKeyTextColorLight = Color(0xFF24292F),
-        specialKeyTextColorDark = Color(0xFFDADCE2),
-        enterKeyLight = Color(0xFF3A434E),
-        enterKeyDark = Color(0xFF434C59),
-        enterKeyTextColorLight = Color(0xFFF6F7F8),
-        enterKeyTextColorDark = Color(0xFFF2F4F7),
-        candidateTextColorLight = Color(0xFF4B525B),
-        candidateTextColorDark = Color(0xFFB7BCC4),
-        candidateSelectedTextColorLight = Color(0xFF212832),
-        candidateSelectedTextColorDark = Color(0xFFC2D1E3),
-        dividerColorLight = Color(0xFFC9CCD1),
-        dividerColorDark = Color(0xFF2D3037),
-        useThemeColors = true,
-        isBlankLegend = true,
-    )
-}
 
 /** 完整主题的功能键与预览同源；兼容旧式自定义主题的全局覆盖。 */
 fun resolvedSpecialKeyColor(theme: KeyboardColorScheme, isDark: Boolean, legacyOverride: Color?): Color {

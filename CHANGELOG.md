@@ -5,6 +5,32 @@
 
 ---
 
+## [3.0.9] — 集成最新主题设计：八套主题全部重做（2026-12-13）
+
+### Changed
+- **主题集整体替换为设计稿的八套配色**，设计源为工作区 `theme files/volare-theme-colors.md` 与同目录 8 张色板图：
+  - 珊瑚深海 `coral_deepsea`：珊瑚红 `#CC4B38` + 深海蓝，浅色底板 `#DFE7F0` / 键帽 `#FAFCFE` / 功能键 `#BFD3E8`（深色 `#13222E` / `#2C4458` / `#1C3142`，强调 `#F2735D`）
+  - 蜂蜜砂岩 `honey_sandstone`：琥珀金 `#9A5F0A` + 暖砂岩 `#E8DDC6`（深色强调 `#EDB44D`）
+  - 松针暖纸 `pine_paper`：松针绿 `#3C6A35` + 米黄纸 `#E3E2CF`（深色强调 `#95C47A`）
+  - 青瓷薄雾 `celadon_mist`：青瓷青 `#23796F` + 冷雾白 `#DCE8E4`（深色强调 `#5CC2B2`）
+  - HHKB 静雪 `hhkb_snow`：墨蓝 `#2C5A9E` + 雪灰 `#E1E5EB`（深色强调 `#6C9DE0`）；**出厂默认与兜底主题**
+  - 黛紫暮色 `dusk_violet`：黛紫 `#5847A8` + 暮山灰 `#E4E2EE`（深色强调 `#A99CF2`）
+  - 胭脂月白 `rouge_moon`：胭脂红 `#AE3A56` + 月白 `#EBDFE1`（深色强调 `#EE7C94`）
+  - 无刻 `mono`：纯无彩色，底板 `#E6E6E6` / 键帽 `#FFFFFF` / 功能键 `#CFCFCF` / 回车 `#2B2B2B`（深色 `#111111` / `#2E2E2E` / `#1C1C1C` / `#E8E8E8`）
+- **新建 `ui/theme/VolareThemes.kt` 作为唯一主题工厂**：设计稿 14 字段映射到现有 `KeyboardColorScheme`（`bg`→底板/候选栏、`key`→键帽、`fn`→四颗功能键共用 Token、`accent`→回车与强调色、`candDim`→候选未选中文字、`divider`→分隔线），删除 `HhkbThemes.kt` / `TonalThemes.kt` / `NaturalThemes.kt` 三个旧工厂与 `BlankKeycapsTheme`。
+- **旧主题 ID 全部平滑迁移，不重置用户偏好**：`soft_blue`→`hhkb_snow`、`sakura_pink`→`rouge_moon`、`coral_sea`→`coral_deepsea`、`celadon`→`celadon_mist`、`mint_green`→`celadon_mist`、`pine_ivory`→`pine_paper`、`blank_keycaps`→`mono`、`bronze_ink`→`honey_sandstone`、`charcoal_clay`→`rouge_moon`。迁移只在读取主题时改写这一个键，不触碰其他键盘偏好与学习数据。
+- **功能键沿用 3.0.8 确立的层级**：四颗功能键（左 Shift / ?123 / 地球 / 退格）比字母键深一档，且不与回车同色；八套浅色 ΔL 均在 −0.10 ~ −0.13、深色在 −0.05 ~ −0.08。
+- **无刻主题不再隐藏字母**：新设计的 `mono` 色板带完整刻字，`isBlankLegend` 已全主题为 false，`noThemeHidesKeyLegends()` 守住该行为。
+- `KeyboardInk` 重写为按实际键面明度自适应刻字色，保证浅色键帽与深色键帽上刻字都可读。
+- `i18n/en.tsv` 补齐七套新主题英文名（Coral Deepsea / Honey Sandstone / Pine Paper / Celadon Mist / Dusk Violet / Rouge Moon / Mono）。
+- 版本号 `3.0.8`（10622）→ `3.0.9`（10623）。
+
+### Verified
+- `ThemePaletteDistinctnessTest` 重写：主题身份由底板 + 回车承载（新旧功能键规格下两两 ΔE≥5 已不适用），功能键改由 `functionKeysSitOneStepBelowLetterKeys` 守护（浅色 ΔL −0.17~−0.075、L≥0.80；与回车 ΔE≥10）。
+- `KeyboardInkThemeTest` / `VolareM2ThemeAndPunctuationTest` 按八套新 ID 重写；迁移用例逐条断言 9 个旧 ID → 新 ID 的映射。
+- `DeployOverlaySurveyTest` 的覆盖用例改用 `VolareThemes.snow/mono/pinePaper/rougeMoon`。
+- 模拟器 emulator-5554 实拍八套主题浅/深两态 26 键键盘，逐主题核对底板、键帽、功能键、回车四色与设计值精确一致，截图存于 `docs/theme-screenshots/3.0.9/`。
+
 ## [3.0.8] — 五套主题的功能键配色微调（2026-12-13）
 
 ### Changed

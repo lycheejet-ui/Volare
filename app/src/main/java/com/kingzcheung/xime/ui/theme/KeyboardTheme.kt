@@ -49,31 +49,27 @@ data class KeyboardColorScheme(
 )
 
 object KeyboardThemes {
-    private val tonalById = TonalThemes.create().associateBy { it.id }
-    private val hhkbById = HhkbThemes.create().associateBy { it.id }
-
     /** 兜底与出厂默认：HHKB 静雪（中性冷灰，深浅两套都耐看）。 */
-    const val DEFAULT_THEME_ID = HhkbThemes.SNOW_ID
+    const val DEFAULT_THEME_ID = VolareThemes.HHKB_SNOW_ID
 
-    /**
-     * Volare 3.0 固定 8 套平面纯色主题：
-     * 原有四款（HHKB 静雪、无刻、珊瑚深海、青瓷暖白）+ 新增四款自然系（松针暖瓷、古铜橘墨、蜂蜜砂岩、炭墨陶土）。
-     */
-    private val defaultThemes: List<KeyboardColorScheme> = listOf(
-        hhkbById.getValue(HhkbThemes.SNOW_ID),
-        BlankKeycapsTheme.create(),
-        tonalById.getValue("coral_sea"),
-        tonalById.getValue("celadon"),
-    ) + NaturalThemes.create()
+    /** Volare 3.0.9 固定 8 套平面纯色主题，见 [VolareThemes]（设计源：`theme files/volare-theme-colors.md`）。 */
+    private val defaultThemes: List<KeyboardColorScheme> = VolareThemes.create()
 
     /**
      * 已下线主题的迁移：只换主题，不动其他键盘偏好与学习数据。
-     * - 蓝鼠雾青（冷调蓝灰）→ HHKB 静雪（同为冷调中性，明暗层级最接近）。
-     * - 梅鼠灰樱（低饱和灰粉）→ 炭墨陶土（同为暖调、以低饱和陶土红收尾）。
+     * 3.0.9 起主题 ID 按设计稿更名（coral_deepsea / celadon_mist / pine_paper / mono），
+     * 被替换的两款（古铜橘墨、炭墨陶土）按强调色的色相就近落到新主题。
      */
     val RETIRED_THEME_MIGRATIONS: Map<String, String> = mapOf(
-        "soft_blue" to HhkbThemes.SNOW_ID,
-        "sakura_pink" to NaturalThemes.CHARCOAL_CLAY_ID,
+        "soft_blue" to VolareThemes.HHKB_SNOW_ID,
+        "sakura_pink" to VolareThemes.ROUGE_MOON_ID,
+        "coral_sea" to VolareThemes.CORAL_DEEPSEA_ID,
+        "celadon" to VolareThemes.CELADON_MIST_ID,
+        "mint_green" to VolareThemes.CELADON_MIST_ID,
+        "pine_ivory" to VolareThemes.PINE_PAPER_ID,
+        "blank_keycaps" to VolareThemes.MONO_ID,
+        "bronze_ink" to VolareThemes.HONEY_SANDSTONE_ID,
+        "charcoal_clay" to VolareThemes.ROUGE_MOON_ID,
     )
 
     internal val VALID_THEME_IDS: Set<String> = defaultThemes.map { it.id }.toSet()
