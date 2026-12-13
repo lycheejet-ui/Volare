@@ -1,10 +1,78 @@
 # AGENT_HANDOFF.md — Volare 工程交接文档
 
-> **最近更新**：2026-12-13 11:05 (+08:00)（3.0.8 五套主题功能键配色微调）  
+> **最近更新**：2026-12-13 14:10 (+08:00)（3.0.9 集成最新主题设计，八套主题重做）  
 > **仓库根目录**：`/Users/JethroLai/agy-test/volāre/volare-dev`（注：`/Users/JethroLai/Downloads/volāre` 为指向 `/Users/JethroLai/agy-test/volāre` 的软链接，同级 `_archive_refs/` 存放历史参考仓）  
 > **当前分支**：`feat/volare-2.0.0-personal-input-learning`  
-> **当前 HEAD**：`d804b99`（主题改名；3.0.7 修复见下方「3.0.7 修复记录」提交）  
-> **当前版本**：`versionName = "3.0.8"` / `versionCode = 10622`（Release 产物 `app/build/outputs/apk/release/Volare-3.0.8-arm64-v8a.apk`，`31,573,188 B`，Debug 签名身份）
+> **当前 HEAD**：`7cce46b`（3.0.9 主题集成；3.0.8 微调见 `d804b99`，3.0.7 修复见下方「3.0.7 修复记录」）  
+> **当前版本**：`versionName = "3.0.9"` / `versionCode = 10623`（Release 产物 `app/build/outputs/apk/release/Volare-3.0.9-arm64-v8a.apk`，`31,568,676 B`，SHA-256 `3b04935ed333a4055bb59f1b51063caa2f12398d687737c3cd5dc852c6f52382`，Debug 签名身份，与 3.0.8 同一密钥）
+
+---
+
+## 3.0.9 主题集成（2026-12-13）
+
+### 架构收敛
+
+`VolareThemes.kt` 成为**唯一**主题工厂：8 套主题由一个 `private data class Palette(bg, key, fn, label, accent, onAccent, candDim, divider)` 描述，
+经 `theme()` 统一映射为 `KeyboardColorScheme` 的 14 个字段并置 `useThemeColors = true`。
+删除 `HhkbThemes.kt` / `TonalThemes.kt` / `NaturalThemes.kt` 三套并存实现与 `BlankKeycapsTheme`，9 个旧 ID 迁移到新 ID（旧值仍可读入并归一化）。
+
+`KeyboardThemes.getKeyBgColorOverride(themeId, isDark)` 对 3.0.9 全部主题恒返回非空，因此 `KeyboardLayout.kt` L318 不再回落到旧的 `KeysConfigHelper` 配色路径。
+
+### 八套配色（背景 / 字母键 / 功能键 / 回车）
+
+| 主题 | ID | 浅色 | 深色 |
+|---|---|---|---|
+| 珊瑚深海 | `coral_deepsea` | `#DFE7F0` `#FAFCFE` `#BFD3E8` `#CC4B38` | `#13222E` `#2C4458` `#1C3142` `#F2735D` |
+| 蜂蜜砂岩 | `honey_sandstone` | `#E8DDC6` `#FFF9EA` `#DCC9A0` `#9A5F0A` | `#18140D` `#3A2F1D` `#271F13` `#EDB44D` |
+| 松针暖纸 | `pine_paper` | `#E3E2CF` `#FBFAEE` `#CDD6B5` `#3C6A35` | `#12170F` `#2F3A27` `#1D2518` `#95C47A` |
+| 青瓷薄雾 | `celadon_mist` | `#DCE8E4` `#F6FBF9` `#BBD3CB` `#23796F` | `#0D1C1B` `#223D3A` `#142928` `#5CC2B2` |
+| HHKB 静雪 | `hhkb_snow` | `#E1E5EB` `#FAFBFD` `#C5CCD8` `#2C5A9E` | `#12151A` `#2D333D` `#1B2027` `#6C9DE0` |
+| 黛紫暮色 | `dusk_violet` | `#E4E2EE` `#FBFAFF` `#CBC7E0` `#5847A8` | `#14121D` `#2F2B47` `#1E1B30` `#A99CF2` |
+| 胭脂月白 | `rouge_moon` | `#EBDFE1` `#FFFBFB` `#DCC5CA` `#AE3A56` | `#1D1216` `#3E2830` `#2A1A20` `#EE7C94` |
+| 无刻 | `mono` | `#E6E6E6` `#FFFFFF` `#CFCFCF` `#2B2B2B` | `#111111` `#2E2E2E` `#1C1C1C` `#E8E8E8` |
+
+四颗功能键（左 Shift / `?123` / 地球 / 退格）继续共用 `specialKeyLight/Dark` 单一 Token，回车由 `enterKeyLight/Dark` 覆盖；
+每套 ΔL(fn − key) 落在 −0.066 ~ −0.147（OKLab），即「深一档、不深成块、不等同回车」。`mono` 保留键帽图例，不用无刻形态。
+
+`KeyboardInk` 重写为基于表面亮度的自适应墨色（`KeyboardInk.on(surface, preferred)`），保证八套主题的字母图例在明暗两侧都达到可读对比度。
+
+### 真机渲染验证（16/16 通过）
+
+`emulator-5554`，八套主题 × 明暗各 8 项断言，共 **128 项，0 项不符**：
+
+| 主题 | 浅色 ΔL | 深色 ΔL | 浅色 bg/key/fn/accent | 深色 bg/key/fn/accent |
+|---|---|---|---|---|
+| coral_deepsea | −0.1316 | −0.0722 | 39.56 / 44.26 / 7.56 / 2.58 % | 39.45 / 44.46 / 7.56 / 2.58 % |
+| honey_sandstone | −0.1413 | −0.0673 | 39.50 / 44.45 / 7.56 / 2.58 % | 39.47 / 44.47 / 7.56 / 2.58 % |
+| pine_paper | −0.1222 | −0.0802 | 39.51 / 44.45 / 7.56 / 2.58 % | 39.47 / 44.47 / 7.56 / 2.58 % |
+| celadon_mist | −0.1371 | −0.0744 | 39.56 / 44.26 / 7.56 / 2.58 % | 39.47 / 44.47 / 7.56 / 2.58 % |
+| hhkb_snow | −0.1445 | −0.0779 | 39.56 / 44.26 / 7.56 / 2.58 % | 39.47 / 44.48 / 7.53 / 2.58 % |
+| dusk_violet | −0.1466 | −0.0704 | 39.57 / 44.26 / 7.56 / 2.58 % | 39.46 / 44.46 / 7.56 / 2.58 % |
+| rouge_moon | −0.1471 | −0.0658 | 39.52 / 44.25 / 7.56 / 2.58 % | 39.47 / 44.47 / 7.56 / 2.58 % |
+| mono | −0.1455 | −0.0747 | 39.60 / 44.28 / 8.36 / 2.56 % | 39.52 / 45.36 / 7.53 / 2.58 % |
+
+断言口径（`/tmp/verify_309f.py`）：几何可探测 / 四色精确上屏（各 >3000 px）/ fn 不染字母行 / 回车区 accent 覆盖 >50 % / fn≠key / fn≠accent / key≠bg / ΔL<0。
+
+**符号页复用同一 Token**：`coral_deepsea` 深色切到 `?123` 后，几何与字母页完全一致
+（`rows=[(1673,1803),(1820,1950),(1967,2097),(2114,2244)]`，Enter `(891,2114)-(1051,2244)`），
+四色占比 37.95 / 46.68 / 7.57 / 2.58 %，与字母页差异 79,733 px 证明确有换页。
+
+**持久化**：不写 prefs，连续三次冷启动（force-stop → `ime set` → 重开设置页）主题与明暗均保持，四色占比逐次完全一致。
+
+**截图**：`docs/theme-screenshots/3.0.9/keyboard-<theme>[-dark].png`（16 张，已入库）。
+
+### 测量方法上的两个坑（写下来避免重犯）
+
+1. **纯灰阶主题会被误判**。`mono` 浅色的 `fn #CFCFCF` 恰好等于键帽底部 2px 阴影线颜色；深色的 `fn #1C1C1C` 几乎等于 bg 与 key 的中点，整圈抗锯齿都会命中。
+   判据必须用二维开运算（横向 ≥5 px 且纵向 ≥3 px 才算键帽面），否则「fn 不染字母行」会假失败（实测 2158 px 全在 y1804–1805 / y1951–1952 两条阴影线上）。
+2. **回车包围盒不能用任意像素外接框**。图例文字的抗锯齿边缘散布在整行，会把 Enter 的 bbox 从真实 161×130 撑到 947×130，覆盖率被稀释到 16 %。
+   改为「每列命中数 ≥ 行高一半」的密集列主块 + 行方向同口径收敛，覆盖率回到 95.9 %。
+
+### 已知问题（本次未修，属既有缺陷）
+
+- 设置页深色模式分段控件声明 `1 to "跟随系统" / 2 to "始终浅色" / 3 to "始终深色"`，而 `XimeInputMethodService` 的 prefs 语义是
+  `DARK_MODE_LIGHT=0 / DARK_MODE_DARK=1 / DARK_MODE_SYSTEM=2`。两套枚举错位一格，点「跟随系统」实际写入 1（始终深色）。**与主题无关，独立修。**
+- `run-as sed -i` 直接改 `shared_prefs/kime_settings.xml` 会绕过 `SharedPreferences` 内存缓存，进程内监听器不触发、界面不刷新。调试时必须冷重启进程。
 
 ---
 
