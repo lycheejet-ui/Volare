@@ -30,6 +30,7 @@
 #include "android_rime_word_source.h"
 #include "xiaohe_ngram_shadow.h"
 #include "xiaohe_lattice_v2_shadow.h"
+#include "xiaohe_task_word_source.h"
 #include <jni.h>
 namespace rime {
 // cyime_rime/t9_cylm_sentence.h (in rime-static; that header needs cylm.h, not on this target's include path).
@@ -39,6 +40,7 @@ void T9InvalidateScriptResolvedResources();
 #include <android/log.h>
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -4396,12 +4398,46 @@ namespace {
 // Accessed exclusively under Kotlin RimeEngine rimeLock / InputCommandQueue serialization.
 volare::XiaoheLatticeDecoder g_xiaohe_decoder;
 volare::ShuangpinLatticeV2ShadowDecoder g_xiaohe_v2_shadow_decoder;
-volare::XiaoheLexicon g_xiaohe_lexicon;
+std::shared_ptr<const volare::XiaoheLexicon> g_xiaohe_lexicon =
+    std::make_shared<const volare::XiaoheLexicon>();
 std::string g_xiaohe_loaded_paths;
 volare::AndroidRimeWordSource g_android_rime_word_source;
 bool g_xiaohe_force_host_lexicon = false;
 std::string g_xiaohe_ngram_override_path;
+std::string g_xiaohe_production_model_path;
+std::shared_ptr<const T9NgramModel> g_xiaohe_production_model;
+std::shared_ptr<const T9NgramModel> g_xiaohe_override_model;
+T9NgramModel::LoadState g_xiaohe_override_model_state = T9NgramModel::LoadState::kUnavailable;
 std::atomic<uint64_t> g_xiaohe_foreground_preempt_seq{0};
+// Handles own immutable DP states only. A running task takes its own shared_ptr.
+std::mutex g_xiaohe_incremental_mutex;
+std::map<jlong, std::shared_ptr<const volare::XiaoheIncrementalCache>> g_xiaohe_incremental_states;
+std::atomic<jlong> g_xiaohe_incremental_sequence{0};
+
+// Prepared task handles contain values and immutable shared ownership only. They never
+// retain Rime Dictionary, UserDictionary, session or candidate pointers across the lock.
+struct XiaohePreparedTask {
+    volare::XiaoheLatticeDecoder helper;
+    volare::ShuangpinLatticeV2ShadowDecoder decoder;
+    std::string touch_seq, raw_case, rime_top1, left;
+    uint32_t fuzzy = 0;
+    std::shared_ptr<const T9NgramModel> model;
+    T9NgramModel::LoadState model_state = T9NgramModel::LoadState::kUnavailable;
+    std::shared_ptr<const volare::XiaoheLexicon> host_lexicon;
+    std::shared_ptr<const volare::XiaoheIncrementalCache> previous;
+    bool incremental_enabled = false;
+    bool android_source = false;
+    uintptr_t session_id = 0;
+    uint64_t source_version = 0, entry_preempt_seq = 0;
+    jlong revision = 0, generation = 0;
+    jmethodID acquire_query = nullptr, release_query = nullptr;
+    bool base_single_entry = false, base_full_span_ascii = false;
+    double base_lex_lp = -99.0;
+    int base_span_len = 0, base_seg_len = 0;
+};
+std::mutex g_xiaohe_prepared_mutex;
+std::map<jlong, std::unique_ptr<XiaohePreparedTask>> g_xiaohe_prepared_tasks;
+std::atomic<jlong> g_xiaohe_prepared_sequence{0};
 
 std::string EscapeTsvField(const std::string& s) {
     std::string out;
@@ -4434,6 +4470,13 @@ std::string ResolveActiveT9NgramPath() {
     const std::string& user_dir = Rime::Instance().get_user_data_dir();
     if (user_dir.empty()) return {};
     return user_dir + "/t9_ngram.lm";
+}
+
+// Only an explicit successful lifecycle Reload publishes the production model path.
+// No absent-file lookup or installation can occur from a Xiaohe decode call.
+std::string ResolveActiveXiaoheModelPath() {
+    if (!g_xiaohe_ngram_override_path.empty()) return g_xiaohe_ngram_override_path;
+    return g_xiaohe_production_model_path;
 }
 
 void AppendNgramShadowRows(
@@ -4500,20 +4543,21 @@ Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheLoadLexicon(
     if (!raw) return 0;
     std::string paths(raw);
     env->ReleaseStringUTFChars(dict_paths_csv, raw);
-    if (paths == g_xiaohe_loaded_paths && g_xiaohe_lexicon.Size() > 0) {
-        return static_cast<jint>(g_xiaohe_lexicon.Size());
+    if (paths == g_xiaohe_loaded_paths && g_xiaohe_lexicon->Size() > 0) {
+        return static_cast<jint>(g_xiaohe_lexicon->Size());
     }
-    g_xiaohe_lexicon.Clear();
+    auto lexicon = std::make_shared<volare::XiaoheLexicon>();
     std::stringstream ss(paths);
     std::string item;
     while (std::getline(ss, item, ',')) {
         if (!item.empty()) {
-            g_xiaohe_lexicon.LoadRimeDictYaml(item, 0);
+            lexicon->LoadRimeDictYaml(item, 0);
         }
     }
-    g_xiaohe_lexicon.Finalize();
+    lexicon->Finalize();
+    g_xiaohe_lexicon = std::move(lexicon);
     g_xiaohe_loaded_paths = paths;
-    return static_cast<jint>(g_xiaohe_lexicon.Size());
+    return static_cast<jint>(g_xiaohe_lexicon->Size());
 }
 
 JNIEXPORT jboolean JNICALL
@@ -4528,7 +4572,7 @@ Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheIsReady(
             return JNI_TRUE;
         }
     }
-    return g_xiaohe_lexicon.Size() > 0 ? JNI_TRUE : JNI_FALSE;
+    return g_xiaohe_lexicon->Size() > 0 ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jstring JNICALL
@@ -4568,13 +4612,13 @@ Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheDecodeShadow(
     if (!g_xiaohe_force_host_lexicon && g_android_rime_word_source.IsReady()) {
         out = g_xiaohe_decoder.Decode(
             obs, g_android_rime_word_source, static_cast<uint32_t>(fuzzy_mask), left);
-    } else if (g_xiaohe_lexicon.Size() > 0) {
-        volare::HostWordSource host_src(g_xiaohe_lexicon);
+    } else if (g_xiaohe_lexicon->Size() > 0) {
+        volare::HostWordSource host_src(*g_xiaohe_lexicon);
         out = g_xiaohe_decoder.Decode(
             obs, host_src, static_cast<uint32_t>(fuzzy_mask), left);
     }
 
-    const std::string ngram_path = ResolveActiveT9NgramPath();
+    const std::string ngram_path = ResolveActiveXiaoheModelPath();
     std::vector<volare::ShadowNgramScore> ng_scores;
     if (!ngram_path.empty() && !out.candidates.empty()) {
         std::vector<std::string> cand_texts;
@@ -4624,8 +4668,8 @@ Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheLookupWordSource(
             rows = g_android_rime_word_source.LookupProjected(key, limit);
         }
     }
-    if (rows.empty() && g_xiaohe_force_host_lexicon && g_xiaohe_lexicon.Size() > 0) {
-        volare::HostWordSource host_src(g_xiaohe_lexicon);
+    if (rows.empty() && g_xiaohe_force_host_lexicon && g_xiaohe_lexicon->Size() > 0) {
+        volare::HostWordSource host_src(*g_xiaohe_lexicon);
         rows = host_src.LookupProjected(key, limit);
     }
 
@@ -4657,7 +4701,7 @@ Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheScoreNgramShadow(
             env->ReleaseStringUTFChars(model_path, raw);
         }
     }
-    if (mpath.empty()) mpath = ResolveActiveT9NgramPath();
+    if (mpath.empty()) mpath = ResolveActiveXiaoheModelPath();
 
     std::string left;
     if (left_context) {
@@ -4692,6 +4736,42 @@ Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheScoreNgramShadow(
     return env->NewStringUTF(oss.str().c_str());
 }
 
+JNIEXPORT jlongArray JNICALL
+Java_com_kingzcheung_xime_rime_RimeEngine_nativeReloadXiaoheModel(
+    JNIEnv* env, jobject /*thiz*/, jstring model_path
+) {
+    // Serialized by RimeEngine's lock. Report actual mmap state, never asset presence.
+    g_xiaohe_production_model_path.clear();
+    g_xiaohe_production_model.reset();
+    std::string path;
+    if (model_path) {
+        const char* raw = env->GetStringUTFChars(model_path, nullptr);
+        if (raw) { path = raw; env->ReleaseStringUTFChars(model_path, raw); }
+    }
+    std::shared_ptr<const T9NgramModel> model;
+    auto state = T9NgramModel::LoadState::kUnavailable;
+    if (!path.empty()) {
+        model = T9NgramModel::Reload(path);
+        state = T9NgramModel::GetState(path);
+    }
+    if (model && state == T9NgramModel::LoadState::kReady && model->MappedBytes() > 0) {
+        g_xiaohe_production_model_path = path;
+        g_xiaohe_production_model = model;
+    }
+    const jlong values[] = {
+        static_cast<jlong>(state),
+        model ? static_cast<jlong>(model->Version()) : 0,
+        model ? static_cast<jlong>(model->Words()) : 0,
+        model ? static_cast<jlong>(model->Bigrams()) : 0,
+        model ? static_cast<jlong>(model->Trigrams()) : 0,
+        model ? static_cast<jlong>(model->MappedBytes()) : 0,
+        model ? static_cast<jlong>(model->InstanceId()) : 0,
+    };
+    jlongArray result = env->NewLongArray(7);
+    if (result) env->SetLongArrayRegion(result, 0, 7, values);
+    return result;
+}
+
 JNIEXPORT jstring JNICALL
 Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheGetWordSourceStats(
     JNIEnv* env, jobject /*thiz*/
@@ -4711,7 +4791,7 @@ Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheGetWordSourceStats(
         << "\"force_host_lexicon\":" << (g_xiaohe_force_host_lexicon ? "true" : "false") << ","
         << "\"version_token\":" << s.version_token << ","
         << "\"estimated_memory_bytes\":" << s.estimated_memory_bytes << ","
-        << "\"host_lexicon_bytes\":" << g_xiaohe_lexicon.EstimatedMemoryBytes() << ","
+        << "\"host_lexicon_bytes\":" << g_xiaohe_lexicon->EstimatedMemoryBytes() << ","
         << "\"total_lookups\":" << s.total_lookups << ","
         << "\"merged_lru_hits\":" << s.merged_lru_hits << ","
         << "\"static_lru_hits\":" << s.static_lru_hits << ","
@@ -4754,6 +4834,14 @@ Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheSetBenchOptions(
     } else {
         g_xiaohe_ngram_override_path.clear();
     }
+    // This explicit diagnostic configuration runs under the lifecycle lock. Decoder
+    // tasks only capture this immutable mapping and never open a model file.
+    g_xiaohe_override_model.reset();
+    g_xiaohe_override_model_state = T9NgramModel::LoadState::kUnavailable;
+    if (!g_xiaohe_ngram_override_path.empty()) {
+        g_xiaohe_override_model = T9NgramModel::Open(g_xiaohe_ngram_override_path);
+        g_xiaohe_override_model_state = T9NgramModel::GetState(g_xiaohe_ngram_override_path);
+    }
 }
 
 JNIEXPORT void JNICALL
@@ -4783,101 +4871,17 @@ Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheConfigureShadowV2(
     g_xiaohe_v2_shadow_decoder.SetConfig(cfg);
 }
 
-JNIEXPORT jstring JNICALL
-Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheDecodeShadowV2(
-    JNIEnv* env, jobject /*thiz*/,
-    jstring touch_seq_encoded,
-    jstring raw_typed_with_case,
-    jstring rime_top1_text,
-    jint fuzzy_mask,
-    jstring left_context,
-    jint max_results
-) {
-    if (!touch_seq_encoded) return env->NewStringUTF("");
-    auto read_jstr = [&](jstring js) -> std::string {
-        if (!js) return "";
-        const char* raw = env->GetStringUTFChars(js, nullptr);
-        if (!raw) return "";
-        std::string out(raw);
-        env->ReleaseStringUTFChars(js, raw);
-        return out;
-    };
-
-    const std::string seq = read_jstr(touch_seq_encoded);
-    const std::string raw_case = read_jstr(raw_typed_with_case);
-    const std::string rime_top1 = read_jstr(rime_top1_text);
-    const std::string left = read_jstr(left_context);
-
-    if (max_results > 0) {
-        volare::LatticeV2Config cfg = g_xiaohe_v2_shadow_decoder.Config();
-        if (cfg.max_results != static_cast<int>(max_results)) {
-            cfg.max_results = static_cast<int>(max_results);
-            g_xiaohe_v2_shadow_decoder.SetConfig(cfg);
-        }
+static jstring SerializeXiaoheShadowV2(
+    JNIEnv* env, const XiaohePreparedTask& task, const volare::ShadowDecodeOutputV2& out,
+    std::shared_ptr<const volare::XiaoheIncrementalCache> next) {
+    jlong next_handle = 0;
+    if (next && !out.preempted) {
+        next_handle = g_xiaohe_incremental_sequence.fetch_add(1) + 1;
+        std::lock_guard<std::mutex> guard(g_xiaohe_incremental_mutex);
+        g_xiaohe_incremental_states.emplace(next_handle, std::move(next));
+        // Defensive bound for interrupted or nonstandard JNI callers.
+        while (g_xiaohe_incremental_states.size() > 8) g_xiaohe_incremental_states.erase(g_xiaohe_incremental_states.begin());
     }
-
-    const auto obs = volare::XiaoheLatticeDecoder::ParseTouchSequence(seq);
-    const std::string ngram_path = ResolveActiveT9NgramPath();
-    std::shared_ptr<const T9NgramModel> ng_model;
-    T9NgramModel::LoadState ng_state = T9NgramModel::LoadState::kUnavailable;
-    if (!ngram_path.empty()) {
-        ng_model = T9NgramModel::Open(ngram_path);
-        ng_state = T9NgramModel::GetState(ngram_path);
-    }
-
-    volare::ShadowDecodeOutputV2 out;
-    const uint64_t entry_preempt_seq =
-        g_xiaohe_foreground_preempt_seq.load(std::memory_order_acquire);
-    std::unique_ptr<volare::AndroidRimeWordSource::SessionBindGuard> bind_guard;
-    if (!g_xiaohe_force_host_lexicon) {
-        bind_guard = std::make_unique<volare::AndroidRimeWordSource::SessionBindGuard>(
-            g_android_rime_word_source,
-            static_cast<uintptr_t>(Rime::Instance().get_session_id()));
-    }
-    if (!g_xiaohe_force_host_lexicon && g_android_rime_word_source.IsReady()) {
-        out = g_xiaohe_v2_shadow_decoder.DecodeShadow(
-            g_xiaohe_decoder,
-            obs,
-            g_android_rime_word_source,
-            ng_model,
-            ng_state,
-            static_cast<uint32_t>(fuzzy_mask),
-            left,
-            raw_case,
-            rime_top1,
-            &g_xiaohe_foreground_preempt_seq,
-            entry_preempt_seq);
-    } else if (g_xiaohe_lexicon.Size() > 0) {
-        volare::HostWordSource host_src(g_xiaohe_lexicon);
-        out = g_xiaohe_v2_shadow_decoder.DecodeShadow(
-            g_xiaohe_decoder,
-            obs,
-            host_src,
-            ng_model,
-            ng_state,
-            static_cast<uint32_t>(fuzzy_mask),
-            left,
-            raw_case,
-            rime_top1,
-            &g_xiaohe_foreground_preempt_seq,
-            entry_preempt_seq);
-    }
-
-    bool base_top1_single_entry = false;
-    double base_top1_lex_lp = -99.0;
-    int base_top1_span_len = 0;
-    int base_seg_len = 0;
-    bool base_has_full_span_ascii = false;
-    if (!out.preempted) {
-        Rime::Instance().baseTop1SingleEntryMeta(
-            rime_top1,
-            &base_top1_single_entry,
-            &base_top1_lex_lp,
-            &base_top1_span_len,
-            &base_seg_len,
-            &base_has_full_span_ascii);
-    }
-
     std::ostringstream oss;
     oss << "METAV2\t" << (out.exact_path_valid ? 1 : 0)
         << "\t" << (out.top1_is_correction ? 1 : 0)
@@ -4888,12 +4892,12 @@ Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheDecodeShadowV2(
         << "\t" << out.dedup_dropped_paths
         << "\t" << out.dedup_dropped_candidates
         << "\t" << out.word_source_lookups
-        << "\t" << (base_top1_single_entry ? 1 : 0)
-        << "\t" << base_top1_lex_lp
+        << "\t" << (task.base_single_entry ? 1 : 0)
+        << "\t" << task.base_lex_lp
         << "\t" << (out.preempted ? 1 : 0)
-        << "\t" << base_top1_span_len
-        << "\t" << base_seg_len
-        << "\t" << (base_has_full_span_ascii ? 1 : 0) << "\n";
+        << "\t" << task.base_span_len
+        << "\t" << task.base_seg_len
+        << "\t" << (task.base_full_span_ascii ? 1 : 0) << "\n";
     oss << "PERFV2\t" << out.perf.total_us
         << "\t" << out.perf.word_source_lookup_us
         << "\t" << out.perf.lattice_expansion_us
@@ -4902,6 +4906,10 @@ Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheDecodeShadowV2(
         << "\t" << out.perf.beam_pruning_us
         << "\t" << out.perf.candidate_dedup_us
         << "\t" << out.perf.snapshot_construction_us << "\n";
+    oss << "INCREMENTALV1\t" << next_handle
+        << "\t" << out.incremental_reused_positions
+        << "\t" << out.incremental_recomputed_positions
+        << "\t" << EscapeTsvField(out.incremental_invalidation_reason) << "\n";
     for (const auto& c : out.candidates) {
         oss << "CANDV2\t" << EscapeTsvField(c.text)
             << "\t" << EscapeTsvField(c.pinyin)
@@ -4926,9 +4934,171 @@ Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheDecodeShadowV2(
             << "\t" << c.score.acoustic_touch_score
             << "\t" << c.score.edit_cost
             << "\t" << c.score.word_cohesion_bonus
-            << "\t" << c.score.total_shadow_score << "\n";
+            << "\t" << c.score.total_shadow_score
+            << "\t" << (c.score.ngram_features_evaluated ? 1 : 0) << "\n";
     }
     return env->NewStringUTF(oss.str().c_str());
+}
+
+// Called with Kotlin's Rime lock held. Capture every global/native dependency here.
+JNIEXPORT jlong JNICALL
+Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaohePrepareShadowV2(
+    JNIEnv* env, jobject thiz, jstring seq, jstring raw, jstring top,
+    jint fuzzy, jstring left, jint max_results, jlong revision, jlong generation,
+    jlong budget_micros, jlong previous_handle, jboolean incremental_enabled) {
+    if (!seq) return 0;
+    auto read_jstr = [&](jstring value) -> std::string {
+        if (!value) return {};
+        const char* utf = env->GetStringUTFChars(value, nullptr);
+        if (!utf) return {};
+        std::string copy(utf);
+        env->ReleaseStringUTFChars(value, utf);
+        return copy;
+    };
+    auto task = std::make_unique<XiaohePreparedTask>();
+    task->entry_preempt_seq = g_xiaohe_foreground_preempt_seq.load(std::memory_order_acquire);
+    task->helper = g_xiaohe_decoder;
+    task->decoder = g_xiaohe_v2_shadow_decoder;
+    auto config = task->decoder.Config();
+    if (max_results > 0) config.max_results = max_results;
+    if (budget_micros >= 0) config.budget_micros = budget_micros;
+    task->decoder.SetConfig(config);
+    task->touch_seq = read_jstr(seq);
+    task->raw_case = read_jstr(raw);
+    task->rime_top1 = read_jstr(top);
+    task->left = read_jstr(left);
+    if (env->ExceptionCheck()) return 0;
+    task->fuzzy = static_cast<uint32_t>(fuzzy);
+    task->revision = revision;
+    task->generation = generation;
+    task->incremental_enabled = incremental_enabled == JNI_TRUE;
+    task->session_id = static_cast<uintptr_t>(Rime::Instance().get_session_id());
+    if (!g_xiaohe_force_host_lexicon) {
+        volare::AndroidRimeWordSource::SessionBindGuard binding(
+            g_android_rime_word_source, task->session_id);
+        task->android_source = g_android_rime_word_source.IsReady();
+        task->source_version = g_android_rime_word_source.VersionToken();
+    }
+    if (!task->android_source && g_xiaohe_lexicon->Size() > 0) {
+        task->host_lexicon = g_xiaohe_lexicon;
+    }
+    if (!task->android_source && !task->host_lexicon) return 0;
+    task->model = g_xiaohe_ngram_override_path.empty()
+        ? g_xiaohe_production_model : g_xiaohe_override_model;
+    task->model_state = g_xiaohe_ngram_override_path.empty()
+        ? (task->model ? T9NgramModel::LoadState::kReady : T9NgramModel::LoadState::kUnavailable)
+        : g_xiaohe_override_model_state;
+    if (task->incremental_enabled && previous_handle > 0) {
+        std::lock_guard<std::mutex> guard(g_xiaohe_incremental_mutex);
+        const auto found = g_xiaohe_incremental_states.find(previous_handle);
+        if (found != g_xiaohe_incremental_states.end()) task->previous = found->second;
+    }
+    Rime::Instance().baseTop1SingleEntryMeta(
+        task->rime_top1, &task->base_single_entry, &task->base_lex_lp,
+        &task->base_span_len, &task->base_seg_len, &task->base_full_span_ascii);
+    const auto klass = env->GetObjectClass(thiz);
+    if (!klass) return 0;
+    task->acquire_query = env->GetMethodID(klass, "tryAcquireXiaoheWordLookup", "(JJ)Z");
+    task->release_query = env->GetMethodID(klass, "releaseXiaoheWordLookup", "()V");
+    env->DeleteLocalRef(klass);
+    if (!task->acquire_query || !task->release_query || env->ExceptionCheck()) return 0;
+    const jlong handle = g_xiaohe_prepared_sequence.fetch_add(1) + 1;
+    std::lock_guard<std::mutex> guard(g_xiaohe_prepared_mutex);
+    g_xiaohe_prepared_tasks.emplace(handle, std::move(task));
+    while (g_xiaohe_prepared_tasks.size() > 4) g_xiaohe_prepared_tasks.erase(g_xiaohe_prepared_tasks.begin());
+    return handle;
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheDecodePreparedShadowV2(
+    JNIEnv* env, jobject thiz, jlong handle) {
+    std::unique_ptr<XiaohePreparedTask> task;
+    {
+        std::lock_guard<std::mutex> guard(g_xiaohe_prepared_mutex);
+        const auto found = g_xiaohe_prepared_tasks.find(handle);
+        if (found == g_xiaohe_prepared_tasks.end()) return env->NewStringUTF("");
+        task = std::move(found->second);
+        g_xiaohe_prepared_tasks.erase(found);
+    }
+    const auto started = std::chrono::steady_clock::now();
+    volare::ShadowDecodeOutputV2 out;
+    std::shared_ptr<const volare::XiaoheIncrementalCache> next;
+    auto check_preempt = [&] {
+        if (g_xiaohe_foreground_preempt_seq.load(std::memory_order_acquire) != task->entry_preempt_seq) {
+            throw volare::XiaoheTaskWordSourceAborted{};
+        }
+    };
+    try {
+        check_preempt();
+        const auto observations = volare::XiaoheLatticeDecoder::ParseTouchSequence(task->touch_seq);
+        auto decode = [&](const volare::XiaoheWordSource& source) {
+            return task->decoder.DecodeShadow(
+                task->helper, observations, source, task->model, task->model_state, task->fuzzy,
+                task->left, task->raw_case, task->rime_top1, &g_xiaohe_foreground_preempt_seq,
+                task->entry_preempt_seq, task->previous, task->incremental_enabled ? &next : nullptr);
+        };
+        if (task->android_source) {
+            volare::XiaoheTaskWordSource source(task->source_version, [&](const std::string& key) {
+                check_preempt();
+                // This callback never waits for Rime ownership. A queued foreground
+                // command or changed generation invalidates this task immediately.
+                const bool acquired = env->CallBooleanMethod(
+                    thiz, task->acquire_query, task->revision, task->generation) == JNI_TRUE;
+                if (!acquired || env->ExceptionCheck()) throw volare::XiaoheTaskWordSourceAborted{};
+                struct QueryUnlock {
+                    JNIEnv* env; jobject engine; jmethodID release;
+                    ~QueryUnlock() { env->CallVoidMethod(engine, release); }
+                } unlock{env, thiz, task->release_query};
+                std::vector<volare::WordEntryProjection> rows;
+                {
+                    check_preempt();
+                    if (static_cast<uintptr_t>(Rime::Instance().get_session_id()) != task->session_id) {
+                        throw volare::XiaoheTaskWordSourceAborted{};
+                    }
+                    volare::AndroidRimeWordSource::SessionBindGuard binding(
+                        g_android_rime_word_source, task->session_id);
+                    if (!g_android_rime_word_source.IsReady() ||
+                        g_android_rime_word_source.VersionToken() != task->source_version) {
+                        throw volare::XiaoheTaskWordSourceAborted{};
+                    }
+                    rows = g_android_rime_word_source.LookupProjected(key, 0);
+                    if (g_android_rime_word_source.VersionToken() != task->source_version) {
+                        throw volare::XiaoheTaskWordSourceAborted{};
+                    }
+                }  // All live Rime handles die before QueryUnlock releases the lock.
+                check_preempt();
+                return rows;
+            });
+            out = decode(source);
+        } else if (task->host_lexicon) {
+            volare::HostWordSource source(*task->host_lexicon);
+            out = decode(source);
+        }
+        check_preempt();
+    } catch (const volare::XiaoheTaskWordSourceAborted&) {
+        out = {};
+        out.preempted = true;
+        out.incremental_invalidation_reason = "foreground_or_word_source_changed";
+        next.reset();
+    }
+    if (env->ExceptionCheck()) return nullptr;
+    out.perf.total_us = std::chrono::duration_cast<std::chrono::microseconds>(
+        std::chrono::steady_clock::now() - started).count();
+    return SerializeXiaoheShadowV2(env, *task, out, std::move(next));
+}
+
+JNIEXPORT void JNICALL
+Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheReleasePreparedShadowV2(
+    JNIEnv*, jobject, jlong handle) {
+    std::lock_guard<std::mutex> guard(g_xiaohe_prepared_mutex);
+    g_xiaohe_prepared_tasks.erase(handle);
+}
+
+JNIEXPORT void JNICALL
+Java_com_kingzcheung_xime_rime_RimeEngine_nativeXiaoheReleaseIncremental(
+    JNIEnv*, jobject, jlong handle) {
+    std::lock_guard<std::mutex> guard(g_xiaohe_incremental_mutex);
+    g_xiaohe_incremental_states.erase(handle);
 }
 
 } // extern "C"

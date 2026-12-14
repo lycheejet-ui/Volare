@@ -69,16 +69,21 @@ int main() {
     assert(!r1.candidates.empty() && r1.candidates[0].text == "礼物");
     assert(r1.candidates[0].primary_edit_type == ShuangpinEditType::OMIT_INITIAL_KEY);
 
-    // 2. OMIT_FINAL_KEY: isolated mask + full mask ("bwyihve" -> "背一会儿")
+    // 2. Interior OMIT_FINAL_KEY consumes an edit. An unfinished tail does not.
     {
         auto iso = make_isolated(kEditOmitFinal);
-        auto ri = iso.DecodeShadowKeys(helper, "bwyihve", ws, nullptr, T9NgramModel::LoadState::kUnavailable);
+        auto ri = iso.DecodeShadowKeys(helper, "bwyhver", ws, nullptr, T9NgramModel::LoadState::kUnavailable);
         assert(!ri.candidates.empty() && ri.candidates[0].text == "背一会儿");
         assert(ri.candidates[0].primary_edit_type == ShuangpinEditType::OMIT_FINAL_KEY);
     }
-    auto r2 = dec.DecodeShadowKeys(helper, "bwyihve", ws, nullptr, T9NgramModel::LoadState::kUnavailable);
+    auto r2 = dec.DecodeShadowKeys(helper, "bwyhver", ws, nullptr, T9NgramModel::LoadState::kUnavailable);
     assert(!r2.candidates.empty() && r2.candidates[0].text == "背一会儿");
     assert(r2.candidates[0].primary_edit_type == ShuangpinEditType::OMIT_FINAL_KEY);
+
+    auto incomplete_tail = dec.DecodeShadowKeys(helper, "bwyihve", ws, nullptr, T9NgramModel::LoadState::kUnavailable);
+    assert(!incomplete_tail.candidates.empty() && incomplete_tail.candidates[0].text == "背一会儿");
+    assert(incomplete_tail.candidates[0].is_incomplete_tail);
+    assert(!incomplete_tail.candidates[0].is_corrected);
 
     // 3. DUPLICATE_KEY: isolated mask + full mask ("whuuh" -> "网上", "gfrxi" -> "关系")
     {
@@ -127,14 +132,14 @@ int main() {
     assert(!r6.candidates.empty() && r6.candidates[0].text == "回去");
     assert(r6.candidates[0].primary_edit_type == ShuangpinEditType::CROSS_SYLLABLE_SWAP);
 
-    // 7. MULTI_SYLLABLE_OMISSION: isolated + full ("wmfnih" -> "我们你好")
+    // 7. MULTI_SYLLABLE_OMISSION: isolated + full ("wmfnhc" -> "我们你好")
     {
         auto iso = make_isolated(kEditOmitInitial | kEditOmitFinal | kEditMultiOmission);
-        auto ri = iso.DecodeShadowKeys(helper, "wmfnih", ws, nullptr, T9NgramModel::LoadState::kUnavailable);
+        auto ri = iso.DecodeShadowKeys(helper, "wmfnhc", ws, nullptr, T9NgramModel::LoadState::kUnavailable);
         assert(!ri.candidates.empty() && ri.candidates[0].text == "我们你好");
         assert(ri.candidates[0].primary_edit_type == ShuangpinEditType::MULTI_SYLLABLE_OMISSION);
     }
-    auto r7 = dec.DecodeShadowKeys(helper, "wmfnih", ws, nullptr, T9NgramModel::LoadState::kUnavailable);
+    auto r7 = dec.DecodeShadowKeys(helper, "wmfnhc", ws, nullptr, T9NgramModel::LoadState::kUnavailable);
     assert(!r7.candidates.empty() && r7.candidates[0].text == "我们你好");
     assert(r7.candidates[0].primary_edit_type == ShuangpinEditType::MULTI_SYLLABLE_OMISSION);
 

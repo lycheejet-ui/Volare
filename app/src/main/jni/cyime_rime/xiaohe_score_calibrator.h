@@ -28,6 +28,9 @@ struct WordScoreComponents {
     int32_t userdb_commit_count = 0;
 
     bool ngram_model_ready = false;
+    // False when neutral ranking weights bypass model queries. The remaining N-gram
+    // fields are then unset, even when the mapped model is available.
+    bool ngram_features_evaluated = false;
     bool ngram_in_vocab = false;
     bool ngram_bigram_hit = false;
     bool ngram_trigram_hit = false;
@@ -62,7 +65,8 @@ struct ScoreCalibrationConfig {
     double userdb_base_shift = -5.5;
     double userdb_base_min_lp = -13.5;
     double userdb_base_max_lp = -6.8;
-    double userdb_log_commit_scale = 0.35;
+    // Reserved for old diagnostic config readers. Rime formula_p owns commit evidence.
+    double userdb_log_commit_scale = 0.0;
     int32_t userdb_commit_cap = 32;
     double userdb_final_min_lp = -13.5;
     double userdb_final_max_lp = -5.6;
@@ -74,9 +78,12 @@ struct ScoreCalibrationConfig {
     // Prior = (1 - ngram_unigram_alpha) * calibrated_lexicon_score + ngram_unigram_alpha * ngram_unigram_score
     // (only blended when source == RIME_STATIC_DICT and word is in T9NgramModel vocab).
     // Conditional transitions add bounded delta_2 and delta_3 gains.
-    double ngram_unigram_alpha = 0.12;
-    double ngram_bigram_weight = 0.55;
-    double ngram_trigram_weight = 0.65;
+    // Keep model availability visible while neutral weights bypass ranking queries.
+    // Direct diagnostic queries remain available for model validation.
+    double ngram_unigram_alpha = 0.0;
+    double ngram_bigram_weight = 0.0;
+    // No trusted production trigram corpus is bundled. Explicit experiments may override.
+    double ngram_trigram_weight = 0.0;
     double ngram_delta_min = -4.0;
     double ngram_delta_max = 6.0;
     double ngram_tri_delta_min = -3.0;
@@ -143,6 +150,11 @@ public:
         WordScoreComponents* out_components,
         int32_t* out_next_h2 = nullptr,
         int32_t* out_next_h1 = nullptr
+    );
+
+    // Whether querying model features can affect the combined ranking score.
+    static bool HasNgramRankingContribution(
+        const ScoreCalibrationConfig& cfg = DefaultScoreCalibrationConfig()
     );
 
     // Computes non-double-counting combined LM score for a single word entry.

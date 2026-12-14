@@ -30,7 +30,10 @@ const char* ShuangpinEditTypeName(ShuangpinEditType type) {
 namespace {
 
 constexpr double kNegInfV2 = -1e18;
-constexpr size_t kMaxInlinePairs = 24;
+// 48 observed keys plus omissions can decode to more than 24 syllables.
+constexpr size_t kMaxInlinePairs = 32;
+constexpr size_t kPathKeyWords = (kMaxInlinePairs * 10 + 63) / 64;
+constexpr size_t kMaxObservedKeys = 64;
 constexpr size_t kMaxInlineSteps = 6;
 
 // Empirical corpus-frequency order from rime_ice (8105 + base.dict.yaml).
@@ -77,37 +80,68 @@ struct CompactEditStep {
     double step_cost = 0.0;
 };
 
-// Exact 240-bit + metadata structural key: packs up to 24 (c1, c2) pairs (10 bits/pair)
-// with zero heap allocation and zero hash collisions in bucket deduplication.
+// Collision-free structural equality across every inline pair, including bit-word boundaries.
 struct PathDedupKey {
-    uint64_t w[4] = {0, 0, 0, 0};
+    std::array<uint64_t, kPathKeyWords> w{};
     uint16_t pos = 0;
     uint8_t num_pairs = 0;
-
     bool operator==(const PathDedupKey& o) const noexcept {
-        return pos == o.pos && num_pairs == o.num_pairs &&
-               w[0] == o.w[0] && w[1] == o.w[1] &&
-               w[2] == o.w[2] && w[3] == o.w[3];
+        return pos == o.pos && num_pairs == o.num_pairs && w == o.w;
     }
 };
-
 struct PathDedupKeyHash {
-    static inline uint64_t Mix64(uint64_t x) noexcept {
-        x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL;
-        x = (x ^ (x >> 27)) * 0x94d049bb133111ebULL;
-        return x ^ (x >> 31);
-    }
-
     size_t operator()(const PathDedupKey& k) const noexcept {
-        uint64_t h = Mix64((static_cast<uint64_t>(k.pos) << 8) | k.num_pairs);
-        h ^= Mix64(k.w[0] + 0x9e3779b97f4a7c15ULL);
-        h ^= Mix64(k.w[1] + 0xc2b2ae3d27d4eb4fULL);
-        if (k.num_pairs > 12) {
-            h ^= Mix64(k.w[2] + 0x165667b19e3779f9ULL);
-            h ^= Mix64(k.w[3]);
+        uint64_t h = (static_cast<uint64_t>(k.pos) << 8) | k.num_pairs;
+        const size_t used_words = std::min(kPathKeyWords,
+            (static_cast<size_t>(k.num_pairs) * 10u + 63u) / 64u);
+        for (size_t i = 0; i < used_words; ++i) {
+            uint64_t v = k.w[i];
+            v = (v ^ (v >> 30)) * 0xbf58476d1ce4e5b9ULL;
+            v = (v ^ (v >> 27)) * 0x94d049bb133111ebULL;
+            h ^= (v ^ (v >> 31)) + 0x9e3779b97f4a7c15ULL + (h << 6) + (h >> 2);
         }
         return static_cast<size_t>(h);
     }
+};
+
+// A decode reuses this storage for each beam bucket. Full key equality keeps
+// structural deduplication exact while avoiding one heap node per visited path.
+class PathDedupSet {
+public:
+    void Reset(size_t max_entries) {
+        size_t capacity = 16;
+        while (capacity < max_entries * 2) capacity *= 2;
+        if (slots_.size() < capacity) {
+            slots_.assign(capacity, Slot{});
+            generation_ = 1;
+        } else if (++generation_ == 0) {
+            for (auto& slot : slots_) slot.generation = 0;
+            generation_ = 1;
+        }
+    }
+
+    bool Insert(const PathDedupKey& key) {
+        const size_t mask = slots_.size() - 1;
+        size_t pos = PathDedupKeyHash{}(key) & mask;
+        for (;;) {
+            auto& slot = slots_[pos];
+            if (slot.generation != generation_) {
+                slot.key = key;
+                slot.generation = generation_;
+                return true;
+            }
+            if (slot.key == key) return false;
+            pos = (pos + 1) & mask;
+        }
+    }
+
+private:
+    struct Slot {
+        PathDedupKey key;
+        uint32_t generation = 0;
+    };
+    std::vector<Slot> slots_;
+    uint32_t generation_ = 0;
 };
 
 struct V2PathState {
@@ -142,7 +176,7 @@ struct V2PathState {
         const size_t idx = bit >> 6;
         const size_t shift = bit & 63u;
         dedup_key.w[idx] |= (static_cast<uint64_t>(code10) << shift);
-        if (shift > 54u && idx + 1u < 4u) {
+        if (shift > 54u && idx + 1u < kPathKeyWords) {
             dedup_key.w[idx + 1u] |= (static_cast<uint64_t>(code10) >> (64u - shift));
         }
         pairs[num_pairs] = {c1, c2};
@@ -231,7 +265,25 @@ std::vector<std::pair<char, double>> ComputeEffectiveKeyProbs(
     const TouchKeyObs& obs
 ) {
     if (!obs.key_log_probs.empty()) {
-        return obs.key_log_probs;
+        // JNI diagnostics are external input. Keep one finite, non-positive score
+        // per lowercase key so NaN/Inf and duplicate keys cannot poison beam order.
+        std::vector<std::pair<char, double>> clean;
+        for (const auto& kv : obs.key_log_probs) {
+            if (CharIdx(kv.first) < 0 || !std::isfinite(kv.second)) continue;
+            const char key = static_cast<char>('a' + CharIdx(kv.first));
+            const double score = std::min(0.0, kv.second);
+            auto it = std::find_if(clean.begin(), clean.end(), [&](const auto& row) {
+                return row.first == key;
+            });
+            if (it == clean.end()) clean.push_back({key, score});
+            else it->second = std::max(it->second, score);
+        }
+        if (!clean.empty()) {
+            std::sort(clean.begin(), clean.end(), [](const auto& a, const auto& b) {
+                return a.second != b.second ? a.second > b.second : a.first < b.first;
+            });
+            return clean;
+        }
     }
     std::vector<std::pair<char, double>> out;
     if (CharIdx(obs.typed) < 0) return out;
@@ -338,6 +390,91 @@ struct DPSegmentState {
     WordScoreComponents agg_score;
 };
 
+}  // namespace
+
+class XiaoheIncrementalCache {
+public:
+    uint64_t word_source_version = 0;
+    uint64_t model_instance = 0;
+    uint32_t fuzzy_flags = 0;
+    std::string left_context;
+    LatticeV2Config config;
+    ScoreCalibrationConfig score_config;
+    std::vector<TouchKeyObs> observations;
+    std::vector<CompactPair> pairs;
+    std::vector<std::vector<DPSegmentState>> dp;
+};
+
+namespace {
+
+bool SameConfig(const LatticeV2Config& a, const LatticeV2Config& b) {
+    return a.beam_width == b.beam_width &&
+           a.max_path_candidates == b.max_path_candidates &&
+           a.max_results == b.max_results &&
+           a.max_edits == b.max_edits &&
+           a.max_edits_long == b.max_edits_long &&
+           a.max_omissions == b.max_omissions &&
+           a.max_consecutive_deletes == b.max_consecutive_deletes &&
+           a.word_candidates_per_span == b.word_candidates_per_span &&
+           a.max_word_span_syllables == b.max_word_span_syllables &&
+           a.budget_micros == b.budget_micros &&
+           a.enabled_structural_mask == b.enabled_structural_mask &&
+           a.touch_weight == b.touch_weight &&
+           a.exact_pair_bonus == b.exact_pair_bonus &&
+           a.sub_initial_cost == b.sub_initial_cost &&
+           a.sub_final_cost == b.sub_final_cost &&
+           a.fuzzy_cost == b.fuzzy_cost &&
+           a.swap_intra_cost == b.swap_intra_cost &&
+           a.swap_cross_cost == b.swap_cross_cost &&
+           a.duplicate_key_cost == b.duplicate_key_cost &&
+           a.stray_extra_key_cost == b.stray_extra_key_cost &&
+           a.omit_initial_cost == b.omit_initial_cost &&
+           a.omit_final_cost == b.omit_final_cost &&
+           a.incomplete_tail_cost == b.incomplete_tail_cost &&
+           a.overlap_swap_discount == b.overlap_swap_discount &&
+           a.rapid_iki_swap_discount == b.rapid_iki_swap_discount &&
+           a.rapid_bounce_extra_discount == b.rapid_bounce_extra_discount &&
+           a.high_drift_sub_discount == b.high_drift_sub_discount &&
+           a.rapid_iki_threshold_ms == b.rapid_iki_threshold_ms &&
+           a.bounce_iki_threshold_ms == b.bounce_iki_threshold_ms &&
+           a.lm_weight == b.lm_weight &&
+           a.word_boundary_penalty == b.word_boundary_penalty &&
+           a.multi_char_cohesion_bonus == b.multi_char_cohesion_bonus &&
+           a.unknown_syllable_penalty == b.unknown_syllable_penalty &&
+           a.exact_override_base_margin == b.exact_override_base_margin &&
+           a.exact_override_per_edit_margin == b.exact_override_per_edit_margin &&
+           a.fragmented_exact_override_margin == b.fragmented_exact_override_margin;
+}
+
+bool SameConfig(const ScoreCalibrationConfig& a, const ScoreCalibrationConfig& b) {
+    return a.rime_static_log_z == b.rime_static_log_z &&
+           a.rime_static_min_lp == b.rime_static_min_lp &&
+           a.rime_static_max_lp == b.rime_static_max_lp &&
+           a.weightless_entry_lp == b.weightless_entry_lp &&
+           a.cell_pack_intercept == b.cell_pack_intercept &&
+           a.cell_pack_slope == b.cell_pack_slope &&
+           a.cell_pack_min_lp == b.cell_pack_min_lp &&
+           a.cell_pack_max_lp == b.cell_pack_max_lp &&
+           a.userdb_base_shift == b.userdb_base_shift &&
+           a.userdb_base_min_lp == b.userdb_base_min_lp &&
+           a.userdb_base_max_lp == b.userdb_base_max_lp &&
+           a.userdb_log_commit_scale == b.userdb_log_commit_scale &&
+           a.userdb_commit_cap == b.userdb_commit_cap &&
+           a.userdb_final_min_lp == b.userdb_final_min_lp &&
+           a.userdb_final_max_lp == b.userdb_final_max_lp &&
+           a.oov_per_syllable_lp == b.oov_per_syllable_lp &&
+           a.ngram_unigram_alpha == b.ngram_unigram_alpha &&
+           a.ngram_bigram_weight == b.ngram_bigram_weight &&
+           a.ngram_trigram_weight == b.ngram_trigram_weight &&
+           a.ngram_delta_min == b.ngram_delta_min &&
+           a.ngram_delta_max == b.ngram_delta_max &&
+           a.ngram_tri_delta_min == b.ngram_tri_delta_min;
+}
+bool SameObservation(const TouchKeyObs& a, const TouchKeyObs& b) {
+    return a.typed == b.typed && a.key_log_probs == b.key_log_probs &&
+           a.iki_ms == b.iki_ms && a.overlapped == b.overlapped && a.drift_norm == b.drift_norm;
+}
+
 struct DPPathOutcome {
     DPSegmentState best;
     bool valid = false;
@@ -374,6 +511,7 @@ struct ProjectionSpanCache {
 
 struct NgramMemoVal {
     bool ngram_model_ready = false;
+    bool ngram_features_evaluated = false;
     bool ngram_in_vocab = false;
     bool ngram_bigram_hit = false;
     bool ngram_trigram_hit = false;
@@ -397,7 +535,7 @@ struct NgramTransitionCache {
     };
     std::vector<Slot> slots;
 
-    NgramTransitionCache() : slots(kCap) {}
+    explicit NgramTransitionCache(bool enabled) : slots(enabled ? kCap : 0) {}
 
     static inline uint64_t Mix(uint64_t x) noexcept {
         x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL;
@@ -468,7 +606,14 @@ DPPathOutcome ScorePathV2(
     const LatticeV2Config& cfg,
     const ScoreCalibrationConfig& score_cfg,
     ShadowPerfBreakdown& perf,
-    int& word_source_lookups
+    int& word_source_lookups,
+    const XiaoheIncrementalCache* previous,
+    XiaoheIncrementalCache* next,
+    size_t unchanged_keys,
+    ShadowDecodeOutputV2& output,
+    const std::chrono::steady_clock::time_point& decode_start,
+    const std::atomic<uint64_t>* preempt_seq,
+    uint64_t expected_preempt_seq
 ) {
     DPPathOutcome outcome;
     const size_t n = path.num_pairs;
@@ -488,6 +633,16 @@ DPPathOutcome ScorePathV2(
     start_st.last_h1 = init_h1;
     start_st.agg_score.ngram_model_ready = (ngram_model != nullptr && ngram_state == T9NgramModel::LoadState::kReady);
     dp[0].push_back(std::move(start_st));
+
+    size_t retained = 0;
+    if (previous && !previous->dp.empty()) {
+        const size_t limit = std::min({n, previous->pairs.size(), unchanged_keys / 2});
+        while (retained < limit && path.pairs[retained].first == previous->pairs[retained].first &&
+               path.pairs[retained].second == previous->pairs[retained].second) ++retained;
+        retained = std::min(retained, previous->dp.size() - 1);
+        for (size_t i = 0; i <= retained; ++i) dp[i] = previous->dp[i];
+    }
+    output.incremental_reused_positions = std::max(output.incremental_reused_positions, static_cast<int>(retained));
 
     std::string enum_buf;
     enum_buf.reserve(48);
@@ -514,18 +669,31 @@ DPPathOutcome ScorePathV2(
     int64_t ng_us_path = 0;
 
     const bool ng_ready = (ngram_model != nullptr && ngram_state == T9NgramModel::LoadState::kReady);
+    const bool ng_scoring = ng_ready && XiaoheScoreCalibrator::HasNgramRankingContribution(score_cfg);
     const size_t max_span = static_cast<size_t>(std::max(1, cfg.max_word_span_syllables));
-    for (size_t i = 0; i < n; ++i) {
+    // Revisit outgoing spans crossing the retained boundary. Prefix DP states themselves
+    // remain final, but an old word start may extend into newly typed syllables.
+    const size_t restart = retained >= max_span ? retained - max_span + 1 : 0;
+    for (size_t i = restart; i < n; ++i) {
+        if ((preempt_seq && preempt_seq->load(std::memory_order_relaxed) != expected_preempt_seq) ||
+            (cfg.budget_micros > 0 && MicrosSince(decode_start) >= cfg.budget_micros)) {
+            output.preempted = preempt_seq && preempt_seq->load(std::memory_order_relaxed) != expected_preempt_seq;
+            output.budget_exceeded = true;
+            return outcome;
+        }
         if (dp[i].empty()) continue;
+        if (next) output.incremental_recomputed_positions++;
+
         const size_t span_lim = std::min<size_t>(max_span, n - i);
         for (size_t len = 1; len <= span_lim; ++len) {
+            if (i + len <= retained) continue;
             enumerate_span(i, i + len, [&](const std::string& py_span) {
                 const auto* proj_ptr = span_cache.Lookup(
                     word_source, py_span, perf.word_source_lookup_us, word_source_lookups);
                 if (!proj_ptr || proj_ptr->empty()) return;
                 const auto& projections = *proj_ptr;
 
-                const size_t top_k = std::min<size_t>(3, projections.size());
+                const size_t top_k = std::min<size_t>(static_cast<size_t>(std::max(1, cfg.word_candidates_per_span)), projections.size());
                 auto& dst = dp[i + len];
                 const bool seg_bos = (i == 0) && init_sentence_start;
                 const double boundary = (i == 0) ? 0.0 : -cfg.word_boundary_penalty;
@@ -547,7 +715,7 @@ DPPathOutcome ScorePathV2(
 
                         int32_t next_h2 = prev_st.last_h1;
                         int32_t next_h1 = T9NgramModel::kUnseen;
-                        if (ng_ready) {
+                        if (ng_scoring) {
                             XiaoheScoreCalibrator::EnsureProjectionNgramIds(*ngram_model, proj);
                             uint64_t n_hi = 0, n_lo = 0;
                             const bool cacheable = NgramTransitionCache::MakeKey(
@@ -570,6 +738,7 @@ DPPathOutcome ScorePathV2(
                                 if (cacheable) {
                                     NgramMemoVal val;
                                     val.ngram_model_ready = wsc.ngram_model_ready;
+                                    val.ngram_features_evaluated = wsc.ngram_features_evaluated;
                                     val.ngram_in_vocab = wsc.ngram_in_vocab;
                                     val.ngram_bigram_hit = wsc.ngram_bigram_hit;
                                     val.ngram_trigram_hit = wsc.ngram_trigram_hit;
@@ -582,6 +751,7 @@ DPPathOutcome ScorePathV2(
                                 }
                             } else {
                                 wsc.ngram_model_ready = cached->ngram_model_ready;
+                                wsc.ngram_features_evaluated = cached->ngram_features_evaluated;
                                 wsc.ngram_in_vocab = cached->ngram_in_vocab;
                                 wsc.ngram_bigram_hit = cached->ngram_bigram_hit;
                                 wsc.ngram_trigram_hit = cached->ngram_trigram_hit;
@@ -592,7 +762,9 @@ DPPathOutcome ScorePathV2(
                                 next_h1 = cached->next_h1;
                             }
                         } else {
-                            wsc.ngram_model_ready = false;
+                            // Availability drives the suggestion safety gate. Neutral
+                            // weights leave query-only diagnostics explicitly unset.
+                            wsc.ngram_model_ready = ng_ready;
                         }
 
                         const double step_lm = cfg.lm_weight * XiaoheScoreCalibrator::CombineWordLmScore(wsc, score_cfg) + boundary;
@@ -648,6 +820,7 @@ DPPathOutcome ScorePathV2(
                             (prev_st.word_count == 0 ? 0.0 : prev_st.agg_score.calibrated_lexicon_score) +
                             wsc.calibrated_lexicon_score;
                         next_st.agg_score.ngram_model_ready = wsc.ngram_model_ready;
+                        next_st.agg_score.ngram_features_evaluated = wsc.ngram_features_evaluated;
                         next_st.agg_score.ngram_in_vocab =
                             (prev_st.word_count == 0) ? wsc.ngram_in_vocab : (prev_st.agg_score.ngram_in_vocab && wsc.ngram_in_vocab);
                         next_st.agg_score.ngram_bigram_hit = prev_st.agg_score.ngram_bigram_hit || wsc.ngram_bigram_hit;
@@ -685,6 +858,10 @@ DPPathOutcome ScorePathV2(
     perf.dictionary_scoring_us += std::max<int64_t>(0, score_total_us - ws_us_delta - ng_us_path);
 
     if (!dp[n].empty() && !dp[n][0].text.empty() && dp[n][0].lm_score > kNegInfV2 * 0.5) {
+        if (next) {
+            next->pairs.assign(path.pairs, path.pairs + path.num_pairs);
+            next->dp = dp;
+        }
         outcome.best = std::move(dp[n][0]);
         outcome.valid = true;
     }
@@ -692,18 +869,17 @@ DPPathOutcome ScorePathV2(
 }
 
 bool ShouldTriggerEnglishGuard(
-    size_t key_len,
-    const std::string& raw_typed_with_case,
-    const std::string& rime_top1_text,
-    bool exact_valid
+    size_t /*key_len*/, const std::string& raw_typed_with_case,
+    const std::string& rime_top1_text, bool exact_valid, bool has_chinese_decode
 ) {
-    if (ContainsUpperAscii(raw_typed_with_case)) {
-        return true;
-    }
-    if (!rime_top1_text.empty() && ContainsAsciiAlpha(rime_top1_text)) {
-        return ContainsUpperAscii(rime_top1_text) || !exact_valid || key_len >= 5;
-    }
-    return false;
+    if (rime_top1_text.empty() || !ContainsAsciiAlpha(rime_top1_text)) return false;
+    bool non_ascii = false;
+    for (unsigned char c : rime_top1_text) non_ascii |= c >= 0x80;
+    if (non_ascii) return true; // Preserve an explicit mixed-language Rime candidate.
+    // Lowercase English-looking code can still be valid or repairable Xiaohe.
+    // Brand case is protected only when there is no Chinese decoding evidence.
+    (void)raw_typed_with_case;
+    return !exact_valid && !has_chinese_decode;
 }
 
 }  // namespace
@@ -716,7 +892,9 @@ ShadowDecodeOutputV2 ShuangpinLatticeV2ShadowDecoder::DecodeShadowKeys(
     T9NgramModel::LoadState ngram_state,
     uint32_t fuzzy_flags,
     const std::string& left_context,
-    const std::string& rime_top1_text
+    const std::string& rime_top1_text,
+    const std::shared_ptr<const XiaoheIncrementalCache>& previous,
+    std::shared_ptr<const XiaoheIncrementalCache>* next
 ) const {
     std::vector<TouchKeyObs> obs;
     obs.reserve(raw_keys.size());
@@ -726,10 +904,16 @@ ShadowDecodeOutputV2 ShuangpinLatticeV2ShadowDecoder::DecodeShadowKeys(
             TouchKeyObs t;
             t.typed = lc;
             obs.push_back(std::move(t));
+        } else if ((raw != '\'' && raw != ' ') || obs.empty() || obs.size() % 2 != 0) {
+            ShadowDecodeOutputV2 unsupported;
+            unsupported.raw_keys = raw_keys;
+            unsupported.incremental_invalidation_reason = "unsupported_input_boundary";
+            if (next) next->reset();
+            return unsupported;
         }
     }
     return DecodeShadow(
-        helper, obs, word_source, ngram_model, ngram_state, fuzzy_flags, left_context, raw_keys, rime_top1_text);
+        helper, obs, word_source, ngram_model, ngram_state, fuzzy_flags, left_context, raw_keys, rime_top1_text, nullptr, 0, previous, next);
 }
 
 ShadowDecodeOutputV2 ShuangpinLatticeV2ShadowDecoder::DecodeShadow(
@@ -743,16 +927,42 @@ ShadowDecodeOutputV2 ShuangpinLatticeV2ShadowDecoder::DecodeShadow(
     const std::string& raw_typed_with_case,
     const std::string& rime_top1_text,
     const std::atomic<uint64_t>* preempt_seq,
-    uint64_t expected_preempt_seq
+    uint64_t expected_preempt_seq,
+    const std::shared_ptr<const XiaoheIncrementalCache>& previous,
+    std::shared_ptr<const XiaoheIncrementalCache>* next
 ) const {
     const auto t_start = std::chrono::steady_clock::now();
     ShadowDecodeOutputV2 out;
     const size_t len = observations.size();
+    if (next) next->reset();
     out.raw_keys.reserve(len);
     for (const auto& o : observations) out.raw_keys.push_back(o.typed);
-    if (len == 0 || !word_source.IsReady()) {
+    if (len == 0 || len > kMaxObservedKeys || !word_source.IsReady()) {
         out.perf.total_us = MicrosSince(t_start);
         return out;
+    }
+
+    std::shared_ptr<XiaoheIncrementalCache> fresh;
+    const XiaoheIncrementalCache* usable = nullptr;
+    size_t unchanged_keys = 0;
+    if (next) {
+        fresh = std::make_shared<XiaoheIncrementalCache>();
+        fresh->word_source_version = word_source.VersionToken();
+        fresh->model_instance = ngram_model ? ngram_model->InstanceId() : 0;
+        fresh->fuzzy_flags = fuzzy_flags;
+        fresh->left_context = left_context;
+        fresh->config = config_;
+        fresh->score_config = score_cfg_;
+        fresh->observations = observations;
+        if (previous && previous->word_source_version == fresh->word_source_version &&
+            previous->model_instance == fresh->model_instance && previous->fuzzy_flags == fuzzy_flags &&
+            previous->left_context == left_context && SameConfig(previous->config, config_) &&
+            SameConfig(previous->score_config, score_cfg_)) {
+            usable = previous.get();
+            while (unchanged_keys < std::min(len, previous->observations.size()) &&
+                   SameObservation(observations[unchanged_keys], previous->observations[unchanged_keys])) ++unchanged_keys;
+            out.incremental_invalidation_reason = unchanged_keys == len ? "prefix_retained" : "input_changed";
+        } else if (previous) out.incremental_invalidation_reason = "dependency_changed";
     }
 
     const int max_edits = (len >= 8) ? config_.max_edits_long : config_.max_edits;
@@ -768,7 +978,9 @@ ShadowDecodeOutputV2 ShuangpinLatticeV2ShadowDecoder::DecodeShadow(
     int32_t init_h2 = T9NgramModel::kUnseen;
     int32_t init_h1 = T9NgramModel::kUnseen;
     bool init_sentence_start = left_context.empty();
-    if (ngram_model && ngram_state == T9NgramModel::LoadState::kReady) {
+    const bool ng_scoring = ngram_model && ngram_state == T9NgramModel::LoadState::kReady &&
+        XiaoheScoreCalibrator::HasNgramRankingContribution(score_cfg_);
+    if (ng_scoring) {
         XiaoheScoreCalibrator::ExtractHistory(*ngram_model, left_context, &init_h2, &init_h1, &init_sentence_start);
     }
 
@@ -777,7 +989,7 @@ ShadowDecodeOutputV2 ShuangpinLatticeV2ShadowDecoder::DecodeShadow(
 
     ProjectionSpanCache span_cache;
     span_cache.ptrs.reserve(64);
-    NgramTransitionCache ngram_cache;
+    NgramTransitionCache ngram_cache(ng_scoring);
 
     double pair_prior_cache[26][26];
     bool pair_prior_computed[26][26];
@@ -830,8 +1042,7 @@ ShadowDecodeOutputV2 ShuangpinLatticeV2ShadowDecoder::DecodeShadow(
     };
     std::vector<RankedIdx> ranked_scratch;
     ranked_scratch.reserve(4096);
-    std::unordered_set<PathDedupKey, PathDedupKeyHash> seen_keys;
-    seen_keys.reserve(1024);
+    PathDedupSet seen_keys;
     std::vector<uint32_t> overflow_idx;
     overflow_idx.reserve(1024);
 
@@ -846,10 +1057,7 @@ ShadowDecodeOutputV2 ShuangpinLatticeV2ShadowDecoder::DecodeShadow(
             return a.idx < b.idx;
         });
 
-        seen_keys.clear();
-        if (seen_keys.bucket_count() < ranked_scratch.size()) {
-            seen_keys.reserve(ranked_scratch.size());
-        }
+        seen_keys.Reset(ranked_scratch.size());
         const int cap = std::max(1, total_cap);
         const int q1 = std::max(1, (cap * 45) / 100);
         const int q2 = std::max(1, (cap * 40) / 100);
@@ -862,7 +1070,7 @@ ShadowDecodeOutputV2 ShuangpinLatticeV2ShadowDecoder::DecodeShadow(
 
         for (const auto& r : ranked_scratch) {
             const V2PathState& st = bucket[r.idx];
-            if (!seen_keys.insert(st.dedup_key).second) {
+            if (!seen_keys.Insert(st.dedup_key)) {
                 out.dedup_dropped_paths++;
                 continue;
             }
@@ -921,31 +1129,21 @@ ShadowDecodeOutputV2 ShuangpinLatticeV2ShadowDecoder::DecodeShadow(
 
             // ---- Trailing single key (pos == len - 1) ----
             if (pos + 1 == len) {
-                // Standard incomplete tail prediction + OMIT_FINAL_KEY
-                const bool emit_omit_final = ((smask & kEditOmitFinal) != 0 && can_edit && st.omission_count < omit_cap && len >= 3);
-                const bool emit_tail_predict = ((smask & kEditOmitFinal) == 0 || len == 1) && (st.edit_count == 0);
-                if (emit_omit_final || emit_tail_predict) {
-                    int rank_f = 0;
-                    for (const char* p = kEmpiricalFinalsOrder; *p; ++p) {
-                        char fc = *p;
-                        if (!helper.IsValidPair(k0, fc)) continue;
-                        V2PathState next = st;
-                        if (emit_omit_final) {
-                            double c = config_.omit_final_cost + 0.012 * rank_f;
-                            next.edit_count += 1;
-                            next.omission_count += 1;
-                            next.edit_cost += c;
-                            next.AddStep1To2(ShuangpinEditType::OMIT_FINAL_KEY, static_cast<uint16_t>(pos), k0, k0, fc, c);
-                        } else {
-                            double c = config_.incomplete_tail_cost + 0.02 * rank_f;
-                            next.edit_cost += c;
-                            next.is_incomplete_tail = true;
-                            next.AddStep1To2(ShuangpinEditType::EXACT_MATCH, static_cast<uint16_t>(pos), k0, k0, fc, c);
-                        }
-                        next.consecutive_deletes = 0;
-                        push_pair_state(len, next, k0, fc);
-                        if (++rank_f >= 20) break;
-                    }
+                // A final half pair is ordinary composition prediction. The
+                // unobserved final must not consume a structural omission budget.
+                int rank_f = 0;
+                for (const char* p = kEmpiricalFinalsOrder; *p; ++p) {
+                    char fc = *p;
+                    if (!helper.IsValidPair(k0, fc)) continue;
+                    V2PathState next = st;
+                    const double c = config_.incomplete_tail_cost + 0.02 * rank_f;
+                    next.edit_cost += c;
+                    next.is_incomplete_tail = true;
+                    next.AddStep1To2(ShuangpinEditType::EXACT_MATCH,
+                        static_cast<uint16_t>(pos), k0, k0, fc, c);
+                    next.consecutive_deletes = 0;
+                    push_pair_state(len, next, k0, fc);
+                    if (++rank_f >= 20) break;
                 }
 
                 // Missing initial on final lone key (fixes zsnjilw -> zznjilbw, ufijzsi -> ugijzsvi!)
@@ -1239,7 +1437,10 @@ ShadowDecodeOutputV2 ShuangpinLatticeV2ShadowDecoder::DecodeShadow(
         DPPathOutcome dp = ScorePathV2(
             st, helper, word_source, span_cache, ngram_cache, ngram_model, ngram_state,
             init_h2, init_h1, init_sentence_start, config_, score_cfg_,
-            out.perf, out.word_source_lookups
+            out.perf, out.word_source_lookups,
+            st.edit_count == 0 ? usable : nullptr,
+            fresh && fresh->dp.empty() && st.edit_count == 0 ? fresh.get() : nullptr,
+            unchanged_keys, out, t_start, preempt_seq, expected_preempt_seq
         );
         if (!dp.valid) continue;
 
@@ -1328,11 +1529,12 @@ ShadowDecodeOutputV2 ShuangpinLatticeV2ShadowDecoder::DecodeShadow(
     }
 
     out.exact_path_valid = exact_valid;
-    out.english_guard_triggered = ShouldTriggerEnglishGuard(len, raw_typed_with_case, rime_top1_text, exact_valid);
+    out.english_guard_triggered = ShouldTriggerEnglishGuard(len, raw_typed_with_case, rime_top1_text, exact_valid, !ranked.empty());
     out.top1_is_correction = !out.english_guard_triggered && !ranked.empty() && ranked.front().is_corrected;
     out.candidates = std::move(ranked);
     out.perf.snapshot_construction_us = MicrosSince(snap_t0);
     out.perf.total_us = MicrosSince(t_start);
+    if (next && fresh && !fresh->dp.empty() && !out.preempted && !out.budget_exceeded) *next = std::move(fresh);
     return out;
 }
 

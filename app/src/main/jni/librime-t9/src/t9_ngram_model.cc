@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cerrno>
+#include <cmath>
 #include <cstring>
 #include <limits>
 #include <map>
@@ -170,7 +171,9 @@ bool T9NgramModel::Map(const std::string& path,
   const int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
   if (fd < 0) return false;
   struct stat st;
-  if (fstat(fd, &st) != 0 || st.st_size < static_cast<off_t>(sizeof(Header))) { close(fd); return false; }
+  if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
+      st.st_size < static_cast<off_t>(sizeof(Header)) ||
+      static_cast<uint64_t>(st.st_size) > std::numeric_limits<size_t>::max()) { close(fd); return false; }
   void* data = mmap(nullptr, static_cast<size_t>(st.st_size), PROT_READ, MAP_SHARED, fd, 0);
   close(fd);
   if (data == MAP_FAILED) return false;
@@ -194,17 +197,22 @@ bool T9NgramModel::Map(const std::string& path,
 bool T9NgramModel::MapV2(const char* bytes) {
   const Header& h = *reinterpret_cast<const Header*>(bytes);
   const uint64_t words = h.words, bigrams = h.bigrams, trigrams = h.trigrams;
-  const bool valid = h.version == cyime_t9_ngram::kVersion && h.hash_capacity &&
-      !(h.hash_capacity & (h.hash_capacity - 1)) && h.eos < words && h.bos < words &&
-      h.hash_offset + h.hash_capacity * sizeof(HashSlot) <= size_ &&
-      h.word_offset + words * sizeof(WordEntry) <= size_ &&
-      h.begin_offset + (words + 1) * sizeof(uint32_t) <= size_ &&
-      h.next_offset + bigrams * sizeof(uint32_t) <= size_ &&
-      h.logp_offset + bigrams * sizeof(float) <= size_ &&
-      h.bigram_backoff_offset + bigrams * sizeof(float) <= size_ &&
-      h.tri_begin_offset + (bigrams + 1) * sizeof(uint32_t) <= size_ &&
-      h.tri_next_offset + trigrams * sizeof(uint32_t) <= size_ &&
-      h.tri_logp_offset + trigrams * sizeof(float) <= size_;
+  auto section = [&](uint64_t offset, uint64_t count, uint64_t width) {
+    return offset >= sizeof(Header) && offset % 8 == 0 && offset <= size_ && count <= (size_ - offset) / width;
+  };
+  const bool valid = h.version == cyime_t9_ngram::kVersion && h.hash_capacity && words >= 2 &&
+      words <= static_cast<uint64_t>(INT32_MAX) && bigrams <= UINT32_MAX && trigrams <= UINT32_MAX &&
+      !(h.hash_capacity & (h.hash_capacity - 1)) && h.eos < words && h.bos < words && h.eos != h.bos &&
+      std::isfinite(h.unseen_lower) && std::isfinite(h.unseen_ml) &&
+      section(h.hash_offset, h.hash_capacity, sizeof(HashSlot)) &&
+      section(h.word_offset, words, sizeof(WordEntry)) &&
+      section(h.begin_offset, words + 1, sizeof(uint32_t)) &&
+      section(h.next_offset, bigrams, sizeof(uint32_t)) &&
+      section(h.logp_offset, bigrams, sizeof(float)) &&
+      section(h.bigram_backoff_offset, bigrams, sizeof(float)) &&
+      section(h.tri_begin_offset, bigrams + 1, sizeof(uint32_t)) &&
+      section(h.tri_next_offset, trigrams, sizeof(uint32_t)) &&
+      section(h.tri_logp_offset, trigrams, sizeof(float));
   if (!valid) return false;
   compact_ = false;
   version_ = h.version;
@@ -225,26 +233,31 @@ bool T9NgramModel::MapV2(const char* bytes) {
   tri_begin_ = reinterpret_cast<const uint32_t*>(bytes + h.tri_begin_offset);
   tri_next_ = reinterpret_cast<const uint32_t*>(bytes + h.tri_next_offset);
   tri_logp_ = reinterpret_cast<const float*>(bytes + h.tri_logp_offset);
-  return begin_[words] == bigrams && tri_begin_[bigrams] == trigrams;
+  return ValidateTables();
 }
 
 bool T9NgramModel::MapV3(const char* bytes) {
   const Header3& h = *reinterpret_cast<const Header3*>(bytes);
   const uint64_t words = h.words, bigrams = h.bigrams, trigrams = h.trigrams;
+  if (h.tri_block_shift > 16) return false;
   const uint64_t blocks = (bigrams >> h.tri_block_shift) + 1;
-  const bool valid = h.version == cyime_t9_ngram::kVersion3 && h.hash_capacity &&
-      !(h.hash_capacity & (h.hash_capacity - 1)) && h.eos < words && h.bos < words &&
-      words <= cyime_t9_ngram::kMaxCompactWords && h.tri_block_shift <= 16 &&
-      h.hash_offset + h.hash_capacity * sizeof(uint64_t) <= size_ &&
-      h.word_offset + words * 3 * sizeof(int16_t) <= size_ &&
-      h.begin_offset + (words + 1) * sizeof(uint32_t) <= size_ &&
-      h.next_offset + bigrams * 3 <= size_ &&
-      h.logp_offset + bigrams * sizeof(int16_t) <= size_ &&
-      h.bigram_backoff_offset + bigrams * sizeof(int16_t) <= size_ &&
-      h.tri_base_offset + blocks * sizeof(uint32_t) <= size_ &&
-      h.tri_lo_offset + (bigrams + 1) * sizeof(uint16_t) <= size_ &&
-      h.tri_next_offset + trigrams * 3 <= size_ &&
-      h.tri_logp_offset + trigrams * sizeof(int16_t) <= size_;
+  auto section = [&](uint64_t offset, uint64_t count, uint64_t width) {
+    return offset >= sizeof(Header3) && offset % 8 == 0 && offset <= size_ && count <= (size_ - offset) / width;
+  };
+  const bool valid = h.version == cyime_t9_ngram::kVersion3 && h.hash_capacity && words >= 2 &&
+      !(h.hash_capacity & (h.hash_capacity - 1)) && h.eos < words && h.bos < words && h.eos != h.bos &&
+      words <= cyime_t9_ngram::kMaxCompactWords && bigrams <= UINT32_MAX && trigrams <= UINT32_MAX &&
+      std::isfinite(h.unseen_lower) && std::isfinite(h.unseen_ml) &&
+      section(h.hash_offset, h.hash_capacity, sizeof(uint64_t)) &&
+      section(h.word_offset, words * 3, sizeof(int16_t)) &&
+      section(h.begin_offset, words + 1, sizeof(uint32_t)) &&
+      section(h.next_offset, bigrams, 3) &&
+      section(h.logp_offset, bigrams, sizeof(int16_t)) &&
+      section(h.bigram_backoff_offset, bigrams, sizeof(int16_t)) &&
+      section(h.tri_base_offset, blocks, sizeof(uint32_t)) &&
+      section(h.tri_lo_offset, bigrams + 1, sizeof(uint16_t)) &&
+      section(h.tri_next_offset, trigrams, 3) &&
+      section(h.tri_logp_offset, trigrams, sizeof(int16_t));
   if (!valid) return false;
   compact_ = true;
   version_ = h.version;
@@ -267,7 +280,47 @@ bool T9NgramModel::MapV3(const char* bytes) {
   tri_lo_ = reinterpret_cast<const uint16_t*>(bytes + h.tri_lo_offset);
   tri_next3_ = reinterpret_cast<const uint8_t*>(bytes + h.tri_next_offset);
   tri_logp3_ = reinterpret_cast<const int16_t*>(bytes + h.tri_logp_offset);
-  return begin_[words] == bigrams && TriBegin(bigrams) == trigrams;
+  return ValidateTables();
+}
+
+// Verify every index once at lifecycle load, before a decoder can query the mmap.
+// No validation work or filesystem checks run on the typing path.
+bool T9NgramModel::ValidateTables() const {
+  if (begin_[0] != 0 || begin_[words_count_] != bigrams_ || TriBegin(0) != 0 || TriBegin(bigrams_) != trigrams_) return false;
+  bool empty_slot = false;
+  for (uint64_t i = 0; i <= hash_mask_; ++i) {
+    if (compact_) {
+      const uint64_t slot = slots3_[i];
+      if (!slot) { empty_slot = true; continue; }
+      const uint32_t encoded_id = slot & 0xFFFFFF;
+      if (!encoded_id || encoded_id > words_count_) return false;
+    } else {
+      if (!slots_[i].key) { empty_slot = true; continue; }
+      if (slots_[i].id >= words_count_) return false;
+    }
+  }
+  if (!empty_slot) return false;  // A missing word must always terminate its probe.
+  for (uint64_t w = 0; w < words_count_; ++w) {
+    if (begin_[w] > begin_[w + 1] || begin_[w + 1] > bigrams_ ||
+        !std::isfinite(LnLower(w)) || !std::isfinite(LnMl(w)) || !std::isfinite(LnBackoff(w))) return false;
+    uint32_t previous = 0;
+    for (uint64_t b = begin_[w]; b < begin_[w + 1]; ++b) {
+      const uint32_t id = compact_ ? cyime_t9_ngram::ReadId24(next3_ + b * 3) : next_[b];
+      if (id >= words_count_ || (b != begin_[w] && id <= previous)) return false;
+      previous = id;
+    }
+  }
+  for (uint64_t b = 0; b < bigrams_; ++b) {
+    if (TriBegin(b) > TriBegin(b + 1) || TriBegin(b + 1) > trigrams_ ||
+        !std::isfinite(BigramLogp(b)) || !std::isfinite(BigramBackoff(b))) return false;
+    uint32_t previous = 0;
+    for (uint64_t t = TriBegin(b); t < TriBegin(b + 1); ++t) {
+      const uint32_t id = compact_ ? cyime_t9_ngram::ReadId24(tri_next3_ + t * 3) : tri_next_[t];
+      if (id >= words_count_ || (t != TriBegin(b) && id <= previous) || !std::isfinite(TriLogp(t))) return false;
+      previous = id;
+    }
+  }
+  return true;
 }
 
 int32_t T9NgramModel::Id(const char* text, size_t size) const {

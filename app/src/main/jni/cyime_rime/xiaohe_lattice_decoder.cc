@@ -91,7 +91,7 @@ std::string EncodeFlypyOfficial(const std::string& syl) {
 }
 
 const std::string kHighFreqFinals = "iaeuojghkbfmclsvwdrzpnqtxy";
-const std::string kHighFreqInitials = "wjyuxdmbzghltsnqfckpvr";
+const std::string kHighFreqInitials = "wjyuxdmbzghltsnqfckpvraeio";
 
 struct PathState {
     size_t pos = 0;
@@ -1013,7 +1013,7 @@ DecodeOutput XiaoheLatticeDecoder::Decode(
                         next.edit_tags.push_back(std::string("omit_init:") + k0 + "->" + ic + k0);
                         next.consecutive_skips = 0;
                         push_state(pos + 1, std::move(next));
-                        if (++added_i >= 14) break;
+                        if (++added_i >= 26) break;
                     }
                 }
             }

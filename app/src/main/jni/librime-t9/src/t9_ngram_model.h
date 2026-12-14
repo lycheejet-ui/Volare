@@ -46,6 +46,9 @@ class T9NgramModel {
   int32_t Eos() const { return eos_; }
   uint32_t Words() const { return words_count_; }
   uint32_t Version() const { return version_; }
+  uint64_t Bigrams() const { return bigrams_; }
+  uint64_t Trigrams() const { return trigrams_; }
+  uint64_t MappedBytes() const { return data_ ? size_ : 0; }
   uint64_t InstanceId() const { return instance_id_; }
   // First word of a composition: corpus frequency, or P(word | <s>) if sentence_start.
   double Start(int32_t word, bool sentence_start) const;
@@ -84,6 +87,7 @@ class T9NgramModel {
            int64_t* out_mtime_nsec = nullptr);
   bool MapV2(const char* bytes);
   bool MapV3(const char* bytes);
+  bool ValidateTables() const;
 
   double LnLower(int32_t word) const {
     return compact_ ? cyime_t9_ngram::DequantizeLog(words3_[word * 3]) : words_[word].ln_lower;

@@ -41,6 +41,8 @@ enum StructuralEditFlags : uint32_t {
     kAllStructuralEdits = 0x7Fu,
 };
 
+class XiaoheIncrementalCache;
+
 struct LatticeV2Config {
     int beam_width = 96;
     int max_path_candidates = 240;
@@ -49,6 +51,7 @@ struct LatticeV2Config {
     int max_edits_long = 3;          // Allowed for inputs >= 8 keys
     int max_omissions = 2;           // Explicit cap preventing unbounded omission chains
     int max_consecutive_deletes = 1; // Explicit cap preventing consecutive key drops
+    int word_candidates_per_span = 3; // Explicit recall/latency ablation control.
     int max_word_span_syllables = 6; // Covers up to 6-syllable cell/UserDB phrases
 
     // Real-time Shadow latency budget (microseconds). 0 = unlimited (offline analysis).
@@ -137,6 +140,9 @@ struct ShadowDecodeOutputV2 {
     bool english_guard_triggered = false;
     bool budget_exceeded = false;
     bool preempted = false;
+    int incremental_reused_positions = 0;
+    int incremental_recomputed_positions = 0;
+    std::string incremental_invalidation_reason = "fresh";
 };
 
 class ShuangpinLatticeV2ShadowDecoder {
@@ -163,7 +169,9 @@ public:
         const std::string& raw_typed_with_case = "",
         const std::string& rime_top1_text = "",
         const std::atomic<uint64_t>* preempt_seq = nullptr,
-        uint64_t expected_preempt_seq = 0
+        uint64_t expected_preempt_seq = 0,
+        const std::shared_ptr<const XiaoheIncrementalCache>& previous = nullptr,
+        std::shared_ptr<const XiaoheIncrementalCache>* next = nullptr
     ) const;
 
     ShadowDecodeOutputV2 DecodeShadowKeys(
@@ -174,7 +182,9 @@ public:
         T9NgramModel::LoadState ngram_state,
         uint32_t fuzzy_flags = kFuzzyNone,
         const std::string& left_context = "",
-        const std::string& rime_top1_text = ""
+        const std::string& rime_top1_text = "",
+        const std::shared_ptr<const XiaoheIncrementalCache>& previous = nullptr,
+        std::shared_ptr<const XiaoheIncrementalCache>* next = nullptr
     ) const;
 
 private:

@@ -118,17 +118,16 @@ double XiaoheScoreCalibrator::CalibrateLexiconScore(
             );
         }
         case XiaoheWordSourceKind::kRimeUserDb: {
-            // Uncalibrated conservative fallback: blend decay-aware Rime formula_p with bounded
-            // sublinear commit_count bonus so committed words beat unknown splits without
-            // falsely equating commit counts to corpus probabilities.
+            // Rime formula_p already contains commit_count and decay evidence. Keep that
+            // single calibrated personal prior. Adding log(commit_count) here would count
+            // the same commits twice, even when the word source UserBonus is zero.
+            (void)commit_count;
             const double base = ClampDouble(
                 raw_rime_weight + cfg.userdb_base_shift,
                 cfg.userdb_base_min_lp,
                 cfg.userdb_base_max_lp
             );
-            const int32_t clamped_commits = std::max<int32_t>(0, std::min<int32_t>(commit_count, cfg.userdb_commit_cap));
-            const double boost = cfg.userdb_log_commit_scale * std::log1p(static_cast<double>(clamped_commits));
-            return ClampDouble(base + boost, cfg.userdb_final_min_lp, cfg.userdb_final_max_lp);
+            return ClampDouble(base, cfg.userdb_final_min_lp, cfg.userdb_final_max_lp);
         }
         case XiaoheWordSourceKind::kHostTestLexicon: {
             return ClampDouble(raw_rime_weight, -22.5, cfg.rime_static_max_lp);
@@ -236,6 +235,7 @@ void XiaoheScoreCalibrator::EvaluateWordNgram(
     if (!out_components) return;
 
     out_components->ngram_model_ready = (model != nullptr && model_state == T9NgramModel::LoadState::kReady);
+    out_components->ngram_features_evaluated = out_components->ngram_model_ready && !word.empty();
     out_components->ngram_in_vocab = false;
     out_components->ngram_bigram_hit = false;
     out_components->ngram_trigram_hit = false;
@@ -376,6 +376,7 @@ void XiaoheScoreCalibrator::EvaluateProjectionNgram(
     if (!out_components) return;
 
     const bool ready = (model != nullptr && model_state == T9NgramModel::LoadState::kReady);
+    out_components->ngram_features_evaluated = ready && !projection.text.empty();
     if (!ready || projection.text.empty()) {
         out_components->ngram_model_ready = ready;
         out_components->ngram_in_vocab = false;
@@ -476,10 +477,18 @@ void XiaoheScoreCalibrator::EvaluateProjectionNgram(
     if (out_next_h1) *out_next_h1 = next1;
 }
 
+bool XiaoheScoreCalibrator::HasNgramRankingContribution(const ScoreCalibrationConfig& cfg) {
+    return ClampDouble(cfg.ngram_unigram_alpha, 0.0, 0.5) > 0.0 ||
+           cfg.ngram_bigram_weight != 0.0 || cfg.ngram_trigram_weight != 0.0;
+}
+
 double XiaoheScoreCalibrator::CombineWordLmScore(
     const WordScoreComponents& c,
     const ScoreCalibrationConfig& cfg
 ) {
+    if (!HasNgramRankingContribution(cfg)) {
+        return c.calibrated_lexicon_score + c.word_cohesion_bonus;
+    }
     // Non-double-counting convex combination of static lexicon frequency and N-gram unigram prior.
     double prior = c.calibrated_lexicon_score;
     if (c.ngram_model_ready &&
