@@ -27,6 +27,17 @@ License: BSD 3-Clause License
 Used as the core input method engine.
 
 ================================================================================
+Rime-ice Xiaohe dictionary model
+================================================================================
+
+`language_models/volare-xiaohe-350-v1.lm` is generated from the pinned iDvel/rime-ice
+revision recorded in `language_models/volare-xiaohe-350-v1.manifest.json`. Its builder
+uses the pinned 8105, base and ext dictionary members listed in that manifest. The
+repository license is GPL-3.0; see `licenses/rime-ice-GPL-3.0.txt`. This records the
+repository's declared license and does not constitute an independent audit or
+clearance of the underlying dictionary data.
+
+================================================================================
 AndroidX CameraX 1.6.2
 ================================================================================
 

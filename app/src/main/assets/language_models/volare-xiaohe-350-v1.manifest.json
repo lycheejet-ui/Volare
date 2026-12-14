@@ -1,0 +1,71 @@
+{
+  "id": "volare-xiaohe-350-v1",
+  "model_version": 1,
+  "format": "CYT9NGR3",
+  "format_version": 3,
+  "asset": "language_models/volare-xiaohe-350-v1.lm",
+  "bytes": 2445628,
+  "sha256": "ba4c2d8366dc080a37c8036ea8c135af71848965b51508bffa9b12b0537ad7e7",
+  "words": 60002,
+  "bigrams": 86752,
+  "trigrams": 2134,
+  "available_orders": [
+    1,
+    2,
+    3
+  ],
+  "higher_order_policy": "internal phrase counts only; no cross-entry or sentence-boundary counts",
+  "bigram_scope": "adjacent modeled multi-character words segmented within one base dictionary phrase",
+  "sources": [
+    {
+      "archive": ".gradle/chinese-data/9e66b0729083b37d217312294f6d516c8d7234be.zip",
+      "archive_sha256": "85c66668255de755b51d3513ecdc612eada0e0b8d4ea27716a046257f17464e0",
+      "member": "cn_dicts/8105.dict.yaml",
+      "sha256": "1f9a42b91dea6982baee2551981780271aeffd78876662b9c9f324e56b37b120"
+    },
+    {
+      "archive": ".gradle/chinese-data/9e66b0729083b37d217312294f6d516c8d7234be.zip",
+      "archive_sha256": "85c66668255de755b51d3513ecdc612eada0e0b8d4ea27716a046257f17464e0",
+      "member": "cn_dicts/base.dict.yaml",
+      "sha256": "19f6f96f5dfe553545f36c979001a12e3f3c0316f4e23f4382960a13e93e7550"
+    },
+    {
+      "archive": ".gradle/chinese-data/9e66b0729083b37d217312294f6d516c8d7234be.zip",
+      "archive_sha256": "85c66668255de755b51d3513ecdc612eada0e0b8d4ea27716a046257f17464e0",
+      "member": "cn_dicts/ext.dict.yaml",
+      "sha256": "f3843fecd2ec69ab823360383e8a07b4a69f4189133a87186f1702b350c1db2e"
+    }
+  ],
+  "repository": "iDvel/rime-ice",
+  "revision": "9e66b0729083b37d217312294f6d516c8d7234be",
+  "repository_license": {
+    "member": "LICENSE",
+    "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+    "spdx": "GPL-3.0"
+  },
+  "phrase_source": {
+    "member": "cn_dicts/base.dict.yaml",
+    "minimum_weight": 5.0,
+    "segmented_phrase_entries": 87281,
+    "skipped_phrase_entries": 358242,
+    "segmented_phrase_weight_sum": 749184081,
+    "interpretation": "dictionary phrase weights are evidence weights and are not sentence-level corpus counts"
+  },
+  "licenses": [
+    "rime-ice repository GPL-3.0; underlying dictionary-data provenance was not independently audited"
+  ],
+  "parameters": {
+    "max_vocabulary": 60000,
+    "minimum_phrase_weight": 5.0,
+    "minimum_count": 5.0,
+    "minimum_context_total": 80.0,
+    "association_interpolation": 0.75,
+    "log_quantization_scale": 1024,
+    "segmentation": "minimum token count, then maximum sum(log1p(dictionary weight)), then UTF-8 lexical order; multi-character tokens only"
+  },
+  "hash_collisions_dropped": 0,
+  "build": "python3 tools/ime_lab/ngram/build_xiaohe_release_model.py",
+  "builder_sha256": "5f31b906912ec4829ce0523df3ec90a47b49b761e28f7bc9197b37940f4a556c",
+  "private_data_used": false,
+  "evaluation_data_used": false
+}
