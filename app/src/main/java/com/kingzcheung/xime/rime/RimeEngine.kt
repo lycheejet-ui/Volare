@@ -210,6 +210,44 @@ class RimeEngine {
     @Volatile
     private var userDataDir: String = ""
     private var sharedDataDir: String = ""
+
+    private val xiaoheModelInstallLock = Any()
+    @Volatile private var installedXiaoheModelStatus = XiaoheModelStatus()
+
+    /** Immutable snapshot only. Settings and diagnostics never hash or read files. */
+    fun xiaoheModelStatus(): XiaoheModelStatus = installedXiaoheModelStatus
+
+    /** Engine preparation and explicit recovery only. Call from a background worker. */
+    fun prepareXiaoheModel(context: android.content.Context, force: Boolean = false): XiaoheModelStatus =
+        synchronized(xiaoheModelInstallLock) {
+            if (!force && installedXiaoheModelStatus.ready) return@synchronized installedXiaoheModelStatus
+            val installed = ModelInstaller.install(context)
+            val next = if (installed.state != ModelInstaller.InstallState.VERIFIED) {
+                if (isInitialized) runCatching { locked { nativeReloadXiaoheModel("") } }
+                XiaoheModelStatus(
+                    state = if (installed.state == ModelInstaller.InstallState.UNAVAILABLE)
+                        XiaoheModelStatus.State.UNAVAILABLE else XiaoheModelStatus.State.INSTALL_FAILED,
+                    reason = installed.reason,
+                )
+            } else if (!isInitialized) {
+                XiaoheModelStatus(reason = "ENGINE_UNINITIALIZED")
+            } else {
+                mapXiaoheModel(installed.path)
+            }
+            installedXiaoheModelStatus = next
+            next
+        }
+
+    /** Lifecycle mapping boundary, kept separate so native failure recovery is testable. */
+    private fun mapXiaoheModel(path: String): XiaoheModelStatus {
+        val ack = runCatching { locked { nativeReloadXiaoheModel(path) } }.getOrNull()
+        val parsed = XiaoheModelStatus.fromNative(ack)
+        if (!parsed.ready) runCatching { locked { nativeReloadXiaoheModel("") } }
+        installedXiaoheModelStatus = parsed
+        return parsed
+    }
+
+    private external fun nativeReloadXiaoheModel(path: String): LongArray
     @Volatile private var mergedAlphabet: Pair<String, String>? = null
 
     private fun mergedSpellerAlphabet(): String {
@@ -2572,6 +2610,7 @@ class RimeEngine {
         val staleRejected: Boolean,
         val normalReturn: Boolean,
         val rawTsv: String?,
+        val incrementalHandle: Long = 0L,
     )
 
     internal fun isXiaoheReadyForDecode(): Boolean {
@@ -2739,10 +2778,10 @@ class RimeEngine {
         )
     }
 
-    private val shadowDecodeInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val shadowDecodesInFlight = java.util.concurrent.atomic.AtomicInteger(0)
 
     private fun notifyForegroundPreemptIfNeeded() {
-        if (isInitialized && shadowDecodeInFlight.get()) {
+        if (isInitialized && shadowDecodesInFlight.get() > 0) {
             nativeXiaoheNotifyForegroundInput()
         }
     }
@@ -2772,53 +2811,77 @@ class RimeEngine {
         maxResults: Int = 8,
         nonBlockingLock: Boolean = false,
         budgetMicros: Long = -1L,
+        incrementalPreviousHandle: Long = 0L,
+        incrementalEnabled: Boolean = false,
     ): XiaoheNativeCallDiag {
-        fun runUnderLock(): XiaoheNativeCallDiag {
-            val entryRev = candidateRevision.get()
-            val lexSizeAtEntry = if (xiaoheLexiconSize > 0) {
-                xiaoheLexiconSize
-            } else if (isInitialized && nativeHasSession() && nativeXiaoheIsReady()) {
-                1
-            } else {
-                0
-            }
-            if (!isInitialized || !nativeHasSession()) {
-                return XiaoheNativeCallDiag(
-                    requestRevision = requestRevision,
-                    candidateRevisionAtEntry = entryRev,
-                    lexiconSize = lexSizeAtEntry,
-                    jniInvoked = false,
-                    staleRejected = false,
-                    normalReturn = false,
-                    rawTsv = null,
-                )
+        var entryRev = candidateRevision.get()
+        var entryGeneration = sessionGeneration.get()
+        var lexSizeAtEntry = 0
+        var preparedHandle = 0L
+        var preparationFailure: XiaoheNativeCallDiag? = null
+
+        fun rejected(stale: Boolean, revision: Long = entryRev) = XiaoheNativeCallDiag(
+            requestRevision = requestRevision,
+            candidateRevisionAtEntry = revision,
+            lexiconSize = lexSizeAtEntry,
+            jniInvoked = false,
+            staleRejected = stale,
+            normalReturn = false,
+            rawTsv = null,
+        )
+
+        // A caller that already owns this lock cannot safely run a lock-free task.
+        if (rimeLock.isHeldByCurrentThread) return rejected(stale = true)
+
+        fun prepareUnderLock() {
+            entryRev = candidateRevision.get()
+            entryGeneration = sessionGeneration.get()
+            val hasSession = isInitialized && nativeHasSession()
+            lexSizeAtEntry = xiaoheLexiconSize.coerceAtLeast(0)
+            if (!hasSession) {
+                preparationFailure = rejected(stale = false)
+                return
             }
             if (entryRev != requestRevision) {
-                return XiaoheNativeCallDiag(
-                    requestRevision = requestRevision,
-                    candidateRevisionAtEntry = entryRev,
-                    lexiconSize = lexSizeAtEntry,
-                    jniInvoked = false,
-                    staleRejected = true,
-                    normalReturn = false,
-                    rawTsv = null,
-                )
+                preparationFailure = rejected(stale = true)
+                return
             }
-            if (budgetMicros >= 0L) {
-                nativeXiaoheConfigureShadowV2(-1, -1, budgetMicros, -1)
-            }
-            val raw = nativeXiaoheDecodeShadowV2(
-                touchSeqEncoded = touchSeqEncoded,
-                rawTypedWithCase = rawTypedWithCase,
-                rimeTop1Text = rimeTop1Text,
-                fuzzyMask = fuzzyMask,
-                leftContext = leftContext,
-                maxResults = maxResults,
+            preparedHandle = nativeXiaohePrepareShadowV2(
+                touchSeqEncoded, rawTypedWithCase, rimeTop1Text, fuzzyMask, leftContext,
+                maxResults, requestRevision, entryGeneration, budgetMicros,
+                incrementalPreviousHandle, incrementalEnabled,
             )
+            if (preparedHandle == 0L) {
+                preparationFailure = rejected(stale = false)
+            } else {
+                if (lexSizeAtEntry == 0) lexSizeAtEntry = 1
+                shadowDecodesInFlight.incrementAndGet()
+            }
+        }
+
+        if (nonBlockingLock) {
+            if (!rimeLock.tryLock()) return rejected(stale = true, revision = candidateRevision.get())
+            try {
+                RimeCommandContext.check()
+                prepareUnderLock()
+            } finally {
+                rimeLock.unlock()
+            }
+        } else {
+            locked { prepareUnderLock() }
+        }
+        preparationFailure?.let { return it }
+
+        try {
+            // Native consumes only the task's copied decoder/config/metadata and immutable
+            // model/host-lexicon ownership. Lattice construction and sentence DP run unlocked.
+            val raw = nativeXiaoheDecodePreparedShadowV2(preparedHandle)
+            val nextIncrementalHandle = raw.lineSequence().firstOrNull { it.startsWith("INCREMENTALV1\t") }
+                ?.split('\t')?.getOrNull(1)?.toLongOrNull() ?: 0L
             val afterRev = candidateRevision.get()
             val preempted = raw.startsWith("METAV2\t") &&
                 raw.lineSequence().firstOrNull()?.split('\t')?.getOrNull(12) == "1"
-            if (afterRev != requestRevision || preempted) {
+            if (afterRev != requestRevision || sessionGeneration.get() != entryGeneration || preempted) {
                 return XiaoheNativeCallDiag(
                     requestRevision = requestRevision,
                     candidateRevisionAtEntry = afterRev,
@@ -2827,6 +2890,7 @@ class RimeEngine {
                     staleRejected = true,
                     normalReturn = false,
                     rawTsv = null,
+                    incrementalHandle = nextIncrementalHandle,
                 )
             }
             val ok = !raw.isNullOrEmpty() && raw.contains("METAV2\t")
@@ -2838,31 +2902,54 @@ class RimeEngine {
                 staleRejected = false,
                 normalReturn = ok,
                 rawTsv = if (ok) raw else null,
+                incrementalHandle = nextIncrementalHandle,
             )
-        }
-
-        if (!nonBlockingLock) {
-            return locked { runUnderLock() }
-        }
-        if (!rimeLock.tryLock()) {
-            return XiaoheNativeCallDiag(
-                requestRevision = requestRevision,
-                candidateRevisionAtEntry = candidateRevision.get(),
-                lexiconSize = if (xiaoheLexiconSize > 0) xiaoheLexiconSize else 0,
-                jniInvoked = false,
-                staleRejected = true,
-                normalReturn = false,
-                rawTsv = null,
-            )
-        }
-        return try {
-            shadowDecodeInFlight.set(true)
-            runUnderLock()
         } finally {
-            shadowDecodeInFlight.set(false)
-            rimeLock.unlock()
+            nativeXiaoheReleasePreparedShadowV2(preparedHandle)
+            shadowDecodesInFlight.decrementAndGet()
         }
     }
+
+    private val xiaoheWordLookupStartedNs = ThreadLocal<Long>()
+
+    /** JNI callback. Successful ownership lasts through one copied word-source query only. */
+    @androidx.annotation.Keep
+    private fun tryAcquireXiaoheWordLookup(revision: Long, generation: Long): Boolean {
+        if (candidateRevision.get() != revision || sessionGeneration.get() != generation ||
+            rimeLock.hasQueuedThreads() || !rimeLock.tryLock()) return false
+        if (!isInitialized || candidateRevision.get() != revision ||
+            sessionGeneration.get() != generation || rimeLock.hasQueuedThreads() || !nativeHasSession()) {
+            rimeLock.unlock()
+            return false
+        }
+        xiaoheWordLookupStartedNs.set(System.nanoTime())
+        return true
+    }
+
+    @androidx.annotation.Keep
+    private fun releaseXiaoheWordLookup() {
+        val started = xiaoheWordLookupStartedNs.get() ?: System.nanoTime()
+        xiaoheWordLookupStartedNs.remove()
+        rimeLock.unlock()
+        val heldNs = (System.nanoTime() - started).coerceAtLeast(0L)
+        EngineTimeMeter.add(heldNs)
+        lockTelemetry.record(waitUs = 0L, holdUs = heldNs / 1000L)
+    }
+
+    private external fun nativeXiaohePrepareShadowV2(
+        touchSeqEncoded: String, rawTypedWithCase: String, rimeTop1Text: String,
+        fuzzyMask: Int, leftContext: String, maxResults: Int,
+        revision: Long, generation: Long, budgetMicros: Long,
+        previousHandle: Long, incrementalEnabled: Boolean,
+    ): Long
+    private external fun nativeXiaoheDecodePreparedShadowV2(handle: Long): String
+    private external fun nativeXiaoheReleasePreparedShadowV2(handle: Long)
+
+    internal fun releaseXiaoheIncremental(handle: Long) {
+        if (handle > 0L) nativeXiaoheReleaseIncremental(handle)
+    }
+
+    private external fun nativeXiaoheReleaseIncremental(handle: Long)
 
     private external fun nativeXiaoheUpdateGeometry(encodedRects: String)
     private external fun nativeXiaoheConfigure(
@@ -2900,14 +2987,6 @@ class RimeEngine {
         budgetMicros: Long,
         enabledMask: Int,
     )
-    private external fun nativeXiaoheDecodeShadowV2(
-        touchSeqEncoded: String,
-        rawTypedWithCase: String,
-        rimeTop1Text: String,
-        fuzzyMask: Int,
-        leftContext: String,
-        maxResults: Int,
-    ): String
 }
 
 /**

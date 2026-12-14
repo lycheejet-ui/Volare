@@ -169,6 +169,8 @@ data class U5ScoreBreakdown(
     val uncorroboratedSwapPenalty: Double,
     val multiEditPenalty: Double,
     val unifiedScore: Double,
+    val wordCohesionComponent: Double = 0.0,
+    val nativeScoreAnchored: Boolean = false,
 )
 
 data class U5ScoredCandidate(
@@ -236,6 +238,8 @@ data class U5CorrectionRequest(
     val baseSegLen: Int = -1,
     val baseHasFullSpanAscii: Boolean = false,
     val profile: U5DecisionProfile = U5DecisionProfile.DEFAULT,
+    /** Append-only suggestions may introduce a native candidate absent from the Rime list. */
+    val appendOnlySuggestions: Boolean = false,
 )
 
 data class U5RankingTrace(

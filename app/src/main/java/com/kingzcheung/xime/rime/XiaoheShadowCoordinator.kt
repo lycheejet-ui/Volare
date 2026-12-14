@@ -27,34 +27,14 @@ import java.util.concurrent.atomic.AtomicReference
  * - 单线程后台守护调度（maxConcurrency = 1）；
  * - 容量为 1 的有界 conflated 槽位：忙/超载/有新键入待处理时直接跳过，绝不阻塞首屏候选与空格上屏；
  * - 显式执行预算与全链路版本校验（compositionRevision + candidateRevision），过期结果严格丢弃；
- * - 所有产出的 ShadowRerankDecision 仅写入隔离环形诊断缓冲，绝不修改任何生产 CandidateSnapshot。
+ * - 诊断仅保存聚合元数据。显式 SUGGEST 模式通过 revision 绑定回调追加候选。
  */
 internal class XiaoheShadowCoordinator(
     private val hasPendingUserInput: () -> Boolean = { false },
     private val currentRevisionProvider: () -> Pair<Long, Long> = { 0L to 0L },
     private val currentIdentityProvider: (() -> RimeRevisionToken)? = null,
     private val budgetMicros: Long = DEFAULT_BUDGET_MICROS,
-    private val decoderRunner: (ShadowTask) -> Pair<XiaoheCorrectionEngine.XiaoheShadowV2Result?, Boolean> = { task ->
-        val engine = task.engine
-        val ctx = task.appContext
-        if (engine == null || ctx == null) {
-            null to false
-        } else {
-            val (res, diag) = XiaoheCorrectionEngine.evaluateShadowV2ReadOnly(
-                engine = engine,
-                context = ctx,
-                observations = task.observations,
-                rawTypedWithCase = task.inputKeys,
-                rimeTop1Text = task.baseSnapshot.items.firstOrNull()?.displayText.orEmpty(),
-                leftContext = task.leftContext,
-                requestRevision = task.engineRevision,
-                maxResults = 8,
-                nonBlockingLock = true,
-                budgetMicros = DEFAULT_BUDGET_MICROS,
-            )
-            res?.copy(candidateRevision = task.candidateRevision) to diag.staleRejected
-        }
-    },
+    private val decoderRunner: ((ShadowTask) -> Pair<XiaoheCorrectionEngine.XiaoheShadowV2Result?, Boolean>)? = null,
     workerThreadName: String = "Volare-ShadowV2-Worker",
     private val isCompositionActive: () -> Boolean = { true },
     u5LexiconResolver: ((Context?) -> U5LexiconProvider?)? = null,
@@ -63,6 +43,8 @@ internal class XiaoheShadowCoordinator(
     private val isObserverEnabled: () -> Boolean = { true },
     private val shouldCompleteHistoricalForToken: (RimeRevisionToken) -> Boolean = { false },
     private val onU5LifecycleCallback: ((RimeRevisionToken, Long?, U5EvalLifecycleState, U5CorrectionResult?, String?) -> Unit)? = null,
+    private val onSuggestions: ((RimeRevisionToken, List<com.kingzcheung.xime.service.UnifiedCandidate>) -> Unit)? = null,
+    private val suggestionsEnabled: () -> Boolean = { false },
 ) : AutoCloseable {
 
     data class ShadowTask(
@@ -86,6 +68,9 @@ internal class XiaoheShadowCoordinator(
         val isSecretOrIncognito: Boolean = false,
         val submittedAtNanos: Long = System.nanoTime(),
         val commandSequence: Long = -1L,
+        val incrementalEnabled: Boolean = true,
+        val previousIncrementalHandle: Long = 0L,
+        val suggestionsRequested: Boolean = false,
     )
 
     data class CoordinatorMetrics(
@@ -122,6 +107,48 @@ internal class XiaoheShadowCoordinator(
     @Volatile
     private var activeTaskEngine: RimeEngine? = null
 
+    private val incrementalLock = Any()
+    private var incrementalCacheHandle = 0L
+    private var incrementalCacheEngine: RimeEngine? = null
+    private var activeTaskForSuggestions: ShadowTask? = null
+    private var activeShadowForSuggestions: XiaoheCorrectionEngine.XiaoheShadowV2Result? = null
+
+    fun invalidateIncrementalCache() = synchronized(incrementalLock) {
+        val handle = incrementalCacheHandle
+        incrementalCacheHandle = 0L
+        runCatching { incrementalCacheEngine?.releaseXiaoheIncremental(handle) }
+        incrementalCacheEngine = null
+    }
+
+    private fun decodeTask(task: ShadowTask): Pair<XiaoheCorrectionEngine.XiaoheShadowV2Result?, Boolean> {
+        val engine = task.engine ?: return null to false
+        val context = task.appContext ?: return null to false
+        val (result, diag) = XiaoheCorrectionEngine.evaluateShadowV2ReadOnly(
+            engine = engine,
+            context = context,
+            observations = task.observations,
+            rawTypedWithCase = task.inputKeys,
+            rimeTop1Text = task.baseSnapshot.items.firstOrNull()?.displayText.orEmpty(),
+            leftContext = task.leftContext,
+            requestRevision = task.engineRevision,
+            maxResults = 8,
+            nonBlockingLock = true,
+            budgetMicros = budgetMicros,
+            incrementalPreviousHandle = task.previousIncrementalHandle,
+            incrementalEnabled = task.incrementalEnabled,
+        )
+        synchronized(incrementalLock) {
+            runCatching { incrementalCacheEngine?.releaseXiaoheIncremental(incrementalCacheHandle) }
+            val retain = !closed && isObserverEnabled() && isCompositionActive() &&
+                (task.engineGeneration <= 0L || latestExpectedEngineGen <= 0L || task.engineGeneration == latestExpectedEngineGen) &&
+                (task.schemaId.isEmpty() || latestExpectedSchemaId.isEmpty() || task.schemaId == latestExpectedSchemaId)
+            incrementalCacheHandle = if (retain) diag.incrementalHandle else 0L
+            incrementalCacheEngine = if (incrementalCacheHandle > 0L) engine else null
+            if (!retain) runCatching { engine.releaseXiaoheIncremental(diag.incrementalHandle) }
+        }
+        return result?.copy(candidateRevision = task.candidateRevision) to diag.staleRejected
+    }
+
     private val pendingSlot = AtomicReference<ShadowTask?>(null)
     private val workerScheduled = AtomicBoolean(false)
     private val activeWorkers = AtomicInteger(0)
@@ -157,6 +184,21 @@ internal class XiaoheShadowCoordinator(
         hasPendingCommandAfterProvider = hasPendingCommandAfter,
         allowHistoricalPostCommitCompletion = shouldCompleteHistoricalForToken,
         onEvaluationLifecycle = onU5LifecycleCallback,
+        onValidatedResult = { token, result ->
+            val task = activeTaskForSuggestions
+            val native = activeShadowForSuggestions
+            if (result.decisionType != com.kingzcheung.xime.rime.u5.U5DecisionType.PROMOTE) {
+                LongSentenceRuntimeDiagnostics.recordAbstain()
+            }
+            if (task != null && native != null && !native.budgetExceeded && !native.preempted &&
+                task.suggestionsRequested && suggestionsEnabled() && !closed &&
+                native.candidates.any { it.score.ngramModelReady } &&
+                taskTokenOf(task) == token && staleReasonFor(task) == null
+            ) {
+                val suggestions = LongSentenceSuggestionAdapter.build(task.baseSnapshot, result)
+                if (suggestions.isNotEmpty()) onSuggestions?.invoke(token, suggestions)
+            }
+        },
     )
 
     private val executor = Executors.newSingleThreadExecutor { runnable ->
@@ -174,6 +216,9 @@ internal class XiaoheShadowCoordinator(
         snapshotId: Long = 0L,
         engineGeneration: Long = 0L,
     ) {
+        if ((engineGeneration > 0L && latestExpectedEngineGen > 0L && engineGeneration != latestExpectedEngineGen) ||
+            (schemaId.isNotEmpty() && latestExpectedSchemaId.isNotEmpty() && schemaId != latestExpectedSchemaId)
+        ) invalidateIncrementalCache()
         latestExpectedCompositionRev = compositionRevision
         latestExpectedCandidateRev = candidateRevision
         if (engineRevision > 0L) latestExpectedEngineRev = engineRevision
@@ -320,16 +365,21 @@ internal class XiaoheShadowCoordinator(
         shadowV2 = shadowV2,
         observedAtNanos = task.submittedAtNanos,
         commandSequence = task.commandSequence,
+        appendOnlySuggestions = task.suggestionsRequested,
     )
 
     private fun drainLoop() {
         try {
             while (!closed) {
-                val task = pendingSlot.getAndSet(null) ?: break
+                val submitted = pendingSlot.getAndSet(null) ?: break
+                val previousHandle = synchronized(incrementalLock) {
+                    if (submitted.incrementalEnabled && incrementalCacheEngine === submitted.engine) incrementalCacheHandle else 0L
+                }
+                val task = submitted.copy(previousIncrementalHandle = previousHandle)
                 val taskToken = taskTokenOf(task)
                 val preStale = staleReasonFor(task)
                 if (preStale != null) {
-                    staleRejectedCount.incrementAndGet()
+                    staleRejectedCount.incrementAndGet().also { LongSentenceRuntimeDiagnostics.recordStale() }
                     u5Evaluator.recordPreExecutionStale(preStale)
                     if (!closed && isObserverEnabled() && shouldCompleteHistoricalForToken(taskToken)) {
                         val knownEng = runCatching {
@@ -355,7 +405,8 @@ internal class XiaoheShadowCoordinator(
                         onU5LifecycleCallback?.invoke(taskToken, null, U5EvalLifecycleState.CANCELLED, null, null)
                         if (closed) break else continue
                     }
-                    val (shadowV2, nativeStale) = decoderRunner(task)
+                    val (shadowV2, nativeStale) = decoderRunner?.invoke(task) ?: decodeTask(task)
+                    shadowV2?.let { LongSentenceRuntimeDiagnostics.recordDecode(it) }
                     if (closed || !isObserverEnabled()) {
                         u5Evaluator.recordCancelled()
                         onU5LifecycleCallback?.invoke(taskToken, null, U5EvalLifecycleState.CANCELLED, null, null)
@@ -363,7 +414,7 @@ internal class XiaoheShadowCoordinator(
                     }
                     val midStale = staleReasonFor(task)
                     if (nativeStale || midStale != null) {
-                        staleRejectedCount.incrementAndGet()
+                        staleRejectedCount.incrementAndGet().also { LongSentenceRuntimeDiagnostics.recordStale() }
                         u5Evaluator.recordPreExecutionStale(
                             midStale ?: U5StaleRejectReason.CANDIDATE_REVISION_OR_SNAPSHOT_CHANGED,
                         )
@@ -386,7 +437,14 @@ internal class XiaoheShadowCoordinator(
                     }.getOrDefault(false)
 
                     val observedState = buildObservedState(task, knownEnglish, shadowV2)
-                    u5Evaluator.executeAndPublish(task.appContext, observedState)
+                    activeTaskForSuggestions = task
+                    activeShadowForSuggestions = shadowV2
+                    try {
+                        u5Evaluator.executeAndPublish(task.appContext, observedState)
+                    } finally {
+                        activeTaskForSuggestions = null
+                        activeShadowForSuggestions = null
+                    }
 
                     val decision = ShadowCandidateReranker.rerank(
                         ShadowCandidateReranker.ShadowRerankInput(
@@ -404,7 +462,7 @@ internal class XiaoheShadowCoordinator(
                     )
                     val postStale = staleReasonFor(task)
                     if (closed || postStale != null) {
-                        if (!closed) staleRejectedCount.incrementAndGet()
+                        if (!closed) staleRejectedCount.incrementAndGet().also { LongSentenceRuntimeDiagnostics.recordStale() }
                         continue
                     }
                     val elapsedUs = ((System.nanoTime() - taskT0) / 1000L).coerceAtLeast(0L)
@@ -483,6 +541,7 @@ internal class XiaoheShadowCoordinator(
 
     override fun close() {
         closed = true
+        invalidateIncrementalCache()
         pendingSlot.getAndSet(null)?.let { dropped ->
             u5Evaluator.recordCancelled()
             onU5LifecycleCallback?.invoke(taskTokenOf(dropped), null, U5EvalLifecycleState.CANCELLED, null, null)

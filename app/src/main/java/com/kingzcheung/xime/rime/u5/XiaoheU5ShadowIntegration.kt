@@ -32,6 +32,7 @@ internal data class U5ObservedInputState(
     val shadowV2: XiaoheCorrectionEngine.XiaoheShadowV2Result? = null,
     val observedAtNanos: Long = System.nanoTime(),
     val commandSequence: Long = -1L,
+    val appendOnlySuggestions: Boolean = false,
 )
 
 internal enum class U5ConversionRejectReason {
@@ -182,7 +183,7 @@ internal data class U5ShadowMetricsSnapshot(
  */
 internal object U5ShadowAdapter {
     const val XIAOHE_FLYPY_SCHEMA_ID = "double_pinyin_flypy"
-    const val MAX_INPUT_LENGTH = 24
+    const val MAX_INPUT_LENGTH = 64
     const val MIN_INPUT_LENGTH = 2
 
     fun convert(
@@ -263,6 +264,7 @@ internal object U5ShadowAdapter {
             baseSegLen = shadowV2?.baseSegLen ?: -1,
             baseHasFullSpanAscii = shadowV2?.baseHasFullSpanAscii ?: false,
             profile = U5DecisionProfile.DEFAULT,
+            appendOnlySuggestions = state.appendOnlySuggestions,
         )
         val buildUs = elapsedUs(t0)
         return U5ConversionOutcome.Converted(
@@ -344,6 +346,7 @@ internal class U5ShadowEvaluator(
     private val hasPendingCommandAfterProvider: (Long) -> Boolean = { hasPendingUserInputProvider() },
     private val allowHistoricalPostCommitCompletion: (RimeRevisionToken) -> Boolean = { false },
     private val onEvaluationLifecycle: ((RimeRevisionToken, Long?, U5EvalLifecycleState, U5CorrectionResult?, String?) -> Unit)? = null,
+    private val onValidatedResult: ((RimeRevisionToken, U5CorrectionResult) -> Unit)? = null,
 ) {
     private val requestIdGenerator = AtomicLong(0L)
     private val publishLock = Any()
@@ -572,6 +575,8 @@ internal class U5ShadowEvaluator(
                 null,
             )
         }
+        // Historical post-commit completions have no record and never publish suggestions.
+        if (recordResult != null) onValidatedResult?.invoke(shadowRequest.token, u5Result)
         return recordResult
     }
 

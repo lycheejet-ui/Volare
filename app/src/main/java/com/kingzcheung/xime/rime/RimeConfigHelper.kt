@@ -86,6 +86,7 @@ object RimeConfigHelper {
         val t1 = android.os.SystemClock.elapsedRealtime()
         PreparationProgress.enter(PreparationProgress.Step.ENGINE)
         RimeEngine.getInstance().initialize(user, shared)
+        RimeEngine.getInstance().prepareXiaoheModel(context)
         val t2 = android.os.SystemClock.elapsedRealtime()
         PreparationProgress.enter(PreparationProgress.Step.COMPILE, "正在检查哪些词库要重新编译")
         val usable = ensureDeployment(context) ||
@@ -111,6 +112,7 @@ object RimeConfigHelper {
             val (user, shared) = initializeRimeDataAsync(context)
             PreparationProgress.enter(PreparationProgress.Step.ENGINE)
             RimeEngine.getInstance().initialize(user, shared)
+            RimeEngine.getInstance().prepareXiaoheModel(context)
             PreparationProgress.enter(PreparationProgress.Step.COMPILE, "正在检查哪些词库要重新编译")
             val usable = ensureDeployment(context) ||
             (addBuiltinWhenNothingCompiles(context) && ensureDeployment(context))
@@ -182,6 +184,7 @@ object RimeConfigHelper {
         val engine = RimeEngine.getInstance()
         PreparationProgress.enter(PreparationProgress.Step.ENGINE)
         engine.initialize(user, shared)
+        engine.prepareXiaoheModel(context)
         PreparationProgress.enter(PreparationProgress.Step.COMPILE, "重新编译全部词库")
         val success = synchronized(deploymentLock) {
             // 「重新部署(修复)」也重编方案列表：librime 只按秒级修改时间判断要不要重编，列表旧了它会一直认为不用编。
@@ -291,6 +294,7 @@ object RimeConfigHelper {
         val (user, shared) = initializeRimeDataAsync(context)
         val engine = RimeEngine.getInstance()
         engine.initialize(user, shared)
+        engine.prepareXiaoheModel(context)
         val usable = ensureDeployment(context) ||
             (addBuiltinWhenNothingCompiles(context) && ensureDeployment(context))
         preparedInProcess = usable

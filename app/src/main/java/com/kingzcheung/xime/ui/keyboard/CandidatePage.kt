@@ -632,7 +632,7 @@ private fun buildCandidatePageAnnotatedText(
     textColor: Color,
     textSizeSp: Int,
 ): androidx.compose.ui.text.AnnotatedString {
-    val displayComment = if (showComment) entry.comment.replace("~", "") else ""
+    val displayComment = candidateVisibleComment(entry.comment, showComment).replace("~", "")
     return buildAnnotatedString {
         withStyle(
             SpanStyle(

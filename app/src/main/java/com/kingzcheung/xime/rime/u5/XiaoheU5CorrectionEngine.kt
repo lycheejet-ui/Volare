@@ -48,7 +48,7 @@ object XiaoheU5CorrectionEngine {
         }
 
         // Stage 0b: Malformed / invalid spelling guard.
-        if (normInput.isEmpty() || !XiaoheSyllableCodec.isAsciiLettersOnly(normInput) || normInput.length > 24) {
+        if (normInput.isEmpty() || !XiaoheSyllableCodec.isAsciiLettersOnly(normInput) || normInput.length > 64) {
             guards.add("GUARD_MALFORMED_INPUT")
             return buildTerminalResult(
                 request = request,

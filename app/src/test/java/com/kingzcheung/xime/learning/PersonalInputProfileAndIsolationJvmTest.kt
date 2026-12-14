@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
@@ -59,6 +60,7 @@ import com.kingzcheung.xime.service.XimeInputMethodService
 import com.kingzcheung.xime.service.captureSelection
 import com.kingzcheung.xime.settings.IncognitoState
 import com.kingzcheung.xime.settings.SpellingPatches
+import com.kingzcheung.xime.ui.settings.PersonalAssetsHubScreen
 import com.kingzcheung.xime.ui.settings.PersonalInputLearningScreen
 import com.kingzcheung.xime.ui.settings.SettingsMainContent
 import com.kingzcheung.xime.ui.settings.SettingsRoutes
@@ -511,12 +513,12 @@ class PersonalInputProfileAndIsolationJvmTest {
         )
         PersonalInputRecorder.awaitIdleForTest()
 
-        // Main settings screen renders "个人输入学习" entry and navigates cleanly to PersonalInputLearningScreen
-        val showLearning = mutableStateOf(false)
+        // Follow the real settings hierarchy from the main page through the personal data hub.
+        val currentRoute = mutableStateOf(SettingsRoutes.Main)
         rule.setContent {
             XimeTheme(darkTheme = false) {
-                if (!showLearning.value) {
-                    SettingsMainContent(
+                when (currentRoute.value) {
+                    SettingsRoutes.Main -> SettingsMainContent(
                         onNavigateToSchema = {},
                         onNavigateToTheme = {},
                         onNavigateToKeyEffect = {},
@@ -525,22 +527,30 @@ class PersonalInputProfileAndIsolationJvmTest {
                         onNavigateToSmartPrediction = {},
                         onNavigateToAbout = {},
                         onNavigateToRoute = { route ->
-                            if (route == SettingsRoutes.PersonalInputLearning) {
-                                showLearning.value = true
-                            }
+                            if (route == SettingsRoutes.PersonalAssetsHub) currentRoute.value = route
                         },
                     )
-                } else {
-                    PersonalInputLearningScreen(onBack = { showLearning.value = false })
+                    SettingsRoutes.PersonalAssetsHub -> PersonalAssetsHubScreen(
+                        onBack = { currentRoute.value = SettingsRoutes.Main },
+                        onNavigateToRoute = { route -> currentRoute.value = route },
+                    )
+                    SettingsRoutes.PersonalInputLearning -> PersonalInputLearningScreen(
+                        onBack = { currentRoute.value = SettingsRoutes.PersonalAssetsHub },
+                    )
+                    else -> Unit
                 }
             }
         }
-        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("个人输入学习"))
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("个人数据智能"))
+        rule.onNodeWithText("个人数据智能").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("个人输入学习").performScrollTo()
         assertEquals(1, rule.onAllNodesWithText("个人输入学习").fetchSemanticsNodes().size)
         rule.onNodeWithText("个人输入学习").performClick()
         rule.waitForIdle()
 
-        rule.onNodeWithText("采集统计").performScrollTo()
+        rule.onNodeWithText("统计与关联采集管理").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("持久化健康状态").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("pil_export_json_button").performScrollTo().performClick()
         rule.waitForIdle()
         rule.onNodeWithText("确认导出明文 JSON").assertExists()

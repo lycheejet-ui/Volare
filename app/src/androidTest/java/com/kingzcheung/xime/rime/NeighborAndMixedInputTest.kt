@@ -78,9 +78,11 @@ class NeighborAndMixedInputTest {
                 val off = top(input)
                 e.setNeighborMap(graph())
                 val on = top(input)
-                assertTrue("$input must be in the first two with correction on: ${on.take(8)}", on.indexOf(input) in 0..1)
                 assertEquals("$input: first candidate must not depend on 邻键纠错 (off ${off.take(5)}, on ${on.take(5)})",
                     off.first(), on.first())
+                assertTrue("$input must be in the first two with correction on " +
+                    "(off index=${off.indexOf(input)} ${off.take(8)}, on index=${on.indexOf(input)} ${on.take(8)})",
+                    on.indexOf(input) in 0..1)
                 if (input.length == 2) assertEquals("$input must come first: ${off.take(8)}", input, off.first())
             }
             for (input in listOf("wp", "nh")) {

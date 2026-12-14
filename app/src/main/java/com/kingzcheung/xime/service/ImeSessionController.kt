@@ -65,7 +65,10 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         currentIdentityProvider = { currentRevisionToken() },
         isCompositionActive = {
             val st = service.candidateState.value
-            st.isComposing && st.inputText.isNotEmpty() && !st.isShowingRecentClipboard
+            st.isComposing && st.inputText.isNotEmpty() && !st.isShowingRecentClipboard &&
+                !com.kingzcheung.xime.settings.IncognitoState.active && !service.isSecretEditor() &&
+                !com.kingzcheung.xime.rime.PersonalizationGuard.isOtpOrSensitiveEditor(service.currentInputEditorInfo) &&
+                !service.uiState.value.inputTarget.isInternal && !service.uiState.value.toolPanelInputFocused
         },
         hasPendingCommandAfter = { seq ->
             runCatching {
@@ -75,8 +78,37 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             }.getOrNull() ?: false
         },
         isObserverEnabled = {
-            com.kingzcheung.xime.rime.XiaoheShadowCoordinator.shadowObserverEnabledForDiagnostics ||
+            SettingsPreferences.longSentenceMode(service) != com.kingzcheung.xime.rime.LongSentenceMode.OFF ||
+                com.kingzcheung.xime.rime.XiaoheShadowCoordinator.shadowObserverEnabledForDiagnostics ||
                 com.kingzcheung.xime.learning.PersonalInputRecorder.isRecordingActive()
+        },
+        suggestionsEnabled = {
+            SettingsPreferences.longSentenceMode(service) == com.kingzcheung.xime.rime.LongSentenceMode.SUGGEST
+        },
+        onSuggestions = { token, suggestions ->
+            service.serviceScope.launch(Dispatchers.Main.immediate) {
+                val state = service.candidateState.value
+                if (SettingsPreferences.longSentenceMode(service) == com.kingzcheung.xime.rime.LongSentenceMode.SUGGEST &&
+                    !com.kingzcheung.xime.settings.IncognitoState.active &&
+                    !service.isSecretEditor() &&
+                    !com.kingzcheung.xime.rime.PersonalizationGuard.isOtpOrSensitiveEditor(service.currentInputEditorInfo) &&
+                    !service.uiState.value.inputTarget.isInternal && !service.uiState.value.toolPanelInputFocused &&
+                    state.isComposing && state.inputText.isNotEmpty() &&
+                    !service.inputCommands.hasPendingCommands &&
+                    token.matchesPublication(currentRevisionToken())
+                ) {
+                    val unique = suggestions.filter { suggestion ->
+                        state.candidates.none { it == suggestion.commitText }
+                    }.take(3)
+                    if (unique.isNotEmpty()) {
+                        applyAppendOnlyUpdate(state, unique, state.engineRevision)
+                        if (!state.expandedCandidatesLoaded) service.loadExpandedCandidatesIfRequested()
+                        com.kingzcheung.xime.rime.LongSentenceRuntimeDiagnostics.recordSuggestions(unique.size)
+                    }
+                } else {
+                    com.kingzcheung.xime.rime.LongSentenceRuntimeDiagnostics.recordStale()
+                }
+            }
         },
         shouldCompleteHistoricalForToken = { tok ->
             com.kingzcheung.xime.learning.PersonalInputRecorder.isAwaitingHistoricalU5(tok)
@@ -348,8 +380,8 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
                 )
             },
             snapshot = mergedSnapshot,
-            expandedCandidates = emptyList(),
-            expandedCandidatesLoaded = false,
+            expandedCandidates = if (newEngineRevision == baseline.engineRevision) baseline.expandedCandidates else emptyList(),
+            expandedCandidatesLoaded = newEngineRevision == baseline.engineRevision && baseline.expandedCandidatesLoaded,
         )
         shadowCoordinator.onActiveRevisionChanged(
             compositionRevision = mergedSnapshot.compositionRevision,
@@ -384,11 +416,9 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             snapshotId = finalSnapshot.snapshotId,
             engineGeneration = engineGeneration,
         )
-        val diagActive = com.kingzcheung.xime.rime.XiaoheShadowCoordinator.shadowObserverEnabledForDiagnostics
         val learningActive = com.kingzcheung.xime.learning.PersonalInputRecorder.isRecordingActive()
-        if (!diagActive && !learningActive) {
-            return
-        }
+        val longSentenceMode = SettingsPreferences.longSentenceMode(service)
+        val legacyObserverActive = com.kingzcheung.xime.rime.XiaoheShadowCoordinator.shadowObserverEnabledForDiagnostics
         val secretEditor = runCatching { service.isSecretEditor() }.getOrDefault(false)
         val sensitiveOrIncognito = com.kingzcheung.xime.settings.IncognitoState.active ||
             com.kingzcheung.xime.rime.PersonalizationGuard.isOtpOrSensitiveEditor(service.currentInputEditorInfo)
@@ -403,6 +433,13 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             sensitiveOrIncognito ||
             internalTarget
         ) {
+            shadowCoordinator.invalidateIncrementalCache()
+            return
+        }
+        if (longSentenceMode == com.kingzcheung.xime.rime.LongSentenceMode.OFF &&
+            !legacyObserverActive && !learningActive
+        ) {
+            shadowCoordinator.invalidateIncrementalCache()
             return
         }
         val learnedSnapshot = service.candidateState.value.learnedCandidates.toSet()
@@ -427,11 +464,16 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
                 commandSequence = latestCmdSeq,
             )
         }
-        if (effectiveInput.length < 2) {
+        // Preserve the pre-3.5 authorized short-input observer. The new mode owns
+        // long-input work, incremental decoding and all visible suggestions.
+        if (effectiveInput.length < 2 ||
+            (longSentenceMode == com.kingzcheung.xime.rime.LongSentenceMode.OFF && effectiveInput.length > 24)
+        ) {
+            shadowCoordinator.invalidateIncrementalCache()
             return
         }
         val safeLeft = com.kingzcheung.xime.rime.CorrectionLeftContext.sanitizeCodePointSuffix(
-            service.predictionManager.lastCommittedText,
+            if (SettingsPreferences.longSentencePersonalizationEnabled(service)) service.predictionManager.lastCommittedText else "",
             16,
         )
         val obs = com.kingzcheung.xime.keyboard.VolareTouchSession.snapshotObservations(
@@ -458,6 +500,9 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
                 isT9Schema = isT9Schema,
                 isSecretOrIncognito = false,
                 commandSequence = latestCmdSeq,
+                incrementalEnabled = longSentenceMode != com.kingzcheung.xime.rime.LongSentenceMode.OFF &&
+                    SettingsPreferences.longSentenceIncrementalEnabled(service),
+                suggestionsRequested = longSentenceMode == com.kingzcheung.xime.rime.LongSentenceMode.SUGGEST,
             )
         )
     }

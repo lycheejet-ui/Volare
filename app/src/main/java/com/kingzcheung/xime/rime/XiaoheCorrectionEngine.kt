@@ -13,7 +13,7 @@ import kotlin.math.roundToInt
  * 1. 默认处于 [CorrectionMode.SHADOW_ONLY]：后台对照计算并记录聚合指标，不改变用户当前展示候选。
  * 2. 即使在 [CorrectionMode.RERANK_ENABLED] 下，也仅重排或补充候选列表，绝不调用 commitText 自动上屏，
  *    绝不修改已提交文本；空格提交首选，点击提交所选候选。
- * 3. 通过 [candidateRevision] 校验自动丢弃过期异步结果，并在 [RimeEngine] rimeLock 下串行调用 C++。
+ * 3. 通过 [candidateRevision] 校验自动丢弃过期异步结果；V2 解码在锁外进行，Rime 词条查询单独持锁。
  */
 object XiaoheCorrectionEngine {
 
@@ -77,6 +77,8 @@ object XiaoheCorrectionEngine {
         val editCost: Double,
         val wordCohesionBonus: Double,
         val totalShadowScore: Double,
+        /** Model availability and an actual LM query are reported independently. */
+        val ngramFeaturesEvaluated: Boolean = false,
     )
 
     data class ShadowCandidateV2Kt(
@@ -122,6 +124,9 @@ object XiaoheCorrectionEngine {
         val baseTop1SpanLen: Int = -1,
         val baseSegLen: Int = -1,
         val baseHasFullSpanAscii: Boolean = false,
+        val incrementalReusedPositions: Int = 0,
+        val incrementalRecomputedPositions: Int = 0,
+        val incrementalInvalidationReason: String = "",
     )
 
     data class ShadowMetricsSnapshot(
@@ -425,12 +430,16 @@ object XiaoheCorrectionEngine {
         observations: List<TouchProbabilityModel.TouchObservation>,
         leftContext: String,
         requestRevision: Long,
+        rimeTop1Text: String = "",
+        nonBlockingLock: Boolean = false,
     ): XiaoheShadowResult? = evaluateWithEngineDiag(
         engine = engine,
         context = context,
         observations = observations,
         leftContext = leftContext,
         requestRevision = requestRevision,
+        rimeTop1Text = rimeTop1Text,
+        nonBlockingLock = nonBlockingLock,
     ).shadow
 
     internal fun evaluateWithEngineDiag(
@@ -439,6 +448,8 @@ object XiaoheCorrectionEngine {
         observations: List<TouchProbabilityModel.TouchObservation>,
         leftContext: String,
         requestRevision: Long,
+        rimeTop1Text: String = "",
+        nonBlockingLock: Boolean = false,
     ): EvaluationWithDiag {
         if (mode == CorrectionMode.OFF || observations.isEmpty()) {
             return EvaluationWithDiag(
@@ -454,7 +465,7 @@ object XiaoheCorrectionEngine {
                 ),
             )
         }
-        if (!engine.isXiaoheReadyForDecode()) {
+        if (!nonBlockingLock && !engine.isXiaoheReadyForDecode()) {
             return EvaluationWithDiag(
                 shadow = null,
                 diag = RimeEngine.XiaoheNativeCallDiag(
@@ -468,18 +479,48 @@ object XiaoheCorrectionEngine {
                 ),
             )
         }
-        val encodedSeq = TouchProbabilityModel.encodeSequence(observations)
         val rawKeys = observations.joinToString("") { it.typedKey.toString() }
-        val fuzzyMask = fuzzyMaskFrom(context)
-        val diag = engine.decodeXiaoheShadowWithDiag(
+        val (prepared, diag) = evaluateShadowV2ReadOnly(
+            engine = engine,
+            context = context,
+            observations = observations,
+            rawTypedWithCase = rawKeys,
+            rimeTop1Text = rimeTop1Text,
+            leftContext = leftContext,
             requestRevision = requestRevision,
-            touchSeqEncoded = encodedSeq,
-            fuzzyMask = fuzzyMask,
-            leftContext = CorrectionLeftContext.sanitizeCodePointSuffix(leftContext, 16),
+            maxResults = 8,
+            nonBlockingLock = nonBlockingLock,
         )
-        val parsed = diag.rawTsv?.let { parseNativeOutput(requestRevision, rawKeys, it) }
+        val parsed = prepared?.let(::asProductionShadowResult)
         return EvaluationWithDiag(shadow = parsed, diag = diag)
     }
+
+    /** Preserve the production candidate application contract while using unlocked V2 decoding. */
+    private fun asProductionShadowResult(result: XiaoheShadowV2Result): XiaoheShadowResult =
+        XiaoheShadowResult(
+            candidateRevision = result.candidateRevision,
+            rawKeys = result.rawKeys,
+            latencyMicros = result.perf.totalUs,
+            exactPathValid = result.exactPathValid,
+            top1IsCorrection = result.top1IsCorrection,
+            latticeStatesExpanded = result.beamExpansions,
+            candidates = result.candidates.map { candidate ->
+                XiaoheDecodedCandidate(
+                    text = candidate.text,
+                    pinyin = candidate.pinyin,
+                    xiaoheCodes = candidate.xiaoheCodes,
+                    editTags = candidate.editTrace.ifBlank { candidate.primaryEditType },
+                    totalScore = candidate.score.totalShadowScore,
+                    acousticScore = candidate.score.acousticTouchScore,
+                    lmScore = candidate.score.calibratedLexiconScore +
+                        candidate.score.ngramUnigramScore + candidate.score.ngramBigramScore +
+                        candidate.score.ngramTrigramScore,
+                    editCount = candidate.editCount,
+                    isCorrected = candidate.isCorrected,
+                    isIncompleteTail = candidate.isIncompleteTail,
+                )
+            },
+        )
 
     /** 解析 C++ nativeXiaoheDecodeShadowV2 返回的只读 TSV，绝不参与生产排序。 */
     internal fun parseShadowV2Output(
@@ -506,6 +547,9 @@ object XiaoheCorrectionEngine {
         var perf = ShadowPerfBreakdownV2(0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L)
         val cands = mutableListOf<ShadowCandidateV2Kt>()
         var hasMeta = false
+        var incrementalReused = 0
+        var incrementalRecomputed = 0
+        var incrementalReason = ""
 
         for (line in tsv.lineSequence()) {
             if (line.isBlank()) continue
@@ -534,6 +578,11 @@ object XiaoheCorrectionEngine {
                         baseSegLen = cols[14].toIntOrNull() ?: -1
                         baseHasFullSpanAscii = cols[15] == "1"
                     }
+                }
+                "INCREMENTALV1" -> if (cols.size >= 5) {
+                    incrementalReused = cols[2].toIntOrNull() ?: 0
+                    incrementalRecomputed = cols[3].toIntOrNull() ?: 0
+                    incrementalReason = cols[4]
                 }
                 "PERFV2" -> if (cols.size >= 9) {
                     perf = ShadowPerfBreakdownV2(
@@ -575,6 +624,7 @@ object XiaoheCorrectionEngine {
                                 editCost = cols[22].toDoubleOrNull() ?: 0.0,
                                 wordCohesionBonus = cols[23].toDoubleOrNull() ?: 0.0,
                                 totalShadowScore = cols[24].toDoubleOrNull() ?: 0.0,
+                                ngramFeaturesEvaluated = cols.getOrNull(25) == "1",
                             ),
                         )
                     )
@@ -602,6 +652,9 @@ object XiaoheCorrectionEngine {
             baseTop1SpanLen = baseTop1SpanLen,
             baseSegLen = baseSegLen,
             baseHasFullSpanAscii = baseHasFullSpanAscii,
+            incrementalReusedPositions = incrementalReused,
+            incrementalRecomputedPositions = incrementalRecomputed,
+            incrementalInvalidationReason = incrementalReason,
         )
     }
 
@@ -617,8 +670,12 @@ object XiaoheCorrectionEngine {
         maxResults: Int = 8,
         nonBlockingLock: Boolean = false,
         budgetMicros: Long = -1L,
+        incrementalPreviousHandle: Long = 0L,
+        incrementalEnabled: Boolean = false,
     ): Pair<XiaoheShadowV2Result?, RimeEngine.XiaoheNativeCallDiag> {
-        if (mode == CorrectionMode.OFF || observations.isEmpty() || !engine.isXiaoheReadyForDecode()) {
+        if (mode == CorrectionMode.OFF || observations.isEmpty() ||
+            (!nonBlockingLock && !engine.isXiaoheReadyForDecode())
+        ) {
             return null to RimeEngine.XiaoheNativeCallDiag(
                 requestRevision = requestRevision,
                 candidateRevisionAtEntry = engine.currentCandidateRevision(),
@@ -642,6 +699,8 @@ object XiaoheCorrectionEngine {
             maxResults = maxResults,
             nonBlockingLock = nonBlockingLock,
             budgetMicros = budgetMicros,
+            incrementalPreviousHandle = incrementalPreviousHandle,
+            incrementalEnabled = incrementalEnabled,
         )
         val parsed = diag.rawTsv?.let { parseShadowV2Output(requestRevision, rawKeys, it) }
         return parsed to diag

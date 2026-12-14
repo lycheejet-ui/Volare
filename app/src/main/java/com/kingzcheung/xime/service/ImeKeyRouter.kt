@@ -52,6 +52,11 @@ internal fun isUnicodeCodeInput(input: String) =
 /** 打了数字的 Unicode 码（U2、U26a）：只打字母的 Uber、Ubad 不算，照旧是英文。 */
 internal fun isUnicodeCodeWithDigit(input: String) = isUnicodeCodeInput(input) && input.any { it in '0'..'9' }
 
+internal const val XIAOHE_INLINE_CORRECTION_MAX_KEYS = 24
+
+internal fun shouldRunLegacyXiaoheInlineCorrection(inputText: String): Boolean =
+    inputText.length < XIAOHE_INLINE_CORRECTION_MAX_KEYS
+
 internal interface RouterRimeGateway {
     fun isCandidateRevisionCurrent(revision: Long): Boolean
     fun selectCandidateMatchingText(
@@ -846,6 +851,7 @@ internal class ImeKeyRouter(
             state.currentSchemaId == "double_pinyin_flypy" &&
             !result.isAsciiMode &&
             result.inputText.length >= 2 &&
+            shouldRunLegacyXiaoheInlineCorrection(result.inputText) &&
             result.inputText.none { it in 'A'..'Z' } &&
             baseCands.isNotEmpty() &&
             !service.isSecretEditor() &&
@@ -882,6 +888,8 @@ internal class ImeKeyRouter(
                     observations = observations,
                     leftContext = safeLeftContext,
                     requestRevision = result.engineRevision,
+                    rimeTop1Text = baseCands.firstOrNull()?.text.orEmpty(),
+                    nonBlockingLock = true,
                 )
                 com.kingzcheung.xime.rime.XiaoheCorrectionEngine.applyWithActions(
                     baseCandidates = baseCands,

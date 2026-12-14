@@ -1,6 +1,7 @@
 package com.kingzcheung.xime.rime
 
 import com.kingzcheung.xime.service.CandidateAction
+import com.kingzcheung.xime.service.shouldRunLegacyXiaoheInlineCorrection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -59,14 +60,74 @@ class Phase2aWordSourceBridgeJvmTest {
     }
 
     @Test
-    fun `evaluateWithEngineDiag uses isXiaoheReadyForDecode instead of loading YAML lexicon`() {
+    fun `evaluateWithEngineDiag skips blocking readiness precheck for nonblocking decode`() {
         val src = listOf(
             File("src/main/java/com/kingzcheung/xime/rime/XiaoheCorrectionEngine.kt"),
             File("app/src/main/java/com/kingzcheung/xime/rime/XiaoheCorrectionEngine.kt"),
         ).first { it.isFile }.readText()
         val body = src.substringAfter("internal fun evaluateWithEngineDiag(")
             .substringBefore("private fun recordShadowComparison")
-        assertTrue(body.contains("engine.isXiaoheReadyForDecode()"))
+        assertTrue(body.contains("if (!nonBlockingLock && !engine.isXiaoheReadyForDecode())"))
         assertFalse(body.contains("ensureXiaoheLexiconLoaded()"))
+    }
+
+    @Test
+    fun `nonblocking V2 evaluator relies on prepared readiness under tryLock`() {
+        val correction = listOf(
+            File("src/main/java/com/kingzcheung/xime/rime/XiaoheCorrectionEngine.kt"),
+            File("app/src/main/java/com/kingzcheung/xime/rime/XiaoheCorrectionEngine.kt"),
+        ).first { it.isFile }.readText()
+        val v2Evaluator = correction.substringAfter("internal fun evaluateShadowV2ReadOnly(")
+            .substringBefore("private fun recordShadowComparison")
+        assertTrue(
+            v2Evaluator.contains(
+                "(!nonBlockingLock && !engine.isXiaoheReadyForDecode())",
+            ),
+        )
+
+        val engine = listOf(
+            File("src/main/java/com/kingzcheung/xime/rime/RimeEngine.kt"),
+            File("app/src/main/java/com/kingzcheung/xime/rime/RimeEngine.kt"),
+        ).first { it.isFile }.readText()
+        val decode = engine.substringAfter("internal fun decodeXiaoheShadowV2WithDiag(")
+            .substringBefore("private val xiaoheWordLookupStartedNs")
+        assertTrue(decode.contains("if (!rimeLock.tryLock()) return rejected(stale = true"))
+        assertTrue(decode.contains("nativeXiaohePrepareShadowV2("))
+    }
+
+    @Test
+    fun `production evaluator uses prepared V2 decoder and preserves base top candidate context`() {
+        val correction = listOf(
+            File("src/main/java/com/kingzcheung/xime/rime/XiaoheCorrectionEngine.kt"),
+            File("app/src/main/java/com/kingzcheung/xime/rime/XiaoheCorrectionEngine.kt"),
+        ).first { it.isFile }.readText()
+        val evaluator = correction.substringAfter("internal fun evaluateWithEngineDiag(")
+            .substringBefore("private fun asProductionShadowResult")
+        assertTrue(evaluator.contains("evaluateShadowV2ReadOnly("))
+        assertFalse(evaluator.contains("decodeXiaoheShadowWithDiag("))
+
+        val router = listOf(
+            File("src/main/java/com/kingzcheung/xime/service/ImeKeyRouter.kt"),
+            File("app/src/main/java/com/kingzcheung/xime/service/ImeKeyRouter.kt"),
+        ).first { it.isFile }.readText()
+        val call = router.substringAfter("XiaoheCorrectionEngine.evaluateWithEngine(")
+            .substringBefore("applyWithActions(")
+        assertTrue(call.contains("rimeTop1Text = baseCands.firstOrNull()?.text.orEmpty()"))
+        assertTrue(call.contains("nonBlockingLock = true"))
+        assertTrue(shouldRunLegacyXiaoheInlineCorrection("a".repeat(23)))
+        assertFalse(shouldRunLegacyXiaoheInlineCorrection("a".repeat(24)))
+        val inlineRoute = router.substringAfter("private fun sendTransformedResult(")
+            .substringBefore("/** 英文选词后自动补的空格")
+        assertTrue(inlineRoute.contains("shouldRunLegacyXiaoheInlineCorrection(result.inputText)"))
+
+        val engine = listOf(
+            File("src/main/java/com/kingzcheung/xime/rime/RimeEngine.kt"),
+            File("app/src/main/java/com/kingzcheung/xime/rime/RimeEngine.kt"),
+        ).first { it.isFile }.readText()
+        val decode = engine.substringAfter("internal fun decodeXiaoheShadowV2WithDiag(")
+            .substringBefore("private val xiaoheWordLookupStartedNs")
+        assertTrue(decode.contains("nativeXiaohePrepareShadowV2("))
+        assertTrue(decode.contains("nativeXiaoheDecodePreparedShadowV2(preparedHandle)"))
+        assertTrue(decode.contains("if (rimeLock.isHeldByCurrentThread) return rejected(stale = true)"))
     }
 }

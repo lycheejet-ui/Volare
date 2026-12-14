@@ -13,8 +13,9 @@ class RimeRecreationTest {
     private fun assertChineseWorks(engine: RimeEngine) {
         assertTrue(engine.ensureSession(10_000L))
         val schemas = engine.getAvailableSchemas().toSet()
-        assertTrue("Chinese schemas disappeared: $schemas", schemas.containsAll(listOf("rime_ice", "t9_pinyin")))
-        for ((schema, code) in listOf("rime_ice" to "zenme", "t9_pinyin" to "93663")) {
+        assertTrue("Supported Chinese schemas disappeared: $schemas",
+            schemas.containsAll(listOf("rime_ice", "double_pinyin_flypy")))
+        for ((schema, code) in listOf("rime_ice" to "zenme", "double_pinyin_flypy" to "zfme")) {
             assertTrue("Cannot select $schema", engine.switchSchema(schema))
             engine.setOption("ascii_mode", false)
             engine.clearQueuedComposition()

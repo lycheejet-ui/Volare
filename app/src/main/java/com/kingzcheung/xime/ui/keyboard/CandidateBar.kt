@@ -744,13 +744,12 @@ fun CandidateBar(
                                 { callbacks.onCandidateLongPress(index) }
                             } else null,
                             textColor = protectedVisuals.textColor,
-                            comment = if (showComments) {
+                            comment = candidateVisibleComment(
                                 when (val s = state) {
                                     is CandidateBarState.ChineseCandidates -> s.comments.getOrElse(index) { "" }
                                     is CandidateBarState.EnglishCandidates -> s.comments.getOrElse(index) { "" }
                                     else -> ""
-                                }
-                            } else "",
+                                }, showComments),
                             isSelected = index == 0,
                             accentColor = protectedVisuals.accentColor,
                             selectedTextColor = protectedVisuals.selectedTextColor,
@@ -2080,7 +2079,7 @@ internal fun FixedCandidateStrip(
             if (right - left >= 1f && left > 0f) left.toInt() to right.toInt() else null
         }
         val commentsShown = candidateCommentsVisible(maxWidth.value, density.fontScale, fontSize.value, commentsAllowed)
-        val shownComments = if (commentsShown) comments else emptyList()
+        val shownComments = comments.map { candidateVisibleComment(it, commentsShown) }
         val all = candidates + associations
         val focused = associationFocus?.takeIf { it in associations.indices }
             ?: highlightIndex.takeIf { it in candidates.indices } ?: 0

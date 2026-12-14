@@ -374,7 +374,9 @@ class Phase3bU5CorrectionIntelligenceJvmTest {
     // 11. Invalid Xiaohe spelling & stale revision rejection
     @Test
     fun `test 11 invalid Xiaohe spelling and stale revisions are rejected via ABSTAIN`() {
-        for (bad in listOf("", "1234", "abc!", "qqqqqqqqqqqqqqqqqqqqqqqqq")) {
+        // A 25-key input is a valid long-sentence request. The size guard starts
+        // above the 64-key limit, independently of lexical candidate coverage.
+        for (bad in listOf("", "1234", "abc!", "q".repeat(65))) {
             val res = XiaoheU5CorrectionEngine.evaluate(
                 U5CorrectionRequest(originalInput = bad),
                 testLexicon,

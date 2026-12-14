@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.dp
 
 /** 中文输入：中文输出、拼音纠错、模糊音。 */
 @Composable
-fun ChineseInputSettingsContent(onBack: () -> Unit) {
+fun ChineseInputSettingsContent(onBack: () -> Unit, onOpenLongSentence: () -> Unit = {}) {
     val list = rememberLazyListState()
     KeyboardSettingsScaffold("中文输入", onBack, preview = true, modifier = Modifier.testTag("chinese-input-settings")) { modifier ->
         SettingsSearchAutoScroll(list)
@@ -40,6 +40,13 @@ fun ChineseInputSettingsContent(onBack: () -> Unit) {
             state = list, verticalArrangement = Arrangement.spacedBy(16.dp),
             contentPadding = keyboardPreviewContentPadding()) {
             item(key = "chinese-output") { ChineseOutputSection() }
+            item(key = "long-sentence") {
+                SettingsSection(title = "长句输入") {
+                    SettingsItem(icon = Icons.TwoTone.Translate, title = "长句与双拼纠错",
+                        subtitle = "小鹤整句建议、运行模式与本地模型状态",
+                        onClick = onOpenLongSentence, showArrow = true)
+                }
+            }
             item(key = "neighbor-correction") { NeighborCorrectionSection() }
             item(key = "fuzzy-pinyin") { FuzzyPinyinSection() }
         }

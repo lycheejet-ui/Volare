@@ -3,6 +3,7 @@ package com.kingzcheung.xime.rime
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.BeforeClass
 import org.junit.AfterClass
@@ -17,12 +18,12 @@ class PinyinEditEngineTest {
             val context = InstrumentationRegistry.getInstrumentation().targetContext
             assertTrue(RimeConfigHelper.prepareEngine(context))
             originalSchemas = SchemaManager.getEnabledSchemas(context)
-            // Fourteen-key and double-pinyin are opt-in: tests must install their fixtures.
+            // The product bundles full pinyin and Xiaohe. Retired layouts require an optional fixture.
             SchemaManager.setEnabledSchemas(context,
-                (originalSchemas!! + listOf("pinyin_14jian", "double_pinyin_flypy")).distinct())
+                (originalSchemas!! + listOf("rime_ice", "double_pinyin_flypy")).distinct())
             assertTrue(RimeConfigHelper.redeploy(context))
-            for (schema in listOf("pinyin_14jian", "double_pinyin_flypy")) {
-                assertTrue("Missing compiled test schema: $schema", SchemaManager.isSchemaCompiled(context, schema))
+            for (schema in listOf("rime_ice", "double_pinyin_flypy")) {
+                assertTrue("Missing supported schema: $schema", SchemaManager.isSchemaCompiled(context, schema))
             }
         }
 
@@ -45,6 +46,12 @@ class PinyinEditEngineTest {
         engine.clearQueuedComposition()
     }
     private fun mode(id: String) { assertTrue(engine.switchSchema(id)); engine.setOption("ascii_mode", false) }
+    private fun optionalMode(id: String) {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        assumeTrue("Optional $id fixture is absent. Volare bundles rime_ice and double_pinyin_flypy.",
+            SchemaManager.isSchemaCompiled(context, id) && id in engine.getAvailableSchemas())
+        mode(id)
+    }
 
     @Test fun clearUndoRestoresConfirmedPinyinAndCandidates() {
         mode("rime_ice"); assertTrue(engine.setInput("nihao"))
@@ -62,7 +69,7 @@ class PinyinEditEngineTest {
     }
 
     @Test fun clearUndoRestoresNineKeyInputAndBackspace() {
-        mode("t9_pinyin")
+        optionalMode("t9_pinyin")
         for (key in "64426") { assertTrue(engine.processKey(key.code, 0)); engine.t9FlushRimeInput() }
         val digits = engine.t9GetRemainingDigits()
         val candidates = engine.getCandidates().toList()
@@ -76,7 +83,7 @@ class PinyinEditEngineTest {
     }
 
     @Test fun fourteenKeyRepresentativeCodeDisplaysCandidateReading() {
-        mode("pinyin_14jian"); engine.setInput("qeb")
+        optionalMode("pinyin_14jian"); engine.setInput("qeb")
         val snapshot = engine.readPinyinEditSnapshot()
         assertEquals("qeb", snapshot[0])
         assertEquals("wen; candidates=${engine.getCandidatesWithComments().toList()}", "wen", snapshot[4])
@@ -88,7 +95,7 @@ class PinyinEditEngineTest {
     }
 
     @Test fun fourteenKeyCaretDoesNotExposeRepresentativeKeysAfterTheCursor() {
-        mode("pinyin_14jian")
+        optionalMode("pinyin_14jian")
         assertTrue(engine.setInput("QOGAO"))
         val before = engine.readPinyinEditSnapshot()
         val reading = before[4]
@@ -148,7 +155,9 @@ class PinyinEditEngineTest {
         assertNotNull("双拼应使用当前方案生成候选", doublePreview)
         assertTrue(doublePreview!!.candidates.isNotEmpty())
         assertEquals("", engine.getInput())
-        mode("t9_pinyin")
+    }
+    @Test fun optionalNineKeyRejectsGlidePreviewAndStillAcceptsInput() {
+        optionalMode("t9_pinyin")
         assertNull("九键有独立状态，不能创建临时会话", engine.glidePreview("ni", engine.glidePreviewRevision()))
         engine.processKey('6'.code, 0)
         engine.t9FlushRimeInput()
@@ -175,7 +184,7 @@ class PinyinEditEngineTest {
         engine.clearQueuedComposition()
     }
     @Test fun t9ReplacementRebuildsDigitsSelectionsAndFollowingDelete() {
-        mode("t9_pinyin")
+        optionalMode("t9_pinyin")
         "64426".forEach { engine.processKey(it.code, 0) }; engine.t9FlushRimeInput()
         assertTrue(engine.applyT9PinyinEdit(engine.getInput(), "ni'hao"))
         val edited = engine.getInput()
@@ -190,7 +199,7 @@ class PinyinEditEngineTest {
         engine.clearQueuedT9Composition()
     }
     @Test fun t9KeysInsertedAtCodeCaretStayAmbiguous() {
-        mode("t9_pinyin")
+        optionalMode("t9_pinyin")
         "748653".forEach { engine.processKey(it.code, 0) }; engine.t9FlushRimeInput()
         val typed = engine.getCandidates().firstOrNull()
         engine.clearQueuedT9Composition()
@@ -200,14 +209,20 @@ class PinyinEditEngineTest {
         assertEquals(typed, engine.getCandidates().firstOrNull())
         engine.clearQueuedT9Composition()
     }
-    @Test fun mergedAndDoublePinyinEditUseActualCodeWithoutChangingSchema() {
-        for ((schema, input, replacement) in listOf(Triple("pinyin_14jian", "bugao", "nihao"), Triple("double_pinyin_flypy", "nihk", "womf"))) {
-            mode(schema); engine.clearQueuedComposition(); engine.setInput(input)
-            assertTrue(engine.applyPinyinEdit(input, replacement, replacement.length))
-            assertEquals(schema, engine.getCurrentSchema()); assertEquals(replacement, engine.getInput())
-            assertTrue(engine.getCandidates().isNotEmpty()); assertEquals("", engine.commit())
-        }
+    private fun assertActualCodeEdit(schema: String, input: String, replacement: String) {
+        engine.clearQueuedComposition(); engine.setInput(input)
+        assertTrue(engine.applyPinyinEdit(input, replacement, replacement.length))
+        assertEquals(schema, engine.getCurrentSchema()); assertEquals(replacement, engine.getInput())
+        assertTrue(engine.getCandidates().isNotEmpty()); assertEquals("", engine.commit())
         engine.clearQueuedComposition()
+    }
+    @Test fun doublePinyinEditUsesActualCodeWithoutChangingSchema() {
+        mode("double_pinyin_flypy")
+        assertActualCodeEdit("double_pinyin_flypy", "nihk", "womf")
+    }
+    @Test fun optionalMergedPinyinEditUsesActualCodeWithoutChangingSchema() {
+        optionalMode("pinyin_14jian")
+        assertActualCodeEdit("pinyin_14jian", "bugao", "nihao")
     }
     @Test fun readOnlyEditorSnapshotDoesNotConsumePendingCommit() {
         mode("rime_ice"); engine.setInput("nihao")
@@ -238,17 +253,17 @@ class PinyinEditEngineTest {
     }
     @Test fun sameCodeInNewSchemaOrSessionRejectsOldEditor() {
         mode("rime_ice"); engine.setInput("nihao")
-        mode("pinyin_14jian"); engine.setInput("nihao")
+        mode("double_pinyin_flypy"); engine.setInput("nihao")
         assertFalse(engine.applyPinyinEdit("nihao", "wo", 2, expectedSchema = "rime_ice"))
         assertEquals("nihao", engine.getInput())
-        assertFalse(engine.applyPinyinEdit("nihao", "wo", 2, expectedSchema = "pinyin_14jian") { false })
+        assertFalse(engine.applyPinyinEdit("nihao", "wo", 2, expectedSchema = "double_pinyin_flypy") { false })
         assertEquals("nihao", engine.getInput())
         engine.clearQueuedComposition()
     }
 
     @Test fun schemaSwitchReappliesPageSizeToTheLiveSchema() {
         mode("rime_ice")
-        for ((schema, code) in listOf("double_pinyin_flypy" to "ui", "rime_ice" to "shi", "pinyin_14jian" to "shi")) {
+        for ((schema, code) in listOf("double_pinyin_flypy" to "ui", "rime_ice" to "shi")) {
             engine.setPageSize(schema, 12) // Deliberately set BEFORE switching, as the service does.
             mode(schema); engine.setInput(code)
             assertEquals("$schema lost mobile page size", 12, engine.getCandidates().size)
@@ -257,6 +272,16 @@ class PinyinEditEngineTest {
             engine.clearQueuedComposition()
         }
         engine.setPageSize("rime_ice", 20)
+    }
+    @Test fun optionalMergedSchemaSwitchReappliesPageSize() {
+        optionalMode("pinyin_14jian")
+        mode("rime_ice")
+        engine.setPageSize("pinyin_14jian", 12)
+        mode("pinyin_14jian"); engine.setInput("shi")
+        assertEquals("pinyin_14jian lost mobile page size", 12, engine.getCandidates().size)
+        engine.setPageSize("pinyin_14jian", 12)
+        assertEquals("shi", engine.getInput())
+        engine.clearQueuedComposition()
     }
     @Test fun englishRejectsRestoredFullWidthButChineseRetainsItsOption() {
         mode("rime_ice"); engine.setOption("full_shape", true)
@@ -273,7 +298,7 @@ class PinyinEditEngineTest {
         engine.setOption("ascii_mode", false)
     }
     @Test fun queuedNineKeyWaitsForContendedLockAndFlushesBeforeReturning() {
-        mode("t9_pinyin")
+        optionalMode("t9_pinyin")
         val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
         try {
             for (key in listOf('6'.code, 0xff08)) {

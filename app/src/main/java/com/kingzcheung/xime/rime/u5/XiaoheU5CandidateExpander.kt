@@ -131,13 +131,13 @@ object XiaoheU5CandidateExpander {
         }
 
         // 3. Pure-Kotlin Standalone Single-Edit Expansion when lexiconProvider is present.
-        if (lexiconProvider != null) {
+        if (lexiconProvider != null && norm.length <= 24) {
             expandStandaloneSingleEdits(original, norm, touchSignals, lexiconProvider, profile, baseRankByText, pool)
         }
 
         // 4. U5-A: Bounded Homophone-Aware Expansion around verified interpretations.
         var homophoneExpandedCount = 0
-        if (lexiconProvider != null && profile.maxHomophoneExpansions > 0) {
+        if (lexiconProvider != null && norm.length <= 24 && profile.maxHomophoneExpansions > 0) {
             homophoneExpandedCount = expandBoundedHomophones(
                 original = original,
                 norm = norm,

@@ -125,6 +125,7 @@ internal val SettingsSearchIndex: List<SettingsSearchEntry> = run {
         page("按键效果", look, SettingsRoutes.KeyEffect, "按键音 声音 音效 振动 震动 反馈 发光 动画 炫光"),
         page("个人数据智能", smart, SettingsRoutes.PersonalAssetsHub, "个人数据智能 输入统计 个人输入学习 触点模型 个人语言资产 本地数据管理"),
         page("词库", smart, SettingsRoutes.Dictionary, "我的短语 导入的词库 分类词库 删掉的候选 查词 个人词库 用户词 自定义短语 方案词库 词典 词库管理 导入词库"),
+        page("长句与双拼纠错", chinesePath, SettingsRoutes.LongSentence, "长句 小鹤 双拼纠错 整句建议 本地模型 N-gram 后台观察"),
         page("智能联想", smart, SettingsRoutes.SmartPrediction, "联想 预测 个人学习 个人化输入 模型增强 下一个词"),
         page("DeepSeek AI 助手", smart, SettingsRoutes.AiAssistant, "AI DeepSeek 纠错 语法 润色 续写 API Key deepseek-flash"),
         page("输入统计", "$smart › 个人数据智能", SettingsRoutes.TypingStats, "打字统计 输入统计 字数 速度 首选率 个人输入学习统计 语言档案统计"),

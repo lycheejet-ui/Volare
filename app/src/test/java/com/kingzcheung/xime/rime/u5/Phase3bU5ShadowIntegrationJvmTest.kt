@@ -8,6 +8,7 @@ import com.kingzcheung.xime.ai.DeepSeekAutoCorrectionCoordinator
 import com.kingzcheung.xime.clipboard.ClipboardItem
 import com.kingzcheung.xime.keyboard.TouchProbabilityModel
 import com.kingzcheung.xime.rime.InputCommandQueue
+import com.kingzcheung.xime.rime.LongSentenceMode
 import com.kingzcheung.xime.rime.PersonalizationMode
 import com.kingzcheung.xime.rime.RimeCandidate
 import com.kingzcheung.xime.rime.RimeComposition
@@ -36,6 +37,7 @@ import com.kingzcheung.xime.service.UnifiedCandidate
 import com.kingzcheung.xime.service.XimeInputMethodService
 import com.kingzcheung.xime.service.captureSelection
 import com.kingzcheung.xime.settings.IncognitoState
+import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.settings.SpellingPatches
 import com.kingzcheung.xime.viewmodel.KeyboardViewModel
 import kotlinx.coroutines.CompletableDeferred
@@ -335,7 +337,9 @@ class Phase3bU5ShadowIntegrationJvmTest {
         checkRejected("", listOf("你好"))
         checkRejected("n", listOf("你"))
         checkRejected("ni12", listOf("你好"))
-        checkRejected("abcdefghijklmnopqrstuvwxyzabc", listOf("超长"))
+        // Long-sentence input is supported up to 64 keys. Keep this case outside
+        // that limit so it continues to test rejection of oversized requests.
+        checkRejected("q".repeat(65), listOf("超长"))
         checkRejected("nihk", emptyList())
     }
 
@@ -786,6 +790,89 @@ class Phase3bU5ShadowIntegrationJvmTest {
         assertEquals(PersonalizationMode.SHADOW_ONLY, PersonalizationMode.fromPref(null))
         assertEquals(XiaoheCorrectionEngine.CorrectionMode.SHADOW_ONLY, XiaoheCorrectionEngine.mode)
         assertFalse(XiaoheShadowCoordinator.shadowObserverEnabledForDiagnostics)
+    }
+
+    @Test
+    fun `default OFF preserves explicitly enabled legacy short observation`() {
+        withSentenceSettings(mode = null) { ctx ->
+            assertEquals(LongSentenceMode.OFF, SettingsPreferences.longSentenceMode(ctx))
+            XiaoheShadowCoordinator.shadowObserverEnabledForDiagnostics = true
+            createSessionHarness().use { h ->
+                h.publishComposition("nihk", arrayOf("你好", "拟好"), engineRev = 201L)
+                assertEquals(1L, h.sessionController.shadowCoordinator.snapshotMetrics().submittedCount)
+                assertEquals(listOf("你好", "拟好"), h.candidateState.value.candidates)
+            }
+        }
+    }
+
+    @Test
+    fun `explicit OFF prevents long work even when legacy observation is authorized`() {
+        withSentenceSettings(mode = LongSentenceMode.OFF) { _ ->
+            XiaoheShadowCoordinator.shadowObserverEnabledForDiagnostics = true
+            createSessionHarness().use { h ->
+                h.publishComposition("nihk".repeat(6), arrayOf("你好"), engineRev = 202L)
+                assertEquals(1L, h.sessionController.shadowCoordinator.snapshotMetrics().submittedCount)
+                h.publishComposition("nihk".repeat(6) + "n", arrayOf("你好"), engineRev = 203L)
+                assertEquals(1L, h.sessionController.shadowCoordinator.snapshotMetrics().submittedCount)
+                assertEquals("nihk".repeat(6) + "n", h.candidateState.value.inputText)
+            }
+        }
+    }
+
+    @Test
+    fun `explicit OBSERVE accepts long composition with legacy neighbor correction disabled`() {
+        withSentenceSettings(mode = LongSentenceMode.OBSERVE) { ctx ->
+            assertFalse(SpellingPatches.doublePinyinCorrection(ctx))
+            createSessionHarness().use { h ->
+                h.publishComposition("nihk".repeat(7), arrayOf("你好", "拟好"), engineRev = 204L)
+                assertEquals(1L, h.sessionController.shadowCoordinator.snapshotMetrics().submittedCount)
+                assertEquals(listOf("你好", "拟好"), h.candidateState.value.candidates)
+                assertTrue(h.committedTexts.isEmpty())
+            }
+        }
+    }
+
+    @Test
+    fun `24-key SUGGEST composition is submitted to the async coordinator without legacy correction`() {
+        withSentenceSettings(mode = LongSentenceMode.SUGGEST) { ctx ->
+            assertFalse(SpellingPatches.doublePinyinCorrection(ctx))
+            createSessionHarness().use { h ->
+                val input = "nihk".repeat(6)
+                assertEquals(24, input.length)
+                h.publishComposition(input, arrayOf("你好", "拟好"), engineRev = 205L)
+                assertEquals(1L, h.sessionController.shadowCoordinator.snapshotMetrics().submittedCount)
+                // This harness has no native model result. Explicit mode still starts work
+                // and keeps the existing candidates and automatic commit behavior intact.
+                assertEquals(listOf("你好", "拟好"), h.candidateState.value.candidates)
+                assertTrue(h.committedTexts.isEmpty())
+            }
+        }
+    }
+
+    private fun withSentenceSettings(mode: LongSentenceMode?, block: (Application) -> Unit) {
+        val ctx = ApplicationProvider.getApplicationContext<Application>()
+        val prefs = SettingsPreferences.getPrefsPublic(ctx)
+        val oldMode = prefs.getString(SettingsPreferences.KEY_LONG_SENTENCE_MODE, null)
+        val hadNeighborPreference = prefs.contains(SpellingPatches.DOUBLE_PINYIN_CORRECTION_KEY)
+        val oldNeighborPreference = prefs.getBoolean(SpellingPatches.DOUBLE_PINYIN_CORRECTION_KEY, false)
+        PersonalInputRecorder.resetForTest()
+        prefs.edit().apply {
+            if (mode == null) remove(SettingsPreferences.KEY_LONG_SENTENCE_MODE)
+            else putString(SettingsPreferences.KEY_LONG_SENTENCE_MODE, mode.name)
+            putBoolean(SpellingPatches.DOUBLE_PINYIN_CORRECTION_KEY, false)
+        }.commit()
+        try {
+            block(ctx)
+        } finally {
+            prefs.edit().apply {
+                if (oldMode == null) remove(SettingsPreferences.KEY_LONG_SENTENCE_MODE)
+                else putString(SettingsPreferences.KEY_LONG_SENTENCE_MODE, oldMode)
+                if (hadNeighborPreference) putBoolean(SpellingPatches.DOUBLE_PINYIN_CORRECTION_KEY, oldNeighborPreference)
+                else remove(SpellingPatches.DOUBLE_PINYIN_CORRECTION_KEY)
+            }.commit()
+            XiaoheShadowCoordinator.shadowObserverEnabledForDiagnostics = false
+            PersonalInputRecorder.resetForTest()
+        }
     }
 
     @Test

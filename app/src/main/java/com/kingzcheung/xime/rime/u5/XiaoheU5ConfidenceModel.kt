@@ -171,13 +171,17 @@ object XiaoheU5ConfidenceModel {
             val unified = cand.rawTotalShadowScore - uncorroboratedSwapPenalty - multiEditPenalty
             return U5ScoreBreakdown(
                 lexiconComponent = lexComp,
-                ngramComponent = ngramComp,
+                // C++ already applied its calibrated LM blend and conditional deltas.
+                // Residual exposes exactly the applied LM contribution without adding it again.
+                ngramComponent = cand.rawTotalShadowScore - lexComp - acousticComp + editPen - cand.rawWordCohesion,
                 acousticComponent = acousticComp,
-                phoneticComponent = phoneticComp,
+                phoneticComponent = 0.0,
                 editPenalty = editPen,
                 uncorroboratedSwapPenalty = uncorroboratedSwapPenalty,
                 multiEditPenalty = multiEditPenalty,
                 unifiedScore = unified,
+                wordCohesionComponent = cand.rawWordCohesion,
+                nativeScoreAnchored = true,
             )
         }
 

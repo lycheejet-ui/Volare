@@ -4,6 +4,26 @@ import android.content.Context
 import android.content.SharedPreferences
 
 object SettingsPreferences {
+    const val KEY_LONG_SENTENCE_MODE = "long_sentence_mode_v1"
+    const val KEY_LONG_SENTENCE_INCREMENTAL = "long_sentence_incremental_v1"
+
+    /** Preserve the existing observation behavior. Suggestions require an explicit user choice. */
+    fun longSentenceMode(context: Context): com.kingzcheung.xime.rime.LongSentenceMode =
+        com.kingzcheung.xime.rime.LongSentenceMode.fromSaved(
+            getPrefs(context).getString(KEY_LONG_SENTENCE_MODE, null))
+
+    fun setLongSentenceMode(context: Context, mode: com.kingzcheung.xime.rime.LongSentenceMode) {
+        getPrefs(context).edit().putString(KEY_LONG_SENTENCE_MODE, mode.name).apply()
+    }
+
+    fun longSentenceIncrementalEnabled(context: Context): Boolean =
+        getPrefs(context).getBoolean(KEY_LONG_SENTENCE_INCREMENTAL, true)
+
+    /** Use only the personalization permission already granted in the existing control center. */
+    fun longSentencePersonalizationEnabled(context: Context): Boolean =
+        getPersonalizationMode(context) == com.kingzcheung.xime.rime.PersonalizationMode.PREF_ACTIVE &&
+            !isPersonalizationPaused(context) && !isIncognito(context)
+
     const val KEY_CONTACTS_SUGGESTION_ENABLED = "contacts_suggestion_enabled"
 
     fun isContactsSuggestionEnabled(context: Context): Boolean =
