@@ -3,24 +3,81 @@
 > **本文件是本仓库唯一的交接文档。** 旧 `HANDOFF.md`（记录到 3.0.6）已于 2026-12-13 合并进本文件并删除，
 > 其内容按主题拆入「3.0.6 主题改造」「D. Current Engineering State」「J. 复现命令与调试约定」三处。**不要再去别处找交接文档。**
 >
-> **最近更新**：2026-12-13 15:04 (+08:00)（合并旧 `HANDOFF.md`；刷新全量单测基线 2903/42/16/10 与工作区 51 M + 6 ??；M1–M4 进度记录补 commit 号；3.0.9 主题集成已完成）  
-> **仓库根目录**：`/Users/JethroLai/agy-test/volāre/volare-dev`（注：`/Users/JethroLai/Downloads/volāre` 为指向 `/Users/JethroLai/agy-test/volāre` 的软链接，同级 `_archive_refs/` 存放历史参考仓）  
-> **当前分支**：`feat/volare-2.0.0-personal-input-learning`  
-> **当前 HEAD**：本文档最近一次更新提交为 `5fb7848`（合并 HANDOFF.md 为 `13aaba6`）。由于提交哈希会随每次文档修改而变化，**以 `git log -1 --oneline` 为准**。功能提交：3.0.9 为 `7cce46b`、3.0.8 微调 `0a50ee6`、3.0.7 修复 `d76a4a6`、3.0.6 主题改造 `60d7529` + `d804b99`  
-> **当前版本**：`versionName = "3.0.9"` / `versionCode = 10623`（Release 产物 `app/build/outputs/apk/release/Volare-3.0.9-arm64-v8a.apk`，`31,568,676 B`，SHA-256 `3b04935ed333a4055bb59f1b51063caa2f12398d687737c3cd5dc852c6f52382`，Debug 签名身份，与 3.0.8 同一密钥）
+> **最近更新**　2026-12-15（Volare 3.5.0 Release 已构建、模拟器已安装，vivo 真机待验）
+> **仓库根目录**　`/Users/JethroLai/agy-test/volāre/volare-dev`（`/Users/JethroLai/Downloads/volāre` 为上层工作区的软链接，同级 `_archive_refs/` 存放历史参考仓）
+> **当前分支**　`feat/volare-2.0.0-personal-input-learning`
+> **当前 HEAD**　`3815521`（3.3.0 菜单整理提交）。3.5.0 与接手时已有改动保留在工作区，最终提交状态以 `git log -1 --oneline` 与 `git status` 为准。
+> **当前源码版本**　`versionName = 3.5.0` / `versionCode = 10629`。接手快照的真实版本为 `3.3.2` / `10628`，包含未提交修改。
 
 ---
 
-## 0. 三十秒速览（接手先看这张表）
+## 0. 当前交接摘要（2026-12-15）
+
+本节及下方 3.5.0 节记录本次集成状态。后续旧版章节保留历史证据，其中的版本、测试数量、文件清单和「当前」字样均按对应章节日期理解。
 
 | 维度 | 状态 |
 |---|---|
-| 当前版本 | `3.0.9` / `10623`，Release APK 已构建（30.1 MiB，1 DEX，Debug 签名） |
-| 主题系统 | 八套主题已全部重做为最新设计，真机（模拟器）渲染 **16/16 场景 128 项断言全通过** |
-| 全量 JVM 单测 | **2903 个：42 失败 / 16 个类 / 10 跳过**（约 2m35s）。这些是「还没有回归网」，不是「产品坏了」 |
-| 工作区 | **51 个已修改 + 6 个未跟踪**（均为 3.0.3→3.0.6 遗留打磨，与 3.0.9 无关，详见 D.2） |
-| 物理真机（vivo Android 16） | **从未验证过**。所有「已验证」字样一律指模拟器 `emulator-5554` |
-| 最大未闭环项 | 物理真机验收 + 42 个基线失败 + 设置页深色模式枚举错位一格（详见 D.5） |
+| 当前源码版本 | `3.5.0` / `10629`，从实际 `3.3.2` / `10628` 工作区递增 |
+| 功能模式 | 新长句功能默认 `OFF`，显式 `OBSERVE` 执行长输入观察，`SUGGEST` 允许追加建议。原有已授权短输入观察按既有条件保留 |
+| 整句建议 | U5 门控后最多追加 1 条，保留基础候选顺序、去重、绑定 revision，点选复用 Candidate Commit Protocol |
+| 生产模型 | `CYT9NGR3`，2,445,628 B，60,002 词 / 86,752 bigram / 2,134 trigram，安装与 native mmap 状态区分展示 |
+| 模型排序权重 | unigram / bigram / trigram 均为 `0`，保留特征与诊断，尚无证据支持启用加权排序 |
+| 增量解码 | native 不可变前缀状态与词级 DP 缓存，后台协调器管理句柄、失效与释放，宿主 sanitizer 回归通过 |
+| 宿主评测 | 540 条公共词链合成样本。12ms 中文 Top1 基线 467/500、当前中性 mmap 470/500，未证明精度提升 |
+| 当前测试记录 | [native-ranking.md](docs/benchmarks/volare350/native-ranking.md) 含 S1–S6、长度与编辑类型、消融、原始 JSON/TSV 和复现清单 |
+| JVM 定向回归 | 84 项通过。全量 2,961 项运行有 43 项失败、10 项跳过，基线未运行且多数失败尚无对照证据 |
+| Android / Release | Debug JNI 输入和模型专项已运行。Release R8 ARM64 APK 已覆盖安装，设置页显示本地模型完成 mmap |
+| 物理真机 | vivo Android 16 `PENDING`。宿主与模拟器数据须标注对应环境 |
+| Git 与数据 | 受保护文件与接手哈希一致。提交前后保留既有 staged / unstaged 改动，任务提交范围单独核对 |
+
+## 3.5.0 长句解码集成（2026-12-15）
+
+### 实际基线与实现范围
+
+任务开始时已保存工作区文件与哈希清单。`/private/tmp/volare-350-current` 指向本机快照，快照内 `app/build.gradle.kts` 为 `3.3.2` / `10628`，HEAD 为 `38155210a1d247e487cda1e1bdebcae49dde2e5f`。这组基线应标为 pre-3.5 工作区快照，不能标为干净的 3.3.1 提交。
+
+- 复用 `xiaohe_lattice_v2_shadow`、`XiaoheScoreCalibrator`、`T9NgramModel` 与 U5。native inline pair 容量扩为 32，路径去重位打包随容量计算，Kotlin U5 输入上限为 64 键。宿主样本覆盖 16–48 键。
+- 保留小鹤 pair table，完善漏声母、漏韵母、重复键与未完成尾码路径。触点候选中的异常概率有清洗与基础键位回退，音节合法性继续由 pair table 决定。未完成候选带独立标记，建议适配器拒绝将其作为完整句显示。
+- 新增 native 不可变增量状态，保存有效前缀、词级 DP 与 LM 历史。后台协调器通过任务携带上次句柄，依上下文、配置、输入与生命周期失效，释放旧句柄。ASan/UBSan 宿主测试覆盖 76 个编辑序列与 538 个复用位置。
+- U5 评分使用 native 已应用的总分作为锚点，避免再次叠加 LM / UserDB commit 证据。`DoubleCountingGuardTest` 覆盖计数变化不再次加分与分项求和一致性。native UserDB 校准保留已有 Rime 权重，额外 commit 计分尺度为零。
+- 继续使用既有个人化授权。左上下文取输入法自身最近已确认文本的有界后缀，个人化关闭、暂停、无痕及敏感编辑器按现有保护处理。未新增每键读取完整个人档案的流程。
+- `LongSentenceSuggestionAdapter` 仅接受通过 U5 的 native 完整候选，要求置信度与相对基础候选 margin，最多追加 1 条。`ImeSessionController` 在发布时再次核对 token，候选保留原顺序并去重，选择后走现有提交协议。
+- 真实 IME 路径中，短输入的 shadow evaluator 改走 V2 只读评分。24 键及以上通过后台协调器执行。V2 对词典快照仍有少量锁内访问，完整消除 Rime 锁内 I/O 仍是后续检查项。
+
+### 模型交付与校准决策
+
+模型位于 `app/src/main/assets/language_models/volare-xiaohe-350-v1.lm`，SHA-256 为 `ba4c2d8366dc080a37c8036ea8c135af71848965b51508bffa9b12b0537ad7e7`。`ModelInstaller` 在启动或显式恢复时验证固定大小、header 与 SHA-256，原子安装到应用私有 `files/language_models`。状态达到 `MMAP_READY` 需要 native 返回匹配的格式、表项数、映射字节数和实例 ID。安装成功与 schema 声明均不足以表示 native 模型就绪。模型缺失、校验失败或 mmap 失败时保留基础候选并停止新建议发布。
+
+构建器只读取哈希固定的公开 Rime-ice 归档及三个指定词典。高阶项来自同一词典短语内部的确定性分词邻接，权重属于词典证据，不能当作自然句子观察频次。来源、构建命令和许可限制记录在 [SOURCE.md](app/src/main/assets/language_models/SOURCE.md)。底层词典数据的独立许可审计尚未完成。
+
+`ngram_unigram_alpha`、`ngram_bigram_weight`、`ngram_trigram_weight` 当前全部为零。非零权重仍通过凸组合 prior 与有界条件 delta 的统一接口进行实验。合成消融未显示稳定收益，bigram/trigram 实验出现 clean 回退，故生产排序维持中性。单因子实验保留 `exact_pair_bonus = 1.15`、`exact_override_base_margin = 3.8` 与每词跨度候选数 `3`。完整数字见宿主报告。
+
+### UI 与设置
+
+正式入口为「输入 → 语言与方案 → 中文输入 → 长句与双拼纠错」，设置搜索指向同一路由。页面提供总开关与「关闭 / 后台观察 / 显示整句建议」模式，显示真实模型状态、当前模式、增量状态和个人化授权状态。高级诊断只展示本进程聚合耗时、候选、弃权、过期拒绝、预算停止和模型状态码。模型排序权重为零会在状态区明确说明。
+
+候选条和展开页使用低饱和的小型「整句建议」文字标识。新功能未创建一级菜单，也未在个人数据中心重复增加入口。
+
+### 已有证据与未闭环项
+
+宿主评测共 540 条确定生成的公共词链样本，含 400 条基础长串、60 条不完整尾码、40 组编辑序列与 40 条大小写英文混输。编辑序列共执行 792 步，S5 为合成 UserDB。全部样本来源均为合成，未使用真实用户语言档案。
+
+在 12,000µs 协作式预算下，中文 Top1 为基线 467/500、当前中性 mmap 470/500，当前完成时长 P50 / P95 / P99 / max 为 5247 / 10818 / 12007 / 12009µs，预算停止 18/540。这些计时只覆盖宿主 C++ decoder。无预算实验下基线与当前中性 mmap 均为 470/500，当前 off 与中性 mmap 的候选文本、顺序和分数联合指纹一致。无预算数据不构成预算达标证明。
+
+S1 clean 在该合成集为 `80/80` Top1，S6 英文保护为 `40/40`，返回候选重复数为零。真实 Rime、U5、候选发布的 Clean FCR、Correct Base Displacement、Wrong Promotion 及手机端到端延迟尚无本轮最终结果，宿主报告将 `rime_metrics` 和 `u5_metrics` 保留为 `null`。
+
+| 验收层级 | 本轮状态 |
+|---|---|
+| 模型构建器 | 5 个 Python 回归及确定性 `--check` 通过，二进制索引独立校验通过 |
+| Native host | 5 组测试通过，增量组启用 ASan/UBSan。上述合成排名与消融已保存 |
+| JVM 定向回归 | 84 项通过。完整测试集为 2,961 项、43 项失败、10 项跳过，39 个失败尚未与基线实测对照 |
+| ARM64 R8 Release | Volare-3.5.0-arm64-v8a.apk，32,623,815 B，SHA-256 a2daf115af03c95584520e55340768a14bf603a7a2c1f0ad6765682927979f19。沿用本机 Android Debug 证书身份，与 3.3.2 包相同 |
+| Emulator | Release 覆盖安装和启动成功。设置页显示“已加载并完成内存映射”，模式保持关闭。Debug Android JNI 模型与无锁解码专项通过；英文 yes 前 40 候选内未出现，纠错开关两侧的前 8 项相同。静态分析指向可能的已有候选深度问题，尚未确认 |
+| Physical Device | `PENDING`，未验证 vivo Android 16 |
+
+本次 47 项 Android 输入、模型和并发专项运行有 46 项通过、1 项英文排序断言失败。`yes` 在纠错开关两侧都没有出现在前 40 个候选中，前 8 项完全相同。静态代码显示精确英文词前移只在原始前 64 个候选中查找；相关策略、生成脚本与词库和接手快照一致，因此更像已有候选深度问题，但没有基线运行和 40 名以后的候选列表，原因未确认。全拼、小鹤生命周期、拼音编辑、生产模型 mmap、缺失/损坏回退和锁竞争用例通过。PinyinEditEngineTest 中 9 个退休方案用例因测试设备没有对应资源而显式跳过。
+
+仍缺真实自然长句 holdout、vivo Android 16、真实输入交互端到端延迟，以及 43 项全量 JVM 失败的完整基线对照。底层词典数据的独立许可审计也尚未完成。
 
 ---
 

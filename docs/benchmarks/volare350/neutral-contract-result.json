@@ -1,0 +1,17 @@
+{
+  "test": "test_volare350_neutral_lm_contract.cc",
+  "result": "PASS",
+  "returncode": 0,
+  "stdout": "neutral_lm_contract_pass model_ready=true features_evaluated=false exact_scores=true weighted_queries=true",
+  "model_sha256": "ba4c2d8366dc080a37c8036ea8c135af71848965b51508bffa9b12b0537ad7e7",
+  "test_source_sha256": "d9b4f20014e2dbc04947a5d1f8e918e3ca2668d087a06be1f5e69b7ca3ecbd86",
+  "native_binary_sha256": "4c55ce9465f770a9d7a739c53aa347dcf2bd206decad21d27bb63e3bb4969460",
+  "native_sources_sha256": {
+    "app/src/main/jni/cyime_rime/xiaohe_lattice_v2_shadow.cc": "1ceae658f8aad40920a86f3a3efc84a01c80e911ce54409f35a819b55315e1dd",
+    "app/src/main/jni/cyime_rime/xiaohe_score_calibrator.cc": "a3663f899725181c8630c89da755da1646299f26d980b2671855a5211d16cbac"
+  },
+  "compiler": "Apple clang 21.0.0, arm64, C++17, -O2",
+  "build_command": "/usr/bin/arch -arm64 clang++ -std=c++17 -O2 -I app/src/main/jni/cyime_rime -I app/src/main/jni/librime-t9/src app/src/main/jni/cyime_rime/xiaohe_word_source.cc app/src/main/jni/cyime_rime/xiaohe_lattice_decoder.cc app/src/main/jni/cyime_rime/xiaohe_lattice_v2_shadow.cc app/src/main/jni/librime-t9/src/t9_ngram_model.cc app/src/main/jni/cyime_rime/xiaohe_score_calibrator.cc tools/benchmark/test_volare350_neutral_lm_contract.cc -o /private/tmp/volare350-neutral-contract-final",
+  "run_command": "/private/tmp/volare350-neutral-contract-final app/src/main/assets/language_models/volare-xiaohe-350-v1.lm",
+  "scope": "Host C++ contract check. Does not exercise Android JNI or Kotlin parsing."
+}

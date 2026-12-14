@@ -1,0 +1,27 @@
+{
+  "test_lattice_v2_foundation.cc": {
+    "returncode": 0,
+    "stdout": "TEST_LATTICE_V2_FOUNDATION: PASS\n",
+    "stderr": ""
+  },
+  "test_lattice_v2_edits.cc": {
+    "returncode": 0,
+    "stdout": "TEST_LATTICE_V2_EDITS: PASS\n",
+    "stderr": ""
+  },
+  "test_phase2d_ngram_preindex.cc": {
+    "returncode": 0,
+    "stdout": "TEST_PHASE2D_NGRAM_PREINDEX: PASS (tested=25, reloaded_id=4)\n",
+    "stderr": ""
+  },
+  "test_volare350_incremental.cc": {
+    "returncode": 0,
+    "stdout": "VOLARE350_INCREMENTAL_PASS sequences=76 reused_positions=538\n",
+    "stderr": ""
+  },
+  "test_xiaohe_release_model.cc": {
+    "returncode": 0,
+    "stdout": "release_model_pass words=60002 bigrams=86752 trigrams=2134 mapped_bytes=2445628\nbigram_fixture off=-8 unigram=-8.17496 bigram=-4.87496\ntrigram_fixture bigram=-4.91539 trigram=-2.63404\nDoubleCountingGuard passed; missing/corrupt/reload/cache-release passed\n",
+    "stderr": ""
+  }
+}
