@@ -1,0 +1,6 @@
+__pycache__/
+*.py[cod]
+/data/raw/*
+/experiments/private/*
+/models/personal/*.npz
+/models/personal/*.json

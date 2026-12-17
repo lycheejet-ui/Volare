@@ -1,0 +1,148 @@
+## feat/volare-2.0.0-personal-input-learning
+M  app/build.gradle.kts
+M  app/src/main/assets/i18n/en.tsv
+ M app/src/main/assets/perf_costs.json
+ m app/src/main/assets/rime
+M  app/src/main/java/com/kingzcheung/xime/XimeApplication.kt
+D  app/src/main/java/com/kingzcheung/xime/ai/AiJsonProtocol.kt
+D  app/src/main/java/com/kingzcheung/xime/ai/AiPrivacyGuard.kt
+D  app/src/main/java/com/kingzcheung/xime/ai/AiSafeLogger.kt
+D  app/src/main/java/com/kingzcheung/xime/ai/AiSelectionManager.kt
+D  app/src/main/java/com/kingzcheung/xime/ai/AiUsageMetricsStore.kt
+D  app/src/main/java/com/kingzcheung/xime/ai/DeepSeekApiClient.kt
+D  app/src/main/java/com/kingzcheung/xime/ai/DeepSeekAutoCorrectionCoordinator.kt
+D  app/src/main/java/com/kingzcheung/xime/ai/DeepSeekConfig.kt
+D  app/src/main/java/com/kingzcheung/xime/ai/DeepSeekKeyVault.kt
+D  app/src/main/java/com/kingzcheung/xime/ai/PersonalWritingProfile.kt
+ M app/src/main/java/com/kingzcheung/xime/archive/LanguageArchiveRecorder.kt
+ M app/src/main/java/com/kingzcheung/xime/archive/LanguageArchiveStore.kt
+ M app/src/main/java/com/kingzcheung/xime/archive/PersonalLanguageArchiveModels.kt
+ M app/src/main/java/com/kingzcheung/xime/assets/PersonalLanguageAssetsModels.kt
+ M app/src/main/java/com/kingzcheung/xime/assets/PersonalLanguageAssetsObserver.kt
+ M app/src/main/java/com/kingzcheung/xime/assets/PersonalLanguageAssetsStore.kt
+ M app/src/main/java/com/kingzcheung/xime/clipboard/SmsConsentActivity.kt
+M  app/src/main/java/com/kingzcheung/xime/keyboard/KeyboardPage.kt
+M  app/src/main/java/com/kingzcheung/xime/keyboard/ToolbarButton.kt
+ M app/src/main/java/com/kingzcheung/xime/learning/PersonalInputCorrelationManager.kt
+ M app/src/main/java/com/kingzcheung/xime/learning/PersonalInputCryptoAndStore.kt
+ M app/src/main/java/com/kingzcheung/xime/platform/AndroidPlatform.kt
+M  app/src/main/java/com/kingzcheung/xime/rime/ContextualCandidateReranker.kt
+ M app/src/main/java/com/kingzcheung/xime/rime/RimeEngine.kt
+ M app/src/main/java/com/kingzcheung/xime/rime/XiaoheShadowCoordinator.kt
+ M app/src/main/java/com/kingzcheung/xime/rime/u5/U5Models.kt
+ M app/src/main/java/com/kingzcheung/xime/rime/u5/XiaoheSyllableCodec.kt
+ M app/src/main/java/com/kingzcheung/xime/rime/u5/XiaoheU5CandidateExpander.kt
+ M app/src/main/java/com/kingzcheung/xime/rime/u5/XiaoheU5CorrectionEngine.kt
+ M app/src/main/java/com/kingzcheung/xime/rime/u5/XiaoheU5ShadowIntegration.kt
+M  app/src/main/java/com/kingzcheung/xime/service/CandidateCommitProtocol.kt
+ M app/src/main/java/com/kingzcheung/xime/service/CandidateState.kt
+M  app/src/main/java/com/kingzcheung/xime/service/ImeKeyboardCallbacks.kt
+ M app/src/main/java/com/kingzcheung/xime/service/ImeSessionController.kt
+ M app/src/main/java/com/kingzcheung/xime/service/ImeTextCommit.kt
+M  app/src/main/java/com/kingzcheung/xime/service/UnifiedCandidate.kt
+ M app/src/main/java/com/kingzcheung/xime/settings/BackupManager.kt
+A  app/src/main/java/com/kingzcheung/xime/settings/LegacyDeepSeekCleanup.kt
+ M app/src/main/java/com/kingzcheung/xime/settings/PerformanceCosts.kt
+ M app/src/main/java/com/kingzcheung/xime/stats/TypingStats.kt
+ M app/src/main/java/com/kingzcheung/xime/stats/TypingStatsData.kt
+ M app/src/main/java/com/kingzcheung/xime/touch/PersonalTouchRecorder.kt
+ M app/src/main/java/com/kingzcheung/xime/touch/TouchModelStore.kt
+D  app/src/main/java/com/kingzcheung/xime/ui/keyboard/AiSelectionActionPanel.kt
+M  app/src/main/java/com/kingzcheung/xime/ui/keyboard/CandidateBar.kt
+ M app/src/main/java/com/kingzcheung/xime/ui/keyboard/CandidatePage.kt
+ M app/src/main/java/com/kingzcheung/xime/ui/keyboard/Fonts.kt
+M  app/src/main/java/com/kingzcheung/xime/ui/keyboard/KeyboardCallbacks.kt
+ M app/src/main/java/com/kingzcheung/xime/ui/keyboard/KeyboardLayout.kt
+ M app/src/main/java/com/kingzcheung/xime/ui/keyboard/KeyboardLayoutScreen.kt
+M  app/src/main/java/com/kingzcheung/xime/ui/keyboard/KeyboardView.kt
+M  app/src/main/java/com/kingzcheung/xime/ui/settings/AboutScreen.kt
+D  app/src/main/java/com/kingzcheung/xime/ui/settings/AiAssistantSettingsScreen.kt
+M  app/src/main/java/com/kingzcheung/xime/ui/settings/BackupSettingsScreen.kt
+ M app/src/main/java/com/kingzcheung/xime/ui/settings/LayoutDisplaySettingsScreen.kt
+M  app/src/main/java/com/kingzcheung/xime/ui/settings/MenuSettingsLinks.kt
+ M app/src/main/java/com/kingzcheung/xime/ui/settings/PersonalLanguageArchiveScreen.kt
+MM app/src/main/java/com/kingzcheung/xime/ui/settings/PersonalLanguageAssetsScreen.kt
+MM app/src/main/java/com/kingzcheung/xime/ui/settings/PersonalTouchModelScreen.kt
+M  app/src/main/java/com/kingzcheung/xime/ui/settings/SettingsMainScreen.kt
+M  app/src/main/java/com/kingzcheung/xime/ui/settings/SettingsRoutes.kt
+M  app/src/main/java/com/kingzcheung/xime/ui/settings/SettingsScreen.kt
+M  app/src/main/java/com/kingzcheung/xime/ui/settings/SettingsSearch.kt
+M  app/src/main/java/com/kingzcheung/xime/ui/settings/SmartPredictionSettingsScreen.kt
+ M app/src/main/java/com/kingzcheung/xime/ui/settings/ThemeSettingsScreen.kt
+D  app/src/main/java/com/kingzcheung/xime/ui/settings/WindowsPairingScanner.kt
+ M app/src/main/java/com/kingzcheung/xime/viewmodel/ThemeSettingsViewModel.kt
+ m app/src/main/jni/librime
+ m app/src/main/jni/librime-lua-deps
+ m app/src/main/jni/librime-octagram
+ M app/src/main/jni/librime_jni/rime_jni.cc
+M  app/src/main/res/values-b+zh+Hant/strings.xml
+M  app/src/main/res/values-en/strings.xml
+M  app/src/main/res/values-ja/strings.xml
+M  app/src/main/res/values/strings.xml
+M  app/src/test/java/com/kingzcheung/xime/ClaudeReviewFixesTest.kt
+M  app/src/test/java/com/kingzcheung/xime/VolareArchitectureInvariantsTest.kt
+M  app/src/test/java/com/kingzcheung/xime/VolarePhase6AcceptanceTest.kt
+M  app/src/test/java/com/kingzcheung/xime/VolareRemediationWiringTest.kt
+D  app/src/test/java/com/kingzcheung/xime/ai/VolareAiSelectionActionTest.kt
+D  app/src/test/java/com/kingzcheung/xime/ai/VolarePhase5DeepSeekTest.kt
+M  app/src/test/java/com/kingzcheung/xime/assets/Volare330NavigationArchitectureTest.kt
+ M app/src/test/java/com/kingzcheung/xime/keyboard/QuickActionLayoutTest.kt
+M  app/src/test/java/com/kingzcheung/xime/learning/PersonalInputCaptureAndCorrelationJvmTest.kt
+M  app/src/test/java/com/kingzcheung/xime/learning/PersonalInputProfileAndIsolationJvmTest.kt
+ M app/src/test/java/com/kingzcheung/xime/rime/DeploymentFallbackTest.kt
+ M app/src/test/java/com/kingzcheung/xime/rime/OpenCcAssetsTest.kt
+ M app/src/test/java/com/kingzcheung/xime/rime/Phase3bU5CorrectionIntelligenceJvmTest.kt
+M  app/src/test/java/com/kingzcheung/xime/rime/u5/Phase3bU5ShadowIntegrationJvmTest.kt
+M  app/src/test/java/com/kingzcheung/xime/service/ChineseMixedEnglishAndShiftCapitalsTest.kt
+ M app/src/test/java/com/kingzcheung/xime/service/ClipboardPastePredictionTest.kt
+M  app/src/test/java/com/kingzcheung/xime/service/Phase3b01RouterWiringClosureTest.kt
+M  app/src/test/java/com/kingzcheung/xime/service/Phase3bU4ConcurrencySafetyJvmTest.kt
+M  app/src/test/java/com/kingzcheung/xime/service/SyllableSingleCharFallbackAndScenarioJvmTest.kt
+ M app/src/test/java/com/kingzcheung/xime/settings/EnglishCandidatePolicyTest.kt
+ M app/src/test/java/com/kingzcheung/xime/settings/InputModesTest.kt
+ M app/src/test/java/com/kingzcheung/xime/settings/KeyLabelCaseTest.kt
+A  app/src/test/java/com/kingzcheung/xime/settings/LegacyDeepSeekCleanupTest.kt
+ M app/src/test/java/com/kingzcheung/xime/settings/PerformanceProfileTest.kt
+ M app/src/test/java/com/kingzcheung/xime/settings/SchemaListBlockTest.kt
+ M app/src/test/java/com/kingzcheung/xime/settings/SchemaPickingTest.kt
+ M app/src/test/java/com/kingzcheung/xime/ui/keyboard/CandidateDragThresholdTest.kt
+ M app/src/test/java/com/kingzcheung/xime/ui/keyboard/CommaSplitSwipeTest.kt
+ M app/src/test/java/com/kingzcheung/xime/ui/keyboard/CornerHintGestureTest.kt
+ M app/src/test/java/com/kingzcheung/xime/ui/keyboard/CornerLongPressTimingTest.kt
+ M app/src/test/java/com/kingzcheung/xime/ui/keyboard/CtrlSymbolKeyTest.kt
+ M app/src/test/java/com/kingzcheung/xime/ui/keyboard/DoublePinyinKeyHintsTest.kt
+ M app/src/test/java/com/kingzcheung/xime/ui/keyboard/FastRepeatedTapTest.kt
+ M app/src/test/java/com/kingzcheung/xime/ui/keyboard/KeyboardSurfaceConsistencyTest.kt
+ M app/src/test/java/com/kingzcheung/xime/ui/keyboard/ShiftHoldTypingTest.kt
+ M app/src/test/java/com/kingzcheung/xime/ui/keyboard/SlimThreeItemToolbarTest.kt
+ M app/src/test/java/com/kingzcheung/xime/ui/keyboard/TouchStatsGestureTest.kt
+ M app/src/test/java/com/kingzcheung/xime/ui/render/CandidateCloseRightTest.kt
+ M app/src/test/java/com/kingzcheung/xime/ui/render/CandidateModeMatrixTest.kt
+ M app/src/test/java/com/kingzcheung/xime/ui/render/CandidatePullExpandTest.kt
+ M app/src/test/java/com/kingzcheung/xime/ui/render/CandidateRightKeySettingTest.kt
+ M app/src/test/java/com/kingzcheung/xime/ui/render/ExpandedAssociationRowTest.kt
+ M app/src/test/java/com/kingzcheung/xime/ui/render/ExpandedCandidateScrollTest.kt
+ M app/src/test/java/com/kingzcheung/xime/ui/render/KeyReleaseFeedbackTest.kt
+ M app/src/test/java/com/kingzcheung/xime/ui/settings/TypoCorrectionSupportTest.kt
+ M docs/benchmarks/phase3b_u5_evaluation_summary.json
+?? VOLARE_3_3_2_RELEASE_REPORT.md
+?? app/src/androidTest/java/com/kingzcheung/xime/regression/
+?? app/src/main/java/com/kingzcheung/xime/feedback/
+?? app/src/main/java/com/kingzcheung/xime/rime/u5/U5CorrectionDiagnostics.kt
+?? app/src/main/java/com/kingzcheung/xime/service/XiaoheFastPathPolicy.kt
+?? app/src/main/java/com/kingzcheung/xime/settings/DynamicPhraseVariables.kt
+?? app/src/main/java/com/kingzcheung/xime/ui/keyboard/KeyboardCandidateTypography.kt
+?? app/src/main/java/com/kingzcheung/xime/ui/settings/CorrectionCaseLibraryScreen.kt
+?? app/src/main/java/com/kingzcheung/xime/ui/settings/EfficiencyGuideScreen.kt
+?? app/src/main/res/font/
+?? app/src/test/java/com/kingzcheung/xime/Volare310UpgradeTest.kt
+?? app/src/test/java/com/kingzcheung/xime/archive/Volare332ArchiveTransactionTest.kt
+?? app/src/test/java/com/kingzcheung/xime/assets/Volare332AssetsRegressionTest.kt
+?? app/src/test/java/com/kingzcheung/xime/learning/Volare332LearningSnapshotTest.kt
+?? app/src/test/java/com/kingzcheung/xime/rime/u5/Volare320GboardFusionEvalTest.kt
+?? app/src/test/java/com/kingzcheung/xime/touch/Volare332TouchPersistenceTest.kt
+?? app/src/test/java/com/kingzcheung/xime/ui/keyboard/KeyboardCandidateTypographyTest.kt
+?? app/src/test/java/com/kingzcheung/xime/ui/keyboard/RailFittedFontSizeTest.kt
+?? docs/benchmarks/phase1_spatial_calibration_report.md
+?? docs/screenshots/
+?? samsung-sans/
