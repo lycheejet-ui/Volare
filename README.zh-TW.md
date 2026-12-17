@@ -182,7 +182,7 @@ CyIME 用到了下面這些項目、數據和模型，感謝作者們的工作�
 
 ### Android 庫
 
-[Kotlin](https://kotlinlang.org)、[Jetpack Compose 與 AndroidX](https://developer.android.com/jetpack/androidx)（含 CameraX、Room）、[Material Components](https://github.com/material-components/material-components-android)、[OkHttp](https://github.com/square/okhttp)、[Coil](https://github.com/coil-kt/coil)、[kaml](https://github.com/charleskorn/kaml)、[kotlinx.serialization](https://github.com/Kotlin/kotlinx.serialization)、[ZXing](https://github.com/zxing/zxing)（配對二維碼）、[exp4j](https://github.com/fasseg/exp4j)（計算器）、[Apache Commons Compress](https://commons.apache.org/proper/commons-compress/) 均為 Apache-2.0；[LuaJ](https://github.com/luaj/luaj)（插件運行時）MIT；[sora-editor](https://github.com/Rosemoe/sora-editor)（方案文件編輯器）LGPL-2.1。
+[Kotlin](https://kotlinlang.org)、[Jetpack Compose 與 AndroidX](https://developer.android.com/jetpack/androidx)（含 CameraX、Room）、[Material Components](https://github.com/material-components/material-components-android)、[Coil](https://github.com/coil-kt/coil)、[kaml](https://github.com/charleskorn/kaml)、[kotlinx.serialization](https://github.com/Kotlin/kotlinx.serialization)、[ZXing](https://github.com/zxing/zxing)（配對二維碼）、[exp4j](https://github.com/fasseg/exp4j)（計算器）均為 Apache-2.0；[LuaJ](https://github.com/luaj/luaj)（插件運行時）MIT；[sora-editor](https://github.com/Rosemoe/sora-editor)（方案文件編輯器）LGPL-2.1。
 
 ### 設計參考
 

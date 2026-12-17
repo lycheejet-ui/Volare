@@ -5,6 +5,99 @@
 
 ---
 
+## [3.7.6] — 输入法引导、功能精简、标点与符号输入增强（2026-12-17，ARM64 Release 已构建）
+
+### Added
+
+- 新增启动默认输入法引导页（`ui/settings/DefaultImeGuideScreen.kt`）：启动 Volare 时检测是否已设为系统默认输入法，未设置时只展示「启用输入法」「选择输入法」两项，成为默认后自动进入设置首页；已是默认输入法时不显示任何引导。设置首页移除「配置选择」两个入口及头部/条件提示卡，收敛为输入 / 外观 / 智能 / 系统四组。
+
+### Removed
+
+- 移除「空格上屏联想候选」与「连续联想 / 单次联想」设置，联想点选固定为单次联想（点选联想词后不自动接下一批）；同步删除 `space_commit_association` / `association_single_mode` 偏好、`DeviceDefaults` 写入、`ImeKeyRouter` 空格上屏联想分支与连续联想链路（`chained`、`continuesAssociationChain`、`ASSOCIATION_CHAIN_MIN_SCORE`、`suppressNextPredictionOnce` 等）。
+- 移除「无痕模式」（手动无痕）功能：设置页开关、键盘工具栏/菜单入口与确认弹窗、`QuickToggleStates.incognito`、`ToolbarButton.INCOGNITO`、`incognito_mode` 偏好与版本迁移、`IncognitoState.manual`、剪贴板手动无痕提示与监听、`DevLearningReceiver` 的 `op=incognito` 及相关文案与翻译条目；密码框、`IME_FLAG_NO_PERSONALIZED_LEARNING`、剪贴板搜索的自动隐私保护保留（`IncognitoState.active = sensitiveEditor || clipboardSearch`）。智能联想页原「无痕」分组改名「学习与词序」。
+
+### Changed
+
+- 智能标点预测（`ContextualPunctuationPredictor`）只预测问号（？/?）与感叹号（！/!），不再预测逗号、句号、波浪号与英文 `.`/`,`；补全「啊、吗、嘛、呢、去哪儿、怎么办、卧槽」等语气词与常见疑问/感叹表达，新增反问感叹结构与「哪怕 / 没什么 / 天哪 / 什么都行」等非疑问固定说法剔除；组合态标点锚点候选由前 2 个扩展到前 5 个（非首候选要求 ≥2 字）；设置页描述改为「根据句末语气词与上下文推荐问号、感叹号」。
+- 「选完符号自动返回」对 `.`、`:`、`-`、`/`（含全角 `．` `：` `－` `／`）不自动返回：选中后停留在符号页/面板，便于继续输入数字类内容（`1.5`、`18:30`、`1-6`、`3/4`）；其他符号与数字键保持原逻辑，设置副标题同步说明。
+
+### Fixed
+
+- 修复 3.7.5 移除角标与滑动符号后字母键「滑到哪个键按哪个键」误伤快打：手指落在键上沿、向上抖进上一排但仍在原键列上方时仍按原键出字（`ExclusiveKeyGesture`）。
+- 更新 3.7.2–3.7.5 删除功能遗留的过期单测断言（`FeedbackManagerTest`、`SettingsSearchTest` 等），全量 JVM 回归恢复全绿。
+
+### Verification
+
+- 定向 JVM 单测：`ContextualPunctuationPredictorTest` 9 项、`VolareV160FixesTest` 5 项、`SymbolSelectionFeedbackTest` 3 项（含新增 `. : - /` 不自动返回 UI 回归）等通过；修正移除 `chained` 参数后 8 个测试类的 `commitTextAndPredict` Mockito 桩为 4 参数。
+- 全量 JVM 回归（3 GB 测试堆，`-I /tmp/volare-test-heap.init.gradle`）：2,714 项通过、0 失败、10 跳过；`:app:compileDebugKotlin` / `:app:compileDebugUnitTestKotlin` / `:app:compileDebugAndroidTestKotlin` 均通过。
+- `:app:assembleRelease -PallowDebugSignedRelease=true` 成功（由代码提交 `d95bf50` 构建，`BuildConfig.GIT_HASH = d95bf50`）。APK manifest 为 `com.volare.ime` / `3.7.6` / `10637`，`32,076,457 B`，SHA-256 `299ba91186b75409d37ed18048cbd94305b780efcf02441ff3848ac1ca6383da`；使用本机 Debug 证书签名（`apksigner` 验证通过），已归档至 `../apk-backups/v3.7.6/`，尚未设备安装验收。
+
+## [3.7.5] — 深度功能精简与个人语言资产自动收录（2026-12-16，ARM64 Release 已构建）
+
+### Removed
+
+- 移除按键角标提示、上下滑/长按输入符号、字母长按气泡（`A á`）与双拼键位提示。
+- 移除删除键 6 项未启用设置（反转上下滑、清空滑动距离、打字中清空整个输入框、只清空光标前内容、退格直接删字、删字后给同音字），保留系统默认行为与左右滑动删除/长按删除速度。
+- 移除键盘面板滑动光标、底部留白滑动光标、时长与距离折叠区及「按键技巧」独立页面。
+- 移除候选栏右侧收起模式、左右滑展开候选与关联想 `⊗`；移除录屏包含按键音与按键抬起振动。
+- 清理「存储空间」中的死类目（插件、文字识别模型、说话人声纹、外部目录数据）与死进程映射；彻底移除「性能与省电」整页与性能开销注解体系；彻底移除与个人语言资产重叠的「词库」整页（含「查词」与旧版 Gboard/TSV 短语导入），将有效入口统一收敛至「个人语言资产」。
+
+### Changed
+
+- 个人语言资产升级为满 2 次免确认自动收录（2–4 字纯中文→个人词汇，5–24 字或中英混排→个人短语），手动删除记入 tombstone 不再自动收录，密码框与无痕模式严格跳过。
+- `AssociationManager.predict` 接入个人语言资产零 I/O 前缀续写匹配，自动收录的常用词与常用句子直接融入智能联想候选栏。
+- 「个人语言资产 › 习惯与维护」移除「待确认学习建议」人工审批卡片，新增直达「个人语言档案」入口用于逐条上屏记录与导出。
+
+### Verification
+
+- 定向 JVM 单测（`com.kingzcheung.xime.assets.*`、`MemoryStatsTest`、`SettingsJumpsTest`，共 35 项）与三目标 Kotlin 编译均通过；全量 JVM 套件尚未在 3.7.5 重跑。
+- `:app:assembleRelease -PallowDebugSignedRelease=true` 成功。APK manifest 为 `com.volare.ime` / `3.7.5` / `10636`，`32,070,565 B`，SHA-256 `0c5be0d54e11698156b379dbdee71eda140eb5edeeb5453040c79b92629cc0d8`；使用本机 Debug 证书签名，已归档至 `../apk-backups/v3.7.5/`，尚未设备安装验收。
+
+## [3.7.4] — 键盘显示与设置入口修正（2026-12-16，ARM64 Release 已构建）
+
+### Fixed
+
+- 空格左侧逗号键改用文字键帽，显示逗号并保留原有标点提交行为。
+- 将默认候选栏右侧空位改为设置按钮；升级时只迁移旧的“表情、剪贴板”默认排列，保留自定义按钮顺序，并避免设置同时出现在菜单。
+
+### Verification
+
+- `:app:assembleRelease -PallowDebugSignedRelease=true` 成功。APK manifest 为 `com.volare.ime` / `3.7.4` / `10635`，32,215,845 B，SHA-256 `91db207ec7d0288d8574d1e20ea82b3c231d8027b00e4c3ee6ecb042a1f0b8e2`；签名验证通过，使用本机 Android Debug 证书，尚未设备安装验收。
+- 新增的两个 UI 回归与相关定向测试通过。默认测试 JVM 内存配置下，全量 JVM 回归有 3 项失败（两个拼音场景 JVM OOM、一个符号编辑器 Compose 超时）；将测试 JVM heap 临时设为 3 GB 后，全量 2,864 项通过、10 项跳过、0 项失败。临时 heap 设置来自 `/tmp/volare-test-heap.init.gradle`，没有改项目 Gradle 配置。
+
+## [3.7.3] — 精简功能回归验证（2026-12-16，ARM64 Release 已构建）
+
+### Fixed
+
+- 修正全量 JVM 回归中过期的 UI 断言，使其匹配已精简的入口与保留页面。
+- 资源生成时清理旧的希腊字母 translator 输出，避免增量构建目录将其带入新包。
+- 清理设置搜索中不再使用的日语专用筛选状态。
+
+### Verification
+
+- 全量 JVM 回归：2,860 项通过、10 项跳过、0 项失败。`:app:assembleRelease -PallowDebugSignedRelease=true` 成功，APK 为 32,215,529 B，SHA-256 `b050e668cc59c683ed7308eb28b70b0e798a0bafdabc3048e37daae7bf0df216`。
+- APK manifest 为 `com.volare.ime` / `3.7.3` / `10634`；ARM64 Release 使用本地 Debug 证书签名，签名验证通过，尚未在设备安装。
+- 包清单没有注册已删除的 T9 日期候选、希腊字母 translator 或辅助码 schema；保留的 Rime 上游资源和 librime 插件二进制仍有旧 translator 标识，作为受保护的共享引擎资产保留。
+- 没有实施未经基线支持的性能优化或宣称性能提升。
+
+## [3.7.2] — 个人精简范围与可靠性修正（2026-12-16，ARM64 Release 已构建）
+
+### Removed
+
+- 移除方案导入/下载入口及仅供该流程使用的下载器、文件处理依赖和孤立暂存清理。
+- 按个人使用范围移除额外输入方案、26 键数字行与分词配置、横竖屏独立布局、小鹤辅助码及指定候选扩展。
+- 移除旧 T9 日期候选实现，并在旧配置迁移中清除其历史注入行。保留 Rime、中文 26 键、小鹤双拼、个人词汇/语言资产及共享 T9 输入设施。
+
+### Fixed
+
+- 归档写操作改为异步返回结果；存储失败时不提前清除选择状态或报告成功。
+- 修复数字键盘左栏符号编辑器的导航入口。
+
+### Verification
+
+- 7 个相关 JVM 测试类通过，`:app:assembleRelease -PallowDebugSignedRelease=true` 成功。完整 JVM 套件记录 2,854 项、55 项失败、10 项跳过；全量测试尚未全绿。
+- 输出 ARM64 APK，`versionCode=10633`，使用本地 Debug 证书签名；尚未在设备上验证。
+
 ## [3.5.0] — 小鹤长句解码、本地模型与整句建议（2026-12-15，ARM64 Release 已构建，真机待验）
 
 ### Added

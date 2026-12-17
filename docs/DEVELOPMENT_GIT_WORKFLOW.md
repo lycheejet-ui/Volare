@@ -6,9 +6,11 @@
 
 ## 1. 仓库位置与目录说明
 
-- **Git 仓库根目录**：`/Users/JethroLai/Downloads/volāre/volare-dev`
-- **上层工作目录 `/Users/JethroLai/Downloads/volāre`**：**不纳入 Git 版本管理**，用于存放参考工程（`CyIME-main`、`YuyanIme-master` 等）、历史归档（`archive_v1/`）、压缩包、提示词文档以及已构建 APK 的归档备份（如 `../apk-backups/v1.4.1/`、`../apk-backups/v1.6.0/`）。
+- **Git 仓库根目录（实际路径）**：`/Users/JethroLai/agy-test/volāre/volare-dev`（`/Users/JethroLai/Downloads/volāre` 为指向 `/Users/JethroLai/agy-test/volāre` 的软链接，两条路径等价）。
+- **上层工作目录 `/Users/JethroLai/agy-test/volāre`**：**不纳入 Git 版本管理**，用于存放参考工程（`CyIME-main`、`YuyanIme-master` 等）、历史归档（`archive_v1/`）、压缩包、提示词文档以及已构建 APK 的归档备份（如 `../apk-backups/v1.4.1/`、`../apk-backups/v3.7.6/`）。
 - **APK 备份规范**：每次发布稳定版本或重大重构前，将对应 Debug / Release APK 备份至 `../apk-backups/vX.Y.Z/`（不得覆盖历史备份目录）。
+- **本地研究目录**：`research/volare-intelligence/` 为离线研究工程，独立于 APK 构建；原始个人档案与私有实验产物已被其 `.gitignore` 排除，不得提交。
+- **受保护子模块**：`app/src/main/assets/rime`、`app/src/main/jni/librime*`、`snappy` 等 submodule 构建后出现的 `m` 标记必须保持原样，禁止 `git add`。
 
 ---
 
@@ -29,8 +31,10 @@
 
 ## 3. 版本标签与基线管理
 
-- 使用附注标签（`git tag -a vX.Y.Z -m "..."`）标记每一个经过验证的稳定版本（如 `v1.4.1`、`v1.6.0`），并与上层 `../apk-backups/vX.Y.Z/` 备份目录严格一一对应。
+- 使用附注标签（`git tag -a vX.Y.Z -m "..."`）标记每一个经过验证的稳定版本（如 `v1.4.1`、`v1.6.0`、`v3.7.6`），并与上层 `../apk-backups/vX.Y.Z/` 备份目录严格一一对应。
 - **未通过编译或测试的版本，严禁打稳定标签，严禁快进或合并入 `main`。**
+- **3.6.0–3.7.5 说明**：这些版本在交付时只保留了工作区改动与 `CHANGELOG.md` 记录，未单独提交；它们的改动与 3.7.6 一起在 `release(volare): 3.7.6 ...` 发布提交中入库，3.7.6 起每个发布版本均应有对应提交与 `vX.Y.Z` 标签。
+- **发布提交顺序**：代码/资源/测试提交 → 文档/CHANGELOG/Handoff/发布报告提交 → 在最终提交上打附注标签 `vX.Y.Z` → 核对 `git status`（仅允许受保护子模块的 `m` 标记）。
 
 ---
 
