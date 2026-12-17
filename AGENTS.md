@@ -1,7 +1,7 @@
 # Volare — Agent Guide
 
 - **Product**: `Volare` (`applicationId = com.volare.ime`, internal Kotlin package `com.kingzcheung.xime`), personal-use Android 9+ (`minSdk = 28`, ABI `arm64-v8a`) IME for Xiaohe Shuangpin, Full Pinyin, and English on QWERTY.
-- **Current release**: `3.7.6` (`versionCode = 10637`), branch `feat/volare-2.0.0-personal-input-learning`.
+- **Current development target**: `3.8.0` (`versionCode = 10638`), based on stable baseline `v3.7.6` (`versionCode = 10637`), branch `feat/volare-2.0.0-personal-input-learning`. No `v3.8.0` tag or APK archive exists until validation completes.
 - **Single handoff doc**: [AGENT_HANDOFF.md](AGENT_HANDOFF.md) — read its header + section 0 before changing code; update it after every substantive change.
 
 ## Repository Map
@@ -31,7 +31,7 @@
 - Debug APK (`arm64-v8a`): `./gradlew :app:assembleDebug --offline --console=plain`
 - Release APK (`arm64-v8a`, local debug signing allowed):
   `./gradlew :app:assembleRelease -PallowDebugSignedRelease=true --offline --console=plain`
-  → `app/build/outputs/apk/release/Volare-3.7.6-arm64-v8a.apk`; verify with `apksigner verify --print-certs`, `aapt2 dump badging`, `shasum -a 256`, then copy to `../apk-backups/v3.7.6/`.
+  → `app/build/outputs/apk/release/Volare-3.8.0-arm64-v8a.apk`; verify with `apksigner verify --print-certs`, `aapt2 dump badging`, `shasum -a 256`, then copy to `../apk-backups/v3.8.0/` only after the 3.8.0 validation gates pass.
 - APK notes: package `com.volare.ime`, ABI `arm64-v8a`; when `app/keystore.properties` is absent the release build is signed with the local Android Debug certificate (not a Play upload certificate). `BuildConfig.GIT_HASH` comes from `git rev-parse --short HEAD`.
 
 ## Agent & Handoff Docs
