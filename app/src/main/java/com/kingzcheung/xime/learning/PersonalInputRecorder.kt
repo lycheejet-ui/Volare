@@ -370,6 +370,10 @@ object PersonalInputRecorder {
         return migrated
     }
 
+    /**
+     * Starts a continuous local recording session.  The method name is retained
+     * for source and preference compatibility with the retired seven-day UI.
+     */
     fun startSevenDaySession(context: Context): RecordedSessionMetadata {
         ensureInitialized(context)
         val nowMs = clockMillisProvider()
