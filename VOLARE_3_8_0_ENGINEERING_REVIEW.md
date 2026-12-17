@@ -1,6 +1,6 @@
 # Volare 3.8.0 工程审视与发布门槛
 
-本文档记录从 `v3.7.6` 升级到 `3.8.0` 的工程审视范围、版本边界和可验证发布门槛。代码改动完成后，必须把本文件中的占位结论替换为真实测试、benchmark 和 APK 证据。
+本文档记录从 `v3.7.6` 升级到 `3.8.0` 的工程审视范围、版本边界和可验证发布门槛。当前记录的是本地验证结果；性能基线和物理设备验收仍未完成。
 
 ## 1. 版本与兼容性
 
@@ -79,4 +79,15 @@
 - **双拼纠错标记归一化**：`CorrectionMarks.doublePinyinFull()` 对修正读音统一做大小写与 `ü→v` 归一化，并对输入键比较忽略大小写，避免 Rime/桥接层返回大写时把 `zh/ch/sh` 的双键初始声母错位。新增 `uo=SHI` 与 `UO=shi` 回归用例。
 - **连续本地记录的日期一致性**：`PersonalInputCorrelationManager.computeSessionDay()` 去掉已退役的 7 天封顶。Volare 3.0 起记录会持续 ACTIVE，超过 7 天的事件现在保留真实天数，避免 30 天以上数据全部归入第 7 天。新增 8 天与 31 天回归断言。该字段仍是整数，旧导出格式保持兼容。
 
-本轮没有提交未经基线证明的热路径优化，因此不作性能提升声明。当前环境无法启动 Gradle：wrapper lock 受限，直接 Gradle 又因 x86_64 native platform 与宿主架构不匹配；发布前必须在可运行 Gradle 的环境补跑定向测试、全量 JVM 回归、Kotlin 编译和 Release APK 验证。
+本轮没有提交未经基线证明的热路径优化，因此不作性能提升声明。
+
+## 6. 3.8.0 当前验证记录（2026-12-17）
+
+- JVM 回归：使用 JDK 17、Gradle 9.5.0 离线执行 `:app:testDebugUnitTest`，JUnit XML 汇总为 2,716 个测试用例、0 失败、10 跳过，实际执行通过 2,706 项。
+- Release 构建：`:app:assembleRelease -PallowDebugSignedRelease=true --offline` 成功，产物为 `Volare-3.8.0-arm64-v8a.apk`，32,076,425 bytes。
+- APK 身份：`aapt2 dump badging` 核对为 `com.volare.ime` / `3.8.0` / `10638`，`minSdkVersion=28`，`targetSdkVersion=35`，ABI 为 `arm64-v8a`。
+- APK 签名：`apksigner verify --verbose` 的 v2 签名验证通过；使用本机 Android Debug 证书，不能用于 Play 发布。
+- APK SHA-256：`f84b41a1e639e778f41d82fb29acf929802388e5a6dafe1ed5a7e143d75e7f6e`，已归档到 `../apk-backups/v3.8.0/`。
+- 设备验收：尚未在模拟器或 vivo Android 16 真机安装验证。
+- 性能与质量 benchmark：尚未在 3.8.0 上重新测量，因此不宣称输入延迟或双拼纠错质量提升。
+- 发布状态：仍为开发/本地验证版本，尚未创建 `v3.8.0` 标签。

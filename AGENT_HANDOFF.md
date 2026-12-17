@@ -3,11 +3,11 @@
 > **本文件是本仓库唯一的交接文档。** 旧 `HANDOFF.md`（记录到 3.0.6）已于 2026-12-13 合并进本文件并删除，
 > 其内容按主题拆入「3.0.6 主题改造」「D. Current Engineering State」「J. 复现命令与调试约定」三处。**不要再去别处找交接文档。**
 >
-> **最近更新**　2026-12-17（3.8.0 已落地双拼标记归一化、连续记录日期修复与测试脚本参数化；HEAD 为 `af8411c`，发布证据待补齐）
+> **最近更新**　2026-12-17（3.8.0 已完成 JVM 回归与本地 debug-signed Release 构建；性能与设备验收待补）
 > **仓库根目录**　`/Users/JethroLai/agy-test/volāre/volare-dev`（`/Users/JethroLai/Downloads/volāre` 为上层工作区的软链接，同级 `_archive_refs/` 存放历史参考仓）
 > **当前分支**　`feat/volare-2.0.0-personal-input-learning`
 > **当前 HEAD**　以 `git log --oneline -3`、`git describe --tags` 与 `git status` 为准；`v3.7.6` 是最近一个已归档稳定标签。
-> **当前源码版本**　`versionName = 3.8.0` / `versionCode = 10638`（开发中，尚未构建或打 `v3.8.0` 标签）。
+> **当前源码版本**　`versionName = 3.8.0` / `versionCode = 10638`（开发中，已生成本地验证 APK，尚未打 `v3.8.0` 标签）。
 
 ---
 
@@ -20,12 +20,19 @@
 | 当前源码版本 | `3.8.0` / `10638`（开发中） |
 | 升级基线 | `v3.7.6` / `10637`，安装身份、namespace、最低 API 和 ABI 保持兼容 |
 | 工程审视范围 | 输入响应、双拼纠错质量、交互反馈、可靠性、维护成本 |
-| 3.8.0 发布状态 | 尚未构建 APK、尚未归档、尚未创建 `v3.8.0` 标签 |
+| 3.8.0 发布状态 | 已完成本地验证 APK 构建并归档；尚未创建 `v3.8.0` 标签 |
 | 详细门槛 | [VOLARE_3_8_0_ENGINEERING_REVIEW.md](VOLARE_3_8_0_ENGINEERING_REVIEW.md) |
 | 已落地改动 | 双拼纠错读音归一化；连续记录 `session_day` 去除 7 天封顶；`run_tests.sh` 支持可选离线/测试 heap 参数 |
-| 当前验证 | `git diff --check`、`bash -n run_tests.sh` 通过；Gradle 尚未启动（wrapper lock 权限受限，直接 Gradle native platform 架构不匹配） |
+| 当前验证 | JUnit 2,716 项、0 失败、10 跳过；`assembleRelease -PallowDebugSignedRelease=true` 成功；APK 已用 `aapt2`/`apksigner` 核对 |
 
-代码改动定型后，必须在本节补充真实的测试计数、性能分位数、设备验收状态、APK SHA-256 和最终提交哈希。
+仍需补充 3.8.0 的可比性能分位数、设备验收状态和最终提交哈希；当前 APK 为本机 Debug 证书签名。
+
+### 3.8.0 当前本地验证
+
+- 测试：JDK 17 + Gradle 9.5.0 离线执行 `:app:testDebugUnitTest`，2,716 个 JUnit 用例中 2,706 项执行通过、10 项跳过、0 失败。
+- APK：`../apk-backups/v3.8.0/Volare-3.8.0-arm64-v8a.apk`，`com.volare.ime` / `3.8.0` / `10638`，32,076,425 bytes，SHA-256 `f84b41a1e639e778f41d82fb29acf929802388e5a6dafe1ed5a7e143d75e7f6e`。
+- 签名与设备：v2 签名验证通过；使用本机 Android Debug 证书，模拟器和 vivo Android 16 真机尚未安装验收。
+- 性能：3.8.0 尚未重新跑可比 benchmark，不作提升声明。
 
 ### 3.7.6 基线快照（历史）
 

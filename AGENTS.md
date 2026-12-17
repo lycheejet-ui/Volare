@@ -1,7 +1,7 @@
 # Volare — Agent Guide
 
 - **Product**: `Volare` (`applicationId = com.volare.ime`, internal Kotlin package `com.kingzcheung.xime`), personal-use Android 9+ (`minSdk = 28`, ABI `arm64-v8a`) IME for Xiaohe Shuangpin, Full Pinyin, and English on QWERTY.
-- **Current development target**: `3.8.0` (`versionCode = 10638`), based on stable baseline `v3.7.6` (`versionCode = 10637`), branch `feat/volare-2.0.0-personal-input-learning`. No `v3.8.0` tag or APK archive exists until validation completes.
+- **Current development target**: `3.8.0` (`versionCode = 10638`), based on stable baseline `v3.7.6` (`versionCode = 10637`), branch `feat/volare-2.0.0-personal-input-learning`. A local debug-signed validation APK is archived under `../apk-backups/v3.8.0/`; there is no `v3.8.0` tag yet.
 - **Single handoff doc**: [AGENT_HANDOFF.md](AGENT_HANDOFF.md) — read its header + section 0 before changing code; update it after every substantive change.
 
 ## Repository Map

@@ -15,9 +15,11 @@
 
 ### Verification
 
-- 状态：开发中，最终变更摘要、测试数量、性能分位数和 APK 哈希待代码改动定型后补录。
-- 当前已通过：`git diff --check`、`bash -n run_tests.sh`。由于本机 Gradle wrapper lock 权限和直接 Gradle 的 native platform 架构问题，定向 Gradle 测试尚未启动；没有据此声称测试通过。
-- 在最终证据齐全前，不将 3.8.0 标记为稳定发布，不创建 `v3.8.0` 标签。
+- 状态：开发中，性能分位数和设备验收待补。
+- JUnit 回归：JDK 17 + Gradle 9.5.0 离线执行 `:app:testDebugUnitTest`，2,716 个用例、2,706 项通过、10 项跳过、0 失败。
+- Release 构建：`:app:assembleRelease -PallowDebugSignedRelease=true --offline` 成功；APK 为 `com.volare.ime` / `3.8.0` / `10638`，32,076,425 bytes，SHA-256 `f84b41a1e639e778f41d82fb29acf929802388e5a6dafe1ed5a7e143d75e7f6e`，已归档至 `../apk-backups/v3.8.0/`。
+- `aapt2 dump badging` 与 `apksigner verify --verbose` 已核对；使用本机 Android Debug 证书，尚未进行模拟器或 vivo Android 16 真机安装验收。
+- 尚未完成 3.8.0 可比性能 benchmark，因此不作性能提升声明；在最终证据齐全前不创建 `v3.8.0` 标签。
 
 ## [3.7.6] — 输入法引导、功能精简、标点与符号输入增强（2026-12-17，ARM64 Release 已构建）
 
