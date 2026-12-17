@@ -3,7 +3,7 @@
 > **本文件是本仓库唯一的交接文档。** 旧 `HANDOFF.md`（记录到 3.0.6）已于 2026-12-13 合并进本文件并删除，
 > 其内容按主题拆入「3.0.6 主题改造」「D. Current Engineering State」「J. 复现命令与调试约定」三处。**不要再去别处找交接文档。**
 >
-> **最近更新**　2026-12-17（开始 3.8.0 工程审视；版本元数据已切换到 `3.8.0` / `10638`，发布证据待代码改动定型）
+> **最近更新**　2026-12-17（3.8.0 已落地双拼标记归一化、连续记录日期修复与测试脚本参数化；HEAD 为 `af8411c`，发布证据待补齐）
 > **仓库根目录**　`/Users/JethroLai/agy-test/volāre/volare-dev`（`/Users/JethroLai/Downloads/volāre` 为上层工作区的软链接，同级 `_archive_refs/` 存放历史参考仓）
 > **当前分支**　`feat/volare-2.0.0-personal-input-learning`
 > **当前 HEAD**　以 `git log --oneline -3`、`git describe --tags` 与 `git status` 为准；`v3.7.6` 是最近一个已归档稳定标签。
