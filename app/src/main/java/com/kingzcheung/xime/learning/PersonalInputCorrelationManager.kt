@@ -568,7 +568,12 @@ internal class PersonalInputCorrelationManager(
         fun computeSessionDay(sessionMeta: RecordedSessionMetadata, nowMs: Long): Int {
             if (sessionMeta.started_at_ms <= 0L) return 1
             val elapsedDays = ((nowMs - sessionMeta.started_at_ms).coerceAtLeast(0L) / 86_400_000L).toInt()
-            return (elapsedDays + 1).coerceIn(1, 7)
+            // Recording is continuous since Volare 3.0.  The old seven-day cap
+            // came from the retired trial-session model and silently flattened
+            // all later events into day 7, which made long-running local data
+            // harder to analyze.  Keep the existing positive-day semantics while
+            // preserving the actual elapsed day for continuous sessions.
+            return (elapsedDays + 1).coerceAtLeast(1)
         }
     }
 }

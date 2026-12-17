@@ -26,6 +26,14 @@
 - 设备验收：3.7.6 未完成模拟器或真机安装验收。
 - 性能数据：3.7.6 发布报告标记为“未执行”，因此 3.8.0 不能使用没有原始数据支撑的性能提升表述。
 
+仓库中还有几组历史 Android / host benchmark，可作为工程参考，但它们的提交和阶段版本早于 3.7.6，不能冒充 3.7.6 的实测结果：
+
+- `phase2c_android_benchmark.json` 的历史协调器参考：纠错关闭时 E2E P50/P95/P99/max 为 0.57/1.358/2.558/16.086 ms；开启 8 ms 协作预算的参考为 1.044/2.577/4.230/24.039 ms。
+- `phase3b_u5_evaluation_summary.json` 的历史 U5 参考：整体延迟 P50/P95/P99 为 38/119/172 µs，错误提升率 0.1%。
+- `phase2e_post_abstention_summary.json` 的历史安全参考：真实 reranker Top-1 82.36%、Top-3 95.71%，错误推广 2.81%。
+
+这些数字只用于选择验证方向；3.8.0 发布前仍需在同一数据集和可比设备上重新测量。
+
 证据来源：[VOLARE_3_7_6_RELEASE_REPORT.md](VOLARE_3_7_6_RELEASE_REPORT.md)。
 
 ## 3. 3.8.0 工程审视范围
@@ -65,3 +73,10 @@
 5. 只有构建、测试和 APK 归档完成后，才创建附注标签 `v3.8.0`。
 
 在上述证据齐全前，3.8.0 只能称为开发版本，不能写成稳定发布或性能已提升。
+
+## 5. 已落地的小步改动
+
+- **双拼纠错标记归一化**：`CorrectionMarks.doublePinyinFull()` 对修正读音统一做大小写与 `ü→v` 归一化，并对输入键比较忽略大小写，避免 Rime/桥接层返回大写时把 `zh/ch/sh` 的双键初始声母错位。新增 `uo=SHI` 与 `UO=shi` 回归用例。
+- **连续本地记录的日期一致性**：`PersonalInputCorrelationManager.computeSessionDay()` 去掉已退役的 7 天封顶。Volare 3.0 起记录会持续 ACTIVE，超过 7 天的事件现在保留真实天数，避免 30 天以上数据全部归入第 7 天。新增 8 天与 31 天回归断言。该字段仍是整数，旧导出格式保持兼容。
+
+本轮没有提交未经基线证明的热路径优化，因此不作性能提升声明。当前环境无法启动 Gradle：wrapper lock 受限，直接 Gradle 又因 x86_64 native platform 与宿主架构不匹配；发布前必须在可运行 Gradle 的环境补跑定向测试、全量 JVM 回归、Kotlin 编译和 Release APK 验证。

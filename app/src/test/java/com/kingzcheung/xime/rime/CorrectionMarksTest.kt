@@ -26,6 +26,20 @@ class CorrectionMarksTest {
     }
 
     @Test
+    fun `double pinyin correction keeps retroflex initials aligned for uppercase readings`() {
+        val scheme = com.kingzcheung.xime.settings.DoublePinyinScheme.FLYPY
+        assertEquals(keep("SH") + Missing('I'),
+            CorrectionMarks.doublePinyinFull("uo=SHI", scheme))
+    }
+
+    @Test
+    fun `double pinyin correction treats uppercase merged keys as their letter keys`() {
+        val scheme = com.kingzcheung.xime.settings.DoublePinyinScheme.FLYPY
+        assertEquals(keep("sh") + Missing('i'),
+            CorrectionMarks.doublePinyinFull("UO=shi", scheme))
+    }
+
+    @Test
     fun `missing letter is added`() {
         // chengong -> 成功: "chen" stands for "cheng".
         assertEquals(keep("chen") + Missing('g') + Gap + keep("gong"), CorrectionMarks.parse("chen=cheng gong"))

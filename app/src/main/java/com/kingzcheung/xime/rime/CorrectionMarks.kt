@@ -50,12 +50,17 @@ object CorrectionMarks {
             if (eq < 0) { syllable.forEach { add(CorrectionMark.Keep(it)) }; return@forEachIndexed }
             val typed = syllable.substring(0, eq)
             val correct = syllable.substring(eq + 1)
-            val keys = scheme.code(correct.lowercase().replace('ü', 'v'))
+            // Rime normally emits lowercase readings, but imported dictionaries and
+            // platform bridges may preserve case.  Use the same normalized reading
+            // for scheme lookup and zh/ch/sh detection so the two key positions stay
+            // aligned even when the corrected reading is uppercase.
+            val normalizedCorrect = correct.lowercase().replace('ü', 'v')
+            val keys = scheme.code(normalizedCorrect)
             if (keys == null) { addAll(align(typed, correct)); return@forEachIndexed }
-            val initialLength = if (correct.startsWith("zh") || correct.startsWith("ch") || correct.startsWith("sh")) 2 else 1
+            val initialLength = if (normalizedCorrect.startsWith("zh") || normalizedCorrect.startsWith("ch") || normalizedCorrect.startsWith("sh")) 2 else 1
             correct.forEachIndexed { letterIndex, letter ->
                 val keyIndex = if (letterIndex < initialLength) 0 else 1
-                if (typed.length == 2 && typed[keyIndex] == keys[keyIndex]) add(CorrectionMark.Keep(letter))
+                if (typed.length == 2 && typed[keyIndex].lowercaseChar() == keys[keyIndex]) add(CorrectionMark.Keep(letter))
                 else add(CorrectionMark.Missing(letter))
             }
         }

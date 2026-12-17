@@ -26,6 +26,8 @@
   `./gradlew :app:testDebugUnitTest --tests "com.kingzcheung.xime.service.ContextualPunctuationPredictorTest" --offline --console=plain`
 - Full JVM suite (this machine needs the 3 GB test heap init script `/tmp/volare-test-heap.init.gradle`):
   `./gradlew :app:testDebugUnitTest --offline --console=plain -I /tmp/volare-test-heap.init.gradle`
+- Reproducible wrapper for local/CI runs: set `VOLARE_OFFLINE=1` and optionally
+  `VOLARE_TEST_INIT_SCRIPT=/tmp/volare-test-heap.init.gradle`, then run `./run_tests.sh unit`.
 - Compile all Kotlin targets:
   `./gradlew :app:compileDebugKotlin :app:compileDebugUnitTestKotlin :app:compileDebugAndroidTestKotlin --offline --console=plain`
 - Debug APK (`arm64-v8a`): `./gradlew :app:assembleDebug --offline --console=plain`

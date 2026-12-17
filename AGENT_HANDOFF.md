@@ -22,6 +22,8 @@
 | 工程审视范围 | 输入响应、双拼纠错质量、交互反馈、可靠性、维护成本 |
 | 3.8.0 发布状态 | 尚未构建 APK、尚未归档、尚未创建 `v3.8.0` 标签 |
 | 详细门槛 | [VOLARE_3_8_0_ENGINEERING_REVIEW.md](VOLARE_3_8_0_ENGINEERING_REVIEW.md) |
+| 已落地改动 | 双拼纠错读音归一化；连续记录 `session_day` 去除 7 天封顶；`run_tests.sh` 支持可选离线/测试 heap 参数 |
+| 当前验证 | `git diff --check`、`bash -n run_tests.sh` 通过；Gradle 尚未启动（wrapper lock 权限受限，直接 Gradle native platform 架构不匹配） |
 
 代码改动定型后，必须在本节补充真实的测试计数、性能分位数、设备验收状态、APK SHA-256 和最终提交哈希。
 

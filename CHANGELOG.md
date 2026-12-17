@@ -16,6 +16,7 @@
 ### Verification
 
 - 状态：开发中，最终变更摘要、测试数量、性能分位数和 APK 哈希待代码改动定型后补录。
+- 当前已通过：`git diff --check`、`bash -n run_tests.sh`。由于本机 Gradle wrapper lock 权限和直接 Gradle 的 native platform 架构问题，定向 Gradle 测试尚未启动；没有据此声称测试通过。
 - 在最终证据齐全前，不将 3.8.0 标记为稳定发布，不创建 `v3.8.0` 标签。
 
 ## [3.7.6] — 输入法引导、功能精简、标点与符号输入增强（2026-12-17，ARM64 Release 已构建）

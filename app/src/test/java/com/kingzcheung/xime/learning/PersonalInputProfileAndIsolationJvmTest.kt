@@ -269,8 +269,15 @@ class PersonalInputProfileAndIsolationJvmTest {
         assertTrue(PersonalInputRecorder.isRecordingActive())
         clockMs += SEVEN_DAYS_MILLIS + 1_000L
         assertTrue(PersonalInputRecorder.isRecordingActive())
-        assertEquals(RecordingSessionStatus.ACTIVE, PersonalInputRecorder.readUiSummary(ctx).session.status)
-        assertEquals(1, PersonalInputRecorder.readUiSummary(ctx).metrics.recordedEventCount)
+        val afterSevenDays = PersonalInputRecorder.readUiSummary(ctx)
+        assertEquals(RecordingSessionStatus.ACTIVE, afterSevenDays.session.status)
+        assertEquals(8, afterSevenDays.session.session_day)
+        assertEquals(1, afterSevenDays.metrics.recordedEventCount)
+
+        // Continuous recording must retain day granularity beyond the retired
+        // seven-day session window.
+        clockMs += 23L * 24L * 60L * 60L * 1_000L
+        assertEquals(31, PersonalInputRecorder.readUiSummary(ctx).session.session_day)
 
         // JSON export produces valid schema v1.0 document
         val out = ByteArrayOutputStream()
