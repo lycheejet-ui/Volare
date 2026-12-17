@@ -1,6 +1,5 @@
 package com.kingzcheung.xime
 
-import com.kingzcheung.xime.ai.DeepSeekConfig
 import com.kingzcheung.xime.keyboard.ToolbarButton
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -143,6 +142,12 @@ class VolareArchitectureInvariantsTest {
             "AsrInferenceService.kt",
             "HandwritingKeyboardLayout.kt",
             "AiAssistantPanel.kt",
+            "AiAssistantSettingsScreen.kt",
+            "AiSelectionActionPanel.kt",
+            "DeepSeekApiClient.kt",
+            "DeepSeekConfig.kt",
+            "DeepSeekKeyVault.kt",
+            "WindowsPairingScanner.kt",
             "TouchAdaptationModel.kt",
             "TouchAdaptationStore.kt",
             "ClipboardImages.kt",
@@ -194,10 +199,19 @@ class VolareArchitectureInvariantsTest {
     }
 
     @Test
-    fun `AI-1 retirement invariants hold in toolbar and config`() {
-        assertFalse(ToolbarButton.AI_ASSISTANT in ToolbarButton.DEFAULT_VISIBLE)
-        assertFalse(ToolbarButton.AI_ASSISTANT in ToolbarButton.CUSTOMIZABLE)
-        assertFalse(DeepSeekConfig.DeepSeekSettings().autoCorrectEnabled)
-        assertFalse(DeepSeekConfig.DeepSeekSettings().useWritingProfile)
+    fun `DeepSeek AI is completely removed from production code and toolbar`() {
+        val javaRoot = File(repoRoot(), "app/src/main/java/com/kingzcheung/xime")
+        val aiDir = File(javaRoot, "ai")
+        assertFalse("com.kingzcheung.xime.ai package must not exist", aiDir.exists())
+        assertTrue(ToolbarButton.entries.none { it.id == "ai_assistant" })
+        val offending = mutableListOf<String>()
+        javaRoot.walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { file ->
+            if (file.name == "LegacyDeepSeekCleanup.kt") return@forEach
+            val text = file.readText()
+            if ("api.deepseek.com" in text || "com.kingzcheung.xime.ai." in text || "DeepSeekApiClient" in text) {
+                offending += file.relativeTo(javaRoot).path
+            }
+        }
+        assertTrue("Unexpected DeepSeek AI references in production code: $offending", offending.isEmpty())
     }
 }

@@ -65,8 +65,8 @@ android {
         minSdk = libs.versions.androidMinSdk.get().toInt()
         targetSdk = libs.versions.androidTargetSdk.get().toInt()
         // 基于 CyIME 1.15.107 (20261548) 二次开发
-        versionCode = 10629
-        versionName = "3.5.0"
+        versionCode = 10637
+        versionName = "3.7.6"
 
 
         // Isolated Compose rendering on a local x86 emulator; ordinary device tests keep the full app.
@@ -208,8 +208,8 @@ android {
         "pinyin_qwjrtk.schema.yaml", "pinyin_cyletix10.schema.yaml", "pinyin_colemak.schema.yaml", "pinyin_typewise.schema.yaml",
         "cyime_pause_14jian.schema.yaml", "cyime_japanese.txt", "cyime_korean.txt", "cyime_cantonese.txt",
         "cn_en_ziguang.txt", "cn_en_jiajia.txt", "cn_en_sogou.txt", "cn_en_abc.txt", "cn_en_mspy.txt", "cn_en_double_pinyin.txt",
-        "t9_sentence.vocab", "cyime_zhuyin_tones.lua", "cyime_aux_zrm.dict.yaml", "cyime_tw.dict.yaml",
-        "cyime_aux_zrm.schema.yaml", "cyime_cangjie.schema.yaml", "cyime_quick.schema.yaml",
+        "t9_sentence.vocab", "cyime_zhuyin_tones.lua", "cyime_tw.dict.yaml",
+        "cyime_cangjie.schema.yaml", "cyime_quick.schema.yaml",
         "cyime_zhuyin.schema.yaml", "stroke.schema.yaml", "stroke_phrase.schema.yaml",
         "double_pinyin_flypy_14jian.schema.yaml", "cyime_k14_english.schema.yaml", "cyime_t9_english.schema.yaml",
         "cyime_digit_edit.schema.yaml", "cyime_digit_tap.schema.yaml",
@@ -220,7 +220,7 @@ android {
         "cyime_s2tw.json", "cyime_s2tw_user.json", "cyime_t2s.json",
         "s2hk.json", "s2t.json", "s2tw.json",
         "cyime_rare.txt", "cyime_rare_readings.txt", "cyime_rare_chars.lua",
-        "lunar.lua", "lunar.db", "uuid.lua", "calc_translator.lua",
+        "lunar.lua", "lunar.db", "uuid.lua", "calc_translator.lua", "cyime_greek_letters.lua",
         "radical_pinyin.dict.yaml", "radical_pinyin.schema.yaml",
         "*.command",
     ).forEach { androidResources.ignoreAssetsPatterns.add(it) }
@@ -337,11 +337,6 @@ dependencies {
 
     // SavedState
     implementation(libs.androidx.savedstate)
-
-    // OkHttp for DeepSeek API
-    implementation("com.squareup.okhttp3:okhttp:5.4.0")
-    // Apache Commons Compress for tar.bz2 extraction
-    implementation("org.apache.commons:commons-compress:1.28.0")
 
     // Kaml for YAML parsing
     implementation(libs.kaml)

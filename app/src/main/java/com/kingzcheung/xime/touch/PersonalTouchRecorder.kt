@@ -21,6 +21,14 @@ data class TapResolution(
     val fallbackReason: HitTestFallbackReason,
 )
 
+data class TouchLayoutBucketSummary(
+    val orientationClass: TouchOrientationClass,
+    val label: String,
+    val sampleCount: Int,
+    val eligibleKeyCount: Int,
+    val canModel: Boolean,
+)
+
 data class TouchUiSummary(
     val recordingState: TouchRecordingState = TouchRecordingState.STOPPED,
     val shadowComparisonEnabled: Boolean = false,
@@ -34,7 +42,41 @@ data class TouchUiSummary(
     val adaptiveLatency: TouchLatencyPercentiles = TouchLatencyPercentiles(0, 0.0, 0.0),
     val lookupLatency: TouchLatencyPercentiles = TouchLatencyPercentiles(0, 0.0, 0.0),
     val recordLatency: TouchLatencyPercentiles = TouchLatencyPercentiles(0, 0.0, 0.0),
+    val layoutBuckets: List<TouchLayoutBucketSummary> = emptyList(),
+    val storeStatus: TouchStoreStatus = TouchStoreStatus.NOT_LOADED,
 )
+
+object TouchGeometryDisplay {
+    fun orientationLabel(orientation: TouchOrientationClass): String = when (orientation) {
+        TouchOrientationClass.PORTRAIT_STANDARD -> "紧凑竖屏"
+        TouchOrientationClass.PORTRAIT_ONE_HAND_LEFT -> "单手左侧"
+        TouchOrientationClass.PORTRAIT_ONE_HAND_RIGHT -> "单手右侧"
+        TouchOrientationClass.LANDSCAPE -> "横屏"
+    }
+
+    fun parseOrientation(fingerprint: String): TouchOrientationClass? {
+        val parts = fingerprint.split('|')
+        if (parts.size < 2) return null
+        return TouchOrientationClass.entries.firstOrNull { it.name == parts[1] }
+    }
+
+    fun formatHumanReadable(fingerprint: String, geometry: TouchGeometrySnapshot?, density: Float = 1f): String {
+        if (geometry != null) {
+            val ori = orientationLabel(geometry.orientationClass)
+            val safeDensity = density.coerceAtLeast(0.5f)
+            val wDp = (geometry.surfaceWidthPx / safeDensity).toInt()
+            val hDp = (geometry.surfaceHeightPx / safeDensity).toInt()
+            return "$ori · ${wDp} × ${hDp} dp · ${geometry.layoutId.uppercase()}"
+        }
+        val parts = fingerprint.split('|')
+        if (parts.size >= 3) {
+            val ori = parseOrientation(fingerprint)?.let(::orientationLabel) ?: parts[1]
+            val dims = parts[2].replace("x", " × ") + " px"
+            return "$ori · $dims · ${parts[0].uppercase()}"
+        }
+        return "尚未采集键盘几何信息"
+    }
+}
 
 /**
  * Volare 个人触点记录与自适应命中实时调度中枢：
@@ -89,6 +131,7 @@ object PersonalTouchRecorder {
     @Volatile private var appContextRef: Context? = null
     @Volatile private var controlManagedExternally: Boolean = false
     @Volatile private var workerHasPersistedState: Boolean = false
+    @Volatile private var storeStatus = TouchStoreStatus.NOT_LOADED
     @Volatile var recordingState: TouchRecordingState = TouchRecordingState.STOPPED
         private set
     @Volatile var shadowComparisonEnabled: Boolean = false
@@ -109,11 +152,12 @@ object PersonalTouchRecorder {
 
     private val _uiSummary = MutableStateFlow(TouchUiSummary())
     val uiSummary: StateFlow<TouchUiSummary> = _uiSummary.asStateFlow()
+    @Volatile private var publishedLayoutBuckets: List<TouchLayoutBucketSummary> = emptyList()
 
     // 以下可变状态仅由单后台 Worker 线程独占读写（绝不在触控线程加锁访问）
     private val workerBuckets = LinkedHashMap<String, MutableBucketState>()
     private val workerClassifier = TouchSampleClassifier()
-    private var workerLastFingerprint: String = ""
+    @Volatile private var workerLastFingerprint: String = ""
 
     private fun ensureWorkerStarted() {
         if (workerStarted.compareAndSet(false, true)) {
@@ -434,6 +478,7 @@ object PersonalTouchRecorder {
         awaitIdleForTest()
         controlManagedExternally = false
         workerHasPersistedState = false
+        // resetAll above was explicit and completed, so a missing test store is writable.
         currentGeometry = null
         privacyBlocked = false
         seqCounter.set(0L)
@@ -443,9 +488,19 @@ object PersonalTouchRecorder {
     }
 
     private fun processWorkerEvent(event: WorkerEvent) {
+        if (storeStatus.blocksWrites && (event is WorkerEvent.RecordTap ||
+                event is WorkerEvent.RecordExclusion || event is WorkerEvent.CompositionCommitted ||
+                event is WorkerEvent.PromoteShadow)) return
         when (event) {
             is WorkerEvent.InitLoad -> {
-                val loaded = TouchModelStore.load(event.appContext)
+                // Re-entering settings must not discard samples that have not been saved yet.
+                if (storeStatus == TouchStoreStatus.READY || storeStatus == TouchStoreStatus.SAVE_FAILED) {
+                    publishWorkerSummary()
+                    return
+                }
+                val result = TouchModelStore.loadResult(event.appContext)
+                storeStatus = result.status
+                val loaded = result.state
                 if (loaded != null) {
                     workerHasPersistedState = true
                     if (!controlManagedExternally) {
@@ -487,7 +542,7 @@ object PersonalTouchRecorder {
                         publishedShadowProfile = activeBucket.shadowProfile
                     }
                 }
-                publishSummary()
+                publishWorkerSummary()
             }
 
             is WorkerEvent.GeometryUpdate -> {
@@ -499,7 +554,7 @@ object PersonalTouchRecorder {
                 val bucket = workerBuckets.getOrPut(fp) { MutableBucketState(fp) }
                 publishedActiveProfile = bucket.activeProfile
                 publishedShadowProfile = bucket.shadowProfile
-                publishSummary()
+                publishWorkerSummary()
             }
 
             is WorkerEvent.RecordTap -> {
@@ -525,13 +580,13 @@ object PersonalTouchRecorder {
                 if (bucket.dirtySamplesSincePersist >= PERSIST_INTERVAL_SAMPLES) {
                     persistNow(appContextRef)
                 }
-                publishSummary()
+                publishWorkerSummary()
             }
 
             is WorkerEvent.RecordExclusion -> {
                 val bucket = workerBuckets.getOrPut(event.fingerprint) { MutableBucketState(event.fingerprint) }
                 bucket.exclusionCounts[event.reason] = (bucket.exclusionCounts[event.reason] ?: 0L) + 1L
-                publishSummary()
+                publishWorkerSummary()
             }
 
             is WorkerEvent.CompositionCommitted -> {
@@ -550,7 +605,7 @@ object PersonalTouchRecorder {
                     if (b.dirtySamplesSinceRecompute >= RECOMPUTE_INTERVAL_SAMPLES) recomputeBucket(b)
                     if (b.dirtySamplesSincePersist >= PERSIST_INTERVAL_SAMPLES) persistNow(appContextRef)
                 }
-                publishSummary()
+                publishWorkerSummary()
             }
 
             is WorkerEvent.Backspace -> {
@@ -568,7 +623,7 @@ object PersonalTouchRecorder {
                 if (event.forceSave) {
                     persistNow(event.appContext ?: appContextRef)
                 }
-                publishSummary()
+                publishWorkerSummary()
             }
 
             is WorkerEvent.PromoteShadow -> {
@@ -581,7 +636,7 @@ object PersonalTouchRecorder {
                         publishedActiveProfile = bucket.activeProfile
                     }
                     persistNow(event.appContext)
-                    publishSummary()
+                    publishWorkerSummary()
                 }
             }
 
@@ -597,34 +652,34 @@ object PersonalTouchRecorder {
                 if (workerHasPersistedState || workerBuckets.isNotEmpty()) {
                     persistNow(event.appContext)
                 }
-                publishSummary()
+                publishWorkerSummary()
             }
 
             is WorkerEvent.SaveStateOnly -> {
                 persistNow(event.appContext)
-                publishSummary()
+                publishWorkerSummary()
             }
 
             is WorkerEvent.ResetDataOnly -> {
                 workerBuckets.clear()
                 workerClassifier.reset()
                 workerHasPersistedState = false
-                TouchModelStore.clearAll(event.appContext)
+                storeStatus = if (TouchModelStore.clearAll(event.appContext)) TouchStoreStatus.MISSING else TouchStoreStatus.READ_FAILED
                 val fp = currentGeometry?.fingerprint.orEmpty()
                 publishedActiveProfile = if (fp.isNotEmpty()) PersonalTouchProfile.defaultProfile(fp) else null
                 publishedShadowProfile = if (fp.isNotEmpty()) PersonalTouchProfile.defaultProfile(fp) else null
-                publishSummary()
+                publishWorkerSummary()
             }
 
             is WorkerEvent.ResetAll -> {
                 workerBuckets.clear()
                 workerClassifier.reset()
                 workerHasPersistedState = false
-                TouchModelStore.clearAll(event.appContext)
+                storeStatus = if (TouchModelStore.clearAll(event.appContext)) TouchStoreStatus.MISSING else TouchStoreStatus.READ_FAILED
                 val fp = currentGeometry?.fingerprint.orEmpty()
                 publishedActiveProfile = if (fp.isNotEmpty()) PersonalTouchProfile.defaultProfile(fp) else null
                 publishedShadowProfile = if (fp.isNotEmpty()) PersonalTouchProfile.defaultProfile(fp) else null
-                publishSummary()
+                publishWorkerSummary()
             }
 
             is WorkerEvent.Barrier -> {
@@ -665,11 +720,9 @@ object PersonalTouchRecorder {
 
     private fun persistNow(context: Context?) {
         val ctx = context ?: return
-        if (IncognitoState.active) return
-        workerHasPersistedState = true
+        if (IncognitoState.active || storeStatus.blocksWrites) return
         val persistedBuckets = LinkedHashMap<String, TouchModelStore.PersistedBucket>(workerBuckets.size)
         for ((fp, b) in workerBuckets) {
-            b.dirtySamplesSincePersist = 0
             persistedBuckets[fp] = TouchModelStore.PersistedBucket(
                 fingerprint = fp,
                 samplesByKey = b.samplesByKey.mapValues { it.value.toList() },
@@ -679,7 +732,7 @@ object PersonalTouchRecorder {
             )
         }
         val shadowSnap = metrics.snapshotShadowSummary()
-        TouchModelStore.save(
+        val saved = TouchModelStore.save(
             ctx,
             TouchModelStore.PersistedTouchState(
                 schemaVersion = 1,
@@ -695,6 +748,43 @@ object PersonalTouchRecorder {
                 buckets = persistedBuckets,
             ),
         )
+        if (saved) {
+            workerHasPersistedState = true
+            storeStatus = TouchStoreStatus.READY
+            workerBuckets.values.forEach { it.dirtySamplesSincePersist = 0 }
+        } else storeStatus = TouchStoreStatus.SAVE_FAILED
+    }
+
+    private fun buildLayoutBuckets(): List<TouchLayoutBucketSummary> {
+        val countsByOri = LinkedHashMap<TouchOrientationClass, Int>()
+        val eligibleByOri = LinkedHashMap<TouchOrientationClass, Int>()
+        for (ori in TouchOrientationClass.entries) {
+            countsByOri[ori] = 0
+            eligibleByOri[ori] = 0
+        }
+        for ((fp, bucket) in workerBuckets) {
+            val ori = TouchGeometryDisplay.parseOrientation(fp) ?: continue
+            val samples = bucket.shadowProfile.totalTrustedSamples
+            countsByOri[ori] = (countsByOri[ori] ?: 0) + samples
+            eligibleByOri[ori] = maxOf(eligibleByOri[ori] ?: 0, bucket.shadowProfile.shadowEligibleKeyCount)
+        }
+        return TouchOrientationClass.entries.map { ori ->
+            val samples = countsByOri[ori] ?: 0
+            val eligible = eligibleByOri[ori] ?: 0
+            TouchLayoutBucketSummary(
+                orientationClass = ori,
+                label = TouchGeometryDisplay.orientationLabel(ori),
+                sampleCount = samples,
+                eligibleKeyCount = eligible,
+                canModel = eligible > 0,
+            )
+        }
+    }
+
+    /** Worker-only: snapshot worker-owned buckets before publishing a UI-safe summary. */
+    private fun publishWorkerSummary() {
+        publishedLayoutBuckets = buildLayoutBuckets()
+        publishSummary()
     }
 
     private fun publishSummary() {
@@ -714,6 +804,8 @@ object PersonalTouchRecorder {
             adaptiveLatency = metrics.adaptiveHitTestLatency.percentiles(),
             lookupLatency = metrics.modelLookupLatency.percentiles(),
             recordLatency = metrics.sampleRecordLatency.percentiles(),
+            layoutBuckets = publishedLayoutBuckets,
+            storeStatus = storeStatus,
         )
     }
 }

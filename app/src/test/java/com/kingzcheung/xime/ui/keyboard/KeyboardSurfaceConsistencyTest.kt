@@ -20,8 +20,8 @@ class KeyboardSurfaceConsistencyTest {
     private val panels = listOf(
         "ui/keyboard/RejectedCommitOverlay.kt",
         "ui/keyboard/EmojiKeyboardLayout.kt", "ui/keyboard/SymbolKeyboardLayout.kt",
-        "ui/keyboard/EditKeyboardLayout.kt", "ui/keyboard/SplitWordsView.kt", "ui/keyboard/InfoPanel.kt",
-        "ui/keyboard/HandwritingKeyboardLayout.kt", "ui/keyboard/MenuBar.kt", "ui/keyboard/CandidatePage.kt",
+        "ui/keyboard/EditKeyboardLayout.kt", "ui/keyboard/SplitWordsView.kt",
+        "ui/keyboard/MenuBar.kt", "ui/keyboard/CandidatePage.kt",
         "ui/keyboard/QuickSendFormArea.kt", "ui/menubar/ClipboardBoardView.kt",
         "ui/menubar/SchemaListView.kt", "ui/menubar/ToolbarCustomizeView.kt",
     )
@@ -62,8 +62,8 @@ class KeyboardSurfaceConsistencyTest {
 
     @Test fun emptyRecentPagesShareOneHint() {
         // 表情、颜文字、符号的“最近”为空：同一个组件、中文提示。
-        for (path in listOf("ui/keyboard/EmojiKeyboardLayout.kt", "ui/keyboard/KaomojiKeyboard.kt",
-            "ui/keyboard/SymbolKeyboardLayout.kt")) {
+        // 颜文字页（KaomojiKeyboard.kt）已并入符号面板，只剩表情和符号两处。
+        for (path in listOf("ui/keyboard/EmojiKeyboardLayout.kt", "ui/keyboard/SymbolKeyboardLayout.kt")) {
             val text = source(path)
             assertTrue("$path 没用 PanelEmptyHint", text.contains("PanelEmptyHint(\"暂无"))
             assertTrue("$path 自己画了空页提示", Regex("""Text\(\s*(text\s*=\s*)?"暂无""").find(text) == null)
@@ -110,12 +110,14 @@ class KeyboardSurfaceConsistencyTest {
             "KeyboardView.kt" to listOf("preedit = candidateState.value.preeditText",
                 // remember 的依赖项，不是显示。
                 "cs.candidates, cs.candidateComments, cs.inputText, cs.preeditText",
+                // 交给 CandidateBarState.from：里面再按 shownPreedit 取，真正显示的是那边。
+                "preeditText = cs.preeditText",
+                // 剪贴板实时搜索的关键词，不显示。
+                "if (it.isComposing) it.preeditText else",
                 // 滑行实时预览（#235）：独立会话的结果，编码已按它的首选算好，首选就是高亮的那个。
                 "inputText = liveGlide.inputText, preeditText = liveGlide.preeditText"),
             // CandidateBarState 里的 preeditText 已经是 shownPreedit 的结果。
             "CandidateBar.kt" to listOf("it.preeditText.ifEmpty { it.inputText }"),
-            // 按住 !@# 点删除：只判断是不是还在打字，不是显示。
-            "T9KeyboardLayout.kt" to listOf("it.isComposing || it.inputText.isNotEmpty() || it.preeditText.isNotEmpty()"),
         )
         val raw = Regex("""\.preeditText\b""")
         val found = (uiFiles() + File(root, "service/XimeInputMethodService.kt")).flatMap { file ->

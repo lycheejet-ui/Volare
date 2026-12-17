@@ -22,7 +22,7 @@ object SettingsPreferences {
     /** Use only the personalization permission already granted in the existing control center. */
     fun longSentencePersonalizationEnabled(context: Context): Boolean =
         getPersonalizationMode(context) == com.kingzcheung.xime.rime.PersonalizationMode.PREF_ACTIVE &&
-            !isPersonalizationPaused(context) && !isIncognito(context)
+            !isPersonalizationPaused(context)
 
     const val KEY_CONTACTS_SUGGESTION_ENABLED = "contacts_suggestion_enabled"
 
@@ -72,6 +72,7 @@ object SettingsPreferences {
     /**
      * 选完符号自动返回：在符号页点一个符号后回到打字键盘；默认关 = 留在符号页接着点（原来的样子）。
      * 只管符号页的符号格子；删除、分类、数字键照旧（群友 11-24：选完要点「中文」才回去）。
+     * `.` `:` `-` `/`（含全角）不自动返回，留在符号页接着输入数字（1.5、18:30、1-6、3/4）。
      */
     const val KEY_SYMBOL_RETURN_AFTER_PICK = "symbol_return_after_pick"
     fun isSymbolReturnAfterPickEnabled(context: Context): Boolean =
@@ -126,12 +127,6 @@ object SettingsPreferences {
     private const val KEY_KEYBOARD_THEME = "keyboard_theme"
     
     const val KEY_SMART_PREDICTION_ENABLED = "smart_prediction_enabled"
-    private const val KEY_SPACE_COMMIT_ASSOCIATION = "space_commit_association"
-    internal const val KEY_ASSOCIATION_SINGLE_MODE = "association_single_mode"
-    /** 已删的「滑动清空时跳过联想」，只留着给 isDeleteSkipsAssociation 迁移旧值。 */
-    private const val KEY_CLEAR_SWIPE_SKIPS_ASSOCIATION = "clear_swipe_skips_association"
-    private const val KEY_DELETE_SKIPS_ASSOCIATION = "delete_skips_association"
-    private const val KEY_DELETE_RECOVERY = "delete_recovery_candidates"
     private const val KEY_UNLEARN_REJECTED_COMMIT = "unlearn_rejected_commit"
     
     const val KEY_STT_ENABLED = "stt_enabled"
@@ -166,8 +161,6 @@ object SettingsPreferences {
     @JvmStatic
     var defaultDarkMode: Int = 1
     
-    const val KEY_SWIPE_UP_HINTS_ENABLED = "swipe_up_hints_enabled"
-    const val KEY_SWIPE_DOWN_HINTS_ENABLED = "swipe_down_hints_enabled"
     /** 按键浮标默认开（用户 11-09，别家和 Xime 都有）；换键名让 09-24 默认关时存下的值作废一次。 */
     const val KEY_SHOW_PRESS_BUBBLE = "show_press_bubble_v2"
 
@@ -240,28 +233,6 @@ object SettingsPreferences {
         getPrefs(context).edit().putBoolean(KEY_EVEN_MERGED_KEYS, enabled).apply()
     }
 
-    const val KEY_NUMBER_ROW = "number_row"
-
-    /**
-     * 「数字行」默认关：打开后 26 键、14 键（含自建字母布局）字母上方加一排数字，点按直接上屏，
-     * 键和顺序在「按键符号 → 数字行」里改（10-31 用户反馈：平板想要一排数字、数字键位置能自己排）。
-     * 键盘总高度不变，五排分高度；注音（大千）首排本身就是数字位，不加。
-     */
-    fun isNumberRowEnabled(context: Context): Boolean = getPrefs(context).getBoolean(KEY_NUMBER_ROW, false)
-
-    fun setNumberRowEnabled(context: Context, enabled: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_NUMBER_ROW, enabled).apply()
-    }
-
-    /** 「数字行和字母一样高」（#444，默认关）：数字行和字母行一样高，键盘总高不变，每排一样分。 */
-    const val KEY_NUMBER_ROW_FULL_HEIGHT = "number_row_full_height"
-
-    fun isNumberRowFullHeight(context: Context): Boolean = getPrefs(context).getBoolean(KEY_NUMBER_ROW_FULL_HEIGHT, false)
-
-    fun setNumberRowFullHeight(context: Context, enabled: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_NUMBER_ROW_FULL_HEIGHT, enabled).apply()
-    }
-
     const val KEY_NUMBER_PAD_TOP_789 = "number_pad_top_789"
 
     /**
@@ -298,6 +269,7 @@ object SettingsPreferences {
 
     private const val KEY_TOOLBAR_BUTTONS = "toolbar_buttons"
     private const val KEY_TOOLBAR_SLIM_3_MIGRATED = "toolbar_slim_3_v1_migrated"
+    private const val KEY_TOOLBAR_SETTINGS_MIGRATED = "toolbar_settings_v374_migrated"
     private val DEFAULT_TOOLBAR_BUTTONS = com.kingzcheung.xime.keyboard.ToolbarButton.DEFAULT_VISIBLE.joinToString(",") { it.id }
 
     fun getToolbarButtons(context: Context): List<String> {
@@ -309,12 +281,21 @@ object SettingsPreferences {
                 .apply()
         }
         val raw = prefs.getString(KEY_TOOLBAR_BUTTONS, DEFAULT_TOOLBAR_BUTTONS) ?: DEFAULT_TOOLBAR_BUTTONS
-        return com.kingzcheung.xime.keyboard.ToolbarButton.normalizeIds(raw.split(",").filter { it.isNotEmpty() })
+        val buttons = com.kingzcheung.xime.keyboard.ToolbarButton.normalizeIds(raw.split(",").filter { it.isNotEmpty() })
+        if (!prefs.getBoolean(KEY_TOOLBAR_SETTINGS_MIGRATED, false)) {
+            // 3.7.3 的默认栏在移除 AI 后只剩两项；恢复第三格设置，保留其他自定义排列。
+            val restored = if (buttons == listOf("emoji", "clipboard")) buttons + "settings" else buttons
+            prefs.edit().putBoolean(KEY_TOOLBAR_SETTINGS_MIGRATED, true)
+                .putString(KEY_TOOLBAR_BUTTONS, restored.joinToString(",")).apply()
+            return restored
+        }
+        return buttons
     }
 
     fun setToolbarButtons(context: Context, buttons: List<String>) {
         getPrefs(context).edit()
             .putBoolean(KEY_TOOLBAR_SLIM_3_MIGRATED, true)
+            .putBoolean(KEY_TOOLBAR_SETTINGS_MIGRATED, true)
             .putString(KEY_TOOLBAR_BUTTONS,
                 com.kingzcheung.xime.keyboard.ToolbarButton.normalizeIds(buttons).joinToString(","))
             .apply()
@@ -385,34 +366,15 @@ object SettingsPreferences {
     }
     fun setQuickActions(context: Context, layout: com.kingzcheung.xime.keyboard.QuickActionLayout) {
         getPrefs(context).edit()
+            .putBoolean(KEY_TOOLBAR_SETTINGS_MIGRATED, true)
             .putString(KEY_TOOLBAR_BUTTONS, com.kingzcheung.xime.keyboard.ToolbarButton.normalizeIds(layout.toolbar).joinToString(","))
             .putString(KEY_MENU_BUTTONS, layout.menu.joinToString(","))
             .apply()
     }
 
-    const val KEY_INCOGNITO = "incognito_mode"
-    private const val KEY_INCOGNITO_INSTALL = "incognito_initialized_install"
-
-    /** 每次换版本都从关闭开始；同版本重启保留手动选择。 */
-    internal fun initializeIncognitoForVersion(context: Context, versionCode: Int) {
-        val prefs = getPrefs(context)
-        // Android 可能在新装时恢复同版本的设置；还要区分这是哪一次安装。
-        val installedAt = context.packageManager.getPackageInfo(context.packageName, 0).firstInstallTime
-        val installVersion = "$installedAt/$versionCode"
-        if (prefs.getString(KEY_INCOGNITO_INSTALL, null) == installVersion) return
-        prefs.edit().remove(KEY_INCOGNITO).putString(KEY_INCOGNITO_INSTALL, installVersion).apply()
-    }
-
-    /** 用户手动开启的无痕：不学新词、不调词频、不记剪贴板与联想；敏感输入框另行自动生效。 */
-    fun isIncognito(context: Context): Boolean = getPrefs(context).getBoolean(KEY_INCOGNITO, false)
-
-    fun setIncognito(context: Context, enabled: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_INCOGNITO, enabled).apply()
-    }
-
     /**
      * 「锁定词序」（专业打字手，默认关）：引擎不从上屏学习，候选顺序不再随使用变；置顶、忘记、我的短语照常。
-     * 和无痕不同：剪贴板、联想照常记，升级也不重置。
+     * 剪贴板、联想照常记，升级也不重置。
      */
     const val KEY_LOCK_WORD_ORDER = "lock_word_order"
 
@@ -469,7 +431,7 @@ object SettingsPreferences {
 
     /**
      * 「记录密码等敏感内容」(#95)，默认关：密码管理器复制的、在密码框里复制的内容记进剪贴板历史，
-     * 显示成圆点、1 小时后删除、不同步不导出。无痕开着时照样不记。
+     * 显示成圆点、1 小时后删除、不同步不导出。剪贴板搜索中照样不记。
      */
     private const val KEY_CLIPBOARD_SENSITIVE_CAPTURE = "clipboard_sensitive_capture"
 
@@ -498,7 +460,6 @@ object SettingsPreferences {
         getPrefs(context).edit().putInt(KEY_CLIPBOARD_KEEP_DAYS, days).apply()
     }
 
-    private const val KEY_SCHEMA_IMPORT_WARNING_DISMISSED = "schema_import_warning_dismissed"
 
     private const val KEY_INSTALLED_MARKET_IDS = "installed_market_ids"
     const val KEY_SHOW_CANDIDATE_COMMENTS = "show_candidate_comments"
@@ -506,10 +467,7 @@ object SettingsPreferences {
     const val KEY_SHOW_CORRECTION_MARKS = "show_correction_marks"
     const val KEY_SHOW_LEARNED_MARK = "show_learned_mark"
     const val KEY_SHOW_CANDIDATE_CANCEL_BUTTON = "show_candidate_cancel_button"
-    const val KEY_ASSOCIATION_CANCEL_CROSS = "association_cancel_cross"
     const val KEY_CANDIDATE_PRESS_HIGHLIGHT = "candidate_press_highlight"
-    /** 候选滑到头回弹展开（11-21 他：默认关，关着时候选栏和 1.15.101 完全一样）。 */
-    const val KEY_CANDIDATE_SWIPE_EXPAND = "candidate_swipe_expand"
     /** 首选上拖选改局部（默认开，见 [isSentenceDragEdit]）。 */
     const val KEY_SENTENCE_DRAG_EDIT = "sentence_drag_edit"
     /** 开了「候选滑到头回弹展开」时，取消／关联想键放右边画成「×」（11-22 他：和收起键盘同一个位置）；默认左边。 */
@@ -517,7 +475,6 @@ object SettingsPreferences {
     /** 「候选栏右边的键」选「关闭」前「左右滑展开」开没开；选回「展开」时恢复成它（11-23 平板实测：切回后不该还开着）。 */
     const val KEY_CANDIDATE_SWIPE_BEFORE_CLOSE = "candidate_swipe_expand_before_close"
     /** 「收键盘」（= 1.15.103，11-24 他：还有人要）：右边一直是收起键盘，左边「‹」取消，展开靠左右滑。默认关。 */
-    const val KEY_CANDIDATE_RIGHT_HIDES = "candidate_right_hides"
     const val KEY_INPUT_TEXT_LOCATION = "input_text_location"
     const val KEY_SHOW_PREEDIT_PREVIEW = "show_preedit_preview"
     const val KEY_INLINE_PREEDIT_PREVIEW = "inline_preedit_preview"
@@ -647,13 +604,6 @@ object SettingsPreferences {
     }
 
     /**
-     * 候选滑到头回弹展开（11-21 他：「谁让你直接生效了」，默认关）：打开后候选行滑到最后再往左拉、松手展开，
-     * 展开后往右拉收回，展开页里左右划也收回；右边 ▾/▴ 照常。关着时候选栏和 1.15.101 一样，只有 ▾/▴。
-     */
-    fun isCandidateSwipeExpand(context: Context): Boolean =
-        getPrefs(context).getBoolean(KEY_CANDIDATE_SWIPE_EXPAND, false)
-
-    /**
      * 首选上按住拖选一段改局部。默认开（11-24 他先说默认关，当晚改成「局部修改开开默认打开 你只能在6个字以上生效」），
      * 只在首选超过 6 个字时接拖选，按住不拖照旧出调词频、固定、删除的卡片；关着时长按首选和别的候选一样。
      */
@@ -664,65 +614,10 @@ object SettingsPreferences {
         getPrefs(context).edit().putBoolean(KEY_SENTENCE_DRAG_EDIT, enabled).apply()
     }
 
-    fun setCandidateSwipeExpand(context: Context, enabled: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_CANDIDATE_SWIPE_EXPAND, enabled).apply()
-    }
-
-    /**
-     * 关闭键放右边（11-22 他：全面屏手势的人要「不管什么时候点右边同一个位置都能收起键盘」）：只在
-     * [isCandidateSwipeExpand] 打开时起作用。打开后打字时右边是「×」取消输入、出联想时是「×」关联想、空闲时是收起键盘，
-     * 上屏后同一个位置点两下就收起；左边不放按钮。默认关（左边「<」，右边永远收起键盘，同 1.15.104）。
-     */
     fun isCandidateCloseOnRight(context: Context): Boolean = false
 
     fun setCandidateCloseOnRight(context: Context, right: Boolean) {
         getPrefs(context).edit().putBoolean(KEY_CANDIDATE_CLOSE_ON_RIGHT, false).apply()
-    }
-
-    /**
-     * 设置「候选栏右边的键」：[closes] 现已统一使用展开箭头。
-     */
-    fun setCandidateRightKeyCloses(context: Context, closes: Boolean) =
-        setCandidateRightKey(context, CandidateRightKey.EXPAND)
-
-    /** 候选栏右侧按键策略：Volare V1.4 起固定使用 [CandidateRightKey.EXPAND]（▼/▲ 展开/收起）。 */
-    fun candidateRightKey(context: Context): CandidateRightKey {
-        val prefs = getPrefs(context)
-        if (!prefs.getBoolean(KEY_CANDIDATE_SWIPE_EXPAND, false)) return CandidateRightKey.EXPAND
-        return if (prefs.getBoolean(KEY_CANDIDATE_RIGHT_HIDES, false)) CandidateRightKey.HIDE
-        else CandidateRightKey.EXPAND
-    }
-
-    /**
-     * 选候选栏用法：「收键盘」「经典」右边不放 ▾/▴，只能靠滑展开，所以把「左右滑展开候选」打开，
-     * 并记下原来开没开（从「默认」离开时记），选回「默认」时恢复。存的键都是原来的，只多了 [KEY_CANDIDATE_RIGHT_HIDES]。
-     */
-    fun setCandidateRightKey(context: Context, mode: CandidateRightKey) {
-        val prefs = getPrefs(context)
-        val swipe = prefs.getBoolean(KEY_CANDIDATE_SWIPE_EXPAND, false)
-        val leavingDefault = candidateRightKey(context) == CandidateRightKey.EXPAND
-        val edit = prefs.edit()
-            .putBoolean(KEY_CANDIDATE_CLOSE_ON_RIGHT, mode == CandidateRightKey.CLOSE)
-            .putBoolean(KEY_CANDIDATE_RIGHT_HIDES, mode == CandidateRightKey.HIDE)
-        if (mode != CandidateRightKey.EXPAND) {
-            if (leavingDefault) edit.putBoolean(KEY_CANDIDATE_SWIPE_BEFORE_CLOSE, swipe)
-            edit.putBoolean(KEY_CANDIDATE_SWIPE_EXPAND, true)
-        } else if (prefs.contains(KEY_CANDIDATE_SWIPE_BEFORE_CLOSE)) {
-            edit.putBoolean(KEY_CANDIDATE_SWIPE_EXPAND, prefs.getBoolean(KEY_CANDIDATE_SWIPE_BEFORE_CLOSE, swipe))
-                .remove(KEY_CANDIDATE_SWIPE_BEFORE_CLOSE)
-        }
-        edit.apply()
-    }
-
-    /**
-     * 联想关闭键用叉号（用户 11-03，默认关）：默认上屏后的联想和打字时一样，最左边是「<」；
-     * 打开后联想时换成 ⊗。只在取消按钮开着时有用，动作不变。
-     */
-    fun isAssociationCancelCross(context: Context): Boolean =
-        getPrefs(context).getBoolean(KEY_ASSOCIATION_CANCEL_CROSS, false)
-
-    fun setAssociationCancelCross(context: Context, cross: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_ASSOCIATION_CANCEL_CROSS, cross).apply()
     }
 
     /**
@@ -752,12 +647,15 @@ object SettingsPreferences {
         return getPrefs(context)
     }
     
+    private fun supportedCurrentSchema(id: String): String =
+        id.takeIf { it in CyimeInputDefaults.recommended } ?: "rime_ice"
+
     fun getCurrentSchema(context: Context): String {
         val prefs = getPrefs(context)
         // 双写标记已置：本地值是新版本写入的最新方案，进程重建后 rime 未初始化也能恢复
         if (prefs.getBoolean(KEY_CURRENT_SCHEMA_DUAL, false)) {
             val local = prefs.getString(KEY_CURRENT_SCHEMA, null)
-            if (!local.isNullOrBlank()) return local
+            if (!local.isNullOrBlank()) return supportedCurrentSchema(local)
         }
         // 未双写（旧版本升级/首次）：rime user.yaml 为权威，本地仅作迁移兜底
         val fromRime = try {
@@ -774,10 +672,10 @@ object SettingsPreferences {
                 .putString(KEY_CURRENT_SCHEMA, fromRime)
                 .putBoolean(KEY_CURRENT_SCHEMA_DUAL, true)
                 .apply()
-            return fromRime
+            return supportedCurrentSchema(fromRime)
         }
         val legacy = prefs.getString(KEY_CURRENT_SCHEMA, null)
-        if (!legacy.isNullOrBlank()) return legacy
+        if (!legacy.isNullOrBlank()) return supportedCurrentSchema(legacy)
         return "rime_ice"
     }
 
@@ -927,7 +825,6 @@ object SettingsPreferences {
     
 
     private const val KEY_HAPTIC_MODE = "haptic_mode"
-    private const val KEY_HAPTIC_ON_KEYUP = "haptic_on_keyup"
     private const val KEY_VIBRATION_PRESS_DURATION = "vibration_press_duration"
     private const val KEY_VIBRATION_LONG_PRESS_DURATION = "vibration_long_press_duration"
     private const val KEY_VIBRATION_PRESS_AMPLITUDE = "vibration_press_amplitude"
@@ -939,14 +836,6 @@ object SettingsPreferences {
 
     fun setHapticMode(context: Context, mode: String) {
         getPrefs(context).edit().putString(KEY_HAPTIC_MODE, mode).apply()
-    }
-
-    fun isHapticOnKeyUp(context: Context): Boolean {
-        return getPrefs(context).getBoolean(KEY_HAPTIC_ON_KEYUP, false)
-    }
-
-    fun setHapticOnKeyUp(context: Context, enabled: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_HAPTIC_ON_KEYUP, enabled).apply()
     }
 
     fun getVibrationPressDuration(context: Context): Int {
@@ -1045,7 +934,7 @@ object SettingsPreferences {
 
     private const val KEY_CONTEXTUAL_PUNCTUATION_ENABLED = "contextual_punctuation_enabled"
 
-    /** 上下文智能标点预测：按句末语气词与语法结构推荐问号、感叹号、逗号或句号（默认开启）。 */
+    /** 上下文智能标点预测：按句末语气词与常见疑问/感叹表达推荐问号或感叹号（默认开启）。 */
     fun isContextualPunctuationEnabled(context: Context): Boolean =
         getPrefs(context).getBoolean(KEY_CONTEXTUAL_PUNCTUATION_ENABLED, true)
 
@@ -1053,17 +942,6 @@ object SettingsPreferences {
         getPrefs(context).edit().putBoolean(KEY_CONTEXTUAL_PUNCTUATION_ENABLED, enabled).apply()
     }
     
-    
-    
-    /** 空格上屏联想候选：有联想候选时按空格键直接上屏第一个联想词（而非空格字符） */
-    fun isSpaceCommitAssociationEnabled(context: Context): Boolean {
-        return getPrefs(context).getBoolean(KEY_SPACE_COMMIT_ASSOCIATION, false)
-    }
-
-    fun setSpaceCommitAssociationEnabled(context: Context, enabled: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_SPACE_COMMIT_ASSOCIATION, enabled).apply()
-    }
-
     private const val KEY_DOUBLE_SPACE_PERIOD = "double_space_period"
     private const val KEY_SWIPE_DELETE_GRANULARITY = "swipe_delete_granularity"
 
@@ -1081,52 +959,6 @@ object SettingsPreferences {
 
     fun setSwipeDeleteGranularity(context: Context, granularity: String) {
         getPrefs(context).edit().putString(KEY_SWIPE_DELETE_GRANULARITY, granularity).apply()
-    }
-
-    /**
-     * 联想模式：false = 连续联想（联想上屏后继续推理，可连续上屏），true = 单次联想（只推理一次）。
-     * 没存过值时算单次（老用户照旧）；2026-11-08 起新装由 [com.kingzcheung.xime.model.DeviceDefaults] 写入连续。
-     */
-    fun isSingleAssociationMode(context: Context): Boolean {
-        return getPrefs(context).getBoolean(KEY_ASSOCIATION_SINGLE_MODE, true)
-    }
-
-    fun setAssociationSingleMode(context: Context, single: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_ASSOCIATION_SINGLE_MODE, single).apply()
-    }
-
-    /**
-     * 退格直接删字（B站反馈 10-31，别人的需求，默认关）：联想词出现时退格直接删掉刚上屏的字、顺手去掉联想词，
-     * 滑动清空也直接按已选范围清正文。关着时照旧：第一下只去掉联想词，第二下才删字或清空。
-     *
-     * 原「滑动清空时跳过联想」（默认关）11-08 被用户删掉，并进这一项：旧值是开的，第一次读时把这一项打开，
-     * 并删掉旧键，之后只看这一项。没开过旧项的人不受影响，默认值不变。
-     */
-    fun isDeleteSkipsAssociation(context: Context): Boolean {
-        val prefs = getPrefs(context)
-        if (prefs.contains(KEY_CLEAR_SWIPE_SKIPS_ASSOCIATION)) {
-            val oldOn = prefs.getBoolean(KEY_CLEAR_SWIPE_SKIPS_ASSOCIATION, false)
-            val edit = prefs.edit().remove(KEY_CLEAR_SWIPE_SKIPS_ASSOCIATION)
-            if (oldOn) edit.putBoolean(KEY_DELETE_SKIPS_ASSOCIATION, true)
-            edit.apply()
-            if (oldOn) return true
-        }
-        return prefs.getBoolean(KEY_DELETE_SKIPS_ASSOCIATION, false)
-    }
-
-    fun setDeleteSkipsAssociation(context: Context, enabled: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_DELETE_SKIPS_ASSOCIATION, enabled).apply()
-    }
-
-    /**
-     * 删字后给同音字（用户反馈 10-31，别人的需求，默认关）：退格删掉一个字后，候选栏先放回删掉的字，后面跟同音字，
-     * 删错了点一下补回来，打错了同音字直接点对的。不挡接着删。见 DeletionRecovery。
-     */
-    fun isDeleteRecovery(context: Context): Boolean =
-        getPrefs(context).getBoolean(KEY_DELETE_RECOVERY, false)
-
-    fun setDeleteRecovery(context: Context, enabled: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_DELETE_RECOVERY, enabled).apply()
     }
 
     /**
@@ -1400,22 +1232,6 @@ object SettingsPreferences {
         getPrefs(context).edit().putString("plugin_net_pending_$pluginId", "").apply()
     }
     
-    fun isSwipeUpHintsEnabled(context: Context): Boolean {
-        return getPrefs(context).getBoolean(KEY_SWIPE_UP_HINTS_ENABLED, true)
-    }
-    
-    fun setSwipeUpHintsEnabled(context: Context, enabled: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_SWIPE_UP_HINTS_ENABLED, enabled).apply()
-    }
-    
-    fun isSwipeDownHintsEnabled(context: Context): Boolean {
-        return getPrefs(context).getBoolean(KEY_SWIPE_DOWN_HINTS_ENABLED, true)
-    }
-
-    fun setSwipeDownHintsEnabled(context: Context, enabled: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_SWIPE_DOWN_HINTS_ENABLED, enabled).apply()
-    }
-
     fun shouldShowPressBubble(context: Context): Boolean {
         return getPrefs(context).getBoolean(KEY_SHOW_PRESS_BUBBLE, true)
     }
@@ -1621,14 +1437,6 @@ object SettingsPreferences {
                 for (key in listOf(KEY_KEYBOARD_BOTTOM_PADDING_DP, KEY_KEYBOARD_BOTTOM_LOWERING_DP, KEY_KEYBOARD_BOTTOM_EDGE_LOWERING_DP))
                     for (suffix in listOf("", BOTTOM_PORTRAIT_SUFFIX, BOTTOM_LANDSCAPE_SUFFIX)) remove(key + suffix)
             }.apply()
-    }
-
-    fun isSchemaImportWarningDismissed(context: Context): Boolean {
-        return getPrefs(context).getBoolean(KEY_SCHEMA_IMPORT_WARNING_DISMISSED, false)
-    }
-
-    fun setSchemaImportWarningDismissed(context: Context, dismissed: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_SCHEMA_IMPORT_WARNING_DISMISSED, dismissed).apply()
     }
 
     // ── 悬浮键盘设置 ──
@@ -1856,4 +1664,3 @@ object SettingsPreferences {
  * [EXPAND]「默认」= 1.15.101，右 ▾ 展开；[HIDE]「收键盘」= 1.15.103，右 ⌄ 一直收起键盘、左「‹」取消；
  * [CLOSE]「经典」= 右 × 先关候选／联想，同一处再点收起键盘。后两种展开候选靠左右滑。
  */
-enum class CandidateRightKey { EXPAND, HIDE, CLOSE }

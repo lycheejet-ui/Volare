@@ -16,7 +16,6 @@ data class KeyEffectUiState(
     val keyAnimationEnabled: Boolean = false,
     val soundVolume: Int = 50,
     val hapticMode: String = "following_system",
-    val hapticOnKeyUp: Boolean = false,
     val pressDuration: Int = 0,
     val longPressDuration: Int = 0,
     val pressAmplitude: Int = 0,
@@ -35,7 +34,6 @@ class KeyEffectSettingsViewModel(application: Application) : AndroidViewModel(ap
         keyAnimationEnabled = KeyEffectPreferences.animationEnabled(SettingsPreferences.getPrefsPublic(context)),
         soundVolume = SettingsPreferences.getSoundVolume(context),
         hapticMode = SettingsPreferences.getHapticMode(context),
-        hapticOnKeyUp = SettingsPreferences.isHapticOnKeyUp(context),
         pressDuration = SettingsPreferences.getVibrationPressDuration(context),
         longPressDuration = SettingsPreferences.getVibrationLongPressDuration(context),
         pressAmplitude = SettingsPreferences.getVibrationPressAmplitude(context),
@@ -85,11 +83,6 @@ class KeyEffectSettingsViewModel(application: Application) : AndroidViewModel(ap
     fun setHapticMode(mode: String) {
         SettingsPreferences.setHapticMode(context, mode)
         _uiState.update { it.copy(hapticMode = mode) }
-    }
-
-    fun setHapticOnKeyUp(enabled: Boolean) {
-        SettingsPreferences.setHapticOnKeyUp(context, enabled)
-        _uiState.update { it.copy(hapticOnKeyUp = enabled) }
     }
 
     fun setPressDuration(duration: Int) {

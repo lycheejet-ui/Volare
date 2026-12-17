@@ -85,11 +85,34 @@ data class AssetTombstone(
 )
 
 @Serializable
+data class ManagedLexiconEntry(
+    val word: String,
+    val fullPinyin: String,
+    val dictionaryId: String = "",
+)
+
+internal data class AssetUsageDelta(
+    val generation: Long,
+    val kind: TombstoneKind,
+    val id: String = "",
+    val key: String,
+    val days: Int = 0,
+    val sessions: Int = 0,
+    val date: String = "",
+    val selections: Int = 0,
+    val suggestion: CandidateSuggestion? = null,
+    val autoLexicon: PersonalLexiconEntry? = null,
+    val autoPhrase: PersonalPhraseEntry? = null,
+)
+
+@Serializable
 data class PersonalLanguageAssetsState(
     val schemaVersion: Int = PERSONAL_ASSETS_SCHEMA_VERSION,
     val updatedAtMs: Long = 0L,
+    val usageGeneration: Long = 0L,
     val importedBundleHashes: List<String> = emptyList(),
     val managedPhraseKeys: List<String> = emptyList(),
+    val managedLexiconEntries: List<ManagedLexiconEntry> = emptyList(),
     val lexicon: List<PersonalLexiconEntry> = emptyList(),
     val phrases: List<PersonalPhraseEntry> = emptyList(),
     val suggestions: List<CandidateSuggestion> = emptyList(),

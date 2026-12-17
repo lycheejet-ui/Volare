@@ -37,7 +37,7 @@ object XiaoheU5CandidateExpander {
         // 1. Ingest Base Rime candidates (dedup rank map preserved).
         for (base in request.baseCandidates) {
             if (base.text.isBlank()) continue
-            baseRankByText.putIfAbsent(base.text, base.index)
+            if (base.hasVerifiedRimeOrigin) baseRankByText.putIfAbsent(base.text, base.index)
             if (base.isAsciiOrEnglish || !XiaoheSyllableCodec.isPureHanziText(base.text)) {
                 continue
             }
@@ -68,15 +68,20 @@ object XiaoheU5CandidateExpander {
                     editOperations = ops,
                     editDistance = dist,
                     phoneticRelationship = rel,
-                    generationReason = if (base.correctionHint.isNotBlank()) "base_rime_hint:${base.correctionHint}" else "base_rime_rank:${base.index}",
-                    baseRank = base.index,
+                    generationReason = if (base.correctionHint.isNotBlank()) "base_rime_hint:" + base.correctionHint
+                        else if (base.hasVerifiedRimeOrigin) "base_rime_rank:" + base.index else "base_unverified_source",
+                    baseRank = base.index.takeIf { base.hasVerifiedRimeOrigin },
                     rawLexiconLogProb = if (base.index == 0 && request.baseTop1SingleDictEntry && request.baseTop1LexiconLp > -30.0) {
                         request.baseTop1LexiconLp
                     } else {
                         lexiconProvider?.frequencyScore(base.text)
                     },
                     userDbCommits = if (base.isLearnedOrUser) 1 else 0,
-                    sourceTag = if (base.isLearnedOrUser) "RIME_USER_DB" else "BASE_RIME",
+                    sourceTag = when {
+                        base.isLearnedOrUser -> "RIME_USER_DB"
+                        base.hasVerifiedRimeOrigin -> "BASE_RIME"
+                        else -> "BASE_UNVERIFIED_SOURCE"
+                    },
                     primaryEditTypeRaw = if (dist == 0) "EXACT_MATCH" else "BASE_HINT",
                 )
             )
@@ -132,7 +137,16 @@ object XiaoheU5CandidateExpander {
 
         // 3. Pure-Kotlin Standalone Single-Edit Expansion when lexiconProvider is present.
         if (lexiconProvider != null && norm.length <= 24) {
-            expandStandaloneSingleEdits(original, norm, touchSignals, lexiconProvider, profile, baseRankByText, pool)
+            expandStandaloneSingleEdits(
+                original = original,
+                norm = norm,
+                touchSignals = touchSignals,
+                lexiconProvider = lexiconProvider,
+                profile = profile,
+                baseRankByText = baseRankByText,
+                baseAlreadyCoversBareInitial = request.baseAlreadyCoversBareInitial,
+                pool = pool,
+            )
         }
 
         // 4. U5-A: Bounded Homophone-Aware Expansion around verified interpretations.
@@ -185,12 +199,14 @@ object XiaoheU5CandidateExpander {
         lexiconProvider: U5LexiconProvider,
         profile: U5DecisionProfile,
         baseRankByText: Map<String, Int>,
+        baseAlreadyCoversBareInitial: Boolean,
         pool: MutableList<U5ExpandedCandidate>,
     ) {
         val seenSpellings = HashSet<String>(profile.maxSingleEditSpellings + 4)
 
         // 3a. Exact Xiaohe syllable sequence
-        XiaoheSyllableCodec.segmentExactSyllables(norm)?.let { segs ->
+        val exactSegs = XiaoheSyllableCodec.segmentExactSyllables(norm)
+        exactSegs?.let { segs ->
             val spaced = segs.joinToString(" ")
             seenSpellings.add(norm)
             for (entry in lexiconProvider.lookupByXiaoheSpelling(spaced, 4)) {
@@ -216,6 +232,62 @@ object XiaoheU5CandidateExpander {
         }
 
         if (norm.length > 10) return
+
+        // 3a-bis (3.2.0 A2/B2): 受控裸声母旁路（仅在精确解析失败、奇数长度、切分唯一且 P2 未覆盖时启用）
+        if (exactSegs == null && !baseAlreadyCoversBareInitial) {
+            val bareSegs = XiaoheSyllableCodec.segmentWithOptionalBareInitials(norm)
+            val bareCount = bareSegs?.count { it.isBareInitial } ?: 0
+            if (bareSegs != null && bareCount == 1) {
+                val bareIdx = bareSegs.indexOfFirst { it.isBareInitial }
+                val bareKey = bareSegs[bareIdx].token[0]
+                val candidateCodes = XiaoheSyllableCodec.codesForBareInitial(bareKey)
+                val prefix = bareSegs.subList(0, bareIdx).map { it.token }
+                val suffix = bareSegs.subList(bareIdx + 1, bareSegs.size).map { it.token }
+                var addedSpellings = 0
+                for (code in candidateCodes) {
+                    if (addedSpellings >= profile.maxSingleEditSpellings) break
+                    val fullTokens = ArrayList<String>(bareSegs.size).apply {
+                        addAll(prefix)
+                        add(code)
+                        addAll(suffix)
+                    }
+                    val compact = fullTokens.joinToString("")
+                    if (!seenSpellings.add(compact)) continue
+                    val spaced = fullTokens.joinToString(" ")
+                    val entries = lexiconProvider.lookupByXiaoheSpelling(spaced, 2)
+                    if (entries.isEmpty()) continue
+                    addedSpellings++
+                    val op = U5EditOperation(
+                        type = U5EditOpType.DELETION,
+                        position = bareIdx * 2,
+                        fromKeys = bareKey.toString(),
+                        toKeys = code,
+                        qwertyDistance = 0.0,
+                        corroboratedByTouch = false,
+                    )
+                    for (entry in entries) {
+                        pool.add(
+                            U5ExpandedCandidate(
+                                originalInput = original,
+                                normalizedInput = norm,
+                                candidateSpelling = entry.xiaoheCodes,
+                                pinyin = entry.pinyin,
+                                candidateText = entry.text,
+                                candidateSource = if (entry.isUserWord) U5CandidateSource.U5_USER_LEXICON else U5CandidateSource.U5_SINGLE_EDIT_EXPANSION,
+                                editOperations = listOf(op),
+                                editDistance = 1,
+                                phoneticRelationship = U5PhoneticRelation.SINGLE_EDIT_STRUCTURAL,
+                                generationReason = "u5_controlled_bare_initial:$spaced",
+                                baseRank = baseRankByText[entry.text],
+                                rawLexiconLogProb = entry.estimatedLexiconLogProb,
+                                sourceTag = if (entry.isUserWord) "RIME_USER_DB" else "U5_BARE_INITIAL",
+                                primaryEditTypeRaw = "OMIT_FINAL_KEY",
+                            )
+                        )
+                    }
+                }
+            }
+        }
 
         val variants = ArrayList<Triple<String, U5EditOperation, Double>>(profile.maxSingleEditSpellings)
 

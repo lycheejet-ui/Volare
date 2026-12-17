@@ -683,18 +683,6 @@ object KeysConfigHelper {
         if (isAsciiMode) _buttonLayoutEn
         else _activeMergedSection?.let { _sectionButtonLayouts[it] } ?: _buttonLayoutZh
 
-    /**
-     * 键盘上有没有写长的下滑标签（键上显示的、超过角上写得下的 4 个字符，如导入的乱序十七的韵母助记 "a ia ua"）。
-     * 有就整块键盘的下滑标签改写在键底部一行（[com.kingzcheung.xime.ui.keyboard.LocalLongSwipeDownLabels]）。
-     * 内置键盘键上显示的下滑角标都不超过 4 个字符（仓颉字根是只给气泡的），不受影响。
-     */
-    fun hasLongSwipeDownLabels(rows: List<List<String>>, isAsciiMode: Boolean): Boolean = rows.any { row ->
-        row.any { key ->
-            getKeyGesture(key, isAsciiMode)?.swipeDown?.let { it.display != DisplayMode.BUBBLE &&
-                com.kingzcheung.xime.ui.keyboard.isLongSwipeDownLabel(it.label) } == true
-        }
-    }
-
     // 键盘行布局默认值
     private val DEFAULT_ZH_ROWS: List<List<String>> = listOf(
         listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
@@ -932,55 +920,10 @@ object KeysConfigHelper {
         return config
     }
     
-    /**
-     * 26 键角标现在用哪一套（开没开数字行、显示哪边角标，见 [CornerVariant]）。
-     * 输入法读设置时（[com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read]）和 [loadConfig] 时跟着开关更新；
-     * 是 Compose 状态，一变键盘上的角标就重画。
-     */
-    private val cornerVariantState = mutableStateOf(CornerVariant.BOTH)
-    internal var cornerVariant: CornerVariant
-        get() = cornerVariantState.value
-        set(value) { cornerVariantState.value = value }
-    /** 字母键盘上方开着「数字行」。 */
-    var numberRowCorners: Boolean
-        get() = cornerVariant.numberRow
-        set(value) { cornerVariant = CornerVariant.of(value, cornerVariant.showsUp, cornerVariant.showsDown) }
-    internal fun refreshCornerVariant(context: Context) {
-        cornerVariant = CornerVariant.of(SettingsPreferences.isNumberRowEnabled(context),
-            SettingsPreferences.isSwipeUpHintsEnabled(context), SettingsPreferences.isSwipeDownHintsEnabled(context))
-    }
-    /** 键盘现在是全角还是半角：打开了「跟随全角半角」的角标按它换写法。键盘重画时由 KeyboardView 更新。 */
-    private val cornerFullWidthState = mutableStateOf(true)
-    internal var cornerFullWidth: Boolean
-        get() = cornerFullWidthState.value
-        set(value) { cornerFullWidthState.value = value }
-
-    private var symbolOverridesZh: Map<CornerVariant, Map<String, String>> = emptyMap()
-    private var symbolOverridesEn: Map<CornerVariant, Map<String, String>> = emptyMap()
-    /** 中文各套里跟随全角半角的格子（英文不分全角半角）。 */
-    private var symbolFollowsZh: Map<CornerVariant, Set<String>> = emptyMap()
-    private var symbolCustomZh: Map<String, KeyGestureConfig> = emptyMap()
-    private var symbolCustomEn: Map<String, KeyGestureConfig> = emptyMap()
-
     private fun loadXimeConfig(context: Context) {
         try {
             LetterLayouts.load(context)
             semicolonOnShift = false
-            val symbolCustomText = readCustomText(context)
-            symbolCustomZh = symbolCustomText?.let { parseKeyboardYamlSection(it, "qwerty") } ?: emptyMap()
-            symbolCustomEn = symbolCustomText?.let { parseKeyboardYamlSection(it, "qwerty_en") } ?: emptyMap()
-            runCatching { QwertySwipeSymbols.preserveLegacyLayout(context, symbolCustomZh) }
-                .onFailure { Log.e(TAG, "无法保存旧布局", it) }
-            runCatching { QwertySwipeSymbols.adoptFixedPreset(context, symbolCustomZh) }
-                .onFailure { Log.e(TAG, "无法保存10-12布局", it) }
-            runCatching { QwertySwipeSymbols.adoptVariants(context) }
-                .onFailure { Log.e(TAG, "无法分开保存各套角标", it) }
-            refreshCornerVariant(context)
-            symbolOverridesZh = CornerVariant.entries.associateWith { QwertySwipeSymbols.load(context, false, it) }
-            // 英文26键有自己的半角预设，只用英文页的修改。
-            symbolOverridesEn = CornerVariant.entries.associateWith { QwertySwipeSymbols.load(context, true, it) }
-            symbolFollowsZh = CornerVariant.entries.associateWith {
-                QwertySwipeSymbols.follows(false, it, QwertySwipeSymbols.loadFollows(context, false, it)) }
             // 键盘手势（从原始 YAML 手动解析）
             val parsed = parseKeyboardFromAssets(context)
             _keyGestureConfigZhBase = parsed?.first ?: emptyMap()
@@ -1901,59 +1844,19 @@ object KeysConfigHelper {
      *  键 id 为键面标签：一、丨、丿、丶、乛、*、分词、，、。 */
     fun getStrokeKeyGesture(key: String): KeyGestureConfig? = _strokeGestureConfigs[key]
 
-    internal fun qwertySymbolEditorValues(context: Context, english: Boolean,
-        variant: CornerVariant = cornerVariant): Map<String, String> {
-        val overrides = QwertySwipeSymbols.load(context, english, variant)
-        val custom = if (english) symbolCustomEn else symbolCustomZh
-        return buildMap {
-            for (key in QwertySwipeSymbols.keys.map(Char::toString)) {
-                val gesture = QwertySwipeSymbols.apply(key, null, overrides, custom[key], english, variant = variant)!!
-                put("up.$key", gesture.swipeUp!!.value.ifEmpty { gesture.swipeUp.label })
-                put("down.$key", gesture.swipeDown!!.value.ifEmpty { gesture.swipeDown.label })
-            }
-        }
-    }
-
-
     /**
      * 西班牙、德、法、俄、韩语键盘（[LetterLanguage]）长按字母总是弹出 á ä ß ё ㄲ 这些字母（打这些语言离不开），
-     * 不受「长按弹出字母气泡」开关影响；返回长按选中后当作字母打进去的那些字母，其他键盘为空。
+     * 返回长按选中后当作字母打进去的那些字母，其他键盘为空。
      * 在它上面切到英文时照英文键盘的规则。
      */
     fun longPressLetters(isAsciiMode: Boolean): String =
         if (isAsciiMode) "" else LetterLanguage.of(InputLanguage.forSchema(_activeSchemaId))?.extraLetters.orEmpty()
-
-    /**
-     * 字母语言键盘上的键（俄语 й、韩语 ㅂ、西班牙语 ñ、法语 AZERTY 的 a）：角标跟着位置走，取 26 键同一行同一格那个字母的角标；
-     * 那一格超出 26 键的不带角标（ñ、х），a–z 超出时保留自己的（AZERTY 第二排末尾的 m）。QWERTY 排法的字母就在自己那一格，和以前一样。
-     */
-    private fun cornerCellOwner(key: String, letters: LetterLanguage?, isAsciiMode: Boolean): String? {
-        if (letters == null || isAsciiMode) return null
-        _zhRows.forEachIndexed { row, keys ->
-            val column = keys.indexOf(key)
-            if (column >= 0) return QwertySwipeSymbols.rows.getOrNull(row)?.getOrNull(column)?.toString() ?: key
-        }
-        return null
-    }
 
     /** 按住 !@# 当 Ctrl 时这个字母键发 Ctrl+几（俄、韩语键盘按位置），见 [LetterLanguage.ctrlLetter]。 */
     fun ctrlLetter(key: Char): Char? = LetterLanguage.ctrlLetter(key, _zhRows)
 
     /** 获取某个按键的手势配置。 */
     fun getKeyGesture(key: String): KeyGestureConfig? = getKeyGesture(key, false)
-
-    /**
-     * 日语 26 键等自带角标的键盘：第一排的角标是数字（xime.yaml）。开着数字行时数字已经在上面一排，
-     * 第一排不再重复画数字（用户 11-11「开启数字行多了一堆符号」）；不是数字的角标照旧。
-     */
-    internal fun withoutNumberRowDigits(key: String, config: KeyGestureConfig): KeyGestureConfig {
-        if (!numberRowCorners || key !in QwertySwipeSymbols.firstRowKeys) return config
-        fun digit(def: GestureDef?) = def != null && def.value.ifEmpty { def.label }.let { it.length == 1 && it[0] in '0'..'9' }
-        // 换成空的（不是 null）：null 时 getSwipeUpLabel 等会退回全局默认角标，又把数字画出来。
-        val empty = GestureDef(action = GestureAction.NONE)
-        return config.copy(swipeUp = if (digit(config.swipeUp)) empty else config.swipeUp,
-            swipeDown = if (digit(config.swipeDown)) empty else config.swipeDown)
-    }
 
     /** 根据输入模式获取某个按键的手势配置。 */
     fun getKeyGesture(key: String, isAsciiMode: Boolean): KeyGestureConfig? {
@@ -1964,24 +1867,14 @@ object KeysConfigHelper {
         val config = if (englishKeyboard) _keyGestureConfigEn.value else _keyGestureConfig.value
         val letters = LetterLanguage.of(profile.language)
         if (profile.language !in setOf(InputLanguage.CHINESE, InputLanguage.ENGLISH) && letters == null)
-            return config[normalized]?.let { withoutNumberRowDigits(normalized, it) }
+            return config[normalized]
         // 西班牙、德、法、俄、韩语键盘用英文键盘的角标（同一位置同一个半角符号）。
         val english = englishKeyboard || letters != null
         val custom = letterLayout(_activeSchemaId, isAsciiMode)
         // 所有字母布局的角标都由下面两条规则出，不再各布局各配一套（用户 10-30：模式太多难免疏忽，统一）。
         return when (profile.layout.kind) {
             // 单字母键：角标跟着位置走。换了字母排列或用自建布局，同一格还是 26 键那一格的上下角标，符号设置页改的也是这一格。
-            LayoutKind.ALPHABETIC -> {
-                // 排列里的分号键本身就是符号，不带角标；它占的那一格给了被挤开的字母（见 positionLetter）。
-                if (custom != null && normalized == ";" && custom.hasSemicolon())
-                    return config[normalized]?.copy(swipeUp = null, swipeDown = null)
-                val owner = custom?.positionLetter(normalized) ?: cornerCellOwner(normalized, letters, isAsciiMode) ?: normalized
-                val variant = cornerVariant
-                QwertySwipeSymbols.apply(owner, config[normalized],
-                    (if (english) symbolOverridesEn else symbolOverridesZh)[variant].orEmpty(),
-                    (if (english) symbolCustomEn else symbolCustomZh)[owner], english, variant = variant,
-                    follows = if (english) emptySet() else symbolFollowsZh[variant].orEmpty(), fullWidth = cornerFullWidth)
-            }
+            LayoutKind.ALPHABETIC -> config[normalized]?.copy(swipeUp = null, swipeDown = null)
             LayoutKind.MERGED -> {
                 if (profile.language != InputLanguage.CHINESE) return config[normalized]
                 val keys = _zhRows.flatten().filter { cell -> cell.isNotEmpty() && cell.all { it in 'a'..'z' } }

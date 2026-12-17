@@ -5,7 +5,6 @@ import android.content.Context
 import android.util.Log
 import com.kingzcheung.xime.BuildConfig
 import com.kingzcheung.xime.settings.PersonalDictManager
-import com.kingzcheung.xime.settings.SchemaConfigHelper
 import com.kingzcheung.xime.settings.SchemaManifestManager
 import com.kingzcheung.xime.settings.SchemaManager
 import com.kingzcheung.xime.settings.SettingsPreferences
@@ -98,7 +97,7 @@ object RimeConfigHelper {
     }
 
     /**
-     * 启停、导入方案后自动应用（#340，由 [SchemaChangeApplier] 调）：和 [prepareEngine] 同一步，但不走「已准备好」的捷径，
+     * 启停方案后自动应用（#340，由 [SchemaChangeApplier] 调）：和 [prepareEngine] 同一步，但不走「已准备好」的捷径，
      * 新方案文件、新的启用列表要按哈希增量编译进去。当前方案已经停用就换到同语言还开着的方案。
      * 部署能用时通知输入法重新选方案（[DEPLOYMENT_REVISION]），键盘、布局栏跟着新的方案列表走。
      */
@@ -206,7 +205,7 @@ object RimeConfigHelper {
 
     /**
      * 部署结果能不能用：会话建好，内置方案和当前方案都编译出来了。
-     * 导入、下载的方案（如雾凇原包里的搜狗双拼）编译不出来时只记下来提示用户，不再连累整个输入法
+     * 其他方案编译不出来时只记下来提示用户，不再连累整个输入法
      * 「部署失败」：以前任何一个启用方案缺产物，切回内置方案也一直失败。
      */
     private fun deploymentUsable(context: Context): Boolean {
@@ -255,7 +254,7 @@ object RimeConfigHelper {
     internal fun isAppSchema(context: Context, id: String): Boolean =
         id in com.kingzcheung.xime.settings.ChineseSchemas.ids || id in com.kingzcheung.xime.settings.CyimeInputDefaults.recommended ||
             com.kingzcheung.xime.settings.DoublePinyinSchemes.isGenerated(id) ||
-            // 双拼停顿纠错索引（cyime_pause_*）等依赖方案也是 CyIME 生成的，不列进「导入方案的语言」。
+            // 双拼停顿纠错索引（cyime_pause_*）等依赖方案也是 CyIME 生成的，不列作独立输入语言。
             com.kingzcheung.xime.settings.CyimeInputDefaults.isDependency(id) ||
             id in com.kingzcheung.xime.settings.BuiltinLetterLayouts.ids || bundledSchemaIds(context).contains(id)
 
@@ -633,9 +632,9 @@ object RimeConfigHelper {
     /** 方案没编译出来时返回缺的是什么（给用户看的一句），齐全时返回 null。 */
     internal fun missingBuildArtifact(build: File, id: String): String? {
         val schema = File(build, "$id.schema.yaml")
-        // 方案文件本身就不在（从备份恢复了导入方案的启用记录，文件没跟过来）：说清要重新导入，不是编译出错。
+        // 方案文件本身不在时，说明文件缺失，不把它误报成编译错误。
         if (!schema.isFile) return if (build.parentFile?.let { File(it, "$id.schema.yaml").isFile } == false)
-            "这台设备上没有 $id.schema.yaml，请重新导入这个方案" else "没有编译出 $id.schema.yaml"
+            "这台设备上没有 $id.schema.yaml" else "没有编译出 $id.schema.yaml"
         val chinese = id in com.kingzcheung.xime.settings.ChineseSchemas.ids
         val translator = Regex("""(?ms)^translator:\s*\n(.*?)(?=^\S|\z)""")
             .find(schema.readText())?.groupValues?.get(1) ?: return if (chinese) "方案里没有 translator" else null

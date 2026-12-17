@@ -54,9 +54,15 @@ object AssociationManager {
         // 联想只用内置 n-gram 联想表和个人学习（11-02 起不再用神经联想模型：离线对比几乎不加分，
         // 却要单独下载、占内存、键盘收起后重载）。
         try {
+            val personal = com.kingzcheung.xime.assets.PersonalLanguageAssetsObserver
+                .predictContinuations(contextText, limit = topK.coerceAtMost(5))
+                .mapIndexed { idx, text -> AssociationCandidate(text, 1000f - idx) }
             val fusedCandidates = engine.fuseCandidates(contextText, afterWholeWord)
-            
-            usableCandidates(fusedCandidates).take(topK)
+            val merged = if (personal.isEmpty()) fusedCandidates else {
+                val seen = personal.mapTo(HashSet()) { it.text }
+                personal + fusedCandidates.filter { seen.add(it.text) }
+            }
+            usableCandidates(merged).take(topK)
             
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled
         } catch (e: Exception) {

@@ -19,7 +19,6 @@ class StorageHousekeepingTest {
         val stale = listOf(
             File(cache, "model-download-$id").apply { mkdirs(); File(this, "encoder.onnx").writeText("partial") },
             File(cache, "model-import-$id").apply { mkdirs() },
-            File(cache, "schema-install-$id").apply { mkdirs() },
             File(cache, "-1234567.tar.bz2").apply { writeText("archive") },
             File(cache, "ocr-frames/$id.png").apply { parentFile!!.mkdirs(); writeText("png") },
             File(models, ".t9-ngram-$id.previous").apply { mkdirs() },

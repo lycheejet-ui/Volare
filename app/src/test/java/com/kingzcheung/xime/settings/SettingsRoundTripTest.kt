@@ -4,9 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.kingzcheung.xime.ui.keyboard.CursorGestureMode
 import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
-import com.kingzcheung.xime.ui.keyboard.QwertyStaggerMode
 import com.kingzcheung.xime.ui.keyboard.SpaceHoldAction
-import com.kingzcheung.xime.ui.keyboard.SymbolInputMode
 import com.kingzcheung.xime.ui.settings.BackupChoices
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -31,29 +29,19 @@ class SettingsRoundTripTest {
         Case("数字框自动数字键盘", false, true, S::setAutoNumberKeyboardEnabled, S::isAutoNumberKeyboardEnabled),
         Case("分体键盘", true, false, S::setSplitKeyboardEnabled, S::isSplitKeyboardEnabled),
         Case("右半边也放 G 键", true, false, S::setSplitRightGEnabled, S::isSplitRightGEnabled),
-        Case("数字行", true, false, S::setNumberRowEnabled, S::isNumberRowEnabled),
-        Case("无痕", true, false, S::setIncognito, S::isIncognito),
         Case("候选注释", CandidateCommentMode.HIDE, CandidateCommentMode.SHOW, S::setCandidateCommentMode, S::candidateCommentMode),
         Case("候选栏取消按钮", true, false, S::setShowCandidateCancelButton, S::shouldShowCandidateCancelButton),
-        Case("联想关闭键用叉号", true, false, S::setAssociationCancelCross, S::isAssociationCancelCross),
         Case("编码显示位置", SettingsPreferences.INPUT_TEXT_CANDIDATE_BAR, SettingsPreferences.INPUT_TEXT_INPUT_BOX,
             S::setInputTextLocation, S::getInputTextLocation),
         Case("深浅色", 0, 1, S::setDarkMode, S::getDarkMode),
         Case("按键声音", true, false, S::setSoundEnabled, S::isSoundEnabled),
         Case("音量", 70, 35, S::setSoundVolume, S::getSoundVolume),
         Case("触觉反馈模式", "enabled", "disabled", S::setHapticMode, S::getHapticMode),
-        Case("松开时振动", true, false, S::setHapticOnKeyUp, S::isHapticOnKeyUp),
         Case("按下振动时长", 40, 15, S::setVibrationPressDuration, S::getVibrationPressDuration),
         Case("长按振动时长", 60, 25, S::setVibrationLongPressDuration, S::getVibrationLongPressDuration),
         Case("按下振动强度", 200, 80, S::setVibrationPressAmplitude, S::getVibrationPressAmplitude),
         Case("长按振动强度", 180, 90, S::setVibrationLongPressAmplitude, S::getVibrationLongPressAmplitude),
         Case("智能联想", false, true, S::setSmartPredictionEnabled, S::isSmartPredictionEnabled),
-        Case("空格上屏后联想", false, true, S::setSpaceCommitAssociationEnabled, S::isSpaceCommitAssociationEnabled),
-        Case("单字联想", true, false, S::setAssociationSingleMode, S::isSingleAssociationMode),
-        Case("退格直接删字", true, false, S::setDeleteSkipsAssociation, S::isDeleteSkipsAssociation),
-        Case("删字后给同音字", true, false, S::setDeleteRecovery, S::isDeleteRecovery),
-        Case("上方角标提示", false, true, S::setSwipeUpHintsEnabled, S::isSwipeUpHintsEnabled),
-        Case("下方角标提示", false, true, S::setSwipeDownHintsEnabled, S::isSwipeDownHintsEnabled),
         Case("点按弹出气泡", true, false, S::setShowPressBubble, S::shouldShowPressBubble),
         Case("每页候选词数", 35, 25, S::setPageSize, S::getPageSize),
         Case("候选字大小", 15, 21, S::setCandidateTextSize, S::getCandidateTextSize),
@@ -77,14 +65,12 @@ class SettingsRoundTripTest {
     /** 各布局、角标、光标、手写等设置都存在同一个对象里：每一项改成非默认值保存后都要原样读回。 */
     @Test fun keyboardInputSettingsReadBackEveryField() {
         val changed = KeyboardInputPreferences().copy(
-            spaceHold = SpaceHoldAction.REPEAT, cursorGesture = CursorGestureMode.KEYBOARD,
-            cursorHoldSeconds = 0.5f, languageMenuHoldSeconds = 0.3f, symbolKeyHoldSeconds = 1.5f, candidateDragPercent = 30f, neighborCorrection = false,
-            fourteenLetterSwipe = false, fourteenLetterSwipeDp = 30f, symbolInputMode = SymbolInputMode.LONG_PRESS, symbolLongPressSeconds = 0.45f,
-            reverseSymbolSwipe = true, clearAllWhileComposing = true, clearBeforeCursorOnly = true, kanaDirectionHints = true, flickDirectionDisc = false,
-            t9FlickLetters = true, letterLongPressMenu = true, cursorStepDp = 14f, cursorSwipeLines = 1.75f, keyTextScale = 1.3f,
+            spaceHold = SpaceHoldAction.REPEAT, cursorGesture = CursorGestureMode.NONE,
+            candidateDragPercent = 30f, neighborCorrection = false,
+            fourteenLetterSwipe = false, fourteenLetterSwipeDp = 30f,
+            kanaDirectionHints = true, flickDirectionDisc = false,
+            t9FlickLetters = true, keyTextScale = 1.3f,
             fixedSymbols = "，\n。",
-            qwertyStagger = QwertyStaggerMode.PHYSICAL, qwertyStaggerCustom = 0.25f,
-            qwertyCommaKey = false, qwertyPeriodKey = false, shiftTapLocks = true,
         )
         changed.save(context)
         val read = KeyboardInputPreferences.read(context)

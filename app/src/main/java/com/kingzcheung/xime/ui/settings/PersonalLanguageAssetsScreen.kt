@@ -53,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kingzcheung.xime.assets.CandidateSuggestion
 import com.kingzcheung.xime.assets.PersonalLanguageAssetsObserver
+import com.kingzcheung.xime.assets.PersonalLanguageAssetsCorruptException
 import com.kingzcheung.xime.assets.PersonalLanguageAssetsState
 import com.kingzcheung.xime.assets.PersonalLanguageAssetsStore
 import com.kingzcheung.xime.assets.PersonalLexiconEntry
@@ -60,6 +61,7 @@ import com.kingzcheung.xime.assets.PersonalPhraseEntry
 import com.kingzcheung.xime.assets.PersonalPinyinCodec
 import com.kingzcheung.xime.assets.PhraseKind
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
@@ -68,6 +70,7 @@ import java.util.UUID
 @Composable
 fun PersonalLanguageAssetsScreen(
     onBack: () -> Unit,
+    onOpenLanguageArchive: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -80,6 +83,7 @@ fun PersonalLanguageAssetsScreen(
     var searchQuery by remember { mutableStateOf("") }
     var phraseFilter by remember { mutableStateOf<PhraseKind?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var storageError by remember { mutableStateOf<String?>(null) }
 
     var editingLexicon by remember { mutableStateOf<PersonalLexiconEntry?>(null) }
     var addingLexicon by remember { mutableStateOf(false) }
@@ -89,13 +93,31 @@ fun PersonalLanguageAssetsScreen(
     var pendingDeletePhrase by remember { mutableStateOf<PersonalPhraseEntry?>(null) }
     var showResetConfirm by remember { mutableStateOf(false) }
 
+    fun storageErrorMessage(error: Throwable): String = when (error) {
+        is PersonalLanguageAssetsCorruptException -> error.message ?: "个人语言资产文件损坏，原文件已保留。"
+        else -> "个人语言资产操作失败：${error.message ?: error.javaClass.simpleName}"
+    }
+
+    suspend fun runAssetAction(action: suspend () -> Unit) {
+        try {
+            action()
+            storageError = null
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            storageError = storageErrorMessage(error)
+        }
+    }
+
     fun reload() {
         scope.launch {
-            val loaded = withContext(Dispatchers.IO) {
-                PersonalLanguageAssetsObserver.flushAsync()
-                store.loadState()
+            runAssetAction {
+                val loaded = withContext(Dispatchers.IO) {
+                    PersonalLanguageAssetsObserver.flushNow()
+                    store.loadState()
+                }
+                state = loaded
             }
-            state = loaded
         }
     }
 
@@ -105,20 +127,25 @@ fun PersonalLanguageAssetsScreen(
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             busy = true
-            val summary = withContext(Dispatchers.IO) {
-                runCatching {
-                    context.contentResolver.openInputStream(uri)?.use { input ->
-                        store.importBundleStream(input, rimeBridge, phraseBridge)
+            var summary: com.kingzcheung.xime.assets.PersonalAssetsImportSummary? = null
+            try {
+                runAssetAction {
+                    summary = withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            store.importBundleStream(input, rimeBridge, phraseBridge)
+                        }
                     }
-                }.getOrNull()
+                    withContext(Dispatchers.IO) { PersonalLanguageAssetsObserver.reloadFromStore() }
+                    state = withContext(Dispatchers.IO) { store.loadState() }
+                }
+            } finally {
+                busy = false
             }
-            PersonalLanguageAssetsObserver.reloadFromStore()
-            state = withContext(Dispatchers.IO) { store.loadState() }
-            busy = false
-            val msg = if (summary?.success == true) {
-                "导入完成：词汇 +${summary.lexiconAdded}（同步 ${summary.rimeLearnedCount}），短语 +${summary.phrasesAdded}（生效 ${summary.customPhraseSyncedCount}）"
+            val completedImport = summary
+            val msg = if (completedImport?.success == true) {
+                "导入完成：词汇 +${completedImport.lexiconAdded}（同步 ${completedImport.rimeLearnedCount}），短语 +${completedImport.phrasesAdded}（生效 ${completedImport.customPhraseSyncedCount}）"
             } else {
-                summary?.errorMessage ?: "导入失败"
+                completedImport?.errorMessage ?: "导入失败"
             }
             Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
         }
@@ -128,15 +155,21 @@ fun PersonalLanguageAssetsScreen(
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             busy = true
-            val ok = withContext(Dispatchers.IO) {
-                runCatching {
+            val ok = try {
+                withContext(Dispatchers.IO) {
                     context.contentResolver.openOutputStream(uri)?.use { out ->
                         store.exportBundleToStream(out)
                     }
                     true
-                }.getOrDefault(false)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                storageError = storageErrorMessage(error)
+                false
+            } finally {
+                busy = false
             }
-            busy = false
             Toast.makeText(context, if (ok) "已流式导出个人语言资产" else "导出失败", Toast.LENGTH_SHORT).show()
         }
     }
@@ -156,7 +189,7 @@ fun PersonalLanguageAssetsScreen(
             )
         },
         floatingActionButton = {
-            if (selectedTab == 0 || selectedTab == 1) {
+            if (storageError == null && (selectedTab == 0 || selectedTab == 1)) {
                 FloatingActionButton(onClick = {
                     if (selectedTab == 0) addingLexicon = true else addingPhrase = true
                 }) {
@@ -173,10 +206,22 @@ fun PersonalLanguageAssetsScreen(
             PrimaryTabRow(selectedTabIndex = selectedTab) {
                 Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("个人词汇 (${state.lexicon.size})") })
                 Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("个人短语 (${state.phrases.size})") })
-                Tab(selected = selectedTab == 2, onClick = { selectedTab = 2 }, text = { Text("语言档案") })
+                Tab(selected = selectedTab == 2, onClick = { selectedTab = 2 }, text = { Text("习惯与维护") })
             }
 
-            if (selectedTab == 0 || selectedTab == 1) {
+            if (storageError != null) {
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("无法安全读取个人语言资产", fontWeight = FontWeight.SemiBold)
+                        Text(storageError.orEmpty())
+                        Text("原始文件已保留。修复或恢复文件后可重新加载。")
+                        OutlinedButton(onClick = ::reload) { Text("重新加载") }
+                    }
+                }
+            } else if (selectedTab == 0 || selectedTab == 1) {
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
@@ -188,7 +233,7 @@ fun PersonalLanguageAssetsScreen(
                 )
             }
 
-            when (selectedTab) {
+            if (storageError == null) when (selectedTab) {
                 0 -> {
                     val filtered = remember(state.lexicon, searchQuery) {
                         val q = searchQuery.trim().lowercase()
@@ -207,8 +252,10 @@ fun PersonalLanguageAssetsScreen(
                                 item = item,
                                 onToggle = { enabled ->
                                     scope.launch {
-                                        state = withContext(Dispatchers.IO) { store.setLexiconEnabled(item.id, enabled, rimeBridge) }
-                                        PersonalLanguageAssetsObserver.reloadFromStore()
+                                        runAssetAction {
+                                            state = withContext(Dispatchers.IO) { store.setLexiconEnabled(item.id, enabled, rimeBridge) }
+                                            withContext(Dispatchers.IO) { PersonalLanguageAssetsObserver.reloadFromStore() }
+                                        }
                                     }
                                 },
                                 onEdit = { editingLexicon = item },
@@ -245,8 +292,10 @@ fun PersonalLanguageAssetsScreen(
                                 item = item,
                                 onToggle = { enabled ->
                                     scope.launch {
-                                        state = withContext(Dispatchers.IO) { store.setPhraseEnabled(item.id, enabled, phraseBridge) }
-                                        PersonalLanguageAssetsObserver.reloadFromStore()
+                                        runAssetAction {
+                                            state = withContext(Dispatchers.IO) { store.setPhraseEnabled(item.id, enabled, phraseBridge) }
+                                            withContext(Dispatchers.IO) { PersonalLanguageAssetsObserver.reloadFromStore() }
+                                        }
                                     }
                                 },
                                 onEdit = { editingPhrase = item },
@@ -265,51 +314,23 @@ fun PersonalLanguageAssetsScreen(
                         onSync = {
                             scope.launch {
                                 busy = true
-                                val stats = withContext(Dispatchers.IO) { store.syncToRime(rimeBridge, phraseBridge) }
-                                state = withContext(Dispatchers.IO) { store.loadState() }
-                                busy = false
-                                Toast.makeText(
-                                    context,
-                                    "同步完成：userdb 新学 ${stats.learnedCount}（已有 ${stats.alreadyLearnedCount}），短语 ${stats.customPhraseSyncedCount}",
-                                    Toast.LENGTH_LONG,
-                                ).show()
+                                try {
+                                    runAssetAction {
+                                        val stats = withContext(Dispatchers.IO) { store.syncToRime(rimeBridge, phraseBridge) }
+                                        state = withContext(Dispatchers.IO) { store.loadState() }
+                                        Toast.makeText(
+                                            context,
+                                            "同步完成：userdb 新学 ${stats.learnedCount}（已有 ${stats.alreadyLearnedCount}），短语 ${stats.customPhraseSyncedCount}",
+                                            Toast.LENGTH_LONG,
+                                        ).show()
+                                    }
+                                } finally {
+                                    busy = false
+                                }
                             }
                         },
                         onReset = { showResetConfirm = true },
-                        onPromoteSuggestion = { suggestion, asPhrase ->
-                            if (asPhrase) {
-                                editingPhrase = PersonalPhraseEntry(
-                                    id = "phr_${UUID.randomUUID().toString().take(8)}",
-                                    text = suggestion.text,
-                                    kind = suggestion.kindHint,
-                                    fullPinyin = "",
-                                    compactPinyin = "",
-                                    xiaoheCode = "",
-                                    compactXiaohe = "",
-                                    occurrenceCount = suggestion.occurrenceCount,
-                                    distinctDays = suggestion.distinctDays,
-                                    distinctSessions = suggestion.distinctSessions,
-                                    source = "learned_suggestion",
-                                )
-                            } else {
-                                editingLexicon = PersonalLexiconEntry(
-                                    id = "lex_${UUID.randomUUID().toString().take(8)}",
-                                    word = suggestion.text,
-                                    fullPinyin = "",
-                                    xiaoheCode = "",
-                                    occurrenceCount = suggestion.occurrenceCount,
-                                    distinctDays = suggestion.distinctDays,
-                                    distinctSessions = suggestion.distinctSessions,
-                                    source = "learned_suggestion",
-                                )
-                            }
-                        },
-                        onDismissSuggestion = { suggestion ->
-                            scope.launch {
-                                state = withContext(Dispatchers.IO) { store.dismissSuggestion(suggestion.text) }
-                                PersonalLanguageAssetsObserver.reloadFromStore()
-                            }
-                        },
+                        onOpenLanguageArchive = onOpenLanguageArchive,
                     )
                 }
             }
@@ -327,8 +348,10 @@ fun PersonalLanguageAssetsScreen(
                 addingLexicon = false
                 editingLexicon = null
                 scope.launch {
-                    state = withContext(Dispatchers.IO) { store.upsertLexicon(entry, rimeBridge) }
-                    PersonalLanguageAssetsObserver.reloadFromStore()
+                    runAssetAction {
+                        state = withContext(Dispatchers.IO) { store.upsertLexicon(entry, rimeBridge) }
+                        withContext(Dispatchers.IO) { PersonalLanguageAssetsObserver.reloadFromStore() }
+                    }
                 }
             },
         )
@@ -345,8 +368,10 @@ fun PersonalLanguageAssetsScreen(
                 addingPhrase = false
                 editingPhrase = null
                 scope.launch {
-                    state = withContext(Dispatchers.IO) { store.upsertPhrase(entry, phraseBridge) }
-                    PersonalLanguageAssetsObserver.reloadFromStore()
+                    runAssetAction {
+                        state = withContext(Dispatchers.IO) { store.upsertPhrase(entry, phraseBridge) }
+                        withContext(Dispatchers.IO) { PersonalLanguageAssetsObserver.reloadFromStore() }
+                    }
                 }
             },
         )
@@ -361,8 +386,10 @@ fun PersonalLanguageAssetsScreen(
                 TextButton(onClick = {
                     pendingDeleteLexicon = null
                     scope.launch {
-                        state = withContext(Dispatchers.IO) { store.deleteLexicon(target.id, rimeBridge) }
-                        PersonalLanguageAssetsObserver.reloadFromStore()
+                        runAssetAction {
+                            state = withContext(Dispatchers.IO) { store.deleteLexicon(target.id, rimeBridge) }
+                            withContext(Dispatchers.IO) { PersonalLanguageAssetsObserver.reloadFromStore() }
+                        }
                     }
                 }) { Text("永久删除") }
             },
@@ -379,8 +406,10 @@ fun PersonalLanguageAssetsScreen(
                 TextButton(onClick = {
                     pendingDeletePhrase = null
                     scope.launch {
-                        state = withContext(Dispatchers.IO) { store.deletePhrase(target.id, phraseBridge) }
-                        PersonalLanguageAssetsObserver.reloadFromStore()
+                        runAssetAction {
+                            state = withContext(Dispatchers.IO) { store.deletePhrase(target.id, phraseBridge) }
+                            withContext(Dispatchers.IO) { PersonalLanguageAssetsObserver.reloadFromStore() }
+                        }
                     }
                 }) { Text("永久删除") }
             },
@@ -397,8 +426,10 @@ fun PersonalLanguageAssetsScreen(
                 TextButton(onClick = {
                     showResetConfirm = false
                     scope.launch {
-                        state = withContext(Dispatchers.IO) { store.resetAll(rimeBridge, phraseBridge) }
-                        PersonalLanguageAssetsObserver.reloadFromStore()
+                        runAssetAction {
+                            state = withContext(Dispatchers.IO) { store.resetAll(rimeBridge, phraseBridge) }
+                            withContext(Dispatchers.IO) { PersonalLanguageAssetsObserver.reloadFromStore() }
+                        }
                     }
                 }) { Text("确认清空") }
             },
@@ -422,7 +453,8 @@ private fun LexiconCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(item.word, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                 Text(
-                    "全拼：${item.fullPinyin} · 小鹤：${item.xiaoheCode}",
+                    if (item.fullPinyin.isBlank()) "自动收录 · 已融入智能联想"
+                    else "全拼：${item.fullPinyin} · 小鹤：${item.xiaoheCode}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -461,7 +493,8 @@ private fun PhraseCard(
                 val badge = if (item.kind == PhraseKind.PREFIX) "[前缀]" else "[固定]"
                 Text("$badge ${item.text}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                 Text(
-                    "全拼：${item.fullPinyin} · 小鹤：${item.xiaoheCode}",
+                    if (item.fullPinyin.isBlank()) "自动收录 · 已融入智能联想"
+                    else "全拼：${item.fullPinyin} · 小鹤：${item.xiaoheCode}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -487,8 +520,7 @@ private fun ProfileAndMaintenanceTab(
     onExport: () -> Unit,
     onSync: () -> Unit,
     onReset: () -> Unit,
-    onPromoteSuggestion: (CandidateSuggestion, Boolean) -> Unit,
-    onDismissSuggestion: (CandidateSuggestion) -> Unit,
+    onOpenLanguageArchive: () -> Unit,
 ) {
     val enabledLex = state.lexicon.count { it.enabled }
     val enabledPrefix = state.phrases.count { it.enabled && it.kind == PhraseKind.PREFIX }
@@ -512,6 +544,11 @@ private fun ProfileAndMaintenanceTab(
                         Text("高频个人表达：$topWords", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Text(
+                        "常用词（2–4 字，满 2 次）自动收为个人词汇，常用短语/句子自动收为个人短语并融入智能联想；手动删除后不再自动收录。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
                         "存储位置：应用私有目录 personal_language_assets/assets_v1.json（仅本机，排除云备份）",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -524,10 +561,14 @@ private fun ProfileAndMaintenanceTab(
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                 Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("数据维护（本地）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = onImport, enabled = !busy) { Text("导入 JSON") }
-                        OutlinedButton(onClick = onExport, enabled = !busy) { Text("流式导出") }
-                        OutlinedButton(onClick = onSync, enabled = !busy) { Text("同步到 Rime") }
+                    androidx.compose.foundation.layout.FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(onClick = onImport, enabled = !busy) { Text("导入 JSON", maxLines = 1, softWrap = false) }
+                        OutlinedButton(onClick = onExport, enabled = !busy) { Text("流式导出", maxLines = 1, softWrap = false) }
+                        OutlinedButton(onClick = onSync, enabled = !busy) { Text("同步到 Rime", maxLines = 1, softWrap = false) }
                     }
                     TextButton(onClick = onReset, enabled = !busy) {
                         Text("清空资产库（保留原有 userdb 与手工短语）", color = MaterialTheme.colorScheme.error)
@@ -536,24 +577,17 @@ private fun ProfileAndMaintenanceTab(
             }
         }
 
-        if (state.suggestions.isNotEmpty()) {
-            item {
-                Text("待确认学习建议 (${state.suggestions.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            }
-            items(state.suggestions, key = { it.text }) { suggestion ->
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-                    Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(suggestion.text, style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            "主动选词 ${suggestion.explicitSelectionCount} 次 · 跨 ${suggestion.distinctDays} 天 · 最近 ${suggestion.lastSeenDate}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = { onPromoteSuggestion(suggestion, false) }) { Text("收为词汇") }
-                            TextButton(onClick = { onPromoteSuggestion(suggestion, true) }) { Text("收为短语") }
-                            TextButton(onClick = { onDismissSuggestion(suggestion) }) { Text("忽略") }
-                        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("逐条上屏记录与导出", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "每条非密码框的上屏打字都会自动记入「个人语言档案」，支持导出 JSONL、Markdown 或加密备份。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedButton(onClick = onOpenLanguageArchive, enabled = !busy) {
+                        Text("打开个人语言档案", maxLines = 1, softWrap = false)
                     }
                 }
             }

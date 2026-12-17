@@ -21,14 +21,13 @@ glide-desktop	电脑自动处理滑行样本	离线启动、包含重复样本�
 english-comment-completion	手机版 B 站评论框英文补全重复和光标跳动	输入 a 选 and、输入 t 选 the 后继续输入，句中保留两侧文字，缩写能替换原词。	EnglishCompletionEditorTest,AssociationSelectionTest,EnglishAutoSpaceTest	-	平板独立输入框可用 --input-checks completion 复测；手机版 B 站待验收。
 english-dict	导入英文词库在独立英文键盘补全	导入独有词，启用后键入前缀应可选，停用后消失；原英文补全照常。	ImportedEnglishAuditTest,CellDictionaryTest,TxtCellDictionaryTest,EnglishLiteralInputTest	-	平板隔离输入测试验证独有词启用、停用和原有补全；日常版待更新。
 apk	安装包与安装占用	分普通包和含模型包统计 ZIP 条目，区分 APK、安装和额外下载；同口径比较。	-	apk	缺同设备 Gboard 的等价测量。
-dict-formats	万象、雾凇词表导入	带调拼音及 Rime 表头、重复、无编码词分别导入；核实新增词、关闭前后及排序。	TxtCellDictionaryTest,RimeFileImportTest	-	缺指定上游词表版本与加载后质量对照。
+dict-formats	万象、雾凇词表导入	带调拼音及 Rime 表头、重复、无编码词分别导入；核实新增词、关闭前后及排序。	TxtCellDictionaryTest	-	缺指定上游词表版本与加载后质量对照。
 model	自训候选模型收益	相同语料、词库、初始学词状态，比较开关模型的逐键首选、目标名次、停顿与耗时。	-	model	重算 11 月 5 日存档的两份模型结果；仍需对用户当前模型、当前改动及分类词库的质量与速度另行比较。
 wubi	五笔拼音反查	每个内置五笔方案经软键盘输入反查前缀再输入拼音，候选标五笔码并能上屏。	-	wubi	资源声明只证明配置，尚缺软键盘输入前缀和提交结果。
 shape23	形码次选和三选（后排）	选第二、三项提交相应候选；候选不足时以及原编码键的行为保持。	-	-	待设计键位及开关。
 spanish	西班牙语语音（后排）	选择西语，识别 hola 并保持语言；无合适模型时给出提示。	SpeechLanguagesTest	-	语言边界用例不证明有可用西语识别器。
 right-close	右侧按钮改收键盘（待定）	默认仍能展开；选收键盘后，另一个可发现的入口能进入展开候选。	CandidateBarFeedbackTest	-	替代入口未定。
 caps	找不到英文句首大写	从设置搜索进入开关；开启在空框和句末后自动大写，关闭保持小写，手动 Shift 可用。	ReportedBehaviorTest.sentenceCapitalizationIsFindable,KeyboardShiftStateTest,EnglishLiteralInputTest.sentenceCapsHonorsParagraphResponsesWithoutRequestingWordCapitalization,GlidePairCorrectionTest	-	平板实际设置开关及 Android 文本框已验证；日常版待更新。
-bottom-punctuation	底排副标点固定上滑	点按输入主标点，上滑输入副标点，反转全局方向和长按模式也可上滑；关闭开关恢复原方向。	SymbolInputModeTest,QwertyRowOptionsTest	-	平板隔离窗口验证点按、上滑、长按、反向设置和逗号键分词；日常版待更新。
 symbol	符号音效振动	在符号面板点标点触发一次反馈，取消和滚动不误触，尊重音效和振动偏好。	SymbolSelectionFeedbackTest,FeedbackManagerTest	-	音频与触感在具体硬件的效果待验。
 gloss	download 后显示卸载	装有旧 v12 的候选释义中 download 是下载、uninstall 是卸载、update 是更新；简繁反查及私有覆盖分别查。	CandidateGlossaryTest	-	用户原现场未复现；需确认实际出现于释义还是下一个联想词。
 t9-compass	九键长按气泡或罗盘字母直接上屏	空闲长按 ABC 选 B，应观察正文、编码及提交次数；有待组词时单独核对气泡和罗盘。	T9LetterFlickJoinTest,T9GlideInputTest	-	现有测试含拂动与普通按键；不能推断长按两种样式的上屏结果。

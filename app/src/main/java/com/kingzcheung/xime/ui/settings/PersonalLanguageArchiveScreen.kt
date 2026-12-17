@@ -64,6 +64,7 @@ import com.kingzcheung.xime.archive.ArchiveIndexingStatus
 import com.kingzcheung.xime.archive.ArchiveIntegrityStatus
 import com.kingzcheung.xime.archive.ArchiveRecordingState
 import com.kingzcheung.xime.archive.LanguageArchiveExporter
+import com.kingzcheung.xime.archive.LanguageArchiveProfileAnalyzer
 import com.kingzcheung.xime.archive.LanguageArchiveRecorder
 import com.kingzcheung.xime.archive.LanguageArchiveUiSummary
 import com.kingzcheung.xime.archive.LanguageSession
@@ -437,6 +438,78 @@ fun PersonalLanguageArchiveScreen(
                     }
                 }
 
+                // 2.5 语言画像与本地表达习惯（3.1.0 纯本地统计，不调用云端 LLM）
+                item {
+                    val profile = remember(summary.sessions) {
+                        LanguageArchiveProfileAnalyzer.compute(summary.sessions)
+                    }
+                    ArchiveSectionHeader("语言画像与我的表达习惯（纯本地统计）")
+                    Spacer(Modifier.height(6.dp))
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        modifier = Modifier.fillMaxWidth().testTag("pla_language_profile_card"),
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                            if (profile.validSessionCount == 0) {
+                                Text(
+                                    text = "暂无可统计的非空写作会话。开启记录并积累日常输入后，这里将纯本地生成您的表达习惯摘要。",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            } else {
+                                ArchiveKeyValueRow(
+                                    label = "平均会话字数",
+                                    value = String.format(java.util.Locale.US, "%.1f 字（共 %s 会话 · %s 字）",
+                                        profile.avgSessionChars,
+                                        numberFmt.format(profile.validSessionCount),
+                                        numberFmt.format(profile.totalChars)),
+                                )
+                                ArchiveKeyValueRow(
+                                    label = "短 / 中 / 长会话分布",
+                                    value = "${profile.shortCount} / ${profile.mediumCount} / ${profile.longCount}（≤12 / 13–60 / >60 字）",
+                                )
+                                ArchiveKeyValueRow(
+                                    label = "长会话占比",
+                                    value = "${(profile.longSessionRatio * 100).roundToInt()}%",
+                                )
+                                ArchiveKeyValueRow(
+                                    label = "中英混合会话比例",
+                                    value = "${(profile.mixedLanguageRatio * 100).roundToInt()}%（纯中 ${profile.chineseSessionCount} · 纯英 ${profile.englishSessionCount} · 混合 ${profile.mixedSessionCount}）",
+                                )
+                                ArchiveKeyValueRow(
+                                    label = "句末标点习惯（。/？/！）",
+                                    value = "${(profile.periodEndingRatio * 100).roundToInt()}% / ${(profile.questionEndingRatio * 100).roundToInt()}% / ${(profile.exclamationEndingRatio * 100).roundToInt()}%",
+                                )
+                                if (profile.dailySessionCounts.isNotEmpty()) {
+                                    ArchiveRowDivider()
+                                    Text(
+                                        text = "每日表达会话趋势（近 ${profile.dailySessionCounts.size} 个活跃日）",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(top = 6.dp, bottom = 4.dp),
+                                    )
+                                    val dailySummary = profile.dailySessionCounts.takeLast(7)
+                                        .joinToString(" · ") { (d, c) -> "${d.takeLast(5)}:${c}" }
+                                    Text(
+                                        text = dailySummary,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                ArchiveRowDivider()
+                                Text(
+                                    text = "统计口径：纯本地统计全部非空会话（含不完整会话 ${profile.incompleteSessionCount} 条、技术性会话 ${profile.technicalSessionCount} 条，已跳过空会话 ${profile.emptySkippedCount} 条），不做主观「去水句」过滤，不调用云端 AI。",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 6.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // 3. 导出至外部 AI 分析（ChatGPT / Claude）
                 item {
                     ArchiveSectionHeader("导出供个人 AI 分析")
@@ -651,9 +724,16 @@ fun PersonalLanguageArchiveScreen(
                                 }
                             },
                             onDeleteSession = {
-                                LanguageArchiveRecorder.deleteSessions(context, setOf(session.sessionId))
-                                selectedSessionIds.remove(session.sessionId)
-                                feedbackMessage = "已删除会话 ${session.sessionId}"
+                                LanguageArchiveRecorder.deleteSessions(context, setOf(session.sessionId)) { result ->
+                                    scope.launch {
+                                        if (result.isSuccess) {
+                                            selectedSessionIds.remove(session.sessionId)
+                                            feedbackMessage = "已删除会话 " + session.sessionId
+                                        } else {
+                                            feedbackMessage = "删除失败，请稍后重试"
+                                        }
+                                    }
+                                }
                             },
                         )
                     }
@@ -681,7 +761,7 @@ fun PersonalLanguageArchiveScreen(
             text = {
                 Text(
                     "Volare 仅在本机用 Android Keystore 密钥加密保存经由本输入法授权提交的文本，用于你自己导出给 AI 分析写作习惯。\n\n" +
-                        "• 绝不读取密码框、敏感应用、无痕模式、`IME_FLAG_NO_PERSONALIZED_LEARNING`、系统剪贴板粘贴或历史聊天内容；\n" +
+                        "• 绝不读取密码框、敏感应用、`IME_FLAG_NO_PERSONALIZED_LEARNING`、系统剪贴板粘贴或历史聊天内容；\n" +
                         "• 绝不自动联网上传或自动调用 AI 接口；你随时可暂停、停止、迁移备份或彻底清空。",
                 )
             },
@@ -848,8 +928,15 @@ fun PersonalLanguageArchiveScreen(
                     onClick = {
                         showDeleteRangeDialog = false
                         if (delStart.isNotEmpty() && delEnd.isNotEmpty()) {
-                            LanguageArchiveRecorder.deleteDateRange(context, delStart, delEnd)
-                            feedbackMessage = "已删除 $delStart 至 $delEnd 的档案记录"
+                            LanguageArchiveRecorder.deleteDateRange(context, delStart, delEnd) { result ->
+                                scope.launch {
+                                    feedbackMessage = if (result.isSuccess) {
+                                        "已删除 $delStart 至 $delEnd 的档案记录"
+                                    } else {
+                                        "删除失败，请稍后重试"
+                                    }
+                                }
+                            }
                         }
                     },
                 ) { Text("确认删除", color = MaterialTheme.colorScheme.error) }
@@ -869,8 +956,15 @@ fun PersonalLanguageArchiveScreen(
                 TextButton(
                     onClick = {
                         showResetStatsDialog = false
-                        LanguageArchiveRecorder.resetStatistics(context)
-                        feedbackMessage = "已重置档案统计窗口"
+                        LanguageArchiveRecorder.resetStatistics(context) { result ->
+                            scope.launch {
+                                feedbackMessage = if (result.isSuccess) {
+                                    "已重置档案统计窗口"
+                                } else {
+                                    "重置失败，请稍后重试"
+                                }
+                            }
+                        }
                     },
                 ) { Text("确认重置") }
             },
@@ -889,9 +983,16 @@ fun PersonalLanguageArchiveScreen(
                 TextButton(
                     onClick = {
                         showDeleteAllDialog = false
-                        LanguageArchiveRecorder.deleteAll(context)
-                        selectedSessionIds.clear()
-                        feedbackMessage = "已清空全部个人语言档案"
+                        LanguageArchiveRecorder.deleteAll(context) { result ->
+                            scope.launch {
+                                if (result.isSuccess) {
+                                    selectedSessionIds.clear()
+                                    feedbackMessage = "已清空全部个人语言档案"
+                                } else {
+                                    feedbackMessage = "清空失败，请稍后重试"
+                                }
+                            }
+                        }
                     },
                     modifier = Modifier.testTag("pla_delete_all_confirm"),
                 ) { Text("确认清空", color = MaterialTheme.colorScheme.error) }

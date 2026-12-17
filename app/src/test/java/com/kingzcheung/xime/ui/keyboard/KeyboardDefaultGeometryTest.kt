@@ -114,6 +114,33 @@ class KeyboardDefaultGeometryTest {
             defaultLetterKeyboardSize(360, 360, LetterKeyboardDefaults(40)))
     }
 
+    @Test fun zeroAndExtremelyNarrowAvailableGeometryNeverProducesInvalidDimensions() {
+        for (availableWidth in listOf(0, 1, 2, 8, 16, 32)) {
+            for (availableHeight in listOf(0, 1, 8, 40, 55, 56, 120, 228)) {
+                val size = defaultLetterKeyboardSize(
+                    availableWidthDp = availableWidth,
+                    preferredWidthDp = availableWidth,
+                    defaults = LetterKeyboardDefaults(availableHeight),
+                )
+                assertTrue("width=$availableWidth height=$availableHeight size=$size", size.width >= 1)
+                assertTrue("width=$availableWidth height=$availableHeight size=$size",
+                    size.width <= availableWidth.coerceAtLeast(1))
+                assertTrue("width=$availableWidth height=$availableHeight size=$size", size.height >= 1)
+                assertTrue("width=$availableWidth height=$availableHeight size=$size",
+                    size.height <= availableHeight.coerceAtLeast(1))
+                assertEquals("idempotent $availableWidth x $availableHeight", size,
+                    defaultLetterKeyboardSize(availableWidth, size.width, LetterKeyboardDefaults(availableHeight)))
+            }
+        }
+    }
+
+    @Test fun zeroGeometryRegressionKeepsOrdinaryPhoneDefaultUnchanged() {
+        assertEquals(
+            ProtectedKeyboardSize(width = 360, height = 276, offsetX = 0),
+            defaultLetterKeyboardSize(360, 360, LetterKeyboardDefaults(800)),
+        )
+    }
+
     @Test fun calibratedLandscapeTabletReproducesChosenWidthWithinExistingHeightBounds() {
         val defaults = LetterKeyboardDefaults(862, calibratedMaxCellWidthDp = calibratedPitch,
             maximumHeightDp = keyboardHeightBounds(862, true).last)

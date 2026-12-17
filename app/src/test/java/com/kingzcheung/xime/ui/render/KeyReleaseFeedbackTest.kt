@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -41,6 +42,7 @@ class KeyReleaseFeedbackTest {
 
     private val downs = mutableListOf<String>()
     private val ups = mutableListOf<String>()
+    private val presses = mutableListOf<String>()
 
     private fun show(state: KeyboardLayoutState, schema: String) {
         val app = ApplicationProvider.getApplicationContext<Application>()
@@ -55,7 +57,7 @@ class KeyReleaseFeedbackTest {
                 Box(Modifier.requiredSize(360.dp, 250.dp)) {
                     KeyboardLayoutScreen(keyboardState = state,
                         uiState = KeyboardUiState(currentSchemaId = schema, themeId = "soft_blue"),
-                        viewModel = vm, callbacks = callbacks, onKeyPress = {},
+                        viewModel = vm, callbacks = callbacks, onKeyPress = { presses += it },
                         modifier = Modifier.requiredSize(360.dp, 250.dp))
                 }
             }
@@ -85,6 +87,14 @@ class KeyReleaseFeedbackTest {
     @Test fun qwertyShiftAndModeKeysGiveReleaseFeedbackLikeLetters() {
         show(KeyboardLayoutState.Chinese, "pinyin")
         assertTapGivesOneReleaseFeedback("Shift", tag("shift-key"))
-        assertTapGivesOneReleaseFeedback("符号键", tag("mode-slot-1"))
+        assertTapGivesOneReleaseFeedback("符号键", tag("mode-switch-key"))
+    }
+
+    @Test fun qwertySpaceLeftKeyShowsAndCommitsComma() {
+        show(KeyboardLayoutState.Chinese, "pinyin")
+        rule.onNodeWithText("，", useUnmergedTree = true).assertIsDisplayed()
+        tag("qwerty-punctuation-key").performTouchInput { down(center); up() }
+        rule.waitForIdle()
+        assertEquals(listOf("，"), presses)
     }
 }

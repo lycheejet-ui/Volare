@@ -99,11 +99,6 @@ class SettingsPreferencesTest {
     }
 
     @Test
-    fun hapticOnKeyUpDefaultsToFalse() {
-        assertFalse(SettingsPreferences.isHapticOnKeyUp(context))
-    }
-
-    @Test
     fun vibrationDurationAndAmplitudeDefaultsToZero() {
         assertEquals(0, SettingsPreferences.getVibrationPressDuration(context))
         assertEquals(0, SettingsPreferences.getVibrationLongPressDuration(context))

@@ -35,9 +35,6 @@ class LongSentenceSettingsTest {
     }
     @Test fun privacyAndExplicitPersonalizationOptOutBlockPreferenceReads() {
         SettingsPreferences.setPersonalizationMode(context, PersonalizationMode.PREF_ACTIVE)
-        SettingsPreferences.setIncognito(context, true)
-        assertFalse(SettingsPreferences.longSentencePersonalizationEnabled(context))
-        SettingsPreferences.setIncognito(context, false)
         assertTrue(SettingsPreferences.longSentencePersonalizationEnabled(context))
         SettingsPreferences.setPersonalizationPaused(context, true)
         assertFalse(SettingsPreferences.longSentencePersonalizationEnabled(context))

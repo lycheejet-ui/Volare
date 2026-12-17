@@ -235,38 +235,8 @@ object SpellingPatches {
         }
     }
 
-    /**
-     * 双拼辅助码（用户 11-15：很多人要辅助码，「先做出来个能用的」）：双拼 26 键打完拼音，点「辅」（打字时左下角的 Shift 键，
-     * 实体键盘 `）再打这个字的形码，候选只留第一个字形码对得上的。默认关，关着时方案一点不改。
-     * 用的是雾凇双拼方案里现成的辅码筛选（lua/search.lua，引导符 key_binder/search 就是 `，已在 speller/alphabet 里、
-     * 不在 initials 里）：本来查的是部件拼音（radical_pinyin），开了就换成这里选的形码表，码表方案加进 schema/dependencies 一起编。
-     * 筛选是方案最后一道滤镜，纠错、模糊音、模型排序都在它前面照常做完，辅助码只从结果里挑，不进拼音解码。
-     */
-    const val AUX_CODE_KEY = "double_pinyin_aux_code"
-    /** 辅码引导符：雾凇双拼方案的 key_binder/search。屏幕上的「辅」送它。 */
-    const val AUX_CODE_TRIGGER = "`"
-
-    enum class AuxCode(val id: String, val title: String, val schemaId: String, val example: String) {
-        FLYPY("flypy", "小鹤形码", "cyime_aux_flypy", "小鹤音形的形码，如“好”是 nz、“我”是 pd");
-
-        companion object {
-            fun of(id: String?): AuxCode? = when (id) {
-                FLYPY.id -> FLYPY
-                else -> null
-            }
-            val schemaIds: Set<String> get() = setOf("cyime_aux_zrm", "cyime_aux_flypy")
-        }
-    }
-
-    fun auxCode(context: Context): AuxCode? =
-        AuxCode.of(SettingsPreferences.getPrefsPublic(context).getString(AUX_CODE_KEY, null))
-
-    /** null 关掉。改完照别的拼写设置一样调 [apply] 写补丁、重新部署。 */
-    fun setAuxCode(context: Context, code: AuxCode?) {
-        SettingsPreferences.getPrefsPublic(context).edit().apply {
-            if (code == null) remove(AUX_CODE_KEY) else putString(AUX_CODE_KEY, code.id)
-        }.apply()
-    }
+    /** 旧版小鹤辅助码的设置键；初始化同步时清除，防止历史开关状态继续生效。 */
+    private const val LEGACY_AUX_CODE_KEY = "double_pinyin_aux_code"
 
     /**
      * 中文全拼：雾凇拼音、内置字母排列、内置 14 键和自建布局。14 键和自建合并键布局把字母换成代表键的规则在拼写规则后面，
@@ -340,7 +310,9 @@ object SpellingPatches {
         val rawPreedit = doublePinyinRawPreedit(context)
         val strokeGlyphs = strokeGlyphPreedit(context)
         val typos = enabledTypos(context)
-        val auxCode = auxCode(context)
+        // 旧版辅助码写在本对象管理的 custom.yaml 区块中；重新生成区块会移除它，
+        // 同时清掉旧偏好，避免历史开关残留。用户自己写在管理区块外的配置保持原样。
+        SettingsPreferences.getPrefsPublic(context).edit().remove(LEGACY_AUX_CODE_KEY).apply()
         val lead = TypoStrength.lead(context)
         var changed = false
         val fullPinyin = fullPinyinSchemas(context)
@@ -361,8 +333,7 @@ object SpellingPatches {
             changed = write(rimeDir, id) { schema ->
                 listOf(doublePinyinPart(schema, doublePinyinFuzzy, abbreviation, id) ?: return@write null,
                     Part(CORRECTION, if (correction) listOf("\"$CORRECTION\": true") else emptyList()),
-                    Part(PREEDIT_FORMAT, if (rawPreedit) rawPreeditLines(preeditFormatOf(schema()).orEmpty()) else emptyList())) +
-                    auxCodeParts(if (auxCode == null) null else schema(), auxCode)
+                    Part(PREEDIT_FORMAT, if (rawPreedit) rawPreeditLines() else emptyList()))
             } || changed
         }
         for (id in doublePinyinLayoutVariants(rimeDir)) {
@@ -426,33 +397,6 @@ object SpellingPatches {
     private const val OMISSION_SCHEMA = "cyime_omission_schema"
     private const val PAUSE_CORRECTION = "cyime_pause_correction"
 
-    private const val FILTERS = "engine/filters"
-    private const val DEPENDENCIES = "schema/dependencies"
-    /** 标记这个方案的辅助码开着、用的哪张表；输入法读它决定要不要把 ` 送进 Rime、Shift 键换不换成「辅」（RimeEngine.auxCodeActive）。 */
-    internal const val AUX_CODE_MARK = "cyime_aux_code/table"
-    /** 雾凇双拼方案原有的辅码筛选：查部件拼音。辅助码开着时换成形码表。 */
-    internal const val RADICAL_SEARCH = "lua_filter@*search@radical_pinyin"
-
-    /**
-     * 辅助码的三个补丁键。[schema] 为 null（辅助码关着）或方案里没有雾凇的辅码筛选（自己改过的方案）时三个都不写，方案保持原样。
-     * 滤镜整张表照抄，只把部件拼音那一项换成形码表；依赖表照抄再加上码表方案（Rime 部署时编出码表）。
-     */
-    internal fun auxCodeParts(schema: String?, code: AuxCode?): List<Part> {
-        val filters = schema?.let { stringListAt(it, "engine", "filters") }
-        val usable = code != null && filters != null && RADICAL_SEARCH in filters
-        if (!usable) return listOf(Part(FILTERS, emptyList()), Part(DEPENDENCIES, emptyList()), Part(AUX_CODE_MARK, emptyList()))
-        code!!
-        val dependencies = stringListAt(schema!!, "schema", "dependencies").orEmpty()
-        return listOf(
-            Part(FILTERS, listLines(FILTERS, filters!!.map { if (it == RADICAL_SEARCH) "lua_filter@*search@${code.schemaId}" else it })),
-            Part(DEPENDENCIES, listLines(DEPENDENCIES, (dependencies.filterNot { it in AuxCode.schemaIds } + code.schemaId).distinct())),
-            Part(AUX_CODE_MARK, listOf("\"$AUX_CODE_MARK\": ${code.id}")),
-        )
-    }
-
-    private fun listLines(key: String, items: List<String>): List<String> =
-        listOf("\"$key\":") + items.map { "  - " + quote(it) }
-
     /** 方案里 [path] 这张字符串表；读不出（没有、不是表、有不是字符串的项）时为 null。 */
     internal fun stringListAt(schema: String, vararg path: String): List<String>? {
         var node: YamlNode = runCatching { SchemaManager.yaml.parseToYamlNode(schema) }.getOrNull() ?: return null
@@ -473,8 +417,6 @@ object SpellingPatches {
         Part(COMMENT_FORMAT, if (glyphs) listOf("\"$COMMENT_FORMAT\":", "  - " + quote("xform/~//"),
             "  - " + quote(STROKE_GLYPH_XLIT)) else emptyList()),
     )
-    /** 原来的编码显示规则抄在这里：希腊字母（cyime_greek_letters.lua）按它把双拼键换回全拼再比对名字。 */
-    internal const val DOUBLE_PINYIN_READING = "cyime_double_pinyin_reading"
     private const val CORRECTION = "translator/enable_correction"
 
     /** 补丁里的一个键：[lines] 为空表示不写这个键。 */
@@ -513,18 +455,8 @@ object SpellingPatches {
     private fun algebraLines(rules: List<String>): List<String> =
         listOf("\"speller/algebra\":") + rules.map { "  - " + quote(it) }
 
-    /**
-     * 编码显示双拼键：清空编码显示规则，Rime 就显示打的键，音节之间照常隔开（ul pb）；原来的规则抄一份给希腊字母用。
-     * 两行同属一个补丁键：方案自定义文件自己改了编码显示规则时整段不写。
-     */
-    internal fun rawPreeditLines(format: List<String>): List<String> = listOf("\"$PREEDIT_FORMAT\": []") +
-        if (format.isEmpty()) emptyList() else listOf("\"$DOUBLE_PINYIN_READING\":") + format.map { "  - " + quote(it) }
-
-    internal fun preeditFormatOf(schema: String): List<String>? {
-        val root = runCatching { SchemaManager.yaml.parseToYamlNode(schema) }.getOrNull() as? YamlMap ?: return null
-        val list = ((root.node("translator") as? YamlMap)?.node("preedit_format") as? YamlList) ?: return null
-        return list.items.map { (it as? YamlScalar)?.content ?: return null }
-    }
+    /** 清空编码显示规则，保留原始双拼按键与音节间隔。 */
+    internal fun rawPreeditLines(): List<String> = listOf("\"$PREEDIT_FORMAT\": []")
 
     internal fun algebraOf(schema: String): List<String>? {
         val root = runCatching { SchemaManager.yaml.parseToYamlNode(schema) }.getOrNull() as? YamlMap ?: return null

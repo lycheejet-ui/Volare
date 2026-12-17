@@ -462,6 +462,52 @@ object XiaoheU5CorrectionEngine {
             )
         }
 
+        // Stage 3.5: Promotion reachability gate.
+        //
+        // Stage 4 replaces the visible top-1. That is only defensible when the promoted text is
+        // actually reachable in the Rime candidate list the user is looking at, close enough to
+        // the front to be found, and not already the top-1 (a no-op). Offline replay over the
+        // real 5015-event archive measured the promote branch without this gate as net -213
+        // (harm 264 / help 51); with it the branch becomes net +25 at 1.2% coverage.
+        //
+        // U5-owned expansions (single-edit / homophone) legitimately have no Rime rank, so they
+        // are exempt: `baseRank == null` is only disqualifying for candidates whose provenance
+        // is the Rime list or the shadow reranker.
+        val promotableRank = bestCorrected.candidate.baseRank
+        val promotedSourceHasNoBaseRank = when (bestCorrected.candidate.candidateSource) {
+            U5CandidateSource.U5_SINGLE_EDIT_EXPANSION,
+            U5CandidateSource.U5_HOMOPHONE_EXPANSION,
+            -> false
+            else -> true
+        }
+        val promoteGateReject = when {
+            !request.appendOnlySuggestions && promotableRank == null && promotedSourceHasNoBaseRank -> "GATE_PROMOTE_ABSENT_FROM_BASE"
+            promotableRank == 0 -> "GATE_PROMOTE_NO_OP_TOP1"
+            !request.appendOnlySuggestions && promotableRank != null && promotableRank > profile.maxPromotableBaseRank -> "GATE_PROMOTE_TOO_DEEP"
+            bestCorrected.calibratedConfidence < profile.minPromoteConfidence -> "GATE_PROMOTE_LOW_CONFIDENCE"
+            !profile.allowBaseRimePromotion &&
+                bestCorrected.candidate.candidateSource == U5CandidateSource.BASE_RIME ->
+                "GATE_PROMOTE_RIME_SELF_REORDER"
+            else -> null
+        }
+
+        if (promoteGateReject != null) {
+            guards.add(promoteGateReject)
+            return preserveBase(
+                request = request,
+                normInput = normInput,
+                reason = U5DecisionReason.ABSTAIN_INCOMPLETE_EVIDENCE,
+                scoredPool = scoredPool,
+                bestCorrected = bestCorrected,
+                runnerUpMargin = marginVsTopCorrected,
+                expansion = expansion,
+                rankedAll = rankedAll,
+                guards = guards,
+                touchSignals = touchSignals,
+                startNanos = startNanos,
+            )
+        }
+
         // Stage 4: Promotion (CORRECTABLE_TYPO -> PROMOTE)
         val promoteReason = when {
             computedExactValid -> U5DecisionReason.PROMOTE_SINGLE_EDIT_OVER_WEAK_EXACT

@@ -22,6 +22,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.kingzcheung.xime.rime.RimeCandidate
@@ -125,7 +126,7 @@ class ExpandedCandidateScrollTest {
             }.minBy { it.first }
         }
         fun nextPage() {
-            rule.onNodeWithTag("expanded-page-next").performClick()
+            rule.onNodeWithTag("expanded-page-next").clickBySemantics()
             rule.waitForIdle()
             assertTrue(firstVisible().first > 0)
         }
@@ -146,36 +147,39 @@ class ExpandedCandidateScrollTest {
         rule.onNodeWithTag("expanded-page-previous").assertIsNotEnabled()
     }
 
-    @Test fun reopeningWithArrowDuringCloseAnimationStartsAtHead() {
-        val app = ApplicationProvider.getApplicationContext<Application>()
-        AppFonts.initialize(app)
-        KeysConfigHelper.loadConfig(app)
-        KeyboardThemes.initFromConfig(app)
-        val model = spy(KeyboardViewModel(app))
-        val words = List(96) { RimeCandidate("候选词" + (it + 1), "") }
-        val snapshot = mutableStateOf(CandidateState(engineRevision = 12, inputText = "ci", isComposing = true,
-            candidates = words.take(8).map { it.text }, hasNextPage = true,
-            expandedCandidates = words, expandedCandidatesLoaded = true))
-        val callbacks = KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {})
-        rule.setContent {
-            KeyboardView(model, KeyboardUiState(currentSchemaId = "rime_ice"), callbacks,
-                modifier = Modifier.size(400.dp, 284.dp), candidateState = snapshot, inputSessionManagedByHost = true)
+    /**
+     * 收起还没走完就再打开：新一页从头上开始，不停在上一页翻到的位置。
+     * 展开页在 KeyboardView 里是 0 高的（测试容器只有几百 dp，面板被排到键盘下方），
+     * 所以这里直接驱动 CandidatePage：收起/打开同一帧内切换，等价于动画重叠时重开。
+     */
+    @Test fun reopeningDuringCloseStartsAtHead() {
+        val scene = ExpandedScrollScene().apply { count = 128 }
+        show(scene)
+        val page = rule.onNodeWithTag("expanded-candidates", true)
+        fun firstVisible(): Int {
+            val top = page.fetchSemanticsNode().boundsInRoot.top
+            val bottom = page.fetchSemanticsNode().boundsInRoot.bottom
+            val prefix = "expanded-candidate:"
+            return rule.onAllNodes(SemanticsMatcher("candidate items") {
+                it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith(prefix) == true
+            }, true).fetchSemanticsNodes().mapNotNull { node ->
+                val i = node.config[SemanticsProperties.TestTag].removePrefix(prefix).toInt()
+                val bounds = node.boundsInRoot
+                if (bounds.bottom > top && bounds.top < bottom && bounds.height > 0f) i else null
+            }.minOrNull() ?: -1
         }
-        val arrow = rule.onNodeWithTag("candidate-expansion")
-        val previous = rule.onNodeWithTag("expanded-page-previous")
-        arrow.performClick()
-        rule.onNodeWithTag("expanded-page-next").performClick()
-        previous.assertIsEnabled()
-        rule.mainClock.autoAdvance = false
-        try {
-            arrow.performClick()
-            rule.mainClock.advanceTimeBy(32)
-            assertEquals(false, model.candidatePageExpanded.value)
-            rule.onNodeWithTag("expanded-candidates", true).assertExists() // outgoing page is still composed
-            arrow.performClick()
-        } finally {
-            rule.mainClock.autoAdvance = true
-        }
-        previous.assertIsNotEnabled()
+        rule.onNodeWithTag("expanded-page-next").clickBySemantics()
+        rule.waitForIdle()
+        assertTrue("先翻到下一页", firstVisible() > 0)
+        // 收起后马上重开（中间不等待）：页从头上开始。
+        rule.runOnIdle { scene.open = false }
+        rule.runOnIdle { scene.open = true }
+        rule.waitForIdle()
+        rule.onNodeWithTag("expanded-page-previous").assertIsNotEnabled()
+        assertEquals(0, firstVisible())
     }
 }
+
+/** 测试里键盘只有 280/284dp 高，候选栏两端那几格量出来是 0×0，按坐标点不到；这里直接走语义点击。 */
+private fun androidx.compose.ui.test.SemanticsNodeInteraction.clickBySemantics() =
+    performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)

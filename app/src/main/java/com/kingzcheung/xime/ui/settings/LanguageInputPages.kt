@@ -8,9 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.twotone.AlternateEmail
 import androidx.compose.material.icons.twotone.EmojiEmotions
 import androidx.compose.material.icons.twotone.FontDownload
-import androidx.compose.material.icons.twotone.Functions
 import androidx.compose.material.icons.twotone.Link
-import androidx.compose.material.icons.twotone.Schedule
 import androidx.compose.material.icons.twotone.SpaceBar
 import androidx.compose.material.icons.twotone.Translate
 import androidx.compose.material3.HorizontalDivider
@@ -83,30 +81,11 @@ private fun ChineseOutputSection() {
                 checked = input.cylmLongAlternative, onCheckedChange = { input.copy(cylmLongAlternative = it).save(context) })
             HorizontalDivider()
         }
-        SettingsToggleItem(Icons.TwoTone.Schedule, "时间日期候选",
-            "打“时间”“日期”“星期”时给出当前时间",
-            checked = input.datetimeCandidates, onCheckedChange = { input.copy(datetimeCandidates = it).save(context) },
-            costItem = com.kingzcheung.xime.settings.PerformanceCosts.Item.DATETIME)
-        val now = remember { java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).format(java.util.Date()) }
-        CandidateExtraLegend("datetime-candidates-legend", "shijian", listOf("时间"), now, input.datetimeCandidates)
-        HorizontalDivider()
         SettingsToggleItem(Icons.TwoTone.EmojiEmotions, "候选里显示表情",
             "在词后面给出对应的表情",
-            checked = input.candidateEmoji, onCheckedChange = { input.copy(candidateEmoji = it).save(context) },
-            costItem = com.kingzcheung.xime.settings.PerformanceCosts.Item.EMOJI)
+            checked = input.candidateEmoji, onCheckedChange = { input.copy(candidateEmoji = it).save(context) })
         CandidateExtraLegend("candidate-emoji-legend", "kaixin", listOf("开心"), "😄", input.candidateEmoji)
-        HorizontalDivider()
-        SettingsToggleItem(Icons.TwoTone.Functions, "打符号名出符号",
-            "打符号名时给出符号，如 加号 +、平方 ²",
-            checked = input.symbolNames, onCheckedChange = { input.copy(symbolNames = it).save(context) },
-            costItem = com.kingzcheung.xime.settings.PerformanceCosts.Item.SYMBOL_NAMES)
-        CandidateExtraLegend("symbol-names-legend", "sheshidu", listOf("摄氏度"), "℃", input.symbolNames)
-        HorizontalDivider()
-        SettingsToggleItem(Icons.TwoTone.Functions, "希腊字母",
-            "打 xita、pi、alpha 时给出 θ、π、α",
-            checked = input.greekLetters, onCheckedChange = { input.copy(greekLetters = it).save(context) },
-            costItem = com.kingzcheung.xime.settings.PerformanceCosts.Item.GREEK_LETTERS)
-        CandidateExtraLegend("greek-letters-legend", "pi", listOf("批", "皮"), "π", input.greekLetters)
+
     }
 }
 

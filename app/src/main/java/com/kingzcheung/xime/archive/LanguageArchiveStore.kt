@@ -96,6 +96,9 @@ object LanguageArchiveStore {
     private val AAD_BACKUP = "VPLA_BACKUP_V1".toByteArray(Charsets.UTF_8)
 
     private val ioLock = Any()
+    private var restoreInProgress = false
+    @Volatile internal var writeFailureForTest: ((String) -> Boolean)? = null
+    @Volatile internal var restoreStageForTest: ((String) -> Unit)? = null
 
     @VisibleForTesting
     @Volatile
@@ -211,7 +214,88 @@ object LanguageArchiveStore {
 
     private fun activeCipher(): LanguageArchiveCipher = cipherOverrideForTest ?: AndroidKeystoreArchiveCipher
 
-    internal fun storageDir(context: Context): File = File(context.filesDir, DIR_NAME)
+    internal fun storageDir(context: Context): File = synchronized(ioLock) {
+        File(context.filesDir, DIR_NAME).also { if (!restoreInProgress) recoverRestore(it) }
+    }
+
+    private fun replaceFile(source: File, target: File) {
+        java.nio.file.Files.move(source.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+            java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+    }
+
+    private fun durableCopy(source: File, target: File) {
+        source.inputStream().use { input -> FileOutputStream(target).use { out ->
+            input.copyTo(out, 64 * 1024)
+            out.fd.sync()
+        } }
+    }
+
+    // The pending journal is durable before either live file changes. A crash rolls both back.
+    private fun recoverRestore(dir: File) {
+        val journal = File(dir, "restore_transaction")
+        if (!journal.exists()) return
+        if (File(journal, "pending").isFile && !File(journal, "committed").isFile) {
+            val originalNames = File(journal, "pending").readLines().toSet()
+            for (name in listOf(LOG_FILE, META_FILE)) {
+                val live = File(dir, name)
+                if (name in originalNames) {
+                    val copy = File(journal, "$name.rollback")
+                    durableCopy(File(journal, name), copy)
+                    replaceFile(copy, live)
+                } else {
+                    check(!live.exists() || (live.isFile && live.delete())) { "Archive rollback blocked" }
+                }
+            }
+            File(dir, CHECKPOINT_FILE).delete()
+        }
+        check(journal.deleteRecursively()) { "Archive restore journal cleanup failed" }
+    }
+
+    fun commitRestoredArchive(
+        context: Context,
+        records: List<LanguageArchiveLogRecord>,
+        meta: ArchivePersistedMeta,
+    ): Boolean = synchronized(ioLock) {
+        val dir = storageDir(context)
+        val journal = File(dir, "restore_transaction")
+        restoreInProgress = true
+        try {
+            check(dir.isDirectory || dir.mkdirs())
+            check(journal.mkdir())
+            val originals = mutableListOf<String>()
+            for (name in listOf(LOG_FILE, META_FILE)) {
+                val live = File(dir, name)
+                check(!live.exists() || live.isFile) { "Archive target is not a file" }
+                if (live.isFile) {
+                    durableCopy(live, File(journal, name))
+                    originals.add(name)
+                }
+            }
+            val pending = File(journal, "pending.tmp")
+            FileOutputStream(pending).use { out ->
+                out.write(originals.joinToString("\n").toByteArray(Charsets.UTF_8))
+                out.fd.sync()
+            }
+            replaceFile(pending, File(journal, "pending"))
+            restoreStageForTest?.invoke("before-records")
+            check(rewriteAllRecords(context, records)) { "Archive records could not be persisted" }
+            restoreStageForTest?.invoke("after-records")
+            check(saveMeta(context, meta)) { "Archive metadata could not be persisted" }
+            restoreStageForTest?.invoke("after-meta")
+            val checkpoint = File(dir, CHECKPOINT_FILE)
+            check(!checkpoint.exists() || checkpoint.delete()) { "Archive checkpoint invalidation failed" }
+            replaceFile(File(journal, "pending"), File(journal, "committed"))
+            restoreStageForTest?.invoke("committed")
+            // A committed journal can be cleaned on the next open without rolling back committed data.
+            journal.deleteRecursively()
+            true
+        } catch (_: Exception) {
+            recoverRestore(dir)
+            false
+        } finally {
+            restoreInProgress = false
+        }
+    }
 
     internal fun metaFile(context: Context): File = File(storageDir(context), META_FILE)
 
@@ -258,6 +342,7 @@ object LanguageArchiveStore {
     }
 
     fun saveMeta(context: Context, meta: ArchivePersistedMeta): Boolean = synchronized(ioLock) {
+        if (writeFailureForTest?.invoke("meta") == true) return@synchronized false
         val dir = storageDir(context)
         if (!dir.exists() && !dir.mkdirs()) return false
         val jsonBytes = encodeMetaJson(meta).toString().toByteArray(Charsets.UTF_8)
@@ -265,11 +350,9 @@ object LanguageArchiveStore {
         val target = metaFile(context)
         val tmp = File(dir, "$META_FILE.tmp")
         return runCatching {
-            tmp.writeBytes(encrypted)
-            if (!tmp.renameTo(target)) {
-                target.writeBytes(encrypted)
-                tmp.delete()
-            }
+            FileOutputStream(tmp).use { out -> out.write(encrypted); out.fd.sync() }
+            check(writeFailureForTest?.invoke("meta-replace") != true)
+            replaceFile(tmp, target)
             true
         }.getOrDefault(false)
     }
@@ -313,6 +396,7 @@ object LanguageArchiveStore {
         context: Context,
         records: List<LanguageArchiveLogRecord>,
     ): Boolean = synchronized(ioLock) {
+        if (writeFailureForTest?.invoke("records") == true) return@synchronized false
         val dir = storageDir(context)
         if (!dir.exists() && !dir.mkdirs()) return false
         val target = logFile(context)
@@ -328,10 +412,8 @@ object LanguageArchiveStore {
                 }
                 fos.fd.sync()
             }
-            if (!tmp.renameTo(target)) {
-                target.writeBytes(tmp.readBytes())
-                tmp.delete()
-            }
+            check(writeFailureForTest?.invoke("records-replace") != true)
+            replaceFile(tmp, target)
             true
         }.getOrDefault(false)
     }

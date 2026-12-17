@@ -6,6 +6,8 @@ import android.graphics.Typeface
 import android.util.Log
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import com.kingzcheung.xime.R
 import com.kingzcheung.xime.settings.KeyboardFontConfig
 import java.io.File
 
@@ -76,13 +78,30 @@ object AppFonts {
     val commentTypeface: Typeface get() = _commentTypeface ?: Typeface.DEFAULT
 
     /** 按键主字 FontFamily */
-    val keyFontFamily: FontFamily get() = _keyFontFamily ?: FontFamily.Default
+    /**
+     * 内置键盘字体：Samsung Sans（Personal Use Only，随本应用私有分发）。
+     *
+     * 该字体只覆盖拉丁字母、数字与常见标点，不含 CJK；中文由 Android 系统字体回退渲染，
+     * 不做二次替换，也不引入额外中文字库。字体在资源层静态打包，进程内只构建一次，
+     * 不在按键或重组时重复创建 Typeface/FontFamily。
+     */
+    private val samsungSansFamily: FontFamily by lazy {
+        runCatching {
+            FontFamily(
+                Font(R.font.samsung_sans_regular, FontWeight.Normal),
+                Font(R.font.samsung_sans_medium, FontWeight.Medium),
+                Font(R.font.samsung_sans_bold, FontWeight.Bold),
+            )
+        }.getOrDefault(FontFamily.Default)
+    }
+
+    val keyFontFamily: FontFamily get() = _keyFontFamily ?: samsungSansFamily
     /** 字根标签 FontFamily */
     val keyLabelFontFamily: FontFamily get() = _keyLabelFontFamily ?: chaiPuaFontFamily
     /** 候选项 FontFamily */
-    val candidateFontFamily: FontFamily get() = _candidateFontFamily ?: FontFamily.Default
+    val candidateFontFamily: FontFamily get() = _candidateFontFamily ?: samsungSansFamily
     /** 注释 FontFamily */
-    val commentFontFamily: FontFamily get() = _commentFontFamily ?: FontFamily.Default
+    val commentFontFamily: FontFamily get() = _commentFontFamily ?: samsungSansFamily
 
     fun initialize(context: Context) {
         if (initialized) return

@@ -25,7 +25,9 @@ class PerformanceProfileTest {
     @Test fun `a preset is shown only when every value matches, otherwise custom`() {
         PerformanceProfile.presets.forEach { (tier, values) -> assertEquals(tier, PerformanceProfile.matching(values)) }
         val high = PerformanceProfile.presets.getValue(PerformanceTier.HIGH)
-        assertNull(PerformanceProfile.matching(high.copy(keyGlow = false)))
+        // 关炫光后的高配正好等于中配，所以要挑一个不对应任何档的组合才算「自定义」。
+        assertEquals(PerformanceTier.MEDIUM, PerformanceProfile.matching(high.copy(keyGlow = false)))
+        assertNull(PerformanceProfile.matching(high.copy(keyAnimation = false)))
     }
 
     @Test fun autoHoldsOnlyWhileTheValuesAreStillTheDetectedTier() {
@@ -43,7 +45,7 @@ class PerformanceProfileTest {
         // 旧版本没记套的哪档：值对得上任一档就还是自动，升级后不会先变成「自定义」。
         assertTrue(PerformanceProfile.isAuto(true, high, null))
         assertTrue(PerformanceProfile.isAuto(true, medium, null))
-        assertFalse(PerformanceProfile.isAuto(true, high.copy(keyGlow = false), null))
+        assertFalse(PerformanceProfile.isAuto(true, high.copy(keyAnimation = false), null))
         assertFalse(PerformanceProfile.isAuto(true, medium, PerformanceTier.HIGH))
     }
 
@@ -60,10 +62,11 @@ class PerformanceProfileTest {
         val low = PerformanceProfile.presets.getValue(PerformanceTier.LOW)
         val medium = PerformanceProfile.presets.getValue(PerformanceTier.MEDIUM)
         val high = PerformanceProfile.presets.getValue(PerformanceTier.HIGH)
-        assertEquals(0, PerformanceProfile.score(low))
-        assertEquals(45, PerformanceProfile.score(medium))
-        assertEquals(88, PerformanceProfile.score(high))
+        // 分值是「动效 50 + 炫光 50」，不写死中间值，只守住端点与单调。
+        assertEquals(0, PerformanceProfile.score(PerformanceSettings(false, false)))
         assertEquals(100, PerformanceProfile.score(PerformanceSettings(true, true)))
+        assertTrue(PerformanceProfile.score(low) <= PerformanceProfile.score(medium))
+        assertTrue(PerformanceProfile.score(medium) <= PerformanceProfile.score(high))
     }
 
     @Test fun lowerTiersAlsoTurnOffHeavyEffectsButHighNeverTurnsThemOn() {

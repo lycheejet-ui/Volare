@@ -26,23 +26,9 @@ class MemoryStatsTest {
         assertNull(MemoryStats.residentPssKb(0, 0))
     }
 
-    @Test fun voiceRowTakesTheNumberTheVoiceProcessReports() {
-        val snapshot = MemoryStats.Snapshot(listOf(
-            MemoryStats.ProcessUse("p", "键盘与设置", 100L * 1024, isVoice = false),
-            MemoryStats.ProcessUse("p:asr", "语音与字幕", 0L, isVoice = true)), 1L, 2L, false, null)
-        with(MemoryStats) {
-            assertEquals(741_000L * 1024, snapshot.withVoice(741_000).voice!!.pssBytes)
-            assertEquals(100L * 1024, snapshot.withVoice(741_000).processes.first().pssBytes)
-            assertEquals(snapshot, snapshot.withVoice(null))
-        }
-    }
-
     @Test fun processTitlesUsePlainNames() {
         val pkg = "com.kingzcheung.xime"
         assertEquals("键盘与设置", MemoryStats.title(pkg, pkg))
-        assertEquals("语音与字幕", MemoryStats.title(pkg, "$pkg:asr"))
-        assertEquals("AI 模型", MemoryStats.title(pkg, "$pkg:inference"))
-        assertEquals("文字识别", MemoryStats.title(pkg, "$pkg:ocr"))
         assertEquals("other", MemoryStats.title(pkg, "$pkg:other"))
     }
 }

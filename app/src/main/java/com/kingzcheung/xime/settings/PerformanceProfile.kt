@@ -194,16 +194,11 @@ object PerformanceProfile {
         return com.kingzcheung.xime.runtime.adaptation.PerformanceTiers.classify(hardware)
     }
 
-    /** 只关不开：和各自设置页写同样的值（[PerformanceCosts.set]）。新装时除按键浮标外这几项本来就关着（按键浮标见 [writeFirstRunAuto]）。 */
+    /** 只关不开：新装时除按键浮标外这几项本来就关着（按键浮标见 [writeFirstRunAuto]）。 */
     private fun turnOff(context: Context, extras: Set<Extra>) {
         val current = read(context)
-        extras.filter { current.isOn(it) }.forEach { extra ->
-            PerformanceCosts.set(context, when (extra) {
-                Extra.LIQUID_GLASS -> PerformanceCosts.Item.LIQUID_GLASS
-                Extra.PRESS_BUBBLE -> PerformanceCosts.Item.PRESS_BUBBLE
-                // 只关总开关，各种动效的分项和细调项留着，再打开时还是原来那样。
-                Extra.KEY_GAP_LIGHT -> PerformanceCosts.Item.KEY_GAP_LIGHT
-            }, false)
+        if (Extra.PRESS_BUBBLE in extras && current.pressBubble) {
+            SettingsPreferences.setShowPressBubble(context, false)
         }
     }
 

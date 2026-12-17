@@ -130,7 +130,6 @@ fun KeyEffectSettingsContent(
                             thickness = 0.5.dp,
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                         )
-                        KeySoundCapturableSetting()
                     }
                 })
             }
@@ -173,34 +172,6 @@ fun KeyEffectSettingsContent(
                     }
 
                     if (uiState.hapticMode != "disabled") {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 16.dp),
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                        )
-                        Row(
-                            modifier = Modifier.settingsSearchAnchor("按键抬起振动")
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "按键抬起振动",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Text(
-                                    text = "手指抬起时也振动一下",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Switch(
-                                checked = uiState.hapticOnKeyUp,
-                                onCheckedChange = { viewModel.setHapticOnKeyUp(it) }
-                            )
-                        }
                     }
 
                     if (uiState.hapticMode == "enabled") {
@@ -376,32 +347,6 @@ internal fun KeyVisualEffectSettings(
             }
         }
     })
-}
-
-/**
- * 录屏时包含按键音：按键音的从属行，按键音关掉时一起隐藏；默认关。
- * 键名与 FeedbackManager.KEY_SOUND_CAPTURABLE 相同，FeedbackManager 监听这个键即时切换。
- */
-@Composable
-private fun KeySoundCapturableSetting() {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val prefs = com.kingzcheung.xime.settings.SettingsPreferences.getPrefsPublic(context)
-    var capturable by androidx.compose.runtime.remember {
-        androidx.compose.runtime.mutableStateOf(prefs.getBoolean("key_sound_capturable", false))
-    }
-    val onChange: (Boolean) -> Unit = {
-        capturable = it
-        prefs.edit().putBoolean("key_sound_capturable", it).apply()
-    }
-    Row(Modifier.settingsSearchAnchor("录屏时包含按键音").fillMaxWidth().toggleable(value = capturable, role = Role.Switch, onValueChange = onChange).padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text("录屏时包含按键音", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-            Text("录屏时能录到按键音",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Switch(checked = capturable, onCheckedChange = null)
-    }
 }
 
 /** 按键音色二选一，沿用原有的 default / mahjong 存储值。 */

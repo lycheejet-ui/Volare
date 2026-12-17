@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import com.kingzcheung.xime.data.RecentUsageStore
 import com.kingzcheung.xime.data.SymbolCategory
 import com.kingzcheung.xime.data.SymbolData
+import com.kingzcheung.xime.keyboard.SymbolAutoReturnPolicy
 import com.kingzcheung.xime.settings.KeysConfigHelper
 import kotlinx.coroutines.launch
 
@@ -192,8 +193,10 @@ fun SymbolKeyboardLayout(
                                             if (preserveWidth || (category.id == "common" && symbol in ownCommon)) onSelectExact(symbol)
                                             else onSelect(symbol)
                                             // 「选完符号自动返回」（默认关）：符号已排进按键队列，回到打字键盘不影响上屏。
+                                            // `.` `:` `-` `/` 常接着输入数字（1.5、18:30、1-6、3/4），选中后留在符号页继续输入。
                                             if (com.kingzcheung.xime.settings.SettingsPreferences
-                                                    .isSymbolReturnAfterPickEnabled(context)) onBack()
+                                                    .isSymbolReturnAfterPickEnabled(context) &&
+                                                SymbolAutoReturnPolicy.isAutoReturnSymbol(symbol)) onBack()
                                         },
                                         modifier = Modifier.weight(1f).height(grid.rowHeightDp.dp).testTag("symbol-key:$symbol"),
                                         fontSize = symbolFontSize,

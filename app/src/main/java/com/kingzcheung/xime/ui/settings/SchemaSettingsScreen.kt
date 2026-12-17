@@ -2,8 +2,6 @@ package com.kingzcheung.xime.ui.settings
 
 import android.content.Context
 import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -24,13 +22,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -55,7 +50,6 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.compositeOver
@@ -77,8 +71,6 @@ import com.kingzcheung.xime.settings.InputLanguage
 import com.kingzcheung.xime.settings.LanguagePreferences
 import com.kingzcheung.xime.settings.InputModes
 import com.kingzcheung.xime.settings.SchemaInfo
-import com.kingzcheung.xime.viewmodel.LocalPackageItem
-import com.kingzcheung.xime.viewmodel.SchemaLocalViewModel
 import com.kingzcheung.xime.viewmodel.SchemaSettingsViewModel
 import com.kingzcheung.xime.ui.menubar.rememberDragOrder
 import com.kingzcheung.xime.ui.menubar.dragOrderItem
@@ -88,178 +80,23 @@ import com.kingzcheung.xime.ui.menubar.dragOrderItem
 fun SchemaSettingsContent(
     onBack: () -> Unit,
     onNavigateToRimeFileBrowser: () -> Unit = {},
-    /** 从「语言与方案 › 导入方案」进来：打开页面就接着选文件（用户 11-19：找不到怎么导入）。 */
-    startImport: Boolean = false,
 ) {
     val context = LocalContext.current
     val viewModel: SchemaSettingsViewModel = viewModel()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val localViewModel: SchemaLocalViewModel = viewModel()
-    val localUiState by localViewModel.uiState.collectAsStateWithLifecycle()
-    // 没写语言的导入方案正在选语言（GitHub #86）。
-    var languageFor by remember { mutableStateOf<SchemaMeta?>(null) }
-    languageFor?.let { target ->
-        SchemaLanguageDialog(target, onChosen = { language ->
-            languageFor = null
-            viewModel.setSchemaLanguage(target.schemaId, language)
-        }, onDismiss = { languageFor = null })
-    }
     var englishEnabled by remember { mutableStateOf(InputLanguage.ENGLISH in LanguagePreferences.enabled(context)) }
     var modeOrderRevision by remember { mutableIntStateOf(0) }
-    // F6: 从方案市场/导入返回时自动重扫描，新装方案立即出现
+    // 重新进入页面时刷新方案状态。
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.refresh()
-        localViewModel.loadLocalPackages()
         englishEnabled = InputLanguage.ENGLISH in LanguagePreferences.enabled(context)
         modeOrderRevision++
     }
-    // 导入完成后刷新方案包；有同名文件没装上的，接着问用户（弹「更新共用文件」）。
-    LaunchedEffect(Unit) {
-        viewModel.importCompleted.collect { result ->
-            localViewModel.loadLocalPackages()
-            result?.pendingPackageId?.let { localViewModel.installImported(it, result.pendingName) }
-        }
-    }
-    // 方案包装好或卸掉后，上面的方案列表跟着刷新。
-    LaunchedEffect(localUiState.installingId, localUiState.packages) {
-        if (localUiState.installingId == null) viewModel.refresh()
-    }
-    var showImportWarning by remember { mutableStateOf(false) }
-    var dontShowImportWarning by remember { mutableStateOf(false) }
-    var pendingImportAction by remember { mutableStateOf<() -> Unit>({}) }
-
-    val importLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenMultipleDocuments()
-    ) { uris ->
-        for (uri in uris) {
-            viewModel.importSchemaFile(uri)
-        }
-    }
-
-    // 导入前说清楚认哪些文件、导入后去哪里；看过可勾「不再显示」，以后点「导入方案」直接选文件。
-    if (showImportWarning) {
-        AlertDialog(
-            onDismissRequest = {
-                showImportWarning = false
-            },
-            containerColor = MaterialTheme.colorScheme.surface,
-            title = {
-                Text("导入方案", fontWeight = FontWeight.SemiBold)
-            },
-            text = {
-                Column {
-                    Text("可以导入：", style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        "· Rime 方案压缩包(.zip、.tar.gz)\n" +
-                            "· 单个方案或词库文件(.schema.yaml、.dict.yaml)",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        "导入后自动安装启用，同名文件会先问你。",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        "仅支持用户自行导入第三方 Rime 方案包（zip / schema）。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    // 11-18 实测（公开短信 2000 句）：自带拼音装上词组模型后，26 键和双拼首选与万象（带它的语法模型）打平，
-                    // 九键、生僻词明显更准；雾凇原版、白霜、朙月都不如自带。别让人为了准确率去导入。
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        "推荐自带拼音，装上词组模型后更准。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.clickable { dontShowImportWarning = !dontShowImportWarning }
-                    ) {
-                        Checkbox(checked = dontShowImportWarning, onCheckedChange = { dontShowImportWarning = it })
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("不再显示", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        if (dontShowImportWarning) SettingsPreferences.setSchemaImportWarningDismissed(context, true)
-                        showImportWarning = false
-                        pendingImportAction()
-                    }
-                ) { Text("选择文件") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showImportWarning = false }) {
-                    Text("取消")
-                }
-            }
-        )
-    }
-
-    fun requireImportWarning(action: () -> Unit) {
-        if (SettingsPreferences.isSchemaImportWarningDismissed(context)) {
-            action()
-        } else {
-            pendingImportAction = action
-            showImportWarning = true
-        }
-    }
-    // 只在刚进来时开一次；选完文件回到这页、转屏都不再弹。
-    var startImportHandled by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(startImport) {
-        if (startImport && !startImportHandled) {
-            startImportHandled = true
-            requireImportWarning { importLauncher.launch(arrayOf("*/*")) }
-        }
-    }
-
     LaunchedEffect(uiState.toastMessage) {
         uiState.toastMessage?.let { message ->
             com.kingzcheung.xime.ui.i18n.UiToast.makeText(context, message, Toast.LENGTH_SHORT).show()
             viewModel.clearToast()
         }
-    }
-
-    LaunchedEffect(localUiState.toastMessage) {
-        localUiState.toastMessage?.let { message ->
-            if ('\n' in message) viewModel.reportImport(message)
-            else com.kingzcheung.xime.ui.i18n.UiToast.makeText(context, message, Toast.LENGTH_SHORT).show()
-            localViewModel.clearToast()
-        }
-    }
-
-    uiState.importReport?.let { report ->
-        AlertDialog(
-            onDismissRequest = viewModel::clearImportReport,
-            title = { Text("方案导入结果") },
-            text = { Text(report, Modifier.verticalScroll(rememberScrollState())) },
-            confirmButton = { TextButton(onClick = viewModel::clearImportReport) { Text("知道了") } },
-        )
-    }
-
-    if (localUiState.conflictPackageId != null) {
-        AlertDialog(
-            onDismissRequest = { localViewModel.cancelConflictInstall() },
-            title = { Text("更新共用文件") },
-            text = {
-                Text("以下 ${localUiState.conflictingFiles.size} 个同名文件会先备份再更新：\n${localUiState.conflictingFiles.joinToString("、") { it.fileName }}\n卸载新方案时会恢复原文件。")
-            },
-            confirmButton = {
-                TextButton(onClick = { localViewModel.confirmInstallWithReplace() }) {
-                    Text("备份并更新")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { localViewModel.cancelConflictInstall() }) {
-                    Text("取消")
-                }
-            },
-        )
     }
 
     Scaffold(
@@ -269,11 +106,6 @@ fun SchemaSettingsContent(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                },
-                actions = {
-                    TextButton(onClick = { requireImportWarning { importLauncher.launch(arrayOf("*/*")) } }) {
-                        Text("导入方案", style = MaterialTheme.typography.labelMedium)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -326,19 +158,6 @@ fun SchemaSettingsContent(
                         }
                     }
                 }
-                // 启用着、这台设备上却没有方案文件的（从备份恢复了启用记录，导入方案的文件没跟过来）：
-                // 列表里没有它那一行，没生效的原因写在这里，可以直接停用。
-                uiState.schemaProblems.filterKeys { it in enabledIds && it !in installedIds && it != InputModes.ENGLISH }
-                    .forEach { (id, reason) ->
-                        item(key = "schema-missing-$id") {
-                            Row(Modifier.fillMaxWidth().padding(top = 8.dp).testTag("schema-missing-$id"),
-                                verticalAlignment = Alignment.CenterVertically) {
-                                Text("$id：$reason", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error)
-                                TextButton(onClick = { viewModel.toggleSchema(SchemaMeta(id, id)) }) { Text("停用") }
-                            }
-                        }
-                    }
                 item {
                     SettingsGroupTitle("已启用的输入组合", Modifier.padding(top = 8.dp))
                 }
@@ -366,7 +185,6 @@ fun SchemaSettingsContent(
                         isCurrent = !isEnglish && id == uiState.currentSchema,
                         onToggle = { if (!isEnglish) viewModel.toggleSchema(schema) },
                         onSelect = { if (!isEnglish) viewModel.selectSchema(schema) },
-                        onChooseLanguage = { languageFor = schema },
                         isBuiltIn = isEnglish,
                         isDragging = dragOrder.dragging == id,
                         isDropTarget = false,
@@ -379,7 +197,7 @@ fun SchemaSettingsContent(
                 item {
                     SettingsNote("长按可在同一语言里排序；语言的先后和默认组合在「语言与方案」里改。",
                         Modifier.padding(top = 4.dp), jumps = listOf("语言与方案"))
-                    SettingsNote("安装或启停方案后自动生效。")
+                    SettingsNote("启停方案后自动生效。")
                     Spacer(modifier = Modifier.height(8.dp))
                 }
 
@@ -397,7 +215,6 @@ fun SchemaSettingsContent(
                         isCurrent = false,
                         onToggle = { viewModel.toggleSchema(schema) },
                         onSelect = { viewModel.selectSchema(schema) },
-                        onChooseLanguage = { languageFor = schema },
                         groupIndex = row,
                         groupSize = disabledAll.size,
                     )
@@ -413,29 +230,13 @@ fun SchemaSettingsContent(
                         )
                     }
                 }
-                // 导入和从「扩展 › 方案」获取的方案包：卸载在这里；同名文件没确认的包留着，可以再装或删。
-                val packages = localUiState.packages.filterNot { it.packageId == "builtin" }
-                if (packages.isNotEmpty()) {
-                    item { SettingsGroupTitle("导入和下载的方案包", Modifier.padding(top = 8.dp)) }
-                    itemsIndexed(packages, key = { _, pkg -> "package:${pkg.packageId}" }) { row, pkg ->
-                        SettingsGroupRow(row, packages.size) {
-                            SchemaPackageRow(
-                                item = pkg,
-                                installing = localUiState.installingId == pkg.packageId,
-                                onInstall = { localViewModel.installPackage(pkg) },
-                                onDelete = { localViewModel.deleteDownloaded(pkg) },
-                                onUninstall = { localViewModel.uninstall(pkg) },
-                            )
-                        }
-                    }
-                }
                 // 直接看、改 Rime 文件只用来排错，放在高级方案后面。
                 item {
                     TextButton(onClick = onNavigateToRimeFileBrowser) {
                         Text("Rime 配置文件(高级)")
                     }
                 }
-                // 启停、导入已自动应用（#340）；全量重新部署只用来修坏掉的编译结果，或手动改了 Rime 文件之后。
+                // 启停已自动应用（#340）；全量重新部署只用来修坏掉的编译结果，或手动改了 Rime 文件之后。
                 item {
                     TextButton(onClick = { viewModel.deploySchema() }, enabled = !uiState.isDeploying) {
                         if (uiState.isDeploying) {
@@ -467,7 +268,7 @@ fun SchemaSettingsContent(
 internal fun orderedInstalledModeIds(context: Context, schemas: List<SchemaMeta>): List<String> =
     InputModes.ordered(context, schemas.map { schema ->
         schema.toSchemaInfo()
-    }).map { it.schemaId }
+    }).map { it.schemaId }.filter { it == InputModes.ENGLISH || it in com.kingzcheung.xime.settings.CyimeInputDefaults.recommended }
 
 /** Keep inactive modes in their saved slots while reordering the visible cards. */
 internal fun reorderEnabledModes(context: Context, schemas: List<SchemaMeta>, enabledIds: Set<String>,
@@ -492,8 +293,6 @@ internal fun SchemaToggleItem(
     onToggle: () -> Unit,
     onSelect: () -> Unit,
     isBuiltIn: Boolean = false,
-    /** 没写语言的导入方案：点「选择语言」。 */
-    onChooseLanguage: () -> Unit = {},
     reorderModifier: Modifier = Modifier,
     isDragging: Boolean = false,
     isDropTarget: Boolean = false,
@@ -557,13 +356,6 @@ internal fun SchemaToggleItem(
                 val profile = schema.toSchemaInfo().profile
                 Text("${profile.language.displayName} · ${profile.summary}",
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                // 没写语言的导入方案（GitHub #86）：在这里选一次语言，选过的也能改。
-                if (schema.languageAssignable && !isBuiltIn) TextButton(onClick = onChooseLanguage,
-                    contentPadding = PaddingValues(0.dp),
-                    modifier = Modifier.heightIn(min = 36.dp).testTag("schema-language:${schema.schemaId}")) {
-                    Text(if (schema.languageChosen || schema.language != InputLanguage.UNSPECIFIED) "修改语言" else "选择语言",
-                        style = MaterialTheme.typography.labelLarge)
-                }
                 com.kingzcheung.xime.settings.CyimeInputDefaults.description(schema.schemaId)?.let { description ->
                     Text(description, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -617,34 +409,6 @@ internal fun SchemaToggleItem(
                 colors = settingsSwitchColors(),
                 modifier = Modifier.testTag("schema-toggle:${schema.schemaId}")
             )
-        }
-    }
-}
-
-/** 一个方案包一行：名字、状态，右边是卸载，或没装上时的安装和删除。 */
-@Composable
-private fun SchemaPackageRow(
-    item: LocalPackageItem,
-    installing: Boolean,
-    onInstall: () -> Unit,
-    onDelete: () -> Unit,
-    onUninstall: () -> Unit,
-) {
-    val detail = buildString {
-        append(if (item.installed) "已安装" else "未安装")
-        if (item.version.isNotEmpty()) append(" · ${item.version}")
-        if (item.fileCount > 0) append(" · ${item.fileCount} 个文件")
-    }
-    SettingsListRow(item.displayName, detail) {
-        when {
-            installing -> CircularProgressIndicator(modifier = Modifier.padding(end = 12.dp).size(18.dp), strokeWidth = 2.dp)
-            item.installed -> TextButton(onClick = onUninstall) { Text("卸载") }
-            else -> {
-                TextButton(onClick = onInstall) { Text("安装") }
-                IconButton(onClick = onDelete) {
-                    Icon(Icons.Default.Delete, contentDescription = "删除下载文件", tint = MaterialTheme.colorScheme.error)
-                }
-            }
         }
     }
 }

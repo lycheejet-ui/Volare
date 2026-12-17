@@ -110,13 +110,12 @@ class SchemaListBlockTest {
 
     @Test
     fun `老列表缺新内置方案时补到尾部`() {
-        // 老版本只有三个方案：升级后 t9_pinyin 从未部署，切九键静默失败
+        // 老版本只有三个方案：升级后内置方案从未部署，切换时引擎侧静默失败。
+        // 补齐内容以 BUILTIN_SCHEMAS 为唯一来源（当前是 double_pinyin_flypy + rime_ice）。
         val enabled = listOf("wubi86", "wubi86_pinyin", "pinyin_simp")
         val merged = SchemaManager.mergeBuiltinSchemas(enabled)
-        assertEquals(
-            listOf("wubi86", "wubi86_pinyin", "pinyin_simp", "rime_ice", "t9_pinyin"),
-            merged,
-        )
+        assertEquals(enabled + SchemaManager.BUILTIN_SCHEMAS, merged)
+        assertTrue(merged.none { CyimeInputDefaults.isRetiredBuiltin(it) })
     }
 
     @Test
@@ -129,10 +128,8 @@ class SchemaListBlockTest {
     fun `用户顺序与第三方方案保持不变`() {
         val enabled = listOf("my_custom_schema", "pinyin_simp", "wubi86")
         val merged = SchemaManager.mergeBuiltinSchemas(enabled)
-        assertEquals(
-            listOf("my_custom_schema", "pinyin_simp", "wubi86", "rime_ice", "t9_pinyin"),
-            merged,
-        )
+        // 用户顺序原样保留，缺的内置方案按单一来源补在尾部。
+        assertEquals(enabled + SchemaManager.BUILTIN_SCHEMAS, merged)
     }
 
     @Test
@@ -170,8 +167,12 @@ class SchemaListBlockTest {
     }
 
     @Test fun `native fallback chooses one available mode and never invents unavailable ids`() {
-        assertEquals(listOf("japanese"), SchemaManager.fallbackNativeSchema(setOf("japanese", "japanese_kana")))
-        assertEquals(listOf("my_schema"), SchemaManager.fallbackNativeSchema(setOf("my_schema", "melt_eng")))
+        assertEquals(listOf("double_pinyin_flypy"), SchemaManager.fallbackNativeSchema(
+            setOf("rime_ice", "double_pinyin_flypy", "japanese")))
+        assertEquals(listOf("rime_ice"), SchemaManager.fallbackNativeSchema(setOf("rime_ice")))
+        assertEquals(listOf("double_pinyin_flypy"), SchemaManager.fallbackNativeSchema(setOf("double_pinyin_flypy")))
+        assertEquals(emptyList<String>(), SchemaManager.fallbackNativeSchema(setOf("japanese", "japanese_kana")))
+        assertEquals(emptyList<String>(), SchemaManager.fallbackNativeSchema(setOf("my_schema", "melt_eng")))
         assertEquals(emptyList<String>(), SchemaManager.fallbackNativeSchema(emptySet()))
     }
 

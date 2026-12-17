@@ -19,7 +19,6 @@ import androidx.compose.material.icons.twotone.Subtitles
 import androidx.compose.material.icons.twotone.VolumeUp
 import androidx.compose.material.icons.twotone.PictureInPictureAlt
 import androidx.compose.material.icons.twotone.BlurOn
-import androidx.compose.material.icons.twotone.VisibilityOff
 import androidx.compose.material.icons.twotone.WidthFull
 import androidx.compose.material.icons.twotone.Padding
 import androidx.compose.material.icons.twotone.Explore
@@ -45,7 +44,6 @@ enum class ToolbarButton(
     SOUND("sound", "声音振动", Icons.TwoTone.VolumeUp),
     FLOATING("floating", "悬浮", Icons.TwoTone.PictureInPictureAlt),
     GLASS("glass", "玻璃", Icons.TwoTone.BlurOn),
-    INCOGNITO("incognito", "无痕", Icons.TwoTone.VisibilityOff),
     // 图标随状态切换（半角月牙 / 全角满圆），见 WidthShapeIcons.kt。
     // 名称用于自定义列表；键盘上按当前状态显示“全角”或“半角”（见 [stateLabel]）。
     FULL_SHAPE("full_shape", "全角/半角", HalfWidthIcon),
@@ -54,22 +52,21 @@ enum class ToolbarButton(
     TRADITIONAL("traditional", "简繁", SimplifiedGlyphIcon),
     KANA_HINTS("kana_hints", "假名提示", Icons.TwoTone.Translate),
     FLICK_DISC("flick_disc", "拂动圆盘", Icons.TwoTone.Explore),
-    AI_ASSISTANT("ai_assistant", "AI 助手", Icons.TwoTone.AutoAwesome),
     ARRANGE("arrange", "排列", Icons.TwoTone.Padding);
 
     companion object {
-        // 精简默认工具栏：仅保留表情与剪贴板，AI 选区操作仅在选中文本时上下文出现
-        val DEFAULT_VISIBLE = linkedSetOf(EMOJI, CLIPBOARD)
+        // 精简默认工具栏：表情、剪贴板和设置。
+        val DEFAULT_VISIBLE = linkedSetOf(EMOJI, CLIPBOARD, SETTINGS)
 
         /** 菜单默认精简入口：屏蔽已裁剪特性与多余视觉开关，保留高价值输入/交互项。 */
-        val DEFAULT_MENU = listOf(SCHEMA, SOUND, INCOGNITO, FULL_SHAPE, ARRANGE)
+        val DEFAULT_MENU = listOf(SCHEMA, SOUND, FULL_SHAPE, ARRANGE)
         /** 布局手势开关：Volare 3.0 仅保留 26 键，清空多布局手势开关。 */
         val LAYOUT_GESTURES = emptyList<ToolbarButton>()
         /** 开关类入口：菜单中显示开/关状态，工具栏中开启时高亮。 */
-        val TOGGLES = setOf(SOUND, INCOGNITO, FULL_SHAPE)
+        val TOGGLES = setOf(SOUND, FULL_SHAPE)
 
         private val VOLARE_EXCLUDED = setOf(
-            KANA_HINTS, FLICK_DISC, AI_ASSISTANT, TRADITIONAL,
+            KANA_HINTS, FLICK_DISC, TRADITIONAL,
             FLOAT, FLOATING, GLASS
         )
         val CUSTOMIZABLE = entries.filterNot { it in VOLARE_EXCLUDED }
@@ -83,8 +80,13 @@ enum class ToolbarButton(
          */
         private val LEGACY_EDITING = setOf("select_all", "copy", "paste", "home", "end")
 
+        /** 已移除的旧版入口 ID：DeepSeek AI 助手、无痕。 */
+        private val LEGACY_REMOVED = setOf("ai_assistant", "incognito")
+
         fun normalizeIds(ids: List<String>): List<String> =
-            ids.map { when (it) { LEGACY_QUICK_PHRASE -> CLIPBOARD.id; in LEGACY_EDITING -> EDIT.id; else -> it } }.distinct()
+            ids.filterNot { it in LEGACY_REMOVED }
+                .map { when (it) { LEGACY_QUICK_PHRASE -> CLIPBOARD.id; in LEGACY_EDITING -> EDIT.id; else -> it } }
+                .distinct()
 
         fun fromId(id: String): ToolbarButton? =
             entries.find { it.id == id }

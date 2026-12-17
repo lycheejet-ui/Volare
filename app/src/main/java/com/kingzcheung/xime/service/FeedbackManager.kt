@@ -104,7 +104,6 @@ class FeedbackManager(private val context: Context) {
     private var soundEnabled = true
     private var soundVolume = 50
     private var hapticMode = HapticMode.FollowingSystem
-    private var hapticOnKeyUp = false
     private var pressDuration = 0L
     private var longPressDuration = 0L
     private var pressAmplitude = 0
@@ -234,48 +233,11 @@ class FeedbackManager(private val context: Context) {
             if (customLongPressMs > 0L) maxOf(speed.hapticGapMs, customLongPressMs + 20L) else speed.hapticGapMs
 
         /** 设置页「录屏时包含按键音」写入的偏好键，默认关。 */
-        const val KEY_SOUND_CAPTURABLE = "key_sound_capturable"
-
         const val KEY_CURSOR_STEP_HAPTIC = "cursor_step_haptic"
         const val KEY_CURSOR_STEP_SOUND = "cursor_step_sound"
-
-        /** 系统只允许录屏抓取媒体/游戏类声音；默认仍按系统提示音播放（录不到、跟系统音量）。 */
-        fun soundUsage(capturable: Boolean): Int =
-            if (capturable) AudioAttributes.USAGE_GAME else AudioAttributes.USAGE_ASSISTANCE_SONIFICATION
-
-        /** 游戏类声音不会被系统静音，静音/振动模式下由我们自己不出声，保持与提示音一致。 */
-        fun mutedByRinger(capturable: Boolean, ringerMode: Int): Boolean =
-            capturable && ringerMode != AudioManager.RINGER_MODE_NORMAL
-
-        /**
-         * 勿扰模式会静音系统提示音，却放过游戏类声音；可录屏时也由我们自己按勿扰不出声：
-         * 只有「全部允许」，或优先模式里放行了系统声音，才出声。
-         */
-        fun mutedByDnd(capturable: Boolean, interruptionFilter: Int, systemSoundsAllowed: Boolean): Boolean =
-            capturable && when (interruptionFilter) {
-                android.app.NotificationManager.INTERRUPTION_FILTER_PRIORITY -> !systemSoundsAllowed
-                android.app.NotificationManager.INTERRUPTION_FILTER_NONE,
-                android.app.NotificationManager.INTERRUPTION_FILTER_ALARMS -> true
-                else -> false
-            }
-
-        /** 可录屏的声音此刻该不该静音：静音 / 振动模式和勿扰都看；不可录屏时交给系统。 */
-        fun mutedForCapture(context: Context, capturable: Boolean): Boolean {
-            if (!capturable) return false
-            val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-            if (mutedByRinger(true, audio.ringerMode)) return true
-            val notifications = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
-            val filter = notifications.currentInterruptionFilter
-            val systemAllowed = filter == android.app.NotificationManager.INTERRUPTION_FILTER_PRIORITY && runCatching {
-                notifications.notificationPolicy.priorityCategories and
-                    android.app.NotificationManager.Policy.PRIORITY_CATEGORY_SYSTEM != 0
-            }.getOrDefault(false)
-            return mutedByDnd(true, filter, systemAllowed)
-        }
     }
 
     private var keySoundStyle: String? = null
-    private var soundCapturable = false
 
     private fun readKeySoundStyle(): String? =
         SettingsPreferences.getPrefsPublic(context).getString(KEY_SOUND_STYLE, null)
@@ -297,7 +259,6 @@ class FeedbackManager(private val context: Context) {
         }
         refreshSystemHapticEnabled()
         registerHapticObserver()
-        soundCapturable = SettingsPreferences.getPrefsPublic(context).getBoolean(KEY_SOUND_CAPTURABLE, false)
         soundInitializing = true
         soundHandler().post { initSoundPool() }
         loadSettings()
@@ -349,7 +310,7 @@ class FeedbackManager(private val context: Context) {
         soundIds.clear()
         loadedSoundIds.clear()
         val attrs = AudioAttributes.Builder()
-            .setUsage(soundUsage(soundCapturable))
+            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
         val pool = SoundPool.Builder()
@@ -380,7 +341,6 @@ class FeedbackManager(private val context: Context) {
         soundVolume = SettingsPreferences.getSoundVolume(context)
         keySoundStyle = readKeySoundStyle()
         hapticMode = HapticMode.fromValue(SettingsPreferences.getHapticMode(context))
-        hapticOnKeyUp = SettingsPreferences.isHapticOnKeyUp(context)
         pressDuration = SettingsPreferences.getVibrationPressDuration(context).toLong()
         longPressDuration = SettingsPreferences.getVibrationLongPressDuration(context).toLong()
         pressAmplitude = SettingsPreferences.getVibrationPressAmplitude(context)
@@ -408,22 +368,9 @@ class FeedbackManager(private val context: Context) {
                 "sound_enabled" -> soundEnabled = SettingsPreferences.isSoundEnabled(context)
                 "sound_volume" -> soundVolume = SettingsPreferences.getSoundVolume(context)
                 KEY_SOUND_STYLE -> keySoundStyle = readKeySoundStyle()
-                KEY_SOUND_CAPTURABLE -> {
-                    val capturable = SettingsPreferences.getPrefsPublic(context).getBoolean(KEY_SOUND_CAPTURABLE, false)
-                    if (capturable != soundCapturable) {
-                        // 音频用途在 SoundPool 建立时固定，切换时重建（十几个小文件，重新加载很快）。
-                        // 在声音线程上换，免得正在放的那一下用到已释放的 SoundPool。
-                        soundCapturable = capturable
-                        lastMuteCheckAtMs = 0L
-                        soundHandler().post {
-                            initSoundPool()
-                        }
-                    }
-                }
                 "haptic_mode" -> hapticMode = HapticMode.fromValue(SettingsPreferences.getHapticMode(context))
                 KEY_CURSOR_STEP_HAPTIC, KEY_CURSOR_STEP_SOUND -> readCursorStepSettings()
                 com.kingzcheung.xime.keyboard.DeleteRepeatSpeed.KEY -> readDeleteRepeatSpeed()
-                "haptic_on_keyup" -> hapticOnKeyUp = SettingsPreferences.isHapticOnKeyUp(context)
                 "vibration_press_duration" -> pressDuration = SettingsPreferences.getVibrationPressDuration(context).toLong()
                 "vibration_long_press_duration" -> longPressDuration = SettingsPreferences.getVibrationLongPressDuration(context).toLong()
                 "vibration_press_amplitude" -> pressAmplitude = SettingsPreferences.getVibrationPressAmplitude(context)
@@ -438,24 +385,11 @@ class FeedbackManager(private val context: Context) {
         if (soundPool == null && !soundInitializing) return
         val style = resolveKeySoundStyle(keySoundStyle, hardware)
         val volume = soundVolume / 100f
-        val capturable = soundCapturable
         val postedAt = android.os.SystemClock.uptimeMillis()
-        // 查勿扰 / 静音模式也是跨进程调用，一起放到声音线程。
         soundHandler().post {
             val now = android.os.SystemClock.uptimeMillis()
             if (soundIsStale(postedAt, now)) return@post
             if (shouldSkipDuplicateSound(lastSoundKeyType, lastSoundAtMs, keyType, postedAt)) return@post
-            val isMuted = if (!capturable) {
-                false
-            } else if (isMuteCacheFresh(lastMuteCheckAtMs, now)) {
-                lastMutedResult
-            } else {
-                runCatching { mutedForCapture(context, true) }.getOrDefault(false).also {
-                    lastMuteCheckAtMs = now
-                    lastMutedResult = it
-                }
-            }
-            if (isMuted) return@post
             val pool = soundPool ?: return@post
             val soundId = soundIds["$style:$keyType"] ?: soundIds[keyType] ?: soundIds["standard"] ?: return@post
             if (loadedSoundIds.isNotEmpty() && !loadedSoundIds.contains(soundId)) return@post
@@ -507,7 +441,7 @@ class FeedbackManager(private val context: Context) {
     fun hapticFeedback(view: View, longPress: Boolean = false, keyUp: Boolean = false, type: KeyFeedbackType = KeyFeedbackType.CHARACTER,
         deleteRepeat: Boolean = false) {
         // 未开启松手反馈时，不必读取系统触觉设置。
-        if (keyUp && !hapticOnKeyUp) return
+        if (keyUp) return
         if (hapticMode == HapticMode.Disabled) return
         val systemEnabled = systemHapticEnabled()
         if (hapticMode == HapticMode.FollowingSystem && !systemEnabled) return

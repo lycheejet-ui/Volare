@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 data class ThemeUiState(
-    val darkMode: Int = 1,
+    val darkMode: Int = 2,
     val colorTheme: String = SettingsPreferences.defaultKeyboardTheme,
     val colorThemes: List<KeyboardColorScheme> = KeyboardThemes.themes,
 )

@@ -41,24 +41,25 @@ class SlimThreeItemToolbarTest {
     val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
     @Test
-    fun `default visible toolbar contains only emoji clipboard and ai assistant`() {
+    fun `default visible toolbar contains emoji clipboard and settings`() {
         assertEquals(
-            listOf(ToolbarButton.EMOJI, ToolbarButton.CLIPBOARD, ToolbarButton.AI_ASSISTANT),
+            listOf(ToolbarButton.EMOJI, ToolbarButton.CLIPBOARD, ToolbarButton.SETTINGS),
             ToolbarButton.DEFAULT_VISIBLE.toList(),
         )
     }
 
     @Test
-    fun `settings preferences migrates legacy 5-item toolbar once to 3 items and keeps later edits`() {
+    fun `settings preferences migrates legacy toolbar once and keeps later edits`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        val prefs = app.getSharedPreferences("xime_prefs", Context.MODE_PRIVATE)
+        val prefs = app.getSharedPreferences("kime_settings", Context.MODE_PRIVATE)
         prefs.edit()
             .putString("toolbar_buttons", "emoji,clipboard,edit,ai_assistant,settings")
             .remove("toolbar_slim_3_v1_migrated")
+            .remove("toolbar_settings_v374_migrated")
             .apply()
 
         assertEquals(
-            listOf("emoji", "clipboard", "ai_assistant"),
+            listOf("emoji", "clipboard", "settings"),
             SettingsPreferences.getToolbarButtons(app),
         )
 
@@ -68,7 +69,34 @@ class SlimThreeItemToolbarTest {
     }
 
     @Test
-    fun `idle streamlined candidate bar hides menu and hide buttons and balances 3 icons symmetrically`() {
+    fun `upgrade restores settings to old default toolbar once without a duplicate menu entry`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val prefs = app.getSharedPreferences("kime_settings", Context.MODE_PRIVATE)
+        prefs.edit().putBoolean("toolbar_slim_3_v1_migrated", true)
+            .putString("toolbar_buttons", "emoji,clipboard,ai_assistant")
+            .putString("menu_buttons", "sound,settings")
+            .remove("toolbar_settings_v374_migrated").apply()
+        assertEquals(listOf("emoji", "clipboard", "settings"), SettingsPreferences.getToolbarButtons(app))
+        assertTrue("Settings must only appear in the toolbar", "settings" !in SettingsPreferences.getMenuButtons(app))
+        val custom = listOf("emoji", "clipboard")
+        SettingsPreferences.setToolbarButtons(app, custom)
+        assertEquals(custom, SettingsPreferences.getToolbarButtons(app))
+    }
+
+    @Test
+    fun `upgrade preserves a custom toolbar and its settings position`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val prefs = app.getSharedPreferences("kime_settings", Context.MODE_PRIVATE)
+        for (custom in listOf(listOf("settings", "clipboard", "emoji"), listOf("clipboard", "emoji", "edit"))) {
+            prefs.edit().putBoolean("toolbar_slim_3_v1_migrated", true)
+                .putString("toolbar_buttons", custom.joinToString(","))
+                .remove("toolbar_settings_v374_migrated").apply()
+            assertEquals(custom, SettingsPreferences.getToolbarButtons(app))
+        }
+    }
+
+    @Test
+    fun `idle streamlined candidate bar hides menu and hide buttons and balances three icons`() {
         val actions = ToolbarButton.DEFAULT_VISIBLE.map { btn ->
             ToolbarAction(ToolbarButtonItem.Builtin(btn)) {}
         }
@@ -103,7 +131,9 @@ class SlimThreeItemToolbarTest {
 
         rule.onNodeWithTag("toolbar-visual:emoji", useUnmergedTree = true).assertIsDisplayed()
         rule.onNodeWithTag("toolbar-visual:clipboard", useUnmergedTree = true).assertIsDisplayed()
-        rule.onNodeWithTag("toolbar-visual:ai_assistant", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithTag("toolbar-visual:settings", useUnmergedTree = true).assertIsDisplayed()
+        // AI 功能已移除。
+        assertEquals(0, rule.onAllNodesWithTag("toolbar-visual:ai_assistant").fetchSemanticsNodes().size)
 
         val barBounds = rule.onNodeWithTag("slim-candidate-bar").fetchSemanticsNode().boundsInRoot
         val slots = rule.onAllNodesWithTag("toolbar-slot", useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }
@@ -111,24 +141,18 @@ class SlimThreeItemToolbarTest {
         assertTrue("Expected equal slot widths, got $slots", abs(slots[0].width - slots[1].width) <= 2f)
         assertTrue("Expected equal slot widths, got $slots", abs(slots[1].width - slots[2].width) <= 2f)
 
-        val barCenterX = (barBounds.left + barBounds.right) / 2f
         val emojiBounds = rule.onNodeWithTag("toolbar-visual:emoji", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val clipboardBounds = rule.onNodeWithTag("toolbar-visual:clipboard", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        val aiBounds = rule.onNodeWithTag("toolbar-visual:ai_assistant", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-
+        val settingsBounds = rule.onNodeWithTag("toolbar-visual:settings", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val emojiCenterX = (emojiBounds.left + emojiBounds.right) / 2f
         val clipboardCenterX = (clipboardBounds.left + clipboardBounds.right) / 2f
-        val aiCenterX = (aiBounds.left + aiBounds.right) / 2f
+        val settingsCenterX = (settingsBounds.left + settingsBounds.right) / 2f
 
-        assertTrue("Middle item center ($clipboardCenterX) should match bar center ($barCenterX)",
-            abs(clipboardCenterX - barCenterX) <= 2f)
         val leftMargin = emojiCenterX - barBounds.left
-        val rightMargin = barBounds.right - aiCenterX
+        val rightMargin = barBounds.right - settingsCenterX
         assertTrue("Left margin ($leftMargin) should equal right margin ($rightMargin)",
             abs(leftMargin - rightMargin) <= 2f)
-        val gapLeft = clipboardCenterX - emojiCenterX
-        val gapRight = aiCenterX - clipboardCenterX
-        assertTrue("Spacing ($gapLeft vs $gapRight) should be equal", abs(gapLeft - gapRight) <= 2f)
+        assertTrue("Middle clipboard icon must be centered", abs(clipboardCenterX - barBounds.center.x) <= 2f)
     }
 
     @Test

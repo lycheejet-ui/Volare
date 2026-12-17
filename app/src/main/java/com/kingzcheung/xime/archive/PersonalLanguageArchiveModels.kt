@@ -252,6 +252,109 @@ data class LanguageArchiveUiSummary(
     val lastSuccessfulExportEventCount: Int = 0,
 )
 
+data class LanguageProfileSummary(
+    val validSessionCount: Int = 0,
+    val emptySkippedCount: Int = 0,
+    val totalChars: Int = 0,
+    val avgSessionChars: Double = 0.0,
+    val shortCount: Int = 0,
+    val mediumCount: Int = 0,
+    val longCount: Int = 0,
+    val longSessionRatio: Double = 0.0,
+    val chineseSessionCount: Int = 0,
+    val englishSessionCount: Int = 0,
+    val mixedSessionCount: Int = 0,
+    val otherSessionCount: Int = 0,
+    val mixedLanguageRatio: Double = 0.0,
+    val incompleteSessionCount: Int = 0,
+    val technicalSessionCount: Int = 0,
+    val questionEndingRatio: Double = 0.0,
+    val exclamationEndingRatio: Double = 0.0,
+    val periodEndingRatio: Double = 0.0,
+    val dailySessionCounts: List<Pair<String, Int>> = emptyList(),
+)
+
+object LanguageArchiveProfileAnalyzer {
+    fun compute(sessions: List<LanguageSession>): LanguageProfileSummary {
+        var valid = 0
+        var emptySkipped = 0
+        var totalChars = 0
+        var shortC = 0
+        var medC = 0
+        var longC = 0
+        var zhC = 0
+        var enC = 0
+        var mixC = 0
+        var otherC = 0
+        var incompleteC = 0
+        var technicalC = 0
+        var questionEnd = 0
+        var exclamationEnd = 0
+        var periodEnd = 0
+        val byDate = LinkedHashMap<String, Int>()
+
+        for (s in sessions) {
+            if (s.charCount <= 0) {
+                emptySkipped++
+                continue
+            }
+            valid++
+            totalChars += s.charCount
+            when {
+                s.charCount <= 12 -> shortC++
+                s.charCount <= 60 -> medC++
+                else -> longC++
+            }
+            when {
+                s.chineseCharCount > 0 && s.englishWordCount > 0 -> mixC++
+                s.chineseCharCount > 0 -> zhC++
+                s.englishWordCount > 0 -> enC++
+                else -> otherC++
+            }
+            if (s.reconstructionStatus != SessionReconstructionStatus.CONTIGUOUS) incompleteC++
+            val trimmed = s.reconstructedText.trim()
+            if (trimmed.contains("://") || trimmed.contains('{') || trimmed.contains(';') || trimmed.contains('/')) {
+                technicalC++
+            }
+            val lastChar = trimmed.lastOrNull()
+            when (lastChar) {
+                '?', '？' -> questionEnd++
+                '!', '！' -> exclamationEnd++
+                '.', '。' -> periodEnd++
+            }
+            if (s.localDate.isNotEmpty()) {
+                byDate[s.localDate] = (byDate[s.localDate] ?: 0) + 1
+            }
+        }
+        val denom = valid.coerceAtLeast(1).toDouble()
+        val daily = byDate.entries
+            .sortedBy { it.key }
+            .takeLast(14)
+            .map { it.key to it.value }
+        return LanguageProfileSummary(
+            validSessionCount = valid,
+            emptySkippedCount = emptySkipped,
+            totalChars = totalChars,
+            avgSessionChars = if (valid > 0) totalChars / denom else 0.0,
+            shortCount = shortC,
+            mediumCount = medC,
+            longCount = longC,
+            longSessionRatio = if (valid > 0) longC / denom else 0.0,
+            chineseSessionCount = zhC,
+            englishSessionCount = enC,
+            mixedSessionCount = mixC,
+            otherSessionCount = otherC,
+            mixedLanguageRatio = if (valid > 0) mixC / denom else 0.0,
+            incompleteSessionCount = incompleteC,
+            technicalSessionCount = technicalC,
+            questionEndingRatio = if (valid > 0) questionEnd / denom else 0.0,
+            exclamationEndingRatio = if (valid > 0) exclamationEnd / denom else 0.0,
+            periodEndingRatio = if (valid > 0) periodEnd / denom else 0.0,
+            dailySessionCounts = daily,
+        )
+    }
+}
+
 object ArchiveSchema {
     const val CURRENT_VERSION = "1.0"
 }

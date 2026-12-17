@@ -34,18 +34,18 @@ class LetterKeyboardFrameTest {
             listOf(standard[0] + "a", standard[1].drop(1), standard[2]),
             listOf(standard[0], standard[1] + "_", standard[2]))) {
             assertNull(letterKeyboardFrame(other))
-            assertNull(standardLetterRowGeometry(other, 98.4f, true, false, 98.4f))
+            assertNull(standardLetterRowGeometry(other, 98.4f, true, false))
         }
     }
 
-    @Test fun narrowTransitionAndWideFramesHaveContinuousOffsetsAndBoundedRows() {
+    @Test fun fixedRowsKeepTheirProportionsAndBoundsAtEveryWidth() {
         for (rows in families) {
             var previousStart = Float.POSITIVE_INFINITY
             var previousShift = Float.POSITIVE_INFINITY
             for (step in 200..1600) {
                 val cell = step / 10f
                 val frame = letterKeyboardFrame(rows)!!
-                val g = standardLetterRowGeometry(rows, cell, true, false, 98.4f)!!
+                val g = standardLetterRowGeometry(rows, cell, true, false)!!
                 val start = g.middleRowInsetDp / cell
                 assertTrue(start <= previousStart + .00001f)
                 assertTrue(g.outerKeyWeight <= previousShift + .00001f)
@@ -56,26 +56,21 @@ class LetterKeyboardFrameTest {
                 assertEquals(10f, g.outerKeyWeight + g.bottomLetterWeight + g.deleteKeyWeight, .0001f)
                 assertTrue(g.outerKeyWeight > 0f && g.deleteKeyWeight > 0f && g.bottomLetterWeight > 0f)
                 assertTrue(g.middleRowInsetDp >= 0f && g.middleRowEndInsetDp >= 0f)
-                if (cell <= 68.8f) {
-                    assertEquals((10 - frame.rowUnits[2]) * .5f, g.outerKeyWeight, 0f)
-                    assertEquals((10 - frame.rowUnits[1]) * .5f, start, .0001f)
-                } else if (cell >= 98.4f) {
-                    assertEquals((10 - frame.rowUnits[2]) * .25f, g.outerKeyWeight, 0f)
-                    assertEquals((10 - frame.rowUnits[2]) * .75f, g.deleteKeyWeight, 0f)
-                    assertEquals((10 - frame.rowUnits[1]) * .25f, start, .0001f)
-                }
+                assertEquals((10 - frame.rowUnits[2]) * .5f, g.outerKeyWeight, 0f)
+                assertEquals((10 - frame.rowUnits[2]) * .5f, g.deleteKeyWeight, 0f)
+                assertEquals((10 - frame.rowUnits[1]) * .5f, start, .0001f)
                 previousStart = start; previousShift = g.outerKeyWeight
             }
-            assertNull(standardLetterRowGeometry(rows, 100f, true, true, 98.4f))
+            assertNull(standardLetterRowGeometry(rows, 100f, true, true))
         }
     }
 
-    @Test fun fourteenMMatchesQwertyOnPhonesAndWidensOnlyFromStaggerSurplus() {
-        val phone = standardLetterRowGeometry(fourteen, 40f, false, false, 98.4f)!!
+    @Test fun fourteenMUsesTheSameFrameOnPhonesAndTablets() {
+        val phone = standardLetterRowGeometry(fourteen, 40f, false, false)!!
         assertEquals(0f, fourteenMBorrowedWeight(phone.outerKeyWeight, phone.deleteKeyWeight), 0f)
-        val tablet = standardLetterRowGeometry(fourteen, 98.4f, false, false, 98.4f)!!
+        val tablet = standardLetterRowGeometry(fourteen, 98.4f, false, false)!!
         val borrowed = fourteenMBorrowedWeight(tablet.outerKeyWeight, tablet.deleteKeyWeight)
-        assertEquals(.75f, borrowed, .0001f)
+        assertEquals(0f, borrowed, .0001f)
         // 删除键不窄于手机上的宽度。
         assertEquals(phone.deleteKeyWeight, tablet.deleteKeyWeight - borrowed, .0001f)
     }

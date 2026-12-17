@@ -19,7 +19,7 @@ import org.robolectric.annotation.Config
 
 /**
  * 「记录密码等敏感内容」(#95)：开关关着照旧不记；开着时记下但藏起来，不进搜索，1 小时后删除，固定的留着。
- * 无痕和剪贴板搜索开着时照样不记。
+ * 剪贴板搜索开着时照样不记。
  */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34], application = android.app.Application::class)
@@ -36,23 +36,23 @@ class ClipboardSensitiveTest {
 
     @Test fun switchOffKeepsPasswordsOutAsBefore() {
         assertEquals(ClipPrivacy.PRIVATE, ClipboardManager.clipPrivacy(markedSensitive = true, passwordField = false,
-            incognito = false, keepSensitive = false))
+            clipboardSearch = false, keepSensitive = false))
         assertEquals(ClipPrivacy.PRIVATE, ClipboardManager.clipPrivacy(markedSensitive = false, passwordField = true,
-            incognito = false, keepSensitive = false))
+            clipboardSearch = false, keepSensitive = false))
         assertEquals(ClipPrivacy.NORMAL, ClipboardManager.clipPrivacy(markedSensitive = false, passwordField = false,
-            incognito = false, keepSensitive = false))
+            clipboardSearch = false, keepSensitive = false))
     }
 
-    @Test fun switchOnKeepsPasswordsHiddenButIncognitoStillWins() {
+    @Test fun switchOnKeepsPasswordsHiddenButClipboardSearchStillWins() {
         assertEquals(ClipPrivacy.SECRET, ClipboardManager.clipPrivacy(markedSensitive = true, passwordField = false,
-            incognito = false, keepSensitive = true))
+            clipboardSearch = false, keepSensitive = true))
         assertEquals(ClipPrivacy.SECRET, ClipboardManager.clipPrivacy(markedSensitive = false, passwordField = true,
-            incognito = false, keepSensitive = true))
+            clipboardSearch = false, keepSensitive = true))
         assertEquals(ClipPrivacy.PRIVATE, ClipboardManager.clipPrivacy(markedSensitive = true, passwordField = false,
-            incognito = true, keepSensitive = true))
+            clipboardSearch = true, keepSensitive = true))
         // An ordinary copy stays ordinary with the switch on.
         assertEquals(ClipPrivacy.NORMAL, ClipboardManager.clipPrivacy(markedSensitive = false, passwordField = false,
-            incognito = false, keepSensitive = true))
+            clipboardSearch = false, keepSensitive = true))
     }
 
     @Test fun keptPasswordIsHiddenFromSearch() = runBlocking {

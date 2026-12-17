@@ -7,7 +7,6 @@ import com.kingzcheung.xime.rime.CorrectionMarks
 import com.kingzcheung.xime.rime.RimeCandidate
 import com.kingzcheung.xime.rime.XiaoheCorrectionEngine
 import com.kingzcheung.xime.service.CandidateAction
-import com.kingzcheung.xime.settings.CandidateRightKey
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.ui.keyboard.UnifiedSymbolPages
 import com.kingzcheung.xime.ui.keyboard.resolve
@@ -70,7 +69,6 @@ class VolareV14FixesTest {
     fun candidateRightKeyDefaultsAndStaysExpand() {
         SettingsPreferences.setCandidateCloseOnRight(context, true)
         assertFalse(SettingsPreferences.isCandidateCloseOnRight(context))
-        assertEquals(CandidateRightKey.EXPAND, SettingsPreferences.candidateRightKey(context))
     }
 
     @Test

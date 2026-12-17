@@ -7,7 +7,6 @@ import android.view.inputmethod.InputConnection
 import androidx.compose.runtime.mutableStateOf
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.kingzcheung.xime.ai.DeepSeekAutoCorrectionCoordinator
 import com.kingzcheung.xime.clipboard.ClipboardItem
 import com.kingzcheung.xime.keyboard.TouchProbabilityModel
 import com.kingzcheung.xime.rime.InputCommandQueue
@@ -99,7 +98,6 @@ class PersonalInputCaptureAndCorrelationJvmTest {
         PersonalInputRecorder.clockMillisProvider = { fixedTimeMs }
         val ctx = ApplicationProvider.getApplicationContext<Application>()
         PersonalInputRecorder.resetForTest(ctx)
-        IncognitoState.manual = false
         IncognitoState.sensitiveEditor = false
         IncognitoState.passwordField = false
     }
@@ -109,7 +107,6 @@ class PersonalInputCaptureAndCorrelationJvmTest {
         val ctx = ApplicationProvider.getApplicationContext<Application>()
         PersonalInputRecorder.resetForTest(ctx)
         PersonalInputKeystoreVault.cipherOverrideForTest = null
-        IncognitoState.manual = false
         IncognitoState.sensitiveEditor = false
         IncognitoState.passwordField = false
         Dispatchers.resetMain()
@@ -260,6 +257,55 @@ class PersonalInputCaptureAndCorrelationJvmTest {
                 h.close()
             }
         }
+
+    @Test
+    fun `candidate exposure records exact visible snapshot ranks and reentry intervals`() {
+        val corr = PersonalInputCorrelationManager { fixedTimeMs }
+        val snap = makeSnapshot(40L, 41L, 901L, "nijc", listOf("你加", "你家"))
+            .copy(engineGeneration = 1L)
+        val token = RimeRevisionToken(1L, 901L, "double_pinyin_flypy", 40L, 41L, snap.snapshotId)
+        corr.onSnapshotObserved(token, "nijc", "ni'jc", snap, emptySet(), emptyMap(), commandSequence = 50L)
+        val chosen = snap.items[1]
+        val observation = CandidateExposureObservation(1, chosen.id, chosen.displayText)
+
+        assertFalse(corr.onCandidateExposureChanged(
+            token.copy(engineGeneration = 2L), CandidateExposureSurface.CANDIDATE_BAR, listOf(observation), 100L
+        ))
+        assertTrue(corr.onCandidateExposureChanged(
+            token, CandidateExposureSurface.CANDIDATE_BAR,
+            listOf(observation.copy(displayText = "错配文字")), 110L
+        ))
+        assertTrue(corr.onCandidateExposureChanged(
+            token, CandidateExposureSurface.CANDIDATE_BAR, listOf(observation), 120L
+        ))
+        // Repeated layout callbacks while the item remains visible do not create new intervals.
+        corr.onCandidateExposureChanged(token, CandidateExposureSurface.CANDIDATE_BAR, listOf(observation), 130L)
+        corr.onCandidateExposureChanged(token, CandidateExposureSurface.CANDIDATE_BAR, emptyList(), 140L)
+        corr.onCandidateExposureChanged(token, CandidateExposureSurface.CANDIDATE_BAR, listOf(observation), 150L)
+
+        val state = makeStateFromSnap(snap, "ni'jc")
+        val capture = PendingLearningCommitCapture(
+            capturedSelection = state.captureSelection(1, SelectionTrigger.CANDIDATE_TAP, activeSchemaId = token.schemaId),
+            preCommitState = state,
+            schemaId = token.schemaId,
+            engineGeneration = token.engineGeneration,
+            commitType = RecordedCommitType.CANDIDATE_SELECTION,
+            continuationType = CommitContinuationType.FULL_COMMIT,
+            commandSequence = 51L,
+        )
+        val event = corr.onCommitAccepted(
+            RecordedSessionMetadata("sess-exposure", RecordingSessionStatus.ACTIVE, 1),
+            "2.0.0", 10607, "你家", "ACCEPTED_HOST", capture, PersonalInputProfile.EMPTY,
+        ).event
+
+        val exposure = event.candidate_exposure
+        assertNotNull(exposure)
+        assertEquals(snap.snapshotId, exposure!!.snapshot_id)
+        assertEquals(listOf("你家"), exposure.items.map { snap.items[it.rank].displayText })
+        assertEquals(1, exposure.items.single().rank)
+        assertEquals(2, exposure.items.single().visible_intervals)
+        assertEquals(listOf(CandidateExposureSurface.CANDIDATE_BAR), exposure.items.single().surfaces)
+    }
 
     @Test
     fun `immutable token correlation completes U5 after commit safely and rejects stale or identical-text mismatches`() {
@@ -726,7 +772,6 @@ class PersonalInputCaptureAndCorrelationJvmTest {
                 for (task in uiEventChannel) task()
             }
             val pred: PredictionManager = mock()
-            val deepSeek: DeepSeekAutoCorrectionCoordinator = mock()
             val candTransform: CandidateTransformCoordinator = mock()
             val keyboardVm: KeyboardViewModel = mock()
             val editorPolicy = EditorSessionInputPolicy()
@@ -787,7 +832,7 @@ class PersonalInputCaptureAndCorrelationJvmTest {
             doAnswer { nextCommitResult }.whenever(service).submitText(any(), any())
             doAnswer { nextCommitResult }.whenever(service).submitPrivateText(any(), any())
             doAnswer { nextCommitResult }.whenever(service).recoverAndRetryCommit(any(), any(), any())
-            doAnswer { nextCommitResult }.whenever(service).commitTextAndPredict(any(), any(), any(), any(), any())
+            doAnswer { nextCommitResult }.whenever(service).commitTextAndPredict(any(), any(), any(), any())
 
             sessionController = ImeSessionController(service)
             whenever(service.sessionController).thenReturn(sessionController)

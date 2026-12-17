@@ -1,10 +1,8 @@
 package com.kingzcheung.xime.ui.theme
 
-import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
 import com.kingzcheung.xime.ui.keyboard.OPTICAL_CENTER_PUNCTUATION
 import com.kingzcheung.xime.ui.keyboard.OpticalPunctuationCentering
-import com.kingzcheung.xime.ui.keyboard.SpacePunctuationKey
-import com.kingzcheung.xime.ui.keyboard.spacePunctuationKeys
+import com.kingzcheung.xime.ui.keyboard.spaceComma
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -70,16 +68,9 @@ class VolareM2ThemeAndPunctuationTest {
     }
 
     @Test
-    fun spaceLeftCommaIsPureAndPeriodDefaultsOff() {
-        assertEquals(
-            Pair(SpacePunctuationKey("，", ""), null),
-            spacePunctuationKeys(comma = true, period = false, fullWidth = true),
-        )
-        assertEquals(
-            Pair(SpacePunctuationKey(",", ""), null),
-            spacePunctuationKeys(comma = true, period = false, fullWidth = false),
-        )
-        assertFalse(KeyboardInputPreferences().qwertyPeriodKey)
+    fun spaceLeftCommaIsFixedAndFollowsPunctuationWidth() {
+        assertEquals("，", spaceComma(fullWidth = true))
+        assertEquals(",", spaceComma(fullWidth = false))
     }
 
     @Test

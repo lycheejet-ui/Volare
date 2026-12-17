@@ -120,4 +120,13 @@ internal fun SideRailEditItem(target: SideSymbolTarget, textColor: Color, backgr
     }
 }
 
-internal fun openSideSymbolEditor(@Suppress("UNUSED_PARAMETER") context: Context, @Suppress("UNUSED_PARAMETER") target: SideSymbolTarget) = Unit
+internal fun openSideSymbolEditor(context: Context, target: SideSymbolTarget) {
+    val intent = Intent(context, com.kingzcheung.xime.MainActivity::class.java).apply {
+        putExtra(
+            "open_fragment",
+            com.kingzcheung.xime.ui.settings.SettingsRoutes.SideSymbolEditor + "/" + target.name,
+        )
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+    }
+    context.startActivity(intent)
+}

@@ -13,7 +13,6 @@ import kotlin.concurrent.thread
 
 /**
  * 开发者工具（只在“装到我的设备”包里起作用），给自动打字和测试脚本用，免得测试学进用户词库：
- * - `op=incognito --ez on true|false`：开关无痕，测试前打开、测试后恢复，Rime 和 CyLM 都不学。
  * - `op=unlearn`：读 Android/data/<包名>/files/unlearn.tsv（每行“词<TAB>次数”），从当前方案的用户词库里
  *   减去这么多次学习，减完的词回到词库原来的位置；用户自己别的学习不动。
  * - `op=learn`：读 Android/data/<包名>/files/learn.tsv（每行“词<TAB>拼 音<TAB>次数”），把用户自己在别处写过的词
@@ -22,7 +21,7 @@ import kotlin.concurrent.thread
  *   之后要重启输入法进程，免得内存里的那层再写回去。
  * - `op=export`：把当前方案的用户词库（Rime 文本快照 .userdb.txt）和 CyLM 学习层复制到
  *   Android/data/<包名>/files/cyime-dev/<时间>/，供电脑 adb pull 分析。
- * - `op=snapshot`：自动打字前存一份快照（kime_settings 全部设置：无痕、全角、方案、布局等；自定义布局；
+ * - `op=snapshot`：自动打字前存一份快照（kime_settings 全部设置：全角、方案、布局等；自定义布局；
  *   rime/user.yaml；CyLM 学习层；当前方案用户词库），放在 Android/data/<包名>/files/cyime-dev/snapshot/。
  * - `op=restore`：打完后把上面这些原样放回（用户词库按快照逐条复原，期间新学的词删掉），再核对一遍。
  *   之后脚本要重启输入法进程，让内存里的设置和 CyLM 学习层重新读取，再发 `op=verify`。
@@ -62,11 +61,6 @@ class DevLearningReceiver : BroadcastReceiver() {
         if (!BuildConfig.DEV_TOOLS) { report("dev tools off in this build"); return }
         val app = context.applicationContext
         when (intent.getStringExtra("op")) {
-            "incognito" -> {
-                SettingsPreferences.setIncognito(app, intent.getBooleanExtra("on", true))
-                // `am broadcast` prints this, so a script can check the switch really changed.
-                report("incognito=${SettingsPreferences.isIncognito(app)}")
-            }
             "stt_record" -> {
                 SettingsPreferences.setSttDebugRecord(app, intent.getBooleanExtra("on", false))
                 report("stt_record=${SettingsPreferences.isSttDebugRecord(app)}")
@@ -163,18 +157,6 @@ class DevLearningReceiver : BroadcastReceiver() {
                     "cpus=${com.kingzcheung.xime.runtime.adaptation.CpuBenchmarkRunner.cachedCpus(app).orEmpty()} " +
                     "tier=${verdict.tier} limit=${verdict.limit} cpu_tier=${verdict.cpuTier ?: "none"} " +
                     "auto=${com.kingzcheung.xime.settings.PerformanceProfile.autoTier(app) ?: "off"}")
-            }
-            "perf_state" -> report(com.kingzcheung.xime.settings.PerformanceCosts.Item.entries.joinToString(" ") {
-                "${it.id}=${runCatching { com.kingzcheung.xime.settings.PerformanceCosts.isOn(app, it) }.getOrDefault(false)}"
-            })
-            "perf_switch" -> {
-                val item = com.kingzcheung.xime.settings.PerformanceCosts.Item.byId(intent.getStringExtra("id").orEmpty())
-                if (item == null) { report("perf_switch: unknown id"); return }
-                val on = intent.getBooleanExtra("on", false)
-                background {
-                    com.kingzcheung.xime.settings.PerformanceCosts.set(app, item, on)
-                    "perf_switch: ${item.id}=${com.kingzcheung.xime.settings.PerformanceCosts.isOn(app, item)}"
-                }
             }
             "perf_sync" -> background {
                 com.kingzcheung.xime.settings.SpellingPatches.apply(app)

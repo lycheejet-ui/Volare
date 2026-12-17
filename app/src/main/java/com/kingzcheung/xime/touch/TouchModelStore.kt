@@ -27,6 +27,13 @@ interface TouchVaultCipher {
  * - 绝不落盘输入文本、候选词、剪贴板、宿主包名、位置或设备标识符；
  * - 密钥不可用时 fail-closed（绝不静默降级为明文存储）。
  */
+enum class TouchStoreStatus {
+    NOT_LOADED, MISSING, READY, READ_FAILED, DECRYPT_FAILED, INVALID_DATA, SAVE_FAILED;
+    val blocksWrites: Boolean get() = this !in listOf(MISSING, READY, SAVE_FAILED)
+}
+
+data class TouchModelLoadResult(val status: TouchStoreStatus, val state: TouchModelStore.PersistedTouchState? = null)
+
 object TouchModelStore {
 
     private const val DIR_NAME = "personal_touch_model"
@@ -132,7 +139,9 @@ object TouchModelStore {
             val iv = blob.copyOfRange(0, GCM_IV_BYTES)
             val ct = blob.copyOfRange(GCM_IV_BYTES, blob.size)
             val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
+            val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+            val key = ks.getKey(KEY_ALIAS, null) as? SecretKey ?: error("Touch model key unavailable")
+            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
             cipher.updateAAD(AAD_BYTES)
             return cipher.doFinal(ct)
         }
@@ -152,22 +161,80 @@ object TouchModelStore {
         val target = storageFile(context)
         val tmp = File(dir, "$FILE_NAME.tmp")
         return runCatching {
-            tmp.writeBytes(encrypted)
-            if (!tmp.renameTo(target)) {
-                target.writeBytes(encrypted)
-                tmp.delete()
+            java.io.FileOutputStream(tmp).use { out ->
+                out.write(encrypted)
+                out.fd.sync()
             }
+            java.nio.file.Files.move(tmp.toPath(), target.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE)
             true
         }.getOrDefault(false)
     }
 
-    fun load(context: Context): PersistedTouchState? = synchronized(ioLock) {
+    fun load(context: Context): PersistedTouchState? = loadResult(context).state
+
+    fun loadResult(context: Context): TouchModelLoadResult = synchronized(ioLock) {
         val file = storageFile(context)
-        if (!file.isFile) return null
-        val blob = runCatching { file.readBytes() }.getOrNull() ?: return null
-        val plain = runCatching { activeCipher().decrypt(blob) }.getOrNull() ?: return null
-        val json = runCatching { JSONObject(String(plain, Charsets.UTF_8)) }.getOrNull() ?: return null
-        return runCatching { decodeState(json) }.getOrNull()
+        val attributes = try {
+            java.nio.file.Files.readAttributes(file.toPath(), java.nio.file.attribute.BasicFileAttributes::class.java)
+        } catch (_: java.nio.file.NoSuchFileException) {
+            return@synchronized TouchModelLoadResult(TouchStoreStatus.MISSING)
+        } catch (_: Exception) {
+            return@synchronized TouchModelLoadResult(TouchStoreStatus.READ_FAILED)
+        }
+        if (!attributes.isRegularFile) return@synchronized TouchModelLoadResult(TouchStoreStatus.READ_FAILED)
+        val blob = try { file.readBytes() } catch (_: Exception) {
+            return@synchronized TouchModelLoadResult(TouchStoreStatus.READ_FAILED)
+        }
+        val plain = try { activeCipher().decrypt(blob) } catch (_: Exception) {
+            return@synchronized TouchModelLoadResult(TouchStoreStatus.DECRYPT_FAILED)
+        }
+        try {
+            val json = JSONObject(String(plain, Charsets.UTF_8))
+            validateStoredState(json)
+            TouchModelLoadResult(TouchStoreStatus.READY, decodeState(json))
+        } catch (_: Exception) {
+            TouchModelLoadResult(TouchStoreStatus.INVALID_DATA)
+        }
+    }
+
+    private fun requireNumbers(obj: JSONObject, vararg fields: String) {
+        for (field in fields) if (obj.has(field)) {
+            val value = obj.get(field)
+            require(value is Number && value.toDouble().isFinite())
+        }
+    }
+
+    // Optional historical fields retain their decoder defaults. Malformed containers must never
+    // be silently decoded as empty samples/profiles and then overwrite the original ciphertext.
+    private fun validateStoredState(json: JSONObject) {
+        require(json.getInt("schema_version") == 1)
+        requireNumbers(json, "shadow_total", "shadow_identical", "shadow_changed", "shadow_low_conf", "shadow_conflicts")
+        val buckets = json.getJSONArray("buckets")
+        for (i in 0 until buckets.length()) {
+            val bucket = buckets.getJSONObject(i)
+            require(bucket.get("fingerprint") is String && bucket.getString("fingerprint").isNotBlank())
+            val samples = bucket.getJSONObject("samples")
+            val exclusions = bucket.getJSONObject("exclusions")
+            for (key in exclusions.keys()) requireNumbers(exclusions, key)
+            for (key in samples.keys()) {
+                require(key.length == 1 && key[0] in 'a'..'z')
+                val list = samples.getJSONArray(key)
+                for (j in 0 until list.length()) {
+                    requireNumbers(list.getJSONObject(j), "nx", "ny", "sx", "sy", "kw", "kh", "c", "seq", "ts")
+                }
+            }
+            for (name in listOf("active_profile", "shadow_profile")) if (bucket.has(name) && !bucket.isNull(name)) {
+                val profile = bucket.getJSONObject(name)
+                requireNumbers(profile, "updated_at")
+                val keys = profile.getJSONObject("keys")
+                for (key in keys.keys()) {
+                    requireNumbers(keys.getJSONObject(key), "tot", "tru", "pro", "cor", "out", "mx", "my",
+                        "mdx", "mdy", "vx", "vy", "cxy", "conf", "tx", "ty")
+                }
+            }
+        }
     }
 
     fun clearAll(context: Context): Boolean = synchronized(ioLock) {

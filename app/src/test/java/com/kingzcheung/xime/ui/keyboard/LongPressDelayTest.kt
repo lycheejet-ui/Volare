@@ -23,11 +23,4 @@ class LongPressDelayTest {
         assertEquals(300L, base.copy(longPressItems = listOf("1"), longPressTimeoutMillis = 300L).longPressDelayMillis(500L))
         assertEquals(250L, base.copy(onLongPress = {}, longPressTimeoutMillis = 250L).longPressDelayMillis(500L))
     }
-
-    @Test fun `long press input uses the configured delay`() {
-        // 「长按输入」角标：按满设置里的时长就输入。
-        val symbol = base.copy(upText = "1", onUp = { _: String -> })
-            .withSymbolInput(SymbolInputMode.LONG_PRESS, "1", timeoutMillis = 350L)
-        assertEquals(350L, symbol.longPressDelayMillis(500L))
-    }
 }

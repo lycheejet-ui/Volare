@@ -2,15 +2,6 @@ diff --git a/t9_pinyin.schema.yaml b/t9_pinyin.schema.yaml
 index fc74101..de0bab1 100644
 --- a/t9_pinyin.schema.yaml
 +++ b/t9_pinyin.schema.yaml
-@@ -22,7 +22,7 @@ t9:
- 
-   # 日期翻译器触发词配置 参考白霜实现，感谢白霜方案
-   date_translator:
--    date: rq
-+    date: riqi
-     time: sj
-     week: xq
-     datetime: dt
 @@ -33,8 +33,10 @@ t9:
  
  schema:
@@ -23,8 +14,7 @@ index fc74101..de0bab1 100644
    description: |
      拼音九键方案，使用 ABC/DEF/GHI/JKL/MNO/PQRS/TUV/WXYZ 键位
  
-@@ -70,6 +72,7 @@ engine:
-     - t9_date_translator
+@@ -70,5 +70,6 @@ engine:
      - punct_translator
      - script_translator
 +    - table_translator@t9_english

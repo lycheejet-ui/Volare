@@ -47,9 +47,7 @@ val prepareRimeManifest by tasks.registering {
             "cn_en_mspy.txt",
             "cn_en_double_pinyin.txt",
             "cyime_zhuyin_tones.lua",
-            "cyime_aux_zrm.dict.yaml",
             "cyime_tw.dict.yaml",
-            "cyime_aux_zrm.schema.yaml",
             "cyime_cangjie.schema.yaml",
             "cyime_quick.schema.yaml",
             "cyime_zhuyin.schema.yaml",
@@ -86,6 +84,7 @@ val prepareRimeManifest by tasks.registering {
             "lunar.db",
             "uuid.lua",
             "calc_translator.lua",
+            "cyime_greek_letters.lua",
             "radical_pinyin.dict.yaml",
             "radical_pinyin.schema.yaml",
         )

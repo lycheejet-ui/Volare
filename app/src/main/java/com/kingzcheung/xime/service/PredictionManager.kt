@@ -56,10 +56,6 @@ class PredictionManager(
     /** 最近一次请求的上文，当它是在整段上屏之后发出的（见 [getPrediction] 的 afterWholeWord）。 */
     @Volatile
     private var wholeWordContext: String? = null
-
-    /** 最近一次请求的上文，当它是选了联想词之后接着联想的（见 [getPrediction] 的 chained）。 */
-    @Volatile
-    private var chainedContext: String? = null
     @Volatile
     private var lastAssocSubmitMs: Long = 0L
 
@@ -69,23 +65,22 @@ class PredictionManager(
             else if (!AssociationManager.isInitialized() && !AssociationManager.initialize(context)) emptyList()
             else {
                 val afterWholeWord = text == wholeWordContext
-                val chained = text == chainedContext
                 val bridge = traditionalBridge()
                 val raw = if (bridge == null) AssociationManager.predict(text, MAX_ASSOCIATION_COUNT, afterWholeWord)
-                    .takeIf { !chained || continuesAssociationChain(it) }.orEmpty().map { it.text }
+                    .map { it.text }
                 else withContext(Dispatchers.Default) {
                     bridge.traditionalWords(AssociationManager.predict(bridge.toSimplified(text), MAX_ASSOCIATION_COUNT,
-                        afterWholeWord).takeIf { !chained || continuesAssociationChain(it) }.orEmpty().map { it.text })
+                        afterWholeWord).map { it.text })
                 }
                 val emojis = com.kingzcheung.xime.data.EmojiCandidateLexicon.matchPostCommit(text)
-                val punctSuggestions = if (!chained && SettingsPreferences.isContextualPunctuationEnabled(context)) {
+                val punctSuggestions = if (SettingsPreferences.isContextualPunctuationEnabled(context)) {
                     ContextualPunctuationPredictor.predict(text, isAsciiMode = false)
                 } else {
                     emptyList()
                 }
                 val puncts = punctSuggestions.map { it.punct }
                 val strongPunct = punctSuggestions.any { it.score >= 0.84f }
-                val merged = if ((puncts.isEmpty() && emojis.isEmpty()) || chained) raw else {
+                val merged = if (puncts.isEmpty() && emojis.isEmpty()) raw else {
                     val head = if (strongPunct) puncts + emojis else emojis + puncts
                     (head + raw).distinct().take(MAX_ASSOCIATION_COUNT)
                 }
@@ -94,7 +89,6 @@ class PredictionManager(
                         startUptimeMs = lastAssocSubmitMs,
                         count = merged.size,
                         settledDelayMs = 0L,
-                        chained = chained,
                     )
                 }
                 merged
@@ -113,11 +107,10 @@ class PredictionManager(
     /**
      * 上屏后联想要等一次 Main post 才发请求。这段空档也算“等联想”：期间按退格只取消联想、
      * 不删正文（todo 139，实体键盘按得快时正好落在空档里）。返回值与 [requestRevision] 相同，
-     * post 里没有发出请求时用 [releasePrediction] 归还。不会出联想（关了智能联想、单次联想刚用过）
-     * 时不登记，退格照常删字。
+     * post 里没有发出请求时用 [releasePrediction] 归还。不会出联想（关了智能联想）时不登记，退格照常删字。
      */
     fun reservePrediction(): Long =
-        if (!suppressNextPrediction && SettingsPreferences.isSmartPredictionEnabled(context)) latest.reserve()
+        if (SettingsPreferences.isSmartPredictionEnabled(context)) latest.reserve()
         else latest.revision
 
     fun releasePrediction(token: Long) = latest.release(token)
@@ -127,18 +120,6 @@ class PredictionManager(
      * 不删正文（todo 139：以前按下就清掉了“在等”，松手时退格当成空闲去删字）。
      */
     fun cancelForDeletePress(): Boolean = latest.invalidateAndHold()
-
-    /**
-     * 单次联想抑制标志：联想候选上屏（点击/空格）前置位，使 commitText 触发的下一轮
-     * 自动推理被跳过并清空联想候选（候选栏干净），等待用户下一次真实输入。
-     * 连续联想模式不置位——commitText 的自动推理即为"一直上屏一直推理"。
-     */
-    @Volatile
-    private var suppressNextPrediction = false
-
-    fun suppressNextPredictionOnce() {
-        suppressNextPrediction = true
-    }
     
     fun appendCommittedText(text: String) {
         _lastCommittedText = (_lastCommittedText + text).takeLast(MAX_CONTEXT_LENGTH)
@@ -188,16 +169,9 @@ class PredictionManager(
     
     /**
      * [afterWholeWord]: 这次上屏的是两个字以上的一段（[endsWithWholeWord]），联想不再补最后一个字开头的词。
-     * [chained]: 这次上屏的是选中的联想词（连续联想）：下一批只在把握够大时才出，见 [continuesAssociationChain]。
      */
-    fun getPrediction(contextText: String, afterWholeWord: Boolean = false, chained: Boolean = false) {
+    fun getPrediction(contextText: String, afterWholeWord: Boolean = false) {
         latest.invalidate()
-        // 单次联想：消费抑制标志——联想上屏引发的本轮推理不执行，回调空结果清空候选栏
-        if (suppressNextPrediction) {
-            suppressNextPrediction = false
-            onPredictionResult(emptyList())
-            return
-        }
 
         if (!canPredictAfter(contextText)) {
             onPredictionResult(emptyList())
@@ -210,13 +184,12 @@ class PredictionManager(
         }
         
         wholeWordContext = if (afterWholeWord) contextText else null
-        chainedContext = if (chained) contextText else null
         lastAssocSubmitMs = android.os.SystemClock.uptimeMillis()
         latest.submit(contextText)
     }
     
     fun recordInput(text: String) {
-        // 无痕只停止学习，联想仍按已有数据给出。
+        // 隐私保护生效时只停止学习，联想仍按已有数据给出。
         if (com.kingzcheung.xime.settings.IncognitoState.active) return
         if (SettingsPreferences.isSmartPredictionEnabled(context) && AssociationManager.isInitialized()) {
             learn(text)

@@ -22,7 +22,6 @@ import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.ui.keyboard.KeyboardCallbacks
 import com.kingzcheung.xime.ui.keyboard.DeleteDragSession
 import com.kingzcheung.xime.ui.keyboard.KeyboardView
-import com.kingzcheung.xime.ui.keyboard.SymbolInputMode
 import com.kingzcheung.xime.viewmodel.KeyboardUiState
 import com.kingzcheung.xime.viewmodel.KeyboardViewModel
 import org.junit.After
@@ -38,7 +37,7 @@ class KeyboardDeleteGestureIntegrationTest {
     @get:Rule val rule = createComposeRule()
     private val app = ApplicationProvider.getApplicationContext<Application>()
     private val prefs = SettingsPreferences.getPrefsPublic(app)
-    private val preferenceKeys = listOf("cursor_gesture_mode", "symbol_input_mode", "reverse_symbol_swipe",
+    private val preferenceKeys = listOf("cursor_gesture_mode",
         SettingsPreferences.KEY_SPLIT_KEYBOARD, SettingsPreferences.KEY_SHOW_PRESS_BUBBLE)
     private var originalPreferences: Map<String, Any?> = emptyMap()
     private val schema = mutableStateOf("rime_ice")
@@ -50,8 +49,6 @@ class KeyboardDeleteGestureIntegrationTest {
     @Before fun before() {
         originalPreferences = preferenceKeys.associateWith { prefs.all[it] }
         prefs.edit().putString("cursor_gesture_mode", "KEYBOARD")
-            .putString("symbol_input_mode", SymbolInputMode.SWIPE_UP.name)
-            .putBoolean("reverse_symbol_swipe", false)
             .putBoolean(SettingsPreferences.KEY_SPLIT_KEYBOARD, false)
             .putBoolean(SettingsPreferences.KEY_SHOW_PRESS_BUBBLE, false).commit()
         KeysConfigHelper.loadConfig(app)
@@ -99,9 +96,8 @@ class KeyboardDeleteGestureIntegrationTest {
         rule.waitForIdle()
     }
 
-    private fun activate(layout: String, reverse: Boolean, mode: SymbolInputMode = SymbolInputMode.SWIPE_UP) {
+    private fun activate(layout: String) {
         rule.runOnIdle {
-            prefs.edit().putBoolean("reverse_symbol_swipe", reverse).putString("symbol_input_mode", mode.name).commit()
             KeysConfigHelper.setActiveKeyboardSchema(layout)
             schema.value = layout
         }
@@ -122,18 +118,17 @@ class KeyboardDeleteGestureIntegrationTest {
         return deleteKey().fetchSemanticsNode().boundsInRoot.center - host.topLeft
     }
 
-    @Test fun actualClearUndoDirectionLabelsAndColorsFollowPreferenceAndCommitOnlyOnRelease() {
+    @Test fun actualClearUndoDirectionLabelsAndColorsFollowDefaultAndCommitOnlyOnRelease() {
         show()
-        for (layout in layouts) for (reverse in listOf(false, true)) for (clear in listOf(true, false)) {
-            activate(layout, reverse)
+        for (layout in layouts) for (clear in listOf(true, false)) {
+            activate(layout)
             val origin = start()
-            // Default: pull the top clear label down; reverse: push up. Undo uses the other direction.
-            val dy = if (clear == reverse) -95f else 95f
+            val dy = if (clear) 95f else -95f
             rule.onNodeWithTag("delete-host").performTouchInput { down(origin); moveTo(origin + Offset(0f, dy)) }
             rule.onNodeWithTag("key-flick-preview").assertTextEquals(if (clear) "清空" else "撤回")
             val pixels = deleteKey().captureToImage().toPixelMap()
             val color = pixels[pixels.width / 4, pixels.height / 4]
-            val case = "$layout reverse=$reverse clear=$clear"
+            val case = "$layout clear=$clear"
             assertTrue("$case must show the action's semantic color",
                 if (clear) color.red > color.blue + .1f else color.blue > color.red + .1f)
             rule.runOnIdle { assertTrue("$case must wait for release", actions.isEmpty()); assertTrue(cursorMoves.isEmpty()) }
@@ -151,7 +146,7 @@ class KeyboardDeleteGestureIntegrationTest {
         var ends = 0
         show { starts++; DeleteDragSession({}) { ends++ } }
         for (layout in layouts) {
-            activate(layout, reverse = false)
+            activate(layout)
             for (cancelled in listOf(false, true)) {
                 val prior = starts
                 val origin = start()
@@ -169,16 +164,16 @@ class KeyboardDeleteGestureIntegrationTest {
 
     @Test fun backtrackingAndSystemCancellationNeverClearUndoOrDelete() {
         show()
-        for (layout in layouts) for (reverse in listOf(false, true)) for (dy in listOf(-95f, 95f)) {
+        for (layout in layouts) for (dy in listOf(-95f, 95f)) {
             for (systemCancel in listOf(false, true)) {
-                activate(layout, reverse)
+                activate(layout)
                 val origin = start()
                 rule.onNodeWithTag("delete-host").performTouchInput {
                     down(origin); moveTo(origin + Offset(0f, dy))
                     if (systemCancel) cancel() else { moveTo(origin); up() }
                 }
                 rule.runOnIdle {
-                    assertTrue("$layout reverse=$reverse dy=$dy cancel=$systemCancel", actions.isEmpty())
+                    assertTrue("$layout dy=$dy cancel=$systemCancel", actions.isEmpty())
                     assertTrue(cursorMoves.isEmpty())
                 }
                 rule.onNodeWithTag("key-flick-preview").assertDoesNotExist()
@@ -188,10 +183,10 @@ class KeyboardDeleteGestureIntegrationTest {
         }
     }
 
-    @Test fun tapAndHoldStillDeleteWithJitterAndReleaseStopsRepeatingInBothSymbolModes() {
+    @Test fun tapAndHoldStillDeleteWithJitterAndReleaseStopsRepeating() {
         show()
-        for (layout in layouts) for (reverse in listOf(false, true)) for (mode in SymbolInputMode.entries) {
-            activate(layout, reverse, mode)
+        for (layout in layouts) {
+            activate(layout)
             val origin = start()
             rule.onNodeWithTag("delete-host").performTouchInput { down(origin); up() }
             rule.runOnIdle { assertEquals(listOf("delete"), actions); actions.clear() }

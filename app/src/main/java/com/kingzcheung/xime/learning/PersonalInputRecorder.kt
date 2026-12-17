@@ -503,6 +503,21 @@ object PersonalInputRecorder {
     fun isAwaitingHistoricalU5(token: RimeRevisionToken): Boolean =
         isRecordingActive() && correlationManager.isAwaitingHistoricalU5(token)
 
+    internal fun onCandidateExposureChanged(
+        token: RimeRevisionToken,
+        surface: CandidateExposureSurface,
+        observations: List<CandidateExposureObservation>,
+        elapsedRealtimeMs: Long,
+    ) {
+        if (!isRecordingActive() || observations.size > MAX_RECORDED_CANDIDATES) return
+        correlationManager.onCandidateExposureChanged(
+            token = token,
+            surface = surface,
+            observations = observations,
+            elapsedRealtimeMs = elapsedRealtimeMs,
+        )
+    }
+
     fun onU5Completed(
         token: RimeRevisionToken,
         requestId: Long,
@@ -1123,7 +1138,11 @@ object PersonalInputRecorder {
             storedEvents.clear()
             storedEvents.putAll(loadRes.events)
             correlationManager.seedEventCounter(loadRes.events.values)
-            currentSession = effectiveMeta
+            // Session controls can run while the worker restores the store. Preserve a newer
+            // in-memory decision; its queued metadata write follows this initialization.
+            if (currentSession === callerSession) {
+                currentSession = effectiveMeta
+            }
             currentProfile = effectiveProfile
             durableOpSeq = loadRes.durableOpSeq
             uncheckpointedDurableOps = pendingCheckpointOps

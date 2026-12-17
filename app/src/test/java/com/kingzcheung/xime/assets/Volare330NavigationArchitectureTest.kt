@@ -48,7 +48,6 @@ class Volare330NavigationArchitectureTest {
             assertEquals("Hub must contain $route exactly once", 1, Regex(Regex.escape(route)).findAll(text).count())
         }
         val forbidden = listOf(
-            "SettingsRoutes.Dictionary",
             "SettingsRoutes.ClipboardPanel",
             "SettingsRoutes.PersonalLanguageArchive",
             "SettingsRoutes.CorrectionCaseLibrary",
@@ -75,9 +74,29 @@ class Volare330NavigationArchitectureTest {
     }
 
     @Test
-    fun `SmartPredictionSettingsScreen removes duplicate touch visualization entry`() {
+    fun `SmartPredictionSettingsScreen removes duplicate touch visualization and personalization controls`() {
         val text = File(uiSettingsDir(), "SmartPredictionSettingsScreen.kt").readText(Charsets.UTF_8)
         assertFalse("SmartPrediction must not have duplicate clickable touch visualization row", "onClick = onOpenTouchModel" in text)
+        assertFalse("SmartPrediction must not duplicate 个人化输入 section", "SettingsSection(title = \"个人化输入\"" in text)
+    }
+
+    @Test
+    fun `DeepSeek AI entries are completely absent from settings navigation and search`() {
+        val dir = uiSettingsDir()
+        val files = listOf(
+            "SettingsMainScreen.kt",
+            "SettingsScreen.kt",
+            "SettingsRoutes.kt",
+            "SettingsSearch.kt",
+            "MenuSettingsLinks.kt",
+        )
+        for (name in files) {
+            val text = File(dir, name).readText(Charsets.UTF_8)
+            assertFalse("$name must not reference AiAssistant", "AiAssistant" in text)
+            assertFalse("$name must not reference DeepSeek", "DeepSeek" in text)
+        }
+        assertFalse("AiAssistantSettingsScreen.kt must be deleted", File(dir, "AiAssistantSettingsScreen.kt").exists())
+        assertFalse("WindowsPairingScanner.kt must be deleted", File(dir, "WindowsPairingScanner.kt").exists())
     }
 
     @Test

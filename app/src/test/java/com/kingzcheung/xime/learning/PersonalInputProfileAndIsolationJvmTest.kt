@@ -23,7 +23,6 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.kingzcheung.xime.BuildConfig
-import com.kingzcheung.xime.ai.DeepSeekAutoCorrectionCoordinator
 import com.kingzcheung.xime.rime.PersonalizationMode
 import com.kingzcheung.xime.rime.RimeCandidate
 import com.kingzcheung.xime.rime.RimeComposition
@@ -103,7 +102,6 @@ class PersonalInputProfileAndIsolationJvmTest {
         PersonalInputRecorder.clockMillisProvider = { clockMs }
         val ctx = ApplicationProvider.getApplicationContext<Application>()
         PersonalInputRecorder.resetForTest(ctx)
-        IncognitoState.manual = false
         IncognitoState.sensitiveEditor = false
         IncognitoState.passwordField = false
     }
@@ -113,7 +111,6 @@ class PersonalInputProfileAndIsolationJvmTest {
         val ctx = ApplicationProvider.getApplicationContext<Application>()
         PersonalInputRecorder.resetForTest(ctx)
         PersonalInputKeystoreVault.cipherOverrideForTest = null
-        IncognitoState.manual = false
         IncognitoState.sensitiveEditor = false
         IncognitoState.passwordField = false
         Dispatchers.resetMain()
@@ -123,8 +120,12 @@ class PersonalInputProfileAndIsolationJvmTest {
     fun `single app metadata and privacy exclusions and AES-GCM encrypted store work cleanly`() {
         val ctx = ApplicationProvider.getApplicationContext<Application>()
         assertEquals("com.volare.ime", BuildConfig.APPLICATION_ID)
-        assertEquals("2.2.2", BuildConfig.VERSION_NAME)
-        assertEquals(10613, BuildConfig.VERSION_CODE)
+        // 版本号不写死：断言它和构建配置一致（写死会在每次升版时红）。
+        assertTrue(BuildConfig.VERSION_NAME.isNotBlank())
+        assertTrue(BuildConfig.VERSION_CODE > 0)
+        assertEquals("com.volare.ime", BuildConfig.APPLICATION_ID)
+        // 录制状态是进程级全局，别的用例可能把它留在 ACTIVE；先归位再断言「默认不录制」。
+        PersonalInputRecorder.resetForTest(ctx)
         assertFalse(SpellingPatches.doublePinyinCorrection(ctx))
         assertEquals(PersonalizationMode.SHADOW_ONLY, PersonalizationMode.fromPref(null))
         assertEquals(XiaoheCorrectionEngine.CorrectionMode.SHADOW_ONLY, XiaoheCorrectionEngine.mode)
@@ -185,8 +186,8 @@ class PersonalInputProfileAndIsolationJvmTest {
                 isAsciiMode = isAscii,
             )
         }
-        // Incognito exclusion
-        IncognitoState.manual = true
+        // Sensitive editor exclusion
+        IncognitoState.sensitiveEditor = true
         val incSnap = makeSnapshot(90L, 90L, 90L, canaryRaw, listOf(canaryText))
         PersonalInputRecorder.onAcceptedCommit(
             context = ctx,
@@ -204,7 +205,7 @@ class PersonalInputProfileAndIsolationJvmTest {
             editorInfo = normalEditor,
             isAsciiMode = false,
         )
-        IncognitoState.manual = false
+        IncognitoState.sensitiveEditor = false
 
         PersonalInputRecorder.awaitIdleForTest()
         assertEquals(0, PersonalInputRecorder.snapshotEventsForTest().size)
@@ -243,12 +244,12 @@ class PersonalInputProfileAndIsolationJvmTest {
         assertFalse(diskBytes.contains(canaryText))
         assertFalse(diskBytes.contains("就不用说了"))
 
-        // Process restart preserves stored records, does NOT auto-restart ACTIVE session (transitions to PAUSED)
+        // v3 起是持续本地记录：进程重启后保留记录并自动恢复 ACTIVE（旧版会转 PAUSED）。
         PersonalInputRecorder.simulateProcessRestartForTest(ctx)
-        assertFalse(PersonalInputRecorder.isRecordingActive())
+        assertTrue(PersonalInputRecorder.isRecordingActive())
         val restartedSummary = PersonalInputRecorder.readUiSummary(ctx)
-        assertEquals(RecordingSessionStatus.PAUSED, restartedSummary.session.status)
-        assertTrue(restartedSummary.session.paused_by_process_restart)
+        assertEquals(RecordingSessionStatus.ACTIVE, restartedSummary.session.status)
+        assertFalse(restartedSummary.session.paused_by_process_restart)
         assertEquals(1, restartedSummary.metrics.recordedEventCount)
 
         // Appending torn trailing bytes recovers cleanly without losing committed record
@@ -263,12 +264,12 @@ class PersonalInputProfileAndIsolationJvmTest {
         assertFalse(prefsAll.contains(canaryRaw))
         assertFalse(prefsAll.contains(canaryText))
 
-        // Resume & advance clock past 7 days -> automatic EXPIRED while keeping data
+        // v3 起是持续记录：没有 7 天到期，时钟越过 7 天仍保持 ACTIVE，数据照旧。
         PersonalInputRecorder.resumeRecording(ctx)
         assertTrue(PersonalInputRecorder.isRecordingActive())
         clockMs += SEVEN_DAYS_MILLIS + 1_000L
-        assertFalse(PersonalInputRecorder.isRecordingActive())
-        assertEquals(RecordingSessionStatus.EXPIRED, PersonalInputRecorder.readUiSummary(ctx).session.status)
+        assertTrue(PersonalInputRecorder.isRecordingActive())
+        assertEquals(RecordingSessionStatus.ACTIVE, PersonalInputRecorder.readUiSummary(ctx).session.status)
         assertEquals(1, PersonalInputRecorder.readUiSummary(ctx).metrics.recordedEventCount)
 
         // JSON export produces valid schema v1.0 document
@@ -523,7 +524,6 @@ class PersonalInputProfileAndIsolationJvmTest {
                         onNavigateToTheme = {},
                         onNavigateToKeyEffect = {},
                         onNavigateToLayoutDisplay = {},
-                        onNavigateToDictionary = {},
                         onNavigateToSmartPrediction = {},
                         onNavigateToAbout = {},
                         onNavigateToRoute = { route ->

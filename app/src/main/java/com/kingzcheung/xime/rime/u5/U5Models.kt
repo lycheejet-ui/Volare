@@ -2,6 +2,8 @@ package com.kingzcheung.xime.rime.u5
 
 import com.kingzcheung.xime.keyboard.TouchProbabilityModel
 import com.kingzcheung.xime.rime.XiaoheCorrectionEngine
+import com.kingzcheung.xime.service.CandidateOrigin
+import com.kingzcheung.xime.service.CandidateType
 
 enum class U5CandidateSource {
     BASE_RIME,
@@ -80,13 +82,22 @@ data class U5EditOperation(
 )
 
 data class U5BaseCandidateInput(
+    /** Original Rime list rank. Unverified plugin rows use -1 and cannot enter Stage 3.5. */
     val index: Int,
     val text: String,
     val pinyinComment: String = "",
     val isLearnedOrUser: Boolean = false,
     val isAsciiOrEnglish: Boolean = false,
     val correctionHint: String = "",
-)
+    val origin: CandidateOrigin = CandidateOrigin.RIME,
+    val type: CandidateType = CandidateType.CHINESE,
+    val engineIndex: Int = index,
+) {
+    /** Display rank and engine index are different concepts. Promotion requires both provenance fields. */
+    val hasVerifiedRimeOrigin: Boolean
+        get() = origin == CandidateOrigin.RIME && type == CandidateType.CHINESE &&
+            engineIndex >= 0 && index == engineIndex
+}
 
 data class U5ShadowCandidateInput(
     val text: String,
@@ -214,6 +225,27 @@ data class U5DecisionProfile(
     val confidenceLexWeight: Double = 0.14,
     val confidenceLexCenter: Double = -5.50,
     val allowExactPathRecovery: Boolean = true,
+    /**
+     * Promotion reachability gate: a promoted text must already exist in the Rime candidate
+     * list, and its Rime rank must be <= this value (`0` == already top-1, i.e. no-op).
+     *
+     * Evidence (offline replay over 5015 labelled events, PROMOTE n=434):
+     *  - 99 promotions (22.8%) targeted a text absent from the Rime list; for 65 of them
+     *    Rime top-1 was already correct => measurable harm, never a measurable help.
+     *  - Accepted promotions by Rime rank: 0-2 => 47/138, 3-5 => 4/46, 6-10 => 0/21, 11+ => 0/130.
+     */
+    val maxPromotableBaseRank: Int = 2,
+    /**
+     * Minimum calibrated confidence required to promote. Below 0.20 the promote branch is
+     * measurably negative (accepted 3/53, harm 38, help 3).
+     */
+    val minPromoteConfidence: Double = 0.20,
+    /**
+     * When false, U5 never promotes a candidate whose only provenance is the pristine Rime
+     * candidate list (no user/cell lexicon, no shadow evidence). Evidence: 10/10 such
+     * promotions at reachable ranks were harmful.
+     */
+    val allowBaseRimePromotion: Boolean = false,
 ) {
     companion object {
         val DEFAULT = U5DecisionProfile()
@@ -237,6 +269,10 @@ data class U5CorrectionRequest(
     val baseTop1SpanLen: Int = -1,
     val baseSegLen: Int = -1,
     val baseHasFullSpanAscii: Boolean = false,
+    /** 3.2.0 (B2)：P2 简拼已开启时为 true，避免 U5 重复派生裸声母候选。 */
+    val baseAlreadyCoversBareInitial: Boolean = false,
+    /** 3.2.0 (A3)：当前模糊音掩码，仅用于五维诊断统计，不参与打分。 */
+    val fuzzyMask: Int = 0,
     val profile: U5DecisionProfile = U5DecisionProfile.DEFAULT,
     /** Append-only suggestions may introduce a native candidate absent from the Rime list. */
     val appendOnlySuggestions: Boolean = false,

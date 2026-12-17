@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
@@ -27,10 +28,13 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TopAppBar
 import com.kingzcheung.xime.ui.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,7 +57,6 @@ import com.kingzcheung.xime.data.SymbolData
 import com.kingzcheung.xime.keyboard.KeyboardInputPage
 import com.kingzcheung.xime.keyboard.commonSymbolsFor
 import com.kingzcheung.xime.keyboard.modeSlotTarget
-import com.kingzcheung.xime.settings.QwertySwipeSymbols
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.ui.keyboard.LocalTextModeLabel
 import com.kingzcheung.xime.ui.keyboard.NineGridFrame
@@ -68,6 +71,59 @@ internal fun sideSymbolPageTargets(target: SideSymbolTarget): List<SideSymbolTar
 internal fun sideSymbolPage(target: SideSymbolTarget): SideSymbolTarget = target
 
 internal fun sideSymbolPageLabel(target: SideSymbolTarget): String = target.label
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SideSymbolEditorScreen(target: SideSymbolTarget, onBack: () -> Unit) {
+    var resetAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var showResetConfirmation by remember { mutableStateOf(false) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("按键符号 · " + target.label) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                    }
+                },
+                actions = {
+                    TextButton(
+                        enabled = resetAction != null,
+                        onClick = { showResetConfirmation = true },
+                    ) { Text("恢复默认") }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        ) {
+            SideSymbolEditor(target) { resetAction = it }
+        }
+    }
+
+    if (showResetConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirmation = false },
+            title = { Text("恢复默认符号？") },
+            text = { Text("将只恢复“" + target.label + "”的默认内容。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showResetConfirmation = false
+                    resetAction?.invoke()
+                }) { Text("恢复默认") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirmation = false }) { Text("取消") }
+            },
+        )
+    }
+}
 
 /** 示意图里一排键的高度。 */
 private val SketchRow = 48.dp
@@ -145,11 +201,6 @@ internal fun SideSymbolEditor(target: SideSymbolTarget, onResetReady: ((() -> Un
                 SketchCaption(page.where + "，后面浅色的是自带的常用符号")
                 CommonSymbolSketch(items(page)) { index, modifier -> cell(page, index, modifier) }
             }
-            SideSymbolTarget.NUMBER_ROW -> {
-                SketchCaption(page.where)
-                NumberRowSketch(items(page).size) { index, modifier -> cell(page, index, modifier) }
-            }
-            else -> Unit
         }
     }
 
@@ -194,8 +245,13 @@ internal fun SideSymbolEditor(target: SideSymbolTarget, onResetReady: ((() -> Un
             },
             confirmButton = { TextButton(onClick = { finish() }) { Text("完成") } },
             dismissButton = { TextButton(onClick = { editingKey = null }) { Text("取消") } })
-        if (leaving) UnsavedChangesDialog(onSave = { leaving = false; finish() },
-            onDiscard = { leaving = false; editingKey = null }, onKeepEditing = { leaving = false })
+        if (leaving) AlertDialog(
+            onDismissRequest = { leaving = false },
+            title = { Text("有未保存的修改") },
+            text = { Text("要保存刚才的修改吗？") },
+            confirmButton = { TextButton(onClick = { leaving = false; finish() }) { Text("保存") } },
+            dismissButton = { TextButton(onClick = { leaving = false; editingKey = null }) { Text("放弃") } },
+        )
     }
 }
 
@@ -366,26 +422,6 @@ private fun CommonSymbolSketch(own: List<String>, cell: @Composable (Int, Modifi
     }
 }
 
-/** 数字行：26 键、14 键字母上方一排，所有格平分；下面浅色画出字母键对照位置。 */
-@Composable
-private fun NumberRowSketch(count: Int, cell: @Composable (Int, Modifier) -> Unit) {
-    Column(Modifier.fillMaxWidth().testTag("side-symbol-sketch:number_row")) {
-        Row(Modifier.fillMaxWidth().height(40.dp)) {
-            repeat(count) { cell(it, Modifier.weight(1f).fillMaxHeight()) }
-            cell(count, Modifier.width(44.dp).fillMaxHeight())
-        }
-        val rows = QwertySwipeSymbols.rows.map { row -> row.map { it.uppercase() } }
-        val widest = rows.maxOf { it.size }
-        rows.forEach { row ->
-            Row(Modifier.fillMaxWidth().height(SketchRow)) {
-                val margin = (widest - row.size) / 2f
-                if (margin > 0f) Spacer(Modifier.weight(margin))
-                row.forEach { FixedKey(it, Modifier.weight(1f).fillMaxHeight()) }
-                if (margin > 0f) Spacer(Modifier.weight(margin))
-            }
-        }
-    }
-}
 
 @Composable
 private fun RowScope.MoveButton(enabled: Boolean, vertical: Boolean, earlier: Boolean, onClick: () -> Unit) {

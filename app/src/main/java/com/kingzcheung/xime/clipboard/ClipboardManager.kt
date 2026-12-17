@@ -74,10 +74,6 @@ class ClipboardManager private constructor(private val context: Context) {
         internal fun smsCodeExpiresAt(timestamp: Long, expiresAt: Long): Long =
             if (expiresAt > 0) minOf(expiresAt, timestamp + SMS_CODE_LIFETIME_MS) else timestamp + SMS_CODE_LIFETIME_MS
 
-        /** 开着无痕时第一次复制的提示（剪贴板面板顶上另有一行同样意思的说明）。 */
-        internal const val INCOGNITO_COPY_NOTICE =
-            "无痕模式开着：复制的内容不记进键盘剪贴板，粘贴照常能用。在键盘菜单点「无痕」可以关掉"
-
         /** The candidate-bar pill shows a code only shortly after the SMS arrived. */
         internal fun smsCodeSuggested(timestamp: Long, now: Long): Boolean =
             now - timestamp < SMS_CODE_SUGGESTION_MS
@@ -133,12 +129,12 @@ class ClipboardManager private constructor(private val context: Context) {
         /**
          * What one copy may do in history. A copy the system marks sensitive (password managers) or made
          * while a password field was open is [ClipPrivacy.PRIVATE] (never kept), or [ClipPrivacy.SECRET]
-         * (kept hidden) when the user turned on 「记录密码等敏感内容」. Incognito and clipboard search
-         * always keep a copy out, switch or not.
+         * (kept hidden) when the user turned on 「记录密码等敏感内容」. Clipboard search always keeps a
+         * copy out, switch or not.
          */
-        internal fun clipPrivacy(markedSensitive: Boolean, passwordField: Boolean, incognito: Boolean,
+        internal fun clipPrivacy(markedSensitive: Boolean, passwordField: Boolean, clipboardSearch: Boolean,
             keepSensitive: Boolean): ClipPrivacy = when {
-            incognito -> ClipPrivacy.PRIVATE
+            clipboardSearch -> ClipPrivacy.PRIVATE
             markedSensitive || passwordField -> if (keepSensitive) ClipPrivacy.SECRET else ClipPrivacy.PRIVATE
             else -> ClipPrivacy.NORMAL
         }
@@ -159,7 +155,7 @@ class ClipboardManager private constructor(private val context: Context) {
 
     private val androidClipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as AndroidClipboardManager
     private var lastSmsClipTimestamp = -1L
-    /** Clips first read while private; reading them again later (another field, incognito off) never saves them. */
+    /** Clips first read while private; reading them again later (another field, clipboard search closed) never saves them. */
     private val privateClips = PrivateClipMemory()
     /** Clips first read as passwords kept hidden; read again from an ordinary field they stay hidden. */
     private val secretClips = PrivateClipMemory()
@@ -175,34 +171,6 @@ class ClipboardManager private constructor(private val context: Context) {
      */
     @Volatile private var lastOpenCheckAt = Long.MIN_VALUE
 
-    /** 这次开着无痕后已经提示过「复制的内容没记进来」；无痕开关一变就重新算。 */
-    @Volatile private var incognitoCopyNoticed = false
-    private val incognitoSwitchListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == com.kingzcheung.xime.settings.SettingsPreferences.KEY_INCOGNITO) {
-            incognitoCopyNoticed = false
-            if (listeningSince != Long.MAX_VALUE) listeningSince = System.currentTimeMillis()
-        }
-    }
-
-    init {
-        com.kingzcheung.xime.settings.SettingsPreferences.getPrefsPublic(context)
-            .registerOnSharedPreferenceChangeListener(incognitoSwitchListener)
-    }
-
-    /**
-     * 好多人开了无痕以为复制坏了（用户 10-31）：无痕只是不记进键盘剪贴板、不同步，系统复制粘贴照常。
-     * 开着无痕后第一次复制时提示一次，不每次都弹。
-     */
-    private fun noticeIncognitoCopy() {
-        if (incognitoCopyNoticed) return
-        incognitoCopyNoticed = true
-        Handler(Looper.getMainLooper()).post {
-            runCatching {
-                android.widget.Toast.makeText(context, INCOGNITO_COPY_NOTICE, android.widget.Toast.LENGTH_LONG).show()
-            }
-        }
-    }
-
     /**
      * [live]: read the moment the copy was made (the listener and its retries). Only then can the open
      * password field be where it was copied; a read when the keyboard opens or the board opens
@@ -213,25 +181,18 @@ class ClipboardManager private constructor(private val context: Context) {
             val clipData = androidClipboardManager.primaryClip
             if (clipData != null && clipData.itemCount > 0) {
                 val item = clipData.getItemAt(0)
-                // 系统标记为敏感（如密码管理器复制的密码）或无痕中：不进入历史、图片预览与同步。
+                // 系统标记为敏感（如密码管理器复制的密码）或剪贴板搜索中：不进入历史、图片预览与同步。
                 val clipKey = PrivateClipMemory.key(clipData.description.timestamp,
                     item.text ?: item.uri?.toString() ?: item.intent?.toUri(0))
                 val sensitive = clipData.description.extras?.getBoolean("android.content.extra.IS_SENSITIVE", false) == true
-                val manualIncognito = com.kingzcheung.xime.settings.SettingsPreferences.isIncognito(context)
                 val privacy = clipPrivacy(sensitive, live && com.kingzcheung.xime.settings.IncognitoState.passwordField,
-                    manualIncognito || com.kingzcheung.xime.settings.IncognitoState.manual ||
-                        com.kingzcheung.xime.settings.IncognitoState.clipboardSearch,
+                    com.kingzcheung.xime.settings.IncognitoState.clipboardSearch,
                     com.kingzcheung.xime.settings.SettingsPreferences.isClipboardSensitiveCaptureEnabled(context))
                 val privateNow = privacy == ClipPrivacy.PRIVATE
-                // 手动无痕挡下的一次新复制（不是密码、不是本来就私密的那条）：第一次提示为什么没记进来。
-                val incognitoCopy = manualIncognito && !sensitive && clipKey !in privateClips &&
-                    clipData.description.label != TransientOtpStore.OTP_CLIP_LABEL &&
-                    clipData.description.label != RECEIVED_CLIP_LABEL
-                // A clip copied in a password field (or incognito) stays private: re-reading it within
+                // A clip copied in a password field (or clipboard search) stays private: re-reading it within
                 // the next 30 s from a normal field once saved it to history.
                 if (privateNow) privateClips.remember(clipKey)
                 if (privacy == ClipPrivacy.SECRET) secretClips.remember(clipKey)
-                if (incognitoCopy) noticeIncognitoCopy()
                 val private = privateNow || clipKey in privateClips
                 val secret = !private && clipKey in secretClips
                 val text = clipText((0 until clipData.itemCount).map { index ->
@@ -324,7 +285,7 @@ class ClipboardManager private constructor(private val context: Context) {
 
     /** 监听或弹出键盘时已经读过的那一条（系统给每次复制记的时间），同一条不再读第二次。 */
     @Volatile private var lastReadClipTimestamp = -1L
-    /** 从这时起的复制都该由监听读到；没读到的就是漏了（无痕开关一变就从那时重新算，开着无痕时的复制不补）。 */
+    /** 从这时起的复制都该由监听读到；没读到的就是漏了。 */
     @Volatile private var listeningSince = Long.MAX_VALUE
     /** 弹出键盘时为哪一条复制补读过、补读了几次。 */
     private var openTriedClip = -1L
@@ -1052,7 +1013,7 @@ class ClipboardManager private constructor(private val context: Context) {
 }
 
 /**
- * Clips read while the keyboard was private (password field, incognito, a clip marked sensitive).
+ * Clips read while the keyboard was private (password field, clipboard search, a clip marked sensitive).
  * Keyed by the clip's own timestamp and content, so the same clip read again later is recognised
  * and a new copy of the same text (a new timestamp) is not.
  */

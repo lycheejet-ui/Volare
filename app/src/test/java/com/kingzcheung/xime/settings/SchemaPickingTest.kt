@@ -9,7 +9,8 @@ import org.junit.Test
 /** 用户 11-22：「语言与方案」里有仓颉、注音，键盘的方案面板里没有。两边必须列同一份方案。 */
 class SchemaPickingTest {
     private fun info(id: String) = SchemaInfo(id, id, "", "", "")
-    private val enabled = listOf("rime_ice", "t9_pinyin", "double_pinyin_flypy")
+    // 当前提供的方案（退役的 t9_pinyin 不再出现，见 CyimeInputDefaults.RETIRED_BUILTIN_SCHEMAS）。
+    private val enabled = CyimeInputDefaults.recommended
     private val installed = (enabled + listOf("wubi86", "cyime_cangjie", "cyime_quick", "cyime_zhuyin", "stroke", "my_import"))
         .map(::info)
 
@@ -40,13 +41,15 @@ class SchemaPickingTest {
     /** 用户 11-23：九键下面列出五笔，点了打不了字。方案一行只列这个布局上真能打字的。 */
     @Test fun schemeRowOnlyListsSchemesTypableOnTheCurrentLayout() {
         val offered = SchemaPicking.offered(installed, installed.map { it.schemaId } - "my_import")
-        // 26 键：拼音、双拼、五笔、仓颉都能打；注音（大千）、笔画（笔画键盘）、九键拼音不在这一行，从布局一行进。
+        // Volare 只保留小鹤双拼、全拼（SchemaPicking 的 VOLARE_CHINESE_SCHEMAS 是唯一来源）；
+        // 五笔、仓颉、注音、笔画、九键拼音都已下线，这一行不再出现。
         val row = SchemaPicking.schemeRow(offered, info("rime_ice")).map { it.schemaId }
-        assertTrue(row.toString(), row.containsAll(listOf("rime_ice", "double_pinyin_flypy", "wubi86", "cyime_cangjie", "cyime_quick")))
-        assertTrue(row.toString(), row.none { it in listOf("cyime_zhuyin", "stroke", "t9_pinyin") })
-        assertEquals(listOf("t9_pinyin"), SchemaPicking.schemeRow(offered, info("t9_pinyin")).map { it.schemaId })
-        assertEquals(listOf("cyime_zhuyin"), SchemaPicking.schemeRow(offered, info("cyime_zhuyin")).map { it.schemaId })
-        assertEquals(listOf("stroke"), SchemaPicking.schemeRow(offered, info("stroke")).map { it.schemaId })
+        assertEquals(CyimeInputDefaults.recommended.toSet(), row.toSet())
+        // 退役/不再提供的方案根本不进 offered，也就不会有卡片可点。
+        val offeredIds = offered.map { it.schemaId }
+        listOf("t9_pinyin", "cyime_zhuyin", "stroke", "cyime_cangjie", "wubi86").forEach { gone ->
+            assertFalse(gone, gone in offeredIds)
+        }
         // 每一张卡片都能在当前布局上打：卡片对应的布局里有当前布局。
         for (current in offered) {
             val layoutId = current.profile.layout.id

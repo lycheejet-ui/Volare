@@ -125,8 +125,8 @@ fun SpaceKeyButton(
     val flashVisible by remember { derivedStateOf { flashAlpha.value > 0f } }
     BoxWithConstraints(
         modifier.fillMaxSize().testTag("space-key")
-            .pointerInput(holdAction, settings.cursorStepDp, settings.cursorSwipeLines, cursorUnitPx, settings.spaceHoldDelayMs) {
-                val step = settings.cursorStepDp * cursorUnitPx
+            .pointerInput(holdAction, cursorUnitPx, settings.spaceHoldDelayMs) {
+                val step = 10f * cursorUnitPx
                 val tapTolerance = maxOf(viewConfiguration.touchSlop, 24.dp.toPx())
                 awaitEachGesture {
                     val down = awaitFirstDown()
@@ -211,7 +211,7 @@ fun SpaceKeyButton(
                                 timer.cancel()
                             }
                             if (cursorActive) {
-                                cursorSteps.stepPx = lineCursorStepPx(view.rootView.width / 2f, settings.cursorSwipeLines,
+                                cursorSteps.stepPx = lineCursorStepPx(view.rootView.width / 2f, 1f,
                                     CursorLineMetrics.charsPerLine, step, cursorUnitPx)
                                 val steps = cursorSteps.move(dx)
                                 if (steps != 0) onMove?.invoke(steps)
@@ -300,7 +300,7 @@ fun SpaceKeyButton(
         // 上滑写出大字、按住移光标时让开。
         if (cornerLabel != null && swipeUpProgress == 0f && !cursorActive) {
             val cornerSize = 10f * adaptiveHintScale(keyContentScale(maxWidth.value, maxHeight.value))
-            Text(cornerLabel, color = keyHintColor(textColor, 0.5f, settings.cornerHintOpacity),
+            Text(cornerLabel, color = keyHintColor(textColor, 0.5f),
                 fontSize = cornerSize.sp, lineHeight = (cornerSize * 1.2f).sp, maxLines = 1, softWrap = false,
                 fontFamily = AppFonts.keyFontFamily,
                 modifier = Modifier.align(Alignment.TopEnd)

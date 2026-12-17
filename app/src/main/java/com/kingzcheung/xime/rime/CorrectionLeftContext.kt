@@ -5,7 +5,7 @@ import android.view.inputmethod.EditorInfo
 /**
  * 小鹤双拼纠错器安全前文（Left Context）提取与脱敏工具：
  * 1. 仅从内存态 [com.kingzcheung.xime.service.PredictionManager.lastCommittedText] 读取，绝不触发同步 Binder IPC。
- * 2. 任何受保护输入场景（密码、PIN/OTP/CVV、NO_PERSONALIZED_LEARNING、无痕、内部输入框、暂停学习）一律返回空串。
+ * 2. 任何受保护输入场景（密码、PIN/OTP/CVV、NO_PERSONALIZED_LEARNING、内部输入框、暂停学习）一律返回空串。
  * 3. 严格按 Unicode code point 提取，先剔除孤立 UTF-16 代理项，永不在英文单词中间或代理对中间截断。
  */
 object CorrectionLeftContext {

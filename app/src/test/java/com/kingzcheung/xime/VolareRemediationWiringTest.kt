@@ -5,8 +5,6 @@ import android.content.Context
 import android.net.Uri
 import android.view.inputmethod.EditorInfo
 import androidx.test.core.app.ApplicationProvider
-import com.kingzcheung.xime.ai.AiPrivacyGuard
-import com.kingzcheung.xime.ai.DeepSeekConfig
 import com.kingzcheung.xime.keyboard.InputPosture
 import com.kingzcheung.xime.keyboard.LetterKeyRect
 import com.kingzcheung.xime.keyboard.VolareTouchSession
@@ -41,7 +39,6 @@ class VolareRemediationWiringTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
-        IncognitoState.manual = false
         IncognitoState.sensitiveEditor = false
         IncognitoState.clipboardSearch = false
         VolareTouchSession.clear()
@@ -54,7 +51,6 @@ class VolareRemediationWiringTest {
 
     @After
     fun tearDown() {
-        IncognitoState.manual = false
         IncognitoState.sensitiveEditor = false
         IncognitoState.clipboardSearch = false
         VolareTouchSession.clear()
@@ -72,15 +68,15 @@ class VolareRemediationWiringTest {
         VolareTouchSession.updateRects(rects)
         assertTrue(VolareTouchSession.currentEncodedRects.isNotEmpty())
 
-        // Normal mode records touch sample; incognito mode ignores it.
+        // Normal mode records touch sample; a sensitive editor ignores it.
         VolareTouchSession.recordKeyTap('w', localX = 85f, localY = 60f, keyWidthPx = 100f, keyHeightPx = 120f, posture = InputPosture.PORTRAIT_TWO_HAND)
         VolareTouchSession.recordKeyTap('h', localX = 50f, localY = 60f, keyWidthPx = 100f, keyHeightPx = 120f, posture = InputPosture.PORTRAIT_TWO_HAND)
         assertEquals(2, VolareTouchSession.snapshotSamples().size)
 
-        IncognitoState.manual = true
+        IncognitoState.sensitiveEditor = true
         VolareTouchSession.recordKeyTap('z', localX = 50f, localY = 60f, keyWidthPx = 100f, keyHeightPx = 120f, posture = InputPosture.PORTRAIT_TWO_HAND)
         assertEquals(2, VolareTouchSession.snapshotSamples().size)
-        IncognitoState.manual = false
+        IncognitoState.sensitiveEditor = false
 
         val observations = VolareTouchSession.snapshotObservations("wh")
         assertEquals(2, observations.size)
@@ -154,48 +150,6 @@ class VolareRemediationWiringTest {
 
         val activeOut = ContextualCandidateReranker.rerank(inputs, ctx, mode = PersonalizationMode.ACTIVE)
         assertEquals("Volare输入法", activeOut.first().text)
-    }
-
-    @Test
-    fun deepSeekContextToggleAndGraphemeSafeTruncationNeverSplitsSurrogates() {
-        val prefs = context.getSharedPreferences("kime_settings", Context.MODE_PRIVATE)
-        prefs.edit().clear().commit()
-
-        // AI 默认关、默认不发送上文（隐私优先）；开关仍可显式打开再关回。
-        assertFalse(DeepSeekConfig.readSettings(context).sendContextEnabled)
-        DeepSeekConfig.setSendContextEnabled(context, true)
-        assertTrue(DeepSeekConfig.readSettings(context).sendContextEnabled)
-        DeepSeekConfig.setSendContextEnabled(context, false)
-        assertFalse(DeepSeekConfig.readSettings(context).sendContextEnabled)
-
-        // Build >32 grapheme clusters containing 4-byte supplementary code points (emojis + CJK Ext-B)
-        val payload = "A".repeat(25) + "😀🔥🎉𠀀𠀁🚀✨🌟👍❤️"
-        val sanitized = AiPrivacyGuard.sanitizeLeftContext(payload)
-        assertFalse("Must never contain broken high surrogate", sanitized.any { it.isHighSurrogate() && !sanitized.containsPairs() })
-        for (i in sanitized.indices) {
-            if (sanitized[i].isHighSurrogate()) {
-                assertTrue("Unpaired high surrogate at $i", i + 1 < sanitized.length && sanitized[i + 1].isLowSurrogate())
-            }
-            if (sanitized[i].isLowSurrogate()) {
-                assertTrue("Unpaired low surrogate at $i", i > 0 && sanitized[i - 1].isHighSurrogate())
-            }
-        }
-        assertTrue(countGraphemes(sanitized) <= DeepSeekConfig.MAX_LEFT_CONTEXT_CHARS)
-    }
-
-    private fun countGraphemes(text: String): Int {
-        val it = java.text.BreakIterator.getCharacterInstance(java.util.Locale.ROOT)
-        it.setText(text)
-        var count = 0
-        while (it.next() != java.text.BreakIterator.DONE) count++
-        return count
-    }
-
-    private fun String.containsPairs(): Boolean {
-        for (i in 0 until length - 1) {
-            if (this[i].isHighSurrogate() && this[i + 1].isLowSurrogate()) return true
-        }
-        return false
     }
 
     @Test

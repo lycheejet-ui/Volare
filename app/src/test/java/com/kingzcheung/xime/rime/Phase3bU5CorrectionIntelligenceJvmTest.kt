@@ -476,6 +476,176 @@ class Phase3bU5CorrectionIntelligenceJvmTest {
         assertTrue(res.trace.scoredCandidates.first { it.candidate.candidateText == "不是" }.scores.multiEditPenalty > 0.0)
     }
 
+    /**
+     * Relaxed profile that neutralises every Stage 2/Stage 3 protection except the promotion
+     * reachability gate under test, so each gate branch can be exercised in isolation.
+     * `maxPromotableBaseRank`, `minPromoteConfidence` and `allowBaseRimePromotion` keep their
+     * evidence-backed defaults; individual tests override only the field they target.
+     */
+    private val gateIsolationProfile: U5DecisionProfile = U5DecisionProfile.DEFAULT.copy(
+        cleanCenterTapMaxAltLlr = -99.0,
+        cohesiveExactMinPromoteMargin = -99.0,
+        exactDisplacementMinMargin = -99.0,
+        exactDisplacementMinLexGain = -99.0,
+        minCorrectionMargin = -99.0,
+        minRunnerUpMargin = -99.0,
+        minCalibratedConfidence = 0.0,
+        ambiguityBandThreshold = -99.0,
+        minPerCharLexPromote = -99.0,
+        multiEditMinMargin = -99.0,
+        multiEditMinRunnerUpMargin = -99.0,
+        multiEditMinConfidence = 0.0,
+        multiEditMinPerCharLex = -99.0,
+        uncorroboratedSwapMinMargin = -99.0,
+        uncorroboratedSwapMinConfidence = 0.0,
+        highMarginSpatialSubOverrideMargin = -99.0,
+    )
+
+    private fun shadowNihao(): U5ShadowCandidateInput = U5ShadowCandidateInput(
+        text = "你好",
+        pinyin = "ni hao",
+        xiaoheCodes = "ni hc",
+        primaryEditType = "NEIGHBOR_SUBSTITUTION",
+        editTrace = "NEIGHBOR_SUBSTITUTION:nu->ni",
+        editCount = 1,
+        isCorrected = true,
+        calibratedLexiconScore = -7.40,
+        wordCohesionBonus = 0.45,
+        acousticTouchScore = 0.2,
+        editCost = 2.65,
+        totalShadowScore = -9.40,
+    )
+
+    // 16. Promotion reachability gate: target absent from the Rime candidate list
+    @Test
+    fun `test 16 promotion rejected when target is absent from the Rime candidate list`() {
+        val req = U5CorrectionRequest(
+            originalInput = "nuhk",
+            baseCandidates = listOf(U5BaseCandidateInput(0, "你", "ni")),
+            shadowCandidates = listOf(shadowNihao()),
+            touchObservations = slipTouch("nuhk", 1, 'i'),
+            profile = gateIsolationProfile,
+        )
+        val res = XiaoheU5CorrectionEngine.evaluate(req, testLexicon)
+        assertEquals(U5DecisionType.PRESERVE_BASE, res.decisionType)
+        assertEquals(U5DecisionReason.ABSTAIN_INCOMPLETE_EVIDENCE, res.decisionReason)
+        assertNull(res.promotedCandidate)
+        assertTrue(res.trace.triggeredGuards.contains("GATE_PROMOTE_ABSENT_FROM_BASE"))
+        // The candidate itself is still scored and traceable; only promotion is withheld.
+        val scored = res.trace.scoredCandidates.first { it.candidate.candidateText == "你好" }
+        assertNull(scored.candidate.baseRank)
+        assertEquals(U5CandidateSource.SHADOW_CORRECTION, scored.candidate.candidateSource)
+        assertEquals("你", res.rankedCandidates.first().candidate.candidateText)
+    }
+
+    // 17. Promotion reachability gate: target too deep in the Rime list
+    @Test
+    fun `test 17 promotion rejected when target Rime rank exceeds maxPromotableBaseRank`() {
+        val base = listOf(
+            U5BaseCandidateInput(0, "你", "ni"),
+            U5BaseCandidateInput(1, "怒", "nu"),
+            U5BaseCandidateInput(2, "女", "nv"),
+            U5BaseCandidateInput(3, "你好", "ni hao"),
+        )
+        val req = U5CorrectionRequest(
+            originalInput = "nuhk",
+            baseCandidates = base,
+            shadowCandidates = listOf(shadowNihao()),
+            touchObservations = slipTouch("nuhk", 1, 'i'),
+            profile = gateIsolationProfile,
+        )
+        val res = XiaoheU5CorrectionEngine.evaluate(req, testLexicon)
+        assertEquals(U5DecisionType.PRESERVE_BASE, res.decisionType)
+        assertEquals(U5DecisionReason.ABSTAIN_INCOMPLETE_EVIDENCE, res.decisionReason)
+        assertTrue(res.trace.triggeredGuards.contains("GATE_PROMOTE_TOO_DEEP"))
+        val scored = res.trace.scoredCandidates.first { it.candidate.candidateText == "你好" }
+        assertEquals(3, scored.candidate.baseRank)
+        assertTrue(3 > U5DecisionProfile.DEFAULT.maxPromotableBaseRank)
+
+        // Boundary control: the same target at rank == maxPromotableBaseRank is still promotable.
+        // `baseRank` is derived from `U5BaseCandidateInput.index`, not from list position, so the
+        // control must re-index rather than merely reorder.
+        val shallowReq = req.copy(
+            baseCandidates = listOf(
+                U5BaseCandidateInput(0, "你", "ni"),
+                U5BaseCandidateInput(1, "你好", "ni hao"),
+            ),
+            profile = gateIsolationProfile.copy(allowBaseRimePromotion = true),
+        )
+        val shallowRes = XiaoheU5CorrectionEngine.evaluate(shallowReq, testLexicon)
+        assertEquals(U5DecisionType.PROMOTE, shallowRes.decisionType)
+        assertEquals("你好", shallowRes.promotedCandidate?.candidate?.candidateText)
+        assertEquals(1, shallowRes.promotedCandidate?.candidate?.baseRank)
+    }
+
+    // 18. Promotion confidence floor
+    @Test
+    fun `test 18 promotion rejected when calibrated confidence is below minPromoteConfidence`() {
+        val req = U5CorrectionRequest(
+            originalInput = "nijc",
+            baseCandidates = listOf(U5BaseCandidateInput(0, "你", "ni")),
+            touchObservations = slipTouch("nijc", slipPos = 2, altChar = 'h', altLlr = -0.65),
+            profile = gateIsolationProfile.copy(minPromoteConfidence = 0.99),
+        )
+        val res = XiaoheU5CorrectionEngine.evaluate(req, testLexicon)
+        assertEquals(U5DecisionType.PRESERVE_BASE, res.decisionType)
+        assertEquals(U5DecisionReason.ABSTAIN_INCOMPLETE_EVIDENCE, res.decisionReason)
+        assertTrue(res.trace.triggeredGuards.contains("GATE_PROMOTE_LOW_CONFIDENCE"))
+        assertNull(res.promotedCandidate)
+
+        // Same input under the production floor still promotes: the confidence model itself,
+        // not the input, is what the gate is reacting to.
+        val controlRes = XiaoheU5CorrectionEngine.evaluate(
+            req.copy(profile = gateIsolationProfile),
+            testLexicon,
+        )
+        assertEquals(U5DecisionType.PROMOTE, controlRes.decisionType)
+        assertEquals("你好", controlRes.promotedCandidate?.candidate?.candidateText)
+    }
+
+    // 19. Pristine-Rime self-reorder ban
+    @Test
+    fun `test 19 promotion rejected for candidates whose only provenance is the Rime list`() {
+        val base = listOf(
+            U5BaseCandidateInput(0, "奴", "nu"),
+            U5BaseCandidateInput(1, "你好", "ni hao"),
+        )
+        val req = U5CorrectionRequest(
+            originalInput = "nuhc",
+            baseCandidates = base,
+            touchObservations = slipTouch("nuhc", 1, 'i'),
+            profile = gateIsolationProfile,
+        )
+        val res = XiaoheU5CorrectionEngine.evaluate(req, testLexicon)
+        assertEquals(U5DecisionType.PRESERVE_BASE, res.decisionType)
+        assertEquals(U5DecisionReason.ABSTAIN_INCOMPLETE_EVIDENCE, res.decisionReason)
+        assertTrue(res.trace.triggeredGuards.contains("GATE_PROMOTE_RIME_SELF_REORDER"))
+        val scored = res.trace.scoredCandidates.first { it.candidate.candidateText == "你好" }
+        assertEquals(U5CandidateSource.BASE_RIME, scored.candidate.candidateSource)
+        assertEquals(0, scored.candidate.userDbCommits)
+
+        // Control: opting back in restores the promotion, proving the ban is the only blocker.
+        val optInRes = XiaoheU5CorrectionEngine.evaluate(
+            req.copy(profile = gateIsolationProfile.copy(allowBaseRimePromotion = true)),
+            testLexicon,
+        )
+        assertEquals(U5DecisionType.PROMOTE, optInRes.decisionType)
+        assertEquals("你好", optInRes.promotedCandidate?.candidate?.candidateText)
+    }
+
+    // 20. Evidence-backed profile defaults
+    @Test
+    fun `test 20 promotion gate thresholds keep their evidence-derived defaults`() {
+        val d = U5DecisionProfile.DEFAULT
+        assertEquals(2, d.maxPromotableBaseRank)
+        assertEquals(0.20, d.minPromoteConfidence, 1e-9)
+        assertFalse(d.allowBaseRimePromotion)
+        // The confidence floor must stay strictly below the older abstention floor, otherwise
+        // GATE_PROMOTE_LOW_CONFIDENCE would be dead code behind GATE_A11.
+        assertTrue(d.minPromoteConfidence < d.minCalibratedConfidence)
+    }
+
+
     // 15. No production reranking activation & static zero-leakage check
     @Test
     fun `test 15 production defaults remain untouched and U5 sources pass static leakage audit`() {

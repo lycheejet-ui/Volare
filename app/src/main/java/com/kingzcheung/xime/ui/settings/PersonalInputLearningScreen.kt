@@ -487,7 +487,7 @@ fun PersonalInputLearningScreen(
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "隐私承诺：本机事件与画像均使用 Android Keystore AES-256-GCM 加密落盘；密码框、验证码框、无痕模式、九键及英文模式均自动排除，绝不读取编辑器周边正文或收集外部应用信息。",
+                    text = "隐私承诺：本机事件与画像均使用 Android Keystore AES-256-GCM 加密落盘；密码框、验证码框、九键及英文模式均自动排除，绝不读取编辑器周边正文或收集外部应用信息。",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

@@ -8,9 +8,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MenuSettingsLinksTest {
-    /** 注音和其他中文方案共用「繁体输出」，长按简繁按钮都去这一项。 */
-    @Test fun scriptButtonOpensTheTraditionalSetting() {
-        assertEquals("繁体输出", menuSettingsEntry(ToolbarButtonItem.Builtin(ToolbarButton.TRADITIONAL))?.anchor)
+    @Test fun retiredButtonsHaveNoSettingsDestination() {
+        for (button in listOf(ToolbarButton.TRADITIONAL, ToolbarButton.KANA_HINTS, ToolbarButton.FLICK_DISC, ToolbarButton.GLASS)) {
+            assertNull(button.id, menuSettingsEntry(ToolbarButtonItem.Builtin(button)))
+        }
     }
 
     /** 菜单项长按去的设置必须真在设置搜索索引里，改了设置标题而没改这里会失败。 */
@@ -23,6 +24,7 @@ class MenuSettingsLinksTest {
     @Test fun onlyActionsAndTransientStatesHaveNoSetting() {
         val noSetting = setOf(
             ToolbarButton.EDIT, ToolbarButton.FULL_SHAPE, ToolbarButton.SETTINGS, ToolbarButton.EMOJI, ToolbarButton.SYMBOL,
+            ToolbarButton.TRADITIONAL, ToolbarButton.KANA_HINTS, ToolbarButton.FLICK_DISC, ToolbarButton.GLASS,
         )
         assertEquals(ToolbarButton.entries.toSet() - noSetting, MenuSettingsTitles.keys)
         for (b in noSetting) assertNull(b.id, menuSettingsEntry(ToolbarButtonItem.Builtin(b)))
@@ -34,7 +36,5 @@ class MenuSettingsLinksTest {
         assertEquals(SettingsRoutes.KeyboardResize, target(ToolbarButton.FLOATING))
         assertEquals(SettingsRoutes.ToolbarArrange, target(ToolbarButton.ARRANGE))
         assertEquals(SettingsRoutes.ClipboardPanel, target(ToolbarButton.CLIPBOARD))
-        assertEquals(SettingsRoutes.SmartPrediction, target(ToolbarButton.INCOGNITO))
-        assertEquals("无痕模式", menuSettingsEntry(ToolbarButtonItem.Builtin(ToolbarButton.INCOGNITO))?.anchor)
     }
 }

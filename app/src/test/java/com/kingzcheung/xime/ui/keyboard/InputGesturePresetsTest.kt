@@ -14,37 +14,6 @@ import org.junit.Test
 class InputGesturePresetsTest {
     private val base = KeyboardInputPreferences(cursorGesture = CursorGestureMode.SPACE)
 
-    @Test fun `corner input choice reads old values the way the keyboard behaves`() {
-        assertEquals(CornerInputChoice.SWIPE, CornerInputChoice.of(base))
-        assertEquals(CornerInputChoice.SWIPE_BUBBLE, CornerInputChoice.of(base.copy(letterLongPressMenu = true)))
-        assertEquals(CornerInputChoice.LONG_PRESS, CornerInputChoice.of(base.copy(symbolInputMode = SymbolInputMode.LONG_PRESS)))
-        // 加锁以前两个都开着：长按总是出角标、气泡出不来，按实际效果算「长按输入」。
-        assertEquals(CornerInputChoice.LONG_PRESS, CornerInputChoice.of(
-            base.copy(symbolInputMode = SymbolInputMode.LONG_PRESS, letterLongPressMenu = true)))
-    }
-
-    @Test fun `every corner input choice is recognised after applying it and keeps unrelated settings`() {
-        for (start in listOf(base, base.copy(reverseSymbolSwipe = true, keyTextScale = 1.3f, letterLongPressMenu = true))) {
-            for (choice in CornerInputChoice.entries) {
-                val applied = choice.applyTo(start)
-                assertEquals(choice, CornerInputChoice.of(applied))
-                assertEquals(start.reverseSymbolSwipe, applied.reverseSymbolSwipe)
-                assertEquals(start.keyTextScale, applied.keyTextScale, 0f)
-            }
-        }
-        val swipe = CornerInputChoice.SWIPE.applyTo(base)
-        assertEquals(SymbolInputMode.SWIPE_UP, swipe.symbolInputMode)
-        assertFalse(swipe.letterLongPressMenu)
-        val bubble = CornerInputChoice.SWIPE_BUBBLE.applyTo(base)
-        assertEquals(SymbolInputMode.SWIPE_UP, bubble.symbolInputMode)
-        assertTrue(bubble.letterLongPressMenu)
-        // 选长按：照旧顺带打开九键拂动，字母气泡关掉（长按被角标占了）。
-        val longPress = CornerInputChoice.LONG_PRESS.applyTo(base.copy(letterLongPressMenu = true))
-        assertEquals(SymbolInputMode.LONG_PRESS, longPress.symbolInputMode)
-        assertTrue(longPress.t9FlickLetters)
-        assertFalse(longPress.letterLongPressMenu)
-    }
-
     @Test fun `key label case choice maps the two old switches`() {
         assertEquals(KeyLabelCaseChoice.LOWER, KeyLabelCaseChoice.of(base))
         assertEquals(KeyLabelCaseChoice.UPPER, KeyLabelCaseChoice.of(base.copy(uppercaseKeyLabels = true)))
@@ -59,50 +28,21 @@ class InputGesturePresetsTest {
         }
     }
 
-    @Test fun `space hold and keyboard swipe split the old cursor gesture without changing stored values`() {
-        // 原「滑动移动光标：长按空格」= 长按空格的「移动光标」。
+    @Test fun `space hold toggles cursor gesture without changing stored values`() {
         assertEquals(SpaceHoldAction.CURSOR, CursorChoices.spaceHold(base))
-        assertFalse(CursorChoices.keyboardSwipe(base))
-        val keyboard = base.copy(cursorGesture = CursorGestureMode.KEYBOARD, spaceHold = SpaceHoldAction.REPEAT)
-        assertTrue(CursorChoices.keyboardSwipe(keyboard))
-        assertEquals(SpaceHoldAction.REPEAT, CursorChoices.spaceHold(keyboard))
-        // 选「移动光标」写回 cursorGesture=SPACE；键盘面板滑动随之关掉。
-        assertEquals(CursorGestureMode.SPACE, CursorChoices.withSpaceHold(keyboard, SpaceHoldAction.CURSOR).cursorGesture)
-        // 从「移动光标」换成连续空格：移动光标改到键盘面板滑动。
         val repeat = CursorChoices.withSpaceHold(base, SpaceHoldAction.REPEAT)
         assertEquals(SpaceHoldAction.REPEAT, CursorChoices.spaceHold(repeat))
-        assertEquals(CursorGestureMode.KEYBOARD, repeat.cursorGesture)
-        // 开关：开=KEYBOARD，关=NONE；长按空格的选择不动。
-        assertEquals(CursorGestureMode.NONE, CursorChoices.withKeyboardSwipe(keyboard, false).cursorGesture)
-        assertEquals(SpaceHoldAction.REPEAT, CursorChoices.spaceHold(CursorChoices.withKeyboardSwipe(keyboard, false)))
-        assertEquals(CursorGestureMode.KEYBOARD, CursorChoices.withKeyboardSwipe(repeat.copy(cursorGesture = CursorGestureMode.NONE), true).cursorGesture)
+        assertEquals(CursorGestureMode.NONE, repeat.cursorGesture)
+        assertEquals(CursorGestureMode.SPACE, CursorChoices.withSpaceHold(repeat, SpaceHoldAction.CURSOR).cursorGesture)
     }
 
-    /** 合成一个选择的几对不再产生锁；剩下的锁照旧。 */
-    @Test fun `merged pairs no longer lock each other, the remaining locks still do`() {
-        val everything = base.copy(symbolInputMode = SymbolInputMode.LONG_PRESS, letterLongPressMenu = true,
-            doublePinyinKeyHints = true, uppercaseKeyLabels = true, chineseUppercaseKeyLabels = true)
-        val merged = setOf(InputGestureLock.Option.SYMBOL_INPUT_MODE, InputGestureLock.Option.LETTER_LONG_PRESS_MENU,
-            InputGestureLock.Option.DOUBLE_PINYIN_KEY_HINTS, InputGestureLock.Option.CORNER_HINTS,
-            InputGestureLock.Option.UPPERCASE_KEY_LABELS, InputGestureLock.Option.CHINESE_UPPERCASE_KEY_LABELS)
+    /** 合成一个选择的几对不再产生锁。 */
+    @Test fun `merged pairs no longer lock each other`() {
+        val everything = base.copy(uppercaseKeyLabels = true, chineseUppercaseKeyLabels = true)
+        val merged = setOf(InputGestureLock.Option.UPPERCASE_KEY_LABELS, InputGestureLock.Option.CHINESE_UPPERCASE_KEY_LABELS)
         for (settings in listOf(base, everything)) {
             assertTrue(InputGestureLocks.of(settings).none { it.option in merged })
         }
-        assertEquals("已被「按键角标的符号和数字：长按输入」锁定", InputGestureLocks.lockFor(everything,
-            InputGestureLock.Option.T9_FLICK_LETTERS, false)?.message)
-        // 双拼辅助码打字时把 Shift 键变成「辅」，和 Shift 键分词互锁；辅助码开着时它说了算。
-        assertEquals("已被「辅助码」锁定", InputGestureLocks.lockFor(base.copy(doublePinyinAuxCode = true),
-            InputGestureLock.Option.SHIFT_SYLLABLE_SPLIT, true)?.message)
-        assertEquals("已被「Shift 键分词」锁定", InputGestureLocks.lockFor(base.copy(shiftSyllableSplit = true),
-            InputGestureLock.Option.DOUBLE_PINYIN_AUX_CODE, true)?.message)
-        assertEquals("已被「辅助码」锁定", InputGestureLocks.lockFor(base.copy(doublePinyinAuxCode = true, shiftSyllableSplit = true),
-            InputGestureLock.Option.SHIFT_SYLLABLE_SPLIT, true)?.message)
-        assertNull(InputGestureLocks.lockFor(base, InputGestureLock.Option.DOUBLE_PINYIN_AUX_CODE, true))
-    }
-
-    @Test fun `choosing long press turns nine key flick on`() {
-        assertTrue(InputGestureLocks.withSymbolInputMode(base, SymbolInputMode.LONG_PRESS).t9FlickLetters)
-        assertEquals(false, InputGestureLocks.withSymbolInputMode(base, SymbolInputMode.SWIPE_UP).t9FlickLetters)
     }
 
     @Test fun `keyboard top style reads the rounded top switch`() {

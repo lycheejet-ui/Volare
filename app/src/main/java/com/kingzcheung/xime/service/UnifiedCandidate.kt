@@ -1,5 +1,7 @@
 package com.kingzcheung.xime.service
 
+import com.kingzcheung.xime.rime.RimeRevisionToken
+
 /**
  * 统一候选类型：供候选栏、展开页、空格上屏与服务层提交链路共用同一套数据契约。
  */
@@ -24,7 +26,6 @@ enum class CandidateOrigin {
     EMOJI_LEXICON,
     CONTEXTUAL_PUNCTUATION,
     OMISSION_APPEND,
-    DEEPSEEK_APPEND,
 }
 
 /**
@@ -109,6 +110,8 @@ data class CandidateSnapshot(
     val allowReorder: Boolean = true,
     val snapshotId: Long = nextSnapshotId(),
     val schemaId: String = "",
+    /** Engine session generation captured with this immutable UI snapshot. */
+    val engineGeneration: Long = 0L,
     val shadowRevision: Long = 0L,
     val decisionType: SnapshotDecisionType = SnapshotDecisionType.BASE_ONLY,
     val visualFreezeDeadlineMs: Long = Long.MAX_VALUE,
@@ -175,6 +178,82 @@ data class CandidateSnapshot(
             candidateRevision = candidateRevision + 1L,
             items = incomingItems.toList(),
             primaryCandidateId = promotedHead.id,
+            allowReorder = false,
+            shadowRevision = incomingShadowRevision,
+            decisionType = SnapshotDecisionType.PROMOTE,
+            interactionLocked = true,
+        )
+        return ShadowApplyResult(next, applied = true)
+    }
+
+    /**
+     * Promotes one already-visible, engine-backed Chinese candidate while preserving its exact
+     * [UnifiedCandidate] instance and engine selection action. The caller supplies the rank
+     * observed by the validated correction request, so a stale or ambiguous mapping is rejected.
+     */
+    fun tryApplyReachableCandidatePromotion(
+        candidateText: String,
+        expectedVisibleRank: Int,
+        expectedBaseRank: Int,
+        maxAllowedBaseRank: Int,
+        expectedCandidateRevision: Long,
+        expectedSnapshotId: Long,
+        incomingShadowRevision: Long,
+        incomingDecisionType: SnapshotDecisionType,
+        nowUptimeMs: Long,
+    ): ShadowApplyResult {
+        if (incomingDecisionType != SnapshotDecisionType.PROMOTE) {
+            return ShadowApplyResult(this, applied = false, rejectReason = incomingDecisionType.name)
+        }
+        if (incomingShadowRevision <= shadowRevision) {
+            return ShadowApplyResult(this, applied = false, rejectReason = "STALE_SHADOW_REVISION")
+        }
+        if (candidateRevision != expectedCandidateRevision || snapshotId != expectedSnapshotId) {
+            return ShadowApplyResult(this, applied = false, rejectReason = "STALE_CANDIDATE_SNAPSHOT")
+        }
+        if (decisionType == SnapshotDecisionType.PROMOTE) {
+            return ShadowApplyResult(this, applied = false, rejectReason = "PROMOTION_ALREADY_APPLIED")
+        }
+        if (interactionLocked) {
+            return ShadowApplyResult(this, applied = false, rejectReason = "INTERACTION_LOCKED")
+        }
+        if (!allowReorder || nowUptimeMs > visualFreezeDeadlineMs) {
+            return ShadowApplyResult(this, applied = false, rejectReason = "PRIMARY_FROZEN")
+        }
+        if (candidateText.isBlank() || maxAllowedBaseRank < 1 ||
+            expectedBaseRank !in 1..maxAllowedBaseRank ||
+            expectedVisibleRank !in 1..maxAllowedBaseRank || expectedVisibleRank >= items.size
+        ) {
+            return ShadowApplyResult(this, applied = false, rejectReason = "UNREACHABLE_BASE_RANK")
+        }
+
+        val exactMatches = items.filter {
+            it.displayText == candidateText && it.commitText == candidateText
+        }
+        if (exactMatches.size != 1) {
+            return ShadowApplyResult(this, applied = false, rejectReason = "AMBIGUOUS_OR_MISSING_BASE_CANDIDATE")
+        }
+        val promoted = items[expectedVisibleRank]
+        if (promoted !== exactMatches.single() ||
+            promoted.origin != CandidateOrigin.RIME ||
+            promoted.type != CandidateType.CHINESE ||
+            promoted.engineIndex != expectedBaseRank ||
+            promoted.engineIndex !in 1..maxAllowedBaseRank ||
+            promoted.isPrivate ||
+            promoted.shadowMetadata != null
+        ) {
+            return ShadowApplyResult(this, applied = false, rejectReason = "BASE_CANDIDATE_MISMATCH")
+        }
+
+        val reorderedItems = ArrayList<UnifiedCandidate>(items.size).apply {
+            add(promoted)
+            items.forEachIndexed { index, item -> if (index != expectedVisibleRank) add(item) }
+        }
+        val next = copy(
+            snapshotId = nextSnapshotId(),
+            candidateRevision = candidateRevision + 1L,
+            items = reorderedItems.toList(),
+            primaryCandidateId = promoted.id,
             allowReorder = false,
             shadowRevision = incomingShadowRevision,
             decisionType = SnapshotDecisionType.PROMOTE,
@@ -350,3 +429,12 @@ data class CandidateSnapshot(
         ): String = "$compositionRevision:${CandidateOrigin.SHADOW_CORRECTION.name}:${type.name}:-1:sr=$shadowRevision:$commitText"
     }
 }
+
+internal fun CandidateSnapshot.revisionToken(): RimeRevisionToken = RimeRevisionToken(
+    engineGeneration = engineGeneration,
+    engineRevision = engineRevision,
+    schemaId = schemaId,
+    compositionRevision = compositionRevision,
+    candidateRevision = candidateRevision,
+    snapshotId = snapshotId,
+)

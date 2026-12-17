@@ -31,7 +31,7 @@ class CursorStepFeedbackTest {
             Column {
                 AndroidView(factory = { EditText(it).also { v -> editor = v; v.setText("a😀bc"); v.showSoftInputOnFocus = false } }, modifier = Modifier.size(250.dp, 80.dp))
                 CompositionLocalProvider(
-                    LocalKeyboardInputPreferences provides KeyboardInputPreferences(cursorStepDp = 10f),
+                    LocalKeyboardInputPreferences provides KeyboardInputPreferences(),
                     LocalKeyboardInputActions provides KeyboardInputActions(onCursorMove = { steps ->
                         cursor.moveWithFeedback(editor.onCreateInputConnection(EditorInfo())!!, steps) { ticks++ }
                     })

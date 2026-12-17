@@ -379,31 +379,14 @@ def cmd_run(args):
             raise SystemExit(f"missing {dex}; run inject/build.sh first")
         adb(args.serial, "push", "-q", dex, INJECT_DEX)
     runner = Runner(args, plan, layouts)
-    # The demo text and any wrong picks must not be learned: incognito for the whole run, then
-    # back off (CyIME's dev receiver; Rime and CyLM both stop learning).
-    # scripts/guarded-device-run.py already holds incognito (and restores every setting) around the run.
-    guarded = os.environ.get("CYIME_GUARDED") == "1"
-    if not args.dry and not guarded:
-        incognito(args, True)
-    try:
-        for segment in pick(plan, args.segment):
-            if args.record and not args.dry:
-                record(args, plan, runner, segment)
-            else:
-                runner.segment(segment)
-    finally:
-        if not args.dry and not guarded:
-            incognito(args, False)
+    # The demo text and any wrong picks must not be learned: run under scripts/guarded-device-run.py,
+    # which snapshots and restores every setting and the user dictionary around the run.
+    for segment in pick(plan, args.segment):
+        if args.record and not args.dry:
+            record(args, plan, runner, segment)
+        else:
+            runner.segment(segment)
     print(f"keys={runner.taps}")
-
-
-def incognito(args, on):
-    # From 1.14.144 the receiver answers with the state it set.
-    state = "true" if on else "false"
-    out = adb(args.serial, "shell", "am broadcast -n com.cyletix.cyime/com.kingzcheung.xime.service.DevLearningReceiver "
-              f"-a com.cyletix.cyime.DEV_LEARNING --es op incognito --ez on {state}")
-    if f'data="incognito={state}"' not in out:
-        raise SystemExit(f"could not switch incognito {'on' if on else 'off'}: {out.strip()}")
 
 
 def record(args, plan, runner, segment):

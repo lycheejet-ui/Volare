@@ -19,6 +19,7 @@ import com.kingzcheung.xime.settings.KeysConfigHelper
 import com.kingzcheung.xime.viewmodel.KeyboardUiState
 import com.kingzcheung.xime.viewmodel.KeyboardViewModel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -128,8 +129,10 @@ class FastRepeatedTapTest {
         show("rime_ice"); upwardDriftTypesG()
     }
 
-    /** 14 键点双字母键提交整键：四下都要到。 */
-    @Test fun alternatingThumbs14() { show("pinyin_14jian"); alternatingThumbsUuru("uiuierui") }
+    /** 14 键已下线：合并键不再提供，连点规则只在 26 键上覆盖（见 alternatingThumbsUuru 的 26 键用例）。 */
+    @Test fun fourteenKeyIsRetired() {
+        assertTrue(com.kingzcheung.xime.settings.CyimeInputDefaults.isRetiredBuiltin("pinyin_14jian"))
+    }
 
     /** 后按下的手指先抬起：两下都算，顺序按按下的先后。 */
     @Test fun secondFingerLiftsFirst() {
@@ -178,8 +181,10 @@ class FastRepeatedTapTest {
 
     @Test fun nestedLettersTypeInPressOrder26() { show(); nested(point('n'), point('i')); assertEquals("ni", typed.toString()) }
 
-    /** 14 键点双字母键提交整键：n 在 bn 键上，i 在 ui 键上。 */
-    @Test fun nestedKeysTypeInPressOrder14() { show("pinyin_14jian"); nested(point('n'), point('i')); assertEquals("bnui", typed.toString()) }
+    /** 14 键已下线：合并键不存在，交叠按下的顺序由 26 键用例覆盖。 */
+    @Test fun nestedKeysOnFourteenKeyAreGone() {
+        assertTrue(com.kingzcheung.xime.settings.CyimeInputDefaults.isRetiredBuiltin("pinyin_14jian"))
+    }
 
     /** 第一根手指一直按着，另一根手指连点两个键：三个字母按按下的先后。 */
     @Test fun firstLetterHeldThroughTwoTaps() {

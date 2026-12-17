@@ -68,6 +68,39 @@ enum class CommitContinuationType {
 }
 
 @Serializable
+enum class CandidateExposureSurface {
+    CANDIDATE_BAR,
+    EXPANDED_CANDIDATE_PAGE,
+}
+
+/** In-memory UI callback payload. Text and stable id are checked against the immutable snapshot. */
+data class CandidateExposureObservation(
+    val rank: Int,
+    val candidateId: String,
+    val displayText: String,
+)
+
+@Serializable
+data class RecordedCandidateExposureItem(
+    val rank: Int,
+    val candidate_id: String,
+    val first_visible_elapsed_ms: Long,
+    val visible_intervals: Int,
+    val surfaces: List<CandidateExposureSurface>,
+)
+
+@Serializable
+data class RecordedCandidateExposure(
+    val snapshot_id: Long,
+    val candidate_revision: Long,
+    val composition_revision: Long,
+    val engine_revision: Long,
+    val engine_generation: Long,
+    val schema_id: String,
+    val items: List<RecordedCandidateExposureItem>,
+)
+
+@Serializable
 enum class ImplicitFeedbackRelation {
     SUGGESTION_SELECTED,
     BASE_TOP1_CONFIRMED,
@@ -319,6 +352,8 @@ data class PersonalInputEvent(
     val commit: RecordedCommitInfo,
     val input_state: RecordedInputState,
     val implicit_feedback: RecordedImplicitFeedback,
+    /** Optional backward-compatible research instrumentation; absent means exposure unknown. */
+    val candidate_exposure: RecordedCandidateExposure? = null,
 )
 
 @Serializable

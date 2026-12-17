@@ -39,7 +39,6 @@ class VolarePhase4PersonalizationTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
-        IncognitoState.manual = false
         IncognitoState.sensitiveEditor = false
         IncognitoState.passwordField = false
         IncognitoState.clipboardSearch = false
@@ -53,7 +52,6 @@ class VolarePhase4PersonalizationTest {
 
     @After
     fun tearDown() {
-        IncognitoState.manual = false
         IncognitoState.sensitiveEditor = false
         IncognitoState.passwordField = false
         IncognitoState.clipboardSearch = false
@@ -516,28 +514,23 @@ class VolarePhase4PersonalizationTest {
             hintText = "请输入短信验证码"
         }
 
-        // 1. Manual incognito
-        IncognitoState.manual = true
-        assertFalse(PersonalizationGuard.canLearn(context, null))
-        assertFalse(store.recordSelection("敏感词", EntityCategory.PERSONAL_TERM, EditorScene.CHAT, "秘密", PersonalizationGuard.canLearn(context, null), now))
-        IncognitoState.manual = false
-
-        // 2. Sensitive editor / IncognitoState.sensitiveEditor
+        // 1. Sensitive editor / IncognitoState.sensitiveEditor
         IncognitoState.sensitiveEditor = true
         assertFalse(PersonalizationGuard.canLearn(context, null))
+        assertFalse(store.recordSelection("敏感词", EntityCategory.PERSONAL_TERM, EditorScene.CHAT, "秘密", PersonalizationGuard.canLearn(context, null), now))
         IncognitoState.sensitiveEditor = false
 
-        // 3. Password EditorInfo, NO_PERSONALIZED_LEARNING, OTP hint
+        // 2. Password EditorInfo, NO_PERSONALIZED_LEARNING, OTP hint
         assertFalse(PersonalizationGuard.canLearn(context, passwordInfo))
         assertFalse(PersonalizationGuard.canLearn(context, noLearnInfo))
         assertFalse(PersonalizationGuard.canLearn(context, otpInfo))
 
-        // 4. Paused setting
+        // 3. Paused setting
         PersonalizationController.setLearningPaused(context, true)
         assertFalse(PersonalizationGuard.canLearn(context, EditorInfo()))
         PersonalizationController.setLearningPaused(context, false)
 
-        // 5. Normal learning & desensitized JSON schema verification
+        // 4. Normal learning & desensitized JSON schema verification
         val normalInfo = EditorInfo().apply {
             inputType = InputType.TYPE_CLASS_TEXT
             packageName = "com.slack"

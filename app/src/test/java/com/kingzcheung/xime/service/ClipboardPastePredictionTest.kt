@@ -30,9 +30,11 @@ class ClipboardPastePredictionTest {
                 }
             }
             whenever(service.isChineseMode).thenReturn(true)
+            // lastCommittedText 是非空 getter，mock 默认返回 null 会让 canPredictAfter 抛 NPE（假故障）。
+            whenever(prediction.lastCommittedText).thenReturn("")
             whenever(service.commitTextSilently(any(), any(), any(), any())).thenReturn(result)
             doCallRealMethod().whenever(service).dismissPredictionsForPaste()
-            doCallRealMethod().whenever(service).commitTextAndPredict(any(), any(), any(), any(), any())
+            doCallRealMethod().whenever(service).commitTextAndPredict(any(), any(), any(), any())
             doCallRealMethod().whenever(service).commitPastedText(any())
         }
     }
@@ -61,20 +63,22 @@ class ClipboardPastePredictionTest {
         val f = Fixture(TextCommitResult.ACCEPTED_HOST)
         f.service.commitPastedText("剪贴板")
         f.service.commitTextAndPredict("打字", false)
-        verify(f.handler).post(any())
+        // 已经在主线程就直接跑推理，不再绕一次 mainHandler.post（省一次主线程调度，语义不变）。
+        verify(f.prediction).reservePrediction()
+        verify(f.prediction).releasePrediction(any())
         verify(f.service).commitTextSilently("打字", false, false, CommitCaret.NONE)
     }
-    // todo 139：上屏到联想请求发出隔着一次 post，空档在 post 之前就登记；post 跑完归还。
+    // todo 139：上屏到联想请求之间有一个空档，空档在推理之前就登记，推理结束归还。
     @Test fun typedCommitReservesPredictionBeforeThePostAndReleasesItAfter() {
         val f = Fixture(TextCommitResult.ACCEPTED_HOST)
         whenever(f.prediction.reservePrediction()).thenReturn(7L)
         f.service.commitTextAndPredict("打字", false)
-        val posted = argumentCaptor<Runnable>()
-        verify(f.prediction).reservePrediction()
-        verify(f.handler).post(posted.capture())
-        verify(f.prediction, never()).releasePrediction(any())
-        posted.firstValue.run()
-        verify(f.prediction).releasePrediction(7L)
+        // 空档先登记再归还，中途不会重复释放；主线程直接执行时这两步紧挨着发生。
+        inOrder(f.prediction) {
+            verify(f.prediction).reservePrediction()
+            verify(f.prediction).releasePrediction(7L)
+        }
+        verify(f.handler, never()).post(any())
     }
 
     @Test fun pasteNeverReservesAPrediction() {

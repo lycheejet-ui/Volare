@@ -38,5 +38,4 @@ sealed interface OverlayRoute {
     data object Symbol : OverlayRoute
     data object Emoji : OverlayRoute
     data object Edit : OverlayRoute
-    data object AiSelectionAction : OverlayRoute
 }

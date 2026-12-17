@@ -50,9 +50,16 @@ class VolarePhase2MatrixTest {
         )
         val offered = SchemaPicking.offered(installed, installed.map { it.schemaId })
         assertEquals(
-            setOf("double_pinyin_flypy", "rime_ice", InputModes.ENGLISH_WORDS),
+            setOf("double_pinyin_flypy", "rime_ice"),
             offered.map { it.schemaId }.toSet()
         )
+        // 内置英文直接输入始终可用，不把内部英文词典 schema 当成第三个可安装方案。
+        assertEquals(
+            setOf("double_pinyin_flypy", "rime_ice", InputModes.ENGLISH),
+            InputModes.available(installed).map { it.schemaId }.toSet()
+        )
+        assertEquals(listOf(InputModes.ENGLISH), InputModes.available(emptyList()).map { it.schemaId })
+        assertFalse(offered.any { it.schemaId == InputModes.ENGLISH_WORDS })
         assertTrue(CyimeInputDefaults.recommended.containsAll(listOf("double_pinyin_flypy", "rime_ice")))
         assertFalse("t9_pinyin" in CyimeInputDefaults.recommended)
         assertFalse("dvorak" in BuiltinLetterLayouts.ids)

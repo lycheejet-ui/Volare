@@ -17,7 +17,7 @@ object MemoryStats {
      * 正式包的其他进程 /proc 读不到（不可 dump，属主是 root，11-04 平板实测）：语音进程由它自己经 AIDL 报
      * （见 [selfPssKb]），其余用系统接口的值，可能是几分钟前的。
      */
-    data class ProcessUse(val processName: String, val title: String, val pssBytes: Long, val isVoice: Boolean)
+    data class ProcessUse(val processName: String, val title: String, val pssBytes: Long)
 
     data class Snapshot(
         val processes: List<ProcessUse>,
@@ -29,22 +29,16 @@ object MemoryStats {
         val apkBytes: Long?,
     ) {
         val totalPss: Long get() = processes.sumOf { it.pssBytes }
-        val voice: ProcessUse? get() = processes.firstOrNull { it.isVoice }
     }
-
-    const val VOICE_SUFFIX = ":asr"
 
     /** 进程名 → 给人看的叫法；排序也按这个顺序（键盘在前）。 */
     fun title(packageName: String, processName: String): String = when (processName.removePrefix(packageName)) {
         "" -> "键盘与设置"
-        VOICE_SUFFIX -> "语音与字幕"
-        ":inference" -> "AI 模型"
-        ":ocr" -> "文字识别"
         else -> processName.substringAfterLast(':')
     }
 
     private fun order(packageName: String, processName: String): Int =
-        when (processName.removePrefix(packageName)) { "" -> 0; VOICE_SUFFIX -> 1; ":inference" -> 2; ":ocr" -> 3; else -> 4 }
+        when (processName.removePrefix(packageName)) { "" -> 0; else -> 1 }
 
     /** `/proc/<pid>/smaps_rollup` 里的 `Pss:` 一行（kB）；内核没有这个文件时返回 null。 */
     fun parsePssKb(smapsRollup: String): Long? = field(smapsRollup, "Pss:")
@@ -60,10 +54,6 @@ object MemoryStats {
     /** 系统接口给的驻留 PSS（kB）：减掉换到 zram 的部分，和 smaps_rollup 的 Pss 对得上。 */
     fun residentPssKb(totalPssKb: Int, swappedOutPssKb: Int): Long? =
         (totalPssKb.toLong() - swappedOutPssKb.coerceAtLeast(0)).takeIf { it > 0 }
-
-    /** 用 [voicePssKb]（语音进程自己报的）换掉语音那一行；没报上来就保持原样。 */
-    fun Snapshot.withVoice(voicePssKb: Long?): Snapshot = if (voicePssKb == null || voicePssKb <= 0) this
-        else copy(processes = processes.map { if (it.isVoice) it.copy(pssBytes = voicePssKb * 1024) else it })
 
     /** IO 线程调用：会读 /proc。 */
     fun read(context: Context): Snapshot {
@@ -81,7 +71,7 @@ object MemoryStats {
                     manager?.getProcessMemoryInfo(intArrayOf(info.pid))?.firstOrNull()
                         ?.let { residentPssKb(it.totalPss, it.getMemoryStat("summary.total-swap")?.toIntOrNull() ?: 0) }
                 }.getOrNull()
-            ProcessUse(info.processName, title(pkg, info.processName), (kb ?: 0L) * 1024, info.processName == pkg + VOICE_SUFFIX)
+            ProcessUse(info.processName, title(pkg, info.processName), (kb ?: 0L) * 1024)
         }.sortedBy { order(pkg, it.processName) }
         val memory = runCatching { ActivityManager.MemoryInfo().also { manager!!.getMemoryInfo(it) } }.getOrNull()
         val apk = runCatching {

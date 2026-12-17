@@ -83,6 +83,7 @@ import com.kingzcheung.xime.touch.TouchOrientationClass
 import com.kingzcheung.xime.touch.TouchModelConfig
 import com.kingzcheung.xime.touch.TouchRecordingState
 import com.kingzcheung.xime.touch.TouchUiSummary
+import kotlinx.coroutines.launch
 import java.text.DecimalFormat
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -118,6 +119,7 @@ fun PersonalTouchModelScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     LaunchedEffect(Unit) {
         if (summaryOverride == null) {
             PersonalizationController.initialize(context)
@@ -140,7 +142,16 @@ fun PersonalTouchModelScreen(
     var showFullscreenDialog by remember { mutableStateOf(false) }
     var showHelpDialog by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
+    var showClearAllDialog by remember { mutableStateOf(false) }
     var feedbackMessage by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(summary.storeStatus) {
+        if (summary.storeStatus in listOf(com.kingzcheung.xime.touch.TouchStoreStatus.READ_FAILED,
+                com.kingzcheung.xime.touch.TouchStoreStatus.DECRYPT_FAILED,
+                com.kingzcheung.xime.touch.TouchStoreStatus.INVALID_DATA)) {
+            feedbackMessage = "历史触控模型暂时无法读取，原文件已保留，普通保存已暂停。重新进入此页面可重试。"
+        }
+    }
 
     val availableSamples = shadowProfile.totalEligibleVisualizationSamples
     val totalRecords = shadowProfile.totalTrustedSamples +
@@ -605,6 +616,18 @@ fun PersonalTouchModelScreen(
                 ) {
                     Text("重置触点模型为默认")
                 }
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = { showClearAllDialog = true },
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("ptm_clear_all_button"),
+                ) {
+                    Text("清空全部个性化学习数据")
+                }
                 Spacer(Modifier.height(24.dp))
             }
             }
@@ -697,6 +720,33 @@ fun PersonalTouchModelScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showResetDialog = false }) {
+                    Text("取消")
+                }
+            },
+        )
+    }
+
+    if (showClearAllDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearAllDialog = false },
+            title = { Text("确认清空全部个性化学习数据？") },
+            text = { Text("将清空个人触点样本、自适应参数以及本地上下文实体词统计。此操作不可撤销。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showClearAllDialog = false
+                        scope.launch {
+                            PersonalizationController.clearAllPersonalizationData(context)
+                            feedbackMessage = "已清空全部个性化学习数据"
+                        }
+                    },
+                    modifier = Modifier.testTag("ptm_clear_all_confirm"),
+                ) {
+                    Text("确认清空", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearAllDialog = false }) {
                     Text("取消")
                 }
             },

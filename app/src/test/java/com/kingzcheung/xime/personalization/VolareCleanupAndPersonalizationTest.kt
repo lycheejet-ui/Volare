@@ -51,7 +51,6 @@ class VolareCleanupAndPersonalizationTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
-        IncognitoState.manual = false
         IncognitoState.sensitiveEditor = false
         IncognitoState.passwordField = false
         IncognitoState.clipboardSearch = false
@@ -74,11 +73,10 @@ class VolareCleanupAndPersonalizationTest {
     }
 
     @Test
-    fun onlyCoreBuiltinsAndFlypyDoublePinyinRemainWhileUserSchemasStayVisible() {
+    fun onlyTheTwoCoreSchemasRemainVisible() {
         assertEquals(listOf(DoublePinyinScheme.FLYPY), DoublePinyinScheme.BUILTINS)
         assertEquals(listOf(DoublePinyinScheme.FLYPY), DoublePinyinScheme.ALL_BUILTINS)
         assertEquals(listOf(DoublePinyinScheme.FLYPY), DoublePinyinSchemes.all(context))
-        assertEquals(listOf(SpellingPatches.AuxCode.FLYPY), SpellingPatches.AuxCode.entries)
 
         val schemas = listOf(
             SchemaInfo("double_pinyin_flypy", "小鹤双拼", "1.0", "", ""),
@@ -87,15 +85,16 @@ class VolareCleanupAndPersonalizationTest {
             SchemaInfo("t9_pinyin", "九键拼音", "1.0", "", ""),
             SchemaInfo("cyime_cangjie", "仓颉", "1.0", "", ""),
             SchemaInfo("double_pinyin", "自然码双拼", "1.0", "", ""),
-            SchemaInfo("custom_user_flypy_mod", "用户导入方案", "1.0", "", ""),
+            SchemaInfo("custom_user_flypy_mod", "用户方案", "1.0", "", ""),
         )
-        val filtered = schemas.filter { CyimeInputDefaults.visibleSchema(it.schemaId, emptySet()) }
+        val available = schemas.map { it.schemaId }.toSet()
+        val filtered = schemas.filter { CyimeInputDefaults.visibleSchema(it.schemaId, available) }
         assertEquals(
-            listOf("double_pinyin_flypy", "rime_ice", "easy_en", "custom_user_flypy_mod"),
+            listOf("double_pinyin_flypy", "rime_ice"),
             filtered.map { it.schemaId },
         )
         assertEquals(listOf(LayoutInputCategory.Qwerty), LayoutInputCategory.entries)
-        assertTrue(CyimeInputDefaults.visibleSchema("custom_user_flypy_mod", emptySet()))
+        assertFalse(CyimeInputDefaults.visibleSchema("custom_user_flypy_mod", emptySet()))
         assertFalse(com.kingzcheung.xime.settings.LanguagePreferences.japaneseOn(context))
         assertTrue(InputLanguage.CHINESE in InputLanguage.supported && InputLanguage.ENGLISH in InputLanguage.supported)
     }
@@ -117,7 +116,6 @@ class VolareCleanupAndPersonalizationTest {
             .commit()
 
         val loaded = KeyboardInputPreferences.read(context)
-        assertFalse(loaded.qwertyCommaKey)
         assertFalse(loaded.neighborCorrection)
         assertEquals(listOf(1, 2), modeSlotOrder())
 
@@ -218,29 +216,36 @@ class VolareCleanupAndPersonalizationTest {
         val buildGradle = java.io.File(repoRoot, "app/build.gradle.kts").readText()
         val manifestTask = java.io.File(repoRoot, "app/build-logic/tasks-rime-manifest.gradle.kts").readText()
 
+        val expectedExcluded = setOf(
+            "cyime_cangjie.schema.yaml", "cyime_quick.schema.yaml",
+            "cyime_zhuyin.schema.yaml", "stroke.schema.yaml", "stroke_phrase.schema.yaml",
+            "double_pinyin_flypy_14jian.schema.yaml", "cyime_k14_english.schema.yaml",
+            "cyime_t9_english.schema.yaml", "cyime_digit_edit.schema.yaml", "cyime_digit_tap.schema.yaml",
+            "STPhrases.ocd2", "STCharacters.ocd2", "TSCharacters.ocd2", "TSPhrases.ocd2",
+            "STPhrases_GeneratedFromRegionalPhrases.ocd2", "CJK_Compatibility_Ideographs.ocd2",
+            "HKVariants.ocd2", "HKVariantsPhrases.ocd2", "TWVariants.ocd2", "TWVariantsPhrases.ocd2",
+            "CyimeTWPhrases.ocd2", "CyimeSurnames.txt", "CyimeUserKeep.txt",
+            "cyime_s2tw.json", "cyime_s2tw_user.json", "cyime_t2s.json",
+            "s2hk.json", "s2t.json", "s2tw.json",
+            "cyime_greek_letters.lua",
+        )
         val excludedInGradle = Regex("\"([^\"]+\\.(?:yaml|txt|ocd2|json|lua|vocab))\"")
             .findAll(buildGradle)
             .map { it.groupValues[1] }
-            .filter {
-                it in setOf(
-                    "cyime_aux_zrm.schema.yaml", "cyime_cangjie.schema.yaml", "cyime_quick.schema.yaml",
-                    "cyime_zhuyin.schema.yaml", "stroke.schema.yaml", "stroke_phrase.schema.yaml",
-                    "double_pinyin_flypy_14jian.schema.yaml", "cyime_k14_english.schema.yaml",
-                    "cyime_t9_english.schema.yaml", "cyime_digit_edit.schema.yaml", "cyime_digit_tap.schema.yaml",
-                    "STPhrases.ocd2", "STCharacters.ocd2", "TSCharacters.ocd2", "TSPhrases.ocd2",
-                    "STPhrases_GeneratedFromRegionalPhrases.ocd2", "CJK_Compatibility_Ideographs.ocd2",
-                    "HKVariants.ocd2", "HKVariantsPhrases.ocd2", "TWVariants.ocd2", "TWVariantsPhrases.ocd2",
-                    "CyimeTWPhrases.ocd2", "CyimeSurnames.txt", "CyimeUserKeep.txt",
-                    "cyime_s2tw.json", "cyime_s2tw_user.json", "cyime_t2s.json",
-                    "s2hk.json", "s2t.json", "s2tw.json",
-                )
-            }
+            .filter { it in expectedExcluded }
             .toSet()
-        assertEquals(30, excludedInGradle.size)
+        assertEquals(expectedExcluded, excludedInGradle)
         for (name in excludedInGradle) {
             assertTrue(
                 "Missing $name in tasks-rime-manifest.gradle.kts ignoredBasenames",
                 manifestTask.contains("\"$name\""),
+            )
+        }
+        val generatedRime = java.io.File(repoRoot, "app/build/generated/chinese-assets/rime_ice")
+        if (generatedRime.isDirectory) {
+            assertFalse(
+                "Incremental dictionary builds must remove the retired Greek filter output",
+                java.io.File(generatedRime, "lua/cyime_greek_letters.lua").exists(),
             )
         }
         val generatedManifest = java.io.File(repoRoot, "app/build/generated/rime-manifest/rime-bundled-manifest.tsv")

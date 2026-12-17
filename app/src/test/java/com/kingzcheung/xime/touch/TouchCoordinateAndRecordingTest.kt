@@ -25,7 +25,6 @@ class TouchCoordinateAndRecordingTest {
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
         TouchModelStore.cipherOverrideForTest = TouchModelStore.createInMemoryAesGcmCipherForTest()
-        IncognitoState.manual = false
         IncognitoState.sensitiveEditor = false
         IncognitoState.passwordField = false
         IncognitoState.clipboardSearch = false
@@ -36,7 +35,6 @@ class TouchCoordinateAndRecordingTest {
     fun tearDown() {
         PersonalTouchRecorder.resetForTest(context)
         TouchModelStore.cipherOverrideForTest = null
-        IncognitoState.manual = false
         IncognitoState.sensitiveEditor = false
         IncognitoState.passwordField = false
         IncognitoState.clipboardSearch = false
@@ -130,7 +128,7 @@ class TouchCoordinateAndRecordingTest {
     }
 
     @Test
-    fun `recording defaults OFF, respects start-pause-stop and blocks password or incognito editors`() {
+    fun `recording defaults OFF, respects start-pause-stop and blocks password or sensitive editors`() {
         val rects = buildStandardQwertyRects(100f, 130f)
         PersonalTouchRecorder.updateGeometry(rects, "qwerty", TouchOrientationClass.PORTRAIT_STANDARD)
 
@@ -150,15 +148,15 @@ class TouchCoordinateAndRecordingTest {
         PersonalTouchRecorder.awaitIdleForTest()
         assertEquals(0, PersonalTouchRecorder.uiSummary.value.shadowProfile.totalEligibleVisualizationSamples)
 
-        // 解除敏感框但开启无痕模式 -> 依然阻断
+        // 解除敏感框但当前是敏感输入框 -> 依然阻断
         PersonalTouchRecorder.setPrivacyBlocked(false)
-        IncognitoState.manual = true
+        IncognitoState.sensitiveEditor = true
         PersonalTouchRecorder.handleEligibleTap('t', 60f, 70f, 100f, 130f, pointerId = 3L, downUptimeMs = 30L, nowMs = 30L)
         PersonalTouchRecorder.awaitIdleForTest()
         assertEquals(0, PersonalTouchRecorder.uiSummary.value.shadowProfile.totalEligibleVisualizationSamples)
 
         // 正常场景采集并晋升
-        IncognitoState.manual = false
+        IncognitoState.sensitiveEditor = false
         PersonalTouchRecorder.handleEligibleTap('t', 65f, 80f, 100f, 130f, pointerId = 4L, downUptimeMs = 40L, nowMs = 40L)
         // 相同 pointerId + downUptimeMs 去重
         PersonalTouchRecorder.handleEligibleTap('t', 65f, 80f, 100f, 130f, pointerId = 4L, downUptimeMs = 40L, nowMs = 41L)

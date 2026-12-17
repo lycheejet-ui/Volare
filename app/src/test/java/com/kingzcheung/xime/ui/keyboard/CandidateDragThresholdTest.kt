@@ -38,10 +38,17 @@ class CandidateDragThresholdTest {
         assertFalse(isCandidateDrag(Offset(-2000f, -2000f), Size.Zero))
     }
 
-    // 用户 10-31：注释是拼音（没装释义词典）时九键拖不动了。拖动选词跟着「下一项」，不跟词典。
-    @Test fun nineKeyDragFollowsTheNextKeyNotTheGlossDictionary() {
-        val source = File("src/main/java/com/kingzcheung/xime/ui/keyboard/T9KeyboardLayout.kt").readText()
-        assertTrue(source.contains(".dragToCandidate(nextCandidate,"))
-        assertFalse(source.contains(".dragToCandidate(glossHoldEnabled"))
+    /**
+     * 九键（T9KeyboardLayout.kt）已下线：拖动选词只在那个布局里接线，现在没有调用点。
+     * 阈值计算（isCandidateDrag / normalizeCandidateDragPercent）仍被键位手势用，见上面几条。
+     */
+    @Test fun nineKeyDragIsRetired() {
+        val dir = File("src/main/java/com/kingzcheung/xime/ui/keyboard")
+        assertFalse("T9KeyboardLayout.kt 应已删除", File(dir, "T9KeyboardLayout.kt").exists())
+        val callSites = dir.listFiles { f -> f.extension == "kt" }.orEmpty()
+            .filterNot { it.name == "DragToCandidateModifier.kt" }
+            .flatMap { it.readLines() }
+            .count { it.contains(".dragToCandidate(") }
+        assertEquals("拖动选词已无调用点", 0, callSites)
     }
 }

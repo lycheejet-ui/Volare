@@ -43,6 +43,43 @@ class SymbolSelectionFeedbackTest {
         assertEquals(listOf("，"), commits)
     }
 
+    /**
+     * 「选完符号自动返回」开着时，`. : - /` 用于输入数字类内容（1.5、18:30、1-6、3/4），
+     * 选中后留在符号页继续输入；其他符号照旧自动返回。
+     */
+    @Test fun numericContinuationSymbolsStayOnSymbolPageEvenWhenAutoReturnIsOn() {
+        com.kingzcheung.xime.ui.keyboard.AppFonts.initialize(rule.activity)
+        com.kingzcheung.xime.settings.SettingsPreferences.setSymbolReturnAfterPickEnabled(rule.activity, true)
+        try {
+            val commits = mutableListOf<String>()
+            var backs = 0
+            rule.setContent {
+                MaterialTheme {
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        com.kingzcheung.xime.ui.keyboard.LocalTextModeLabel provides "ABC"
+                    ) {
+                        SymbolKeyboardLayout(onSelect = { commits += it }, onBack = { backs++ }, onNumber = {},
+                            backgroundColor = Color.Black, textColor = Color.White, accentColor = Color.Blue,
+                            keyBgColor = Color.Gray, modifier = Modifier.size(360.dp, 260.dp))
+                    }
+                }
+            }
+            for (symbol in listOf(".", ":", "-", "/")) {
+                rule.onNodeWithTag("symbol-key:$symbol", useUnmergedTree = true).performTouchInput { down(center); up() }
+                rule.waitForIdle()
+            }
+            assertEquals(listOf(".", ":", "-", "/"), commits)
+            assertEquals(0, backs)
+            // 其他符号保持现有逻辑：选完自动返回。
+            rule.onNodeWithTag("symbol-key:,", useUnmergedTree = true).performTouchInput { down(center); up() }
+            rule.waitForIdle()
+            assertEquals(listOf(".", ":", "-", "/", ","), commits)
+            assertEquals(1, backs)
+        } finally {
+            com.kingzcheung.xime.settings.SettingsPreferences.setSymbolReturnAfterPickEnabled(rule.activity, false)
+        }
+    }
+
     /** 11-21「符号页删除键没有按键声音」：删除键同 26 键删除键，按下就有按键音和振动，长按每一下都有。 */
     @Test fun deleteKeyGivesKeyFeedbackOnPressLikeTheLetterKeyboard() {
         com.kingzcheung.xime.ui.keyboard.AppFonts.initialize(rule.activity)

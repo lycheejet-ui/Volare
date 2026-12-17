@@ -40,7 +40,6 @@ class CorrectionLeftContextTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
-        IncognitoState.manual = false
         IncognitoState.sensitiveEditor = false
         IncognitoState.passwordField = false
         IncognitoState.clipboardSearch = false
@@ -49,7 +48,6 @@ class CorrectionLeftContextTest {
 
     @After
     fun tearDown() {
-        IncognitoState.manual = false
         IncognitoState.sensitiveEditor = false
         IncognitoState.passwordField = false
         IncognitoState.clipboardSearch = false

@@ -3,7 +3,6 @@ package com.kingzcheung.xime.ui.settings
 import com.kingzcheung.xime.ui.keyboard.CursorGestureMode
 import com.kingzcheung.xime.ui.keyboard.InputGestureLocks
 import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
-import com.kingzcheung.xime.ui.keyboard.SymbolInputMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -21,31 +20,17 @@ class SettingsJumpsTest {
         val source = dir.listFiles { f -> f.extension == "kt" }!!.joinToString("\n") { it.readText() }
         val labels = Regex("""(?:jumps|subtitleJumps) = listOf\(([^)]*)\)""").findAll(source)
             .flatMap { m -> Regex("\"([^\"]+)\"").findAll(m.groupValues[1]).map { it.groupValues[1] } }.toList()
-        assertTrue("没找到任何指路，扫描写法变了？", labels.size >= 10)
+        assertTrue("没找到任何指路，扫描写法变了？", labels.size >= 5)
         val missing = labels.filter { settingsJumpEntry(it) == null }
         assertTrue("认不出：$missing", missing.isEmpty())
         val unwritten = labels.filter { "「$it」" !in source }
         assertTrue("说明里没有写成「」：$unwritten", unwritten.isEmpty())
     }
 
-    @Test fun keyTipJumpsResolveAndAppearInTheirText() {
-        for (reverse in listOf(false, true)) {
-            keyTipGroups(KeyboardInputPreferences(reverseSymbolSwipe = reverse)).flatMap { it.tips }.forEach { tip ->
-                tip.jumps.forEach { label ->
-                    assertTrue(label, "「$label」" in tip.what)
-                    assertNotNull(label, settingsJumpEntry(label))
-                }
-            }
-        }
-    }
-
     /** 「已被「X」锁定」里的 X 都能跳过去，在那边关掉就解锁。 */
     @Test fun everyLockPointsAtARealSetting() {
         val all = listOf(
-            KeyboardInputPreferences(symbolInputMode = SymbolInputMode.LONG_PRESS,
-                cursorGesture = CursorGestureMode.KEYBOARD),
-            KeyboardInputPreferences(shiftSyllableSplit = true),
-            KeyboardInputPreferences(doublePinyinAuxCode = true),
+            KeyboardInputPreferences(cursorGesture = CursorGestureMode.SPACE),
         ).flatMap { InputGestureLocks.of(it) }.map { it.message }.distinct()
         for (message in all) {
             val names = bracketed.findAll(message).map { it.groupValues[1] }.toList()
@@ -66,9 +51,9 @@ class SettingsJumpsTest {
         // 最后一段不是设置名时退到上一段：「主题与外观 › 玻璃效果」跳转到主题页。
         assertEquals(SettingsRoutes.Theme, settingsJumpEntry("主题与外观 › 不存在子项")?.target ?: SettingsRoutes.Theme)
         // 「：」后面是选项值。
-        assertEquals("按键角标的符号和数字", settingsJumpEntry("按键角标的符号和数字：长按输入")!!.title)
+        assertEquals("长按空格", settingsJumpEntry("长按空格：移动光标")!!.title)
         // 整页没有锚点，只打开页面。
-        assertNull(settingsJumpEntry("性能与省电")!!.anchor)
+        assertNull(settingsJumpEntry("存储空间")!!.anchor)
         assertNull(settingsJumpEntry("全部"))
         assertNull(settingsJumpEntry("语音开关"))
     }

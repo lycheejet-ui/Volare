@@ -2,13 +2,12 @@ import com.kingzcheung.xime.rime.RimeEngine;
 import java.io.File;
 import java.util.Arrays;
 
-/** Exercise both bundled timestamp providers with the same session option the Android IME sets. */
+/** Exercise the preserved explicit timestamp shortcut. */
 public final class TimestampShortcutProbe {
-  static void check(RimeEngine engine, String schema, String code, boolean enabled) throws Exception {
+  static void check(RimeEngine engine, String schema, String code) throws Exception {
     boolean nine = schema.equals("t9_pinyin");
     LayoutSyncProbe.select(engine, schema);
     LayoutSyncProbe.clear(engine, nine);
-    engine.nativeSetOption("_cyime_datetime_off", !enabled);
     LayoutSyncProbe.type(engine, code);
     String[][] rows = engine.nativeInspectCandidates(100);
     long now = System.currentTimeMillis() / 1000;
@@ -19,9 +18,9 @@ public final class TimestampShortcutProbe {
         if (!Arrays.asList(row).contains("时间戳")) throw new AssertionError("Missing label: " + Arrays.toString(row));
       } else ordinary = true;
     }
-    System.out.println(schema + " " + code + " enabled=" + enabled + " timestamp=" + stamp + " " +
+    System.out.println(schema + " " + code + " timestamp=" + stamp + " " +
         Arrays.deepToString(Arrays.copyOf(rows, Math.min(rows.length, 4))));
-    if (stamp != enabled || !ordinary) throw new AssertionError("Unexpected candidates");
+    if (!stamp || !ordinary) throw new AssertionError("Unexpected candidates");
   }
 
   public static void main(String[] args) throws Exception {
@@ -32,10 +31,7 @@ public final class TimestampShortcutProbe {
       engine.nativeEnsureT9SchemaPatches("t9_pinyin");
       if (!new File(args[1], "build/rime_ice.schema.yaml").isFile()) LayoutSyncProbe.maintain(engine, true);
       if (!engine.nativeCreateSession()) throw new AssertionError("No session");
-      for (boolean enabled : new boolean[]{false, true, false}) {
-        check(engine, "rime_ice", "ts", enabled);
-        check(engine, "t9_pinyin", "87", enabled);
-      }
+      check(engine, "rime_ice", "ts");
       LayoutSyncProbe.clear(engine, true);
       LayoutSyncProbe.type(engine, "524");
       if (Arrays.stream(engine.nativeInspectCandidates(30)).noneMatch(row -> row[0].equals("来")))

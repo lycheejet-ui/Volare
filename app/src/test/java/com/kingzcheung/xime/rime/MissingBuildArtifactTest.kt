@@ -36,10 +36,10 @@ class MissingBuildArtifactTest {
     }
 
     @Test
-    fun `方案文件本身不在时提示重新导入`() {
+    fun `方案文件本身不在时提示文件缺失`() {
         val rime = build()
         val dir = File(rime, "build").apply { mkdirs() }
-        assertEquals("这台设备上没有 wanxiang.schema.yaml，请重新导入这个方案", RimeConfigHelper.missingBuildArtifact(dir, "wanxiang"))
+        assertEquals("这台设备上没有 wanxiang.schema.yaml", RimeConfigHelper.missingBuildArtifact(dir, "wanxiang"))
         rime.deleteRecursively()
     }
 

@@ -4,7 +4,7 @@ package com.kingzcheung.xime.stats
  * 按键落点统计的记录入口（数据见 [TouchStatsData]）：只在本机计数，不记录、不保存、不发送打过的任何文字。
  *
  * 只有「装到我的设备」的包会打开（[TouchStatsStore.init] 给 [gate]）；公开的包里 [gate] 一直是 null，
- * 这里每个入口只读一次这个变量就返回。打开时跟着「打字统计」的开关，无痕时不记。
+ * 这里每个入口只读一次这个变量就返回。打开时跟着「打字统计」的开关，隐私保护时不记。
  * 打字路径上只做内存里的加法（一把不争用的锁），不读写磁盘。纯 Kotlin，电脑上能直接测。
  */
 object TouchStats {
@@ -73,7 +73,7 @@ object TouchStats {
 
     // ---------- 输入法服务 ----------
 
-    /** 屏幕键盘按下一个键（[TypingStats.onKeyDown] 转过来，那边已经看过开关和无痕）。 */
+    /** 屏幕键盘按下一个键（[TypingStats.onKeyDown] 转过来，那边已经看过开关和隐私保护）。 */
     internal fun keyDown(key: String) {
         if (gate == null) return
         val now = clock()

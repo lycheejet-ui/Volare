@@ -252,28 +252,10 @@ class RimeEngine {
 
     private fun mergedSpellerAlphabet(): String {
         val schema = nativeGetCurrentSchema().orEmpty()
-        readAuxCode(schema)
         return mergedAlphabet?.takeIf { it.first == schema }?.second ?: run {
             nativeGetSchemaString(schema, "speller/alphabet").orEmpty().also { mergedAlphabet = schema to it }
         }
     }
-
-    /**
-     * 双拼辅助码：（方案，会话代号，开着没有）。补丁写了 cyime_aux_code/table 才算开着（SpellingPatches.auxCodeParts），
-     * 部署、换方案后会话代号变了就重读，设置刚改、还没部署完时照旧是关的。
-     */
-    @Volatile private var auxCode: Triple<String, Long, Boolean>? = null
-
-    private fun readAuxCode(schema: String) {
-        val generation = sessionGeneration.get()
-        if (auxCode?.let { it.first == schema && it.second == generation } == true) return
-        auxCode = Triple(schema, generation,
-            !nativeGetSchemaString(schema, com.kingzcheung.xime.settings.SpellingPatches.AUX_CODE_MARK).isNullOrEmpty())
-    }
-
-    /** 不加锁：[schemaId] 的辅助码开着（` 打字中送进 Rime，Shift 键换成「辅」）。还没读过时返回 false，按键队列下一键就读到。 */
-    internal fun auxCodeActive(schemaId: String): Boolean =
-        auxCode?.takeIf { it.first == schemaId && it.second == sessionGeneration.get() }?.third == true
 
     /** 按键队列里先读一次当前方案的字母表，屏幕键盘线程随后可以不加锁地查 [spellerAlphabetHas]。 */
     internal fun warmSpellerAlphabet() { locked { mergedSpellerAlphabet() } }
@@ -285,9 +267,8 @@ class RimeEngine {
     internal fun spellerAlphabetHas(schemaId: String, c: Char): Boolean =
         mergedAlphabet?.takeIf { it.first == schemaId }?.second?.contains(c) == true
 
-    /** 不加锁：[schemaId] 的字母表已经读过（读到空串也算），辅助码也读过（换过会话要重读）。 */
-    internal fun spellerAlphabetKnown(schemaId: String): Boolean = mergedAlphabet?.first == schemaId &&
-        auxCode?.let { it.first == schemaId && it.second == sessionGeneration.get() } == true
+    /** 不加锁：[schemaId] 的字母表已经读过（读到空串也算）。 */
+    internal fun spellerAlphabetKnown(schemaId: String): Boolean = mergedAlphabet?.first == schemaId
 
     internal fun mergedLetterKeyCode(letter: Char): Int = locked {
         // An intentionally customized old schema must remain usable and must not be overwritten.
@@ -499,7 +480,6 @@ class RimeEngine {
                             nativeInitialize(userDataDir, sharedDataDir)
                             mergedAlphabet = null
                             appliedNeighborMap = null
-                            auxCode = null
                             hasActiveNativeSession = false
                             deployingOrMaintaining = false
                             sessionReplaced()
@@ -1213,7 +1193,7 @@ class RimeEngine {
         true
     }
 
-    /** 无痕：引擎不从上屏学习；会话重建后由原生层自动补设。 */
+    /** 隐私保护生效时（密码框、剪贴板搜索、锁定词序）：引擎不从上屏学习；会话重建后由原生层自动补设。 */
     fun setIncognito(on: Boolean) = locked {
         learningOff = on
         nativeSetIncognito(on)
@@ -1581,7 +1561,6 @@ class RimeEngine {
                 deployingOrMaintaining = false
                 appliedNeighborMap = null
                 mergedAlphabet = null
-                auxCode = null
                 xiaoheLexiconSize = 0
                 sessionReplaced()
                 nativeDestroy()
@@ -1605,7 +1584,6 @@ class RimeEngine {
                 deployingOrMaintaining = false
                 appliedNeighborMap = null
                 mergedAlphabet = null
-                auxCode = null
                 xiaoheLexiconSize = 0
                 sessionReplaced()
                 nativeDestroy()
@@ -1764,6 +1742,8 @@ class RimeEngine {
     private external fun nativeSetIncognito(on: Boolean)
     private external fun nativeT9Forget(text: String, pinyin: String): Boolean
     private external fun nativeUnlearn(rows: String): Int
+    private external fun nativeManagedLexiconDictionaryId(): ByteArray
+    private external fun nativeSyncManagedLexiconEntry(row: ByteArray, remove: Boolean): Int
     private external fun nativeLearn(rows: String): Int
     private external fun nativeExportUserDict(file: String): Boolean
     private external fun nativeRestoreUserDict(file: String): Int
@@ -2162,6 +2142,22 @@ class RimeEngine {
         if (!isInitialized || !nativeHasSession() || nativeIsMaintaining()) return@locked -1
         candidateRevision.incrementAndGet()
         nativeUnlearn(rows)
+    }
+
+    @androidx.annotation.WorkerThread
+    fun managedLexiconDictionaryId(): String = locked {
+        if (!isInitialized || !nativeHasSession() || nativeIsMaintaining()) return@locked ""
+        nativeManagedLexiconDictionaryId().toString(Charsets.UTF_8)
+    }
+
+    /** Exact code/text operation for explicitly tracked assets. Never removes unrelated readings. */
+    @androidx.annotation.WorkerThread
+    fun syncManagedLexiconEntry(word: String, pinyin: String, dictionaryId: String, remove: Boolean): Int = locked {
+        if (!isInitialized || !nativeHasSession() || nativeIsMaintaining() ||
+            word.any { it == '\t' || it == '\n' } || pinyin.any { it == '\t' || it == '\n' }) return@locked 0
+        val result = nativeSyncManagedLexiconEntry("$dictionaryId\t$pinyin\t$word".toByteArray(Charsets.UTF_8), remove)
+        if (result == 1) candidateRevision.incrementAndGet()
+        result
     }
 
     /** Developer tool: teaches words the user wrote elsewhere (rows "text<TAB>pin yin<TAB>commits") to the current schema's user dictionary. */

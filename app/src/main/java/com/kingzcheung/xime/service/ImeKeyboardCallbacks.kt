@@ -239,32 +239,6 @@ internal fun rememberImeKeyboardCallbacks(
             onReloadConfig = { service.schemaController.reloadConfig() },
             onSettings = { service.schemaController.openSettings() },
             onSettingsPage = { service.schemaController.openSettings(it) },
-            captureAiSelection = {
-                val ui = service.uiState.value
-                com.kingzcheung.xime.ai.AiSelectionManager.captureSelection(
-                    ic = service.currentInputConnection,
-                    selectionStart = ui.editorSelectionStart,
-                    selectionEnd = ui.editorSelectionEnd,
-                    inputSessionId = ui.inputSessionId,
-                    isSecretEditor = service.isSecretEditor(),
-                    isIncognito = com.kingzcheung.xime.settings.IncognitoState.active,
-                )
-            },
-            replaceAiSelection = { captured, replacement ->
-                val ui = service.uiState.value
-                com.kingzcheung.xime.ai.AiSelectionManager.replaceCapturedSelection(
-                    ic = service.currentInputConnection,
-                    captured = captured,
-                    replacement = replacement,
-                    currentSelStart = ui.editorSelectionStart,
-                    currentSelEnd = ui.editorSelectionEnd,
-                    currentInputSessionId = ui.inputSessionId,
-                )
-            },
-            copyAiResult = { text ->
-                val cm = service.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-                cm?.setPrimaryClip(android.content.ClipData.newPlainText("Volare AI", text))
-            },
             currentEditorInfo = { service.currentInputEditorInfo },
             onSwitchSchema = { schemaId -> if (service.inputReadiness.ticket() != null) service.schemaController.switchSchema(schemaId) },
             onToggleSchemaSwitch = { sw -> service.sessionController.toggleSchemaSwitch(sw) },

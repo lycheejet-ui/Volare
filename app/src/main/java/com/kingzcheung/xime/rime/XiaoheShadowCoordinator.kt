@@ -43,6 +43,7 @@ internal class XiaoheShadowCoordinator(
     private val isObserverEnabled: () -> Boolean = { true },
     private val shouldCompleteHistoricalForToken: (RimeRevisionToken) -> Boolean = { false },
     private val onU5LifecycleCallback: ((RimeRevisionToken, Long?, U5EvalLifecycleState, U5CorrectionResult?, String?) -> Unit)? = null,
+    private val onReachablePromotion: ((RimeRevisionToken, ShadowTask, U5CorrectionResult) -> Unit)? = null,
     private val onSuggestions: ((RimeRevisionToken, List<com.kingzcheung.xime.service.UnifiedCandidate>) -> Unit)? = null,
     private val suggestionsEnabled: () -> Boolean = { false },
 ) : AutoCloseable {
@@ -190,13 +191,21 @@ internal class XiaoheShadowCoordinator(
             if (result.decisionType != com.kingzcheung.xime.rime.u5.U5DecisionType.PROMOTE) {
                 LongSentenceRuntimeDiagnostics.recordAbstain()
             }
-            if (task != null && native != null && !native.budgetExceeded && !native.preempted &&
-                task.suggestionsRequested && suggestionsEnabled() && !closed &&
-                native.candidates.any { it.score.ngramModelReady } &&
-                taskTokenOf(task) == token && staleReasonFor(task) == null
+            if (task != null && !closed && taskTokenOf(task) == token && staleReasonFor(task) == null
             ) {
-                val suggestions = LongSentenceSuggestionAdapter.build(task.baseSnapshot, result)
-                if (suggestions.isNotEmpty()) onSuggestions?.invoke(token, suggestions)
+                recordAdjacentKeyShadow(task, result)
+                if (result.decisionType == com.kingzcheung.xime.rime.u5.U5DecisionType.PROMOTE &&
+                    !task.suggestionsRequested
+                ) {
+                    onReachablePromotion?.invoke(token, task, result)
+                }
+                if (task.suggestionsRequested && native != null && !native.budgetExceeded && !native.preempted &&
+                    suggestionsEnabled() &&
+                    native.candidates.any { it.score.ngramModelReady }
+                ) {
+                    val suggestions = LongSentenceSuggestionAdapter.build(task.baseSnapshot, result)
+                    if (suggestions.isNotEmpty()) onSuggestions?.invoke(token, suggestions)
+                }
             }
         },
     )
@@ -345,6 +354,41 @@ internal class XiaoheShadowCoordinator(
 
     private fun isStillCurrent(task: ShadowTask): Boolean = staleReasonFor(task) == null
 
+    /** Adjacent-key D is measured for analysis only. The validated C result owns live promotion. */
+    private fun recordAdjacentKeyShadow(task: ShadowTask, result: U5CorrectionResult) {
+        val alternates = com.kingzcheung.xime.rime.u5.AdjacentKeySlipGenerator.generateSingleKeyAlternates(
+            task.inputKeys,
+        )
+        val reachableInputs = ArrayList<com.kingzcheung.xime.rime.u5.AdjacentKeyCandidateInput>()
+        for (scored in result.trace.scoredCandidates) {
+            val target = scored.candidate
+            val index = task.baseSnapshot.items.indexOfFirst { item ->
+                item.displayText == target.candidateText &&
+                    item.origin == com.kingzcheung.xime.service.CandidateOrigin.RIME &&
+                    item.type == com.kingzcheung.xime.service.CandidateType.CHINESE &&
+                    item.engineIndex >= 0 && item.engineIndex == target.baseRank
+            }
+            if (index < 0) continue
+            val item = task.baseSnapshot.items[index]
+            reachableInputs += com.kingzcheung.xime.rime.u5.AdjacentKeyCandidateInput(
+                text = item.displayText,
+                pinyin = target.pinyin,
+                visibleRank = index,
+                origin = item.origin,
+                type = item.type,
+                engineIndex = item.engineIndex,
+                rawRimeScore = item.score,
+            )
+        }
+        val evidence = com.kingzcheung.xime.rime.u5.AdjacentKeySlipCandidateEvaluator
+            .evaluateExistingRimeCandidates(task.inputKeys, reachableInputs)
+        com.kingzcheung.xime.rime.u5.AdjacentKeySlipDiagnostics.record(
+            alternateCount = alternates.size,
+            evidence = evidence,
+            u5TargetText = result.promotedCandidate?.candidate?.candidateText,
+        )
+    }
+
     private fun buildObservedState(
         task: ShadowTask,
         knownEnglish: Boolean,
@@ -363,6 +407,12 @@ internal class XiaoheShadowCoordinator(
         leftContext = task.leftContext,
         isKnownEnglishWord = knownEnglish,
         shadowV2 = shadowV2,
+        baseAlreadyCoversBareInitial = task.appContext?.let { ctx ->
+            runCatching { com.kingzcheung.xime.settings.SpellingPatches.doublePinyinAbbreviation(ctx) }.getOrDefault(false)
+        } ?: false,
+        fuzzyMask = task.appContext?.let { ctx ->
+            runCatching { XiaoheCorrectionEngine.fuzzyMaskFrom(ctx) }.getOrDefault(0)
+        } ?: 0,
         observedAtNanos = task.submittedAtNanos,
         commandSequence = task.commandSequence,
         appendOnlySuggestions = task.suggestionsRequested,

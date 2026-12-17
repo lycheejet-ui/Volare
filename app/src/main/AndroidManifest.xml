@@ -55,12 +55,11 @@
             android:exported="true"
             android:theme="@style/Theme.Xime">
 
-            <!-- 接收其他应用分享的 .yaml / .zip 文件 -->
+            <!-- 接收其他应用分享的主题背景图片 -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
-                <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="*/*" />
+                <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
         

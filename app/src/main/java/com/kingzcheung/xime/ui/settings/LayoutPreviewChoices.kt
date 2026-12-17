@@ -101,7 +101,6 @@ internal fun LayoutPreviewChoices(
     modifier: Modifier = Modifier, itemTagPrefix: String = "$tag:option:",
     previewHeightLimit: Dp = 80.dp,
     rowHeight: Dp? = null,
-    qwertyPreviewStagger: Float = 0f,
     onManage: (() -> Unit)? = null,
     /** 没有当前方案的布局：标灰，仍可点（点了换方案，由调用方提示）。 */
     unavailableIds: Set<String> = emptySet(),
@@ -151,7 +150,7 @@ internal fun LayoutPreviewChoices(
                                     contentColor, Modifier.testTag("layout-preview:${layout.id}"), fillKeys = !containerColor.isNearBlack(),
                                     equalMergedKeys = layout.kind == LayoutKind.MERGED && BuiltinLetterLayouts.find(layout.id) == null,
                                     evenMergedKeys = evenMergedKeys && BuiltinLetterLayouts.find(layout.id) != null,
-                                    qwertyStagger = qwertyPreviewStagger, widthOf = widthOf)
+                                    widthOf = widthOf)
                     }
                     }
                 }
@@ -229,7 +228,7 @@ private fun previewRows(layout: InputLayout, language: InputLanguage, @Suppress(
 
 @Composable
 internal fun MiniatureKeyboard(rows: List<List<String>>, letterLayout: Boolean, contentColor: Color, modifier: Modifier,
-    fillKeys: Boolean = true, equalMergedKeys: Boolean = false, qwertyStagger: Float = 0f,
+    fillKeys: Boolean = true, equalMergedKeys: Boolean = false,
     /** 「合并键均匀排布」：行宽不变，行内按 [letterKeySpan] 分键宽，同键盘。 */
     evenMergedKeys: Boolean = false, widthOf: ((String) -> Float)? = null) {
     val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER } }
@@ -246,7 +245,7 @@ internal fun MiniatureKeyboard(rows: List<List<String>>, letterLayout: Boolean, 
     }) {
         val gap = size.width / referenceWidth * 4f
         val unit = (size.width - gap * (columns - 1)) / columns
-        val geometry = frame?.geometry(unit + gap, qwertyStagger)
+        val geometry = frame?.geometry(unit + gap)
         val h = (size.height - gap * (rows.size - 1)) / rows.size
         rows.forEachIndexed { r, row ->
             // 单独调过宽度的键在缩略图里也按实际比例画；整排仍归一到原来的格数。

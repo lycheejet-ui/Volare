@@ -27,6 +27,8 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
+private val eventFileLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
+
 enum class FrameReadStatus {
     VALID_FRAME,
     TRUNCATED_TAIL,
@@ -226,6 +228,8 @@ internal class PersonalInputEventStore(
     private val cipherProvider: () -> PersonalInputCipher = { PersonalInputKeystoreVault.activeCipher() },
 ) {
     private val eventsFile: File get() = File(storageDir, EVENTS_LOG_FILE)
+    private val eventIoLock = eventFileLocks.computeIfAbsent(storageDir.canonicalPath) { Any() }
+    @Volatile internal var betweenExportScansForTest: (() -> Unit)? = null
     private val profileFile: File get() = File(storageDir, PROFILE_FILE)
     private val sessionFile: File get() = File(storageDir, SESSION_FILE)
     private val aggregatesFile: File get() = File(storageDir, AGGREGATES_FILE)
@@ -265,7 +269,7 @@ internal class PersonalInputEventStore(
     @VisibleForTesting
     internal val profileWriteCountForTest = AtomicLong(0L)
 
-    fun loadAllEvents(): LoadResult {
+    fun loadAllEvents(): LoadResult = synchronized(eventIoLock) {
         val result = LinkedHashMap<String, PersonalInputEvent>()
         val file = eventsFile
         if (!file.exists()) {
@@ -598,10 +602,9 @@ internal class PersonalInputEventStore(
         }
 
         val replaced = runCatching {
-            if (!recoveryTmp.renameTo(file)) {
-                recoveryTmp.copyTo(file, overwrite = true)
-                recoveryTmp.delete()
-            }
+            java.nio.file.Files.move(recoveryTmp.toPath(), file.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE)
             true
         }.onFailure {
             FileLogger.w(TAG, "Failed to atomically replace recovered event log: ${it.message}")
@@ -727,7 +730,7 @@ internal class PersonalInputEventStore(
             cursor += frame.size
         }
 
-        return try {
+        return synchronized(eventIoLock) { try {
             if (!storageDir.exists() && !storageDir.mkdirs()) {
                 return BatchAppendResult(
                     succeededCount = 0,
@@ -765,6 +768,8 @@ internal class PersonalInputEventStore(
         }
     }
 
+    }
+
     fun appendUpsert(event: PersonalInputEvent, currentMapSize: Int, wasUpdate: Boolean): Boolean {
         val res = appendBatch(
             writes = listOf(PendingEventLogWrite(EventWriteOpType.UPSERT, event.event_id, event)),
@@ -800,8 +805,19 @@ internal class PersonalInputEventStore(
         batchSize: Int = DEFAULT_EXPORT_BATCH_SIZE,
         consumer: (List<PersonalInputEvent>) -> Unit,
     ): Int {
-        val file = eventsFile
-        if (!file.exists() || file.length() == 0L) return 0
+        val opened = synchronized(eventIoLock) {
+            val file = eventsFile
+            if (!file.exists() || file.length() == 0L) return 0
+            val input = FileInputStream(file)
+            try {
+                input to input.channel.size()
+            } catch (error: Exception) {
+                input.close()
+                throw error
+            }
+        }
+        return opened.first.use { input ->
+        val length = opened.second
         val cipher = runCatching { cipherProvider() }.getOrElse {
             throw IllegalStateException("无法读取学习数据：加密组件不可用", it)
         }
@@ -810,15 +826,17 @@ internal class PersonalInputEventStore(
         // 第一遍：每个 event_id 最后一帧的位置与操作类型。只从明文里抠出 id，不建事件对象。
         val lastOffsetById = HashMap<String, Long>(1024)
         val lastOpById = HashMap<String, Byte>(1024)
-        scanFrames(file, cipher, decodeEvent = false) { offset, op, eventId, _ ->
+        scanFrames(input, length, cipher, decodeEvent = false) { offset, op, eventId, _ ->
             lastOffsetById[eventId] = offset
             lastOpById[eventId] = op
         }
 
+        betweenExportScansForTest?.invoke()
+        input.channel.position(0L)
         // 第二遍：只输出最终版本，按批交给调用方，批与批之间不留引用。
         var written = 0
         var batch = ArrayList<PersonalInputEvent>(safeBatch)
-        scanFrames(file, cipher, decodeEvent = true) { offset, op, eventId, event ->
+        scanFrames(input, length, cipher, decodeEvent = true) { offset, op, eventId, event ->
             if (op == OP_UPSERT && event != null &&
                 lastOpById[eventId] == OP_UPSERT && lastOffsetById[eventId] == offset
             ) {
@@ -834,7 +852,8 @@ internal class PersonalInputEventStore(
             written += batch.size
             consumer(batch)
         }
-        return written
+        written
+        }
     }
 
     /**
@@ -842,15 +861,17 @@ internal class PersonalInputEventStore(
      * 已经交出去的都是完整帧。绝不跳过坏帧继续往后读，避免把错位的字节解成事件。
      */
     private inline fun scanFrames(
-        file: File,
+        input: FileInputStream,
+        length: Long,
         cipher: PersonalInputCipher,
         decodeEvent: Boolean,
         onFrame: (offset: Long, op: Byte, eventId: String, event: PersonalInputEvent?) -> Unit,
     ) {
-        FileInputStream(file).use { input ->
+        run {
             val header = ByteArray(FRAME_HEADER_BYTES)
             var offset = 0L
             while (true) {
+                if (offset + FRAME_HEADER_BYTES > length) return
                 val read = readFully(input, header)
                 if (read < FRAME_HEADER_BYTES) return
                 if (header[0] != MAGIC_0 || header[1] != MAGIC_1 || header[2] != MAGIC_2 || header[3] != MAGIC_3) return
@@ -859,6 +880,7 @@ internal class PersonalInputEventStore(
                 val cipherLen = buf.int
                 val expectedCrc = buf.int
                 if (cipherLen <= 0 || cipherLen > MAX_SINGLE_FRAME_BYTES) return
+                if (offset + FRAME_HEADER_BYTES + cipherLen > length) return
                 val payload = ByteArray(cipherLen)
                 if (readFully(input, payload) < cipherLen) return
                 val crc = CRC32().apply { update(payload) }.value.toInt()
@@ -909,8 +931,8 @@ internal class PersonalInputEventStore(
     fun compactEvents(events: Collection<PersonalInputEvent>): Boolean =
         compactEventsLocked(events.associateByTo(LinkedHashMap()) { it.event_id })
 
-    private fun compactEventsLocked(events: Map<String, PersonalInputEvent>): Boolean {
-        return runCatching {
+    private fun compactEventsLocked(events: Map<String, PersonalInputEvent>): Boolean = synchronized(eventIoLock) {
+        runCatching {
             if (!storageDir.exists()) storageDir.mkdirs()
             val tmp = File(storageDir, "$EVENTS_LOG_FILE.tmp")
             val cipher = cipherProvider()
@@ -924,10 +946,9 @@ internal class PersonalInputEventStore(
                 }
                 out.fd.sync()
             }
-            if (!tmp.renameTo(eventsFile)) {
-                tmp.copyTo(eventsFile, overwrite = true)
-                tmp.delete()
-            }
+            java.nio.file.Files.move(tmp.toPath(), eventsFile.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE)
             totalLogFrames = events.size
             deadOrSupersededFrames = 0
             true
@@ -973,7 +994,7 @@ internal class PersonalInputEventStore(
         }.getOrNull()
     }
 
-    fun deleteAllFiles(): Boolean = runCatching {
+    fun deleteAllFiles(): Boolean = synchronized(eventIoLock) { runCatching {
         if (eventsFile.exists()) eventsFile.delete()
         if (profileFile.exists()) profileFile.delete()
         if (sessionFile.exists()) sessionFile.delete()
@@ -986,6 +1007,8 @@ internal class PersonalInputEventStore(
         deadOrSupersededFrames = 0
         true
     }.getOrDefault(false)
+
+    }
 
     /** 累计计数：跟 Profile 检查点一起写，启动时读回。读不出来（旧版本没有这个文件）返回 null。 */
     fun saveAggregates(counters: PersonalInputAggregateCounters): Boolean = writeEncryptedAtomically(
@@ -1014,7 +1037,7 @@ internal class PersonalInputEventStore(
     fun storageFileBytes(): Long =
         listOf(eventsFile, profileFile, sessionFile).filter { it.exists() }.sumOf { it.length() }
 
-    private fun appendFrame(op: Byte, plainBytes: ByteArray): Boolean = runCatching {
+    private fun appendFrame(op: Byte, plainBytes: ByteArray): Boolean = synchronized(eventIoLock) { runCatching {
         if (!storageDir.exists()) storageDir.mkdirs()
         val encrypted = cipherProvider().encrypt(plainBytes)
         val frame = encodeFrame(op, encrypted)
@@ -1026,6 +1049,8 @@ internal class PersonalInputEventStore(
     }.onFailure {
         FileLogger.w(TAG, "Failed to append encrypted learning event: ${it.message}")
     }.getOrDefault(false)
+
+    }
 
     private fun encodeFrame(op: Byte, cipherBytes: ByteArray): ByteArray {
         val crc = CRC32().apply { update(cipherBytes) }.value.toInt()

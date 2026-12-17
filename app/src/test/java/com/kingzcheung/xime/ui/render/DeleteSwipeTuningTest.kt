@@ -70,24 +70,4 @@ class DeleteSwipeTuningTest {
         swipe(90); assertEquals("默认下滑清空", 1 to 0, counts())
         swipe(-90); assertEquals("默认上滑撤回", 1 to 1, counts())
     }
-
-    @Test fun deleteKeyReversesOnItsOwnOnTopOfTheSymbolDirection() {
-        open()
-        rule.runOnIdle { prefs = KeyboardInputPreferences(reverseDeleteSwipe = true) }
-        swipe(-90); assertEquals("单独反向：上滑清空", 1 to 0, counts())
-        rule.runOnIdle { prefs = KeyboardInputPreferences(reverseSymbolSwipe = true, reverseDeleteSwipe = true) }
-        swipe(90); assertEquals("两个都开又回到下滑清空", 2 to 0, counts())
-        rule.runOnIdle { prefs = KeyboardInputPreferences(reverseSymbolSwipe = true) }
-        swipe(-90); assertEquals("只开反转上下滑方向：删除键跟着反过来", 3 to 0, counts())
-    }
-
-    @Test fun shorterClearDistanceTriggersEarlierAndLongerLater() {
-        open()
-        rule.runOnIdle { prefs = KeyboardInputPreferences(clearSwipePercent = 70f) }
-        swipe(50); assertEquals("70% = 56dp，50dp 不触发", 0 to 0, counts())
-        swipe(62); assertEquals(1 to 0, counts())
-        rule.runOnIdle { prefs = KeyboardInputPreferences(clearSwipePercent = 120f) }
-        swipe(90); assertEquals("120% = 96dp，90dp 不触发", 1 to 0, counts())
-        swipe(104); assertEquals(2 to 0, counts())
-    }
 }

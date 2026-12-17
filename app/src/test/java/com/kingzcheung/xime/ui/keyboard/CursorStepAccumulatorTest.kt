@@ -78,11 +78,4 @@ class CursorStepAccumulatorTest {
         assertEquals(40f * 1.665f, lineCursorStepPx(876f, 1f, 3f, 18.75f, 1.665f))
     }
 
-    @Test
-    fun `swipe line setting snaps to quarter lines within range`() {
-        assertEquals(1f, normalizeCursorSwipeLines(Float.NaN))
-        assertEquals(0.5f, normalizeCursorSwipeLines(0.1f))
-        assertEquals(3f, normalizeCursorSwipeLines(9f))
-        assertEquals(1.25f, normalizeCursorSwipeLines(1.3f))
-    }
 }

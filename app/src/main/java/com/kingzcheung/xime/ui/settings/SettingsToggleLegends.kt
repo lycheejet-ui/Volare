@@ -87,37 +87,6 @@ private fun LegendKey(main: String, top: String? = null, bottom: String? = null,
     }
 }
 
-/**
- * 「逗号键分词」：空格旁标点键（只开句号键时是句号键）左下角的 '，打拼音时往下角标的方向滑，
- * 方向跟「反转上下滑方向」走。两个标点键都关时只剩 F 键角标的 '。
- */
-@Composable
-internal fun SyllableSplitKeyLegend(on: Boolean, comma: Boolean, period: Boolean, reversed: Boolean) {
-    val (left, right) = com.kingzcheung.xime.ui.keyboard.spacePunctuationKeys(comma, period, fullWidth = true)
-    val key = left ?: right
-    val primary = MaterialTheme.colorScheme.primary
-    ToggleRowLegend("syllable-split-key-legend") {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (key != null) LegendKey(key.primary, top = key.alternate.ifEmpty { null },
-                bottom = if (on) "'" else null, accent = primary)
-            else LegendKey("f", bottom = "'", accent = if (on) primary else null)
-            if (on) LegendCaption("打拼音时${if (reversed) "下滑" else "上滑"}插入分词", active = true)
-        }
-    }
-}
-
-/** 「Shift 键分词」：打拼音时左下角 Shift 键写「分词」，点一下插入 '。 */
-@Composable
-internal fun ShiftSyllableSplitLegend(on: Boolean) {
-    val primary = MaterialTheme.colorScheme.primary
-    ToggleRowLegend("shift-syllable-split-legend") {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            LegendKey(if (on) "分词" else "⇧", mainColor = if (on) primary else null)
-            LegendKey("z"); LegendKey("x")
-        }
-    }
-}
-
 /** 「ing 放在 Shift 键上」（双拼方案页，方案卡片里已有内边距）：ing 在 L 右边的分号键，还是打了声母后在 Shift 键上。 */
 @Composable
 internal fun SemicolonOnShiftLegend(onShift: Boolean) {
@@ -159,7 +128,7 @@ private fun CandidateLine(code: String, words: List<String>, extra: String?, ski
     }
 }
 
-/** 中文输出里补候选的开关（生僻字、日文汉字、韩文汉字、粤语字、时间日期、表情、符号名、希腊字母）：一条候选，开着时多出那一项。 */
+/** 中文输入的候选扩展开关：一条候选，开着时多出对应内容。 */
 @Composable
 internal fun CandidateExtraLegend(tag: String, code: String, words: List<String>, extra: String, on: Boolean,
                                   skipped: Boolean = false) {

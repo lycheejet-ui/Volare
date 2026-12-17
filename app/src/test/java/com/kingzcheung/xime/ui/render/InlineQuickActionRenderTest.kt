@@ -35,10 +35,7 @@ import org.junit.Assert.assertTrue
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import org.mockito.kotlin.doReturn
-import org.mockito.kotlin.mock
 import org.mockito.kotlin.spy
-import org.mockito.kotlin.whenever
 import java.io.File
 
 @RunWith(AndroidJUnit4::class)
@@ -48,6 +45,7 @@ class InlineQuickActionRenderTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
     // 菜单内编辑默认关，这组测试测的是打开后的行为。
+    // 宿主和 KeyboardUiState 都提供 300dp 高度，避免默认 0 高卡片裁掉候选栏和菜单。
     @Before fun enableInlineEditing() {
         SettingsPreferences.setInlineQuickActionEditing(ApplicationProvider.getApplicationContext<Application>(), true)
     }
@@ -62,7 +60,7 @@ class InlineQuickActionRenderTest {
         val callbacks = KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {}, onUpdateQuickActions = {})
         rule.setContent {
             MaterialTheme {
-                KeyboardView(vm, KeyboardUiState(toolbarButtons = listOf("emoji"), menuButtons = emptyList()), callbacks,
+                KeyboardView(vm, KeyboardUiState(keyboardHeightDp = 300, toolbarButtons = listOf("emoji"), menuButtons = emptyList()), callbacks,
                     Modifier.width(360.dp).height(300.dp), inputSessionManagedByHost = true)
             }
         }
@@ -78,7 +76,7 @@ class InlineQuickActionRenderTest {
         AppFonts.initialize(app)
         val vm = spy(KeyboardViewModel(app))
         vm.showOverlay(OverlayRoute.Menu)
-        val state = KeyboardUiState(toolbarButtons = listOf("emoji", "clipboard"), menuButtons = listOf("settings", "sound"))
+        val state = KeyboardUiState(keyboardHeightDp = 300, toolbarButtons = listOf("emoji", "clipboard"), menuButtons = listOf("settings", "sound"))
         var saved: QuickActionLayout? = null
         val callbacks = KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {}, onUpdateQuickActions = { saved = it })
         rule.setContent {
@@ -94,13 +92,14 @@ class InlineQuickActionRenderTest {
         rule.onNodeWithContentDescription("隐藏声音振动", useUnmergedTree = true).performClick()
         rule.onNodeWithContentDescription("返回").performClick()
         rule.runOnIdle { assertNull(saved) }
-        rule.onNodeWithContentDescription("展开菜单").performClick()
+        // 主工具栏已精简；用现有导航状态重新打开菜单，检查取消后的持久布局。
+        rule.runOnIdle { vm.showOverlay(OverlayRoute.Menu) }
         rule.onNodeWithTag("menu-item:sound").assertIsDisplayed()
         rule.onNodeWithContentDescription("表情").assertIsDisplayed()
         rule.onNodeWithTag("menu-item:emoji").assertDoesNotExist()
     }
 
-    @Test fun threeDotMenuEntryOpensAndReturnsWithoutMovingTheSlot() {
+    @Test fun retainedOverlayReturnsToTheSameSlimToolbarSlots() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         KeysConfigHelper.loadConfig(app)
         KeyboardThemes.initFromConfig(app)
@@ -109,31 +108,56 @@ class InlineQuickActionRenderTest {
         val callbacks = KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {}, onUpdateQuickActions = {})
         rule.setContent {
             MaterialTheme {
-                KeyboardView(vm, KeyboardUiState(), callbacks, Modifier.width(360.dp).height(300.dp), inputSessionManagedByHost = true)
+                KeyboardView(vm, KeyboardUiState(keyboardHeightDp = 300), callbacks,
+                    Modifier.width(360.dp).height(300.dp), inputSessionManagedByHost = true)
             }
         }
-        val before = rule.onNodeWithTag("toolbar-leading").fetchSemanticsNode().boundsInRoot
-        rule.onNodeWithContentDescription("展开菜单").assertIsDisplayed()
-        val hideSlot = rule.onNodeWithTag("toolbar-hide").fetchSemanticsNode().boundsInRoot
-        val view = rule.activity.window.decorView
-        val image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-        rule.runOnIdle { view.draw(android.graphics.Canvas(image)) }
-        val output = File("build/reports/inline-quick-action-menu-entry.png")
-        output.parentFile?.mkdirs()
-        output.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        rule.onNodeWithContentDescription("展开菜单").performClick()
+        val emojiSlot = rule.onNodeWithTag("toolbar-visual:emoji", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val clipboardSlot = rule.onNodeWithTag("toolbar-visual:clipboard", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        rule.onNodeWithContentDescription("展开菜单").assertDoesNotExist()
+        rule.onNodeWithTag("toolbar-leading").assertDoesNotExist()
+        rule.onNodeWithTag("toolbar-hide").assertDoesNotExist()
+
+        // 默认工具栏保留表情、剪贴板、设置；面板仍通过原有返回操作退出。
+        rule.onNodeWithContentDescription("表情").assertIsDisplayed().performClick()
+        rule.onNodeWithContentDescription("返回").assertIsDisplayed().performClick()
+        assertEquals(emojiSlot, rule.onNodeWithTag("toolbar-visual:emoji", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot)
+        assertEquals(clipboardSlot, rule.onNodeWithTag("toolbar-visual:clipboard", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot)
+
+        // 菜单编辑保留在菜单面板；不为测试恢复已删除的默认菜单和收起按钮。
+        rule.runOnIdle { vm.showOverlay(OverlayRoute.Menu) }
         rule.onNodeWithContentDescription("返回").assertIsDisplayed()
-        assertEquals(before, rule.onNodeWithTag("toolbar-leading").fetchSemanticsNode().boundsInRoot)
-        assertEquals(hideSlot, rule.onNodeWithTag("toolbar-edit").fetchSemanticsNode().boundsInRoot)
+        rule.onNodeWithContentDescription("编辑排列").assertIsDisplayed()
         rule.onNodeWithTag("menu-item:#edit-layout").assertDoesNotExist()
+        val view = rule.activity.window.decorView
         val menuImage = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
         rule.runOnIdle { view.draw(android.graphics.Canvas(menuImage)) }
-        File("build/reports/inline-quick-action-toolbar-edit.png").outputStream().use {
-            menuImage.compress(Bitmap.CompressFormat.PNG, 100, it)
-        }
+        val output = File("build/reports/inline-quick-action-toolbar-edit.png")
+        output.parentFile?.mkdirs()
+        output.outputStream().use { menuImage.compress(Bitmap.CompressFormat.PNG, 100, it) }
         rule.onNodeWithContentDescription("返回").performClick()
-        rule.onNodeWithContentDescription("展开菜单").assertIsDisplayed()
-        rule.onNodeWithTag("toolbar-hide").assertIsDisplayed()
+        rule.onNodeWithContentDescription("展开菜单").assertDoesNotExist()
+        rule.onNodeWithTag("toolbar-leading").assertDoesNotExist()
+        rule.onNodeWithTag("toolbar-hide").assertDoesNotExist()
+        assertEquals(emojiSlot, rule.onNodeWithTag("toolbar-visual:emoji", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot)
+        assertEquals(clipboardSlot, rule.onNodeWithTag("toolbar-visual:clipboard", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot)
+    }
+
+    @Test fun defaultToolbarSettingsButtonUsesExistingSettingsCallback() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        KeysConfigHelper.loadConfig(app); KeyboardThemes.initFromConfig(app); AppFonts.initialize(app)
+        val vm = KeyboardViewModel(app)
+        var settingsOpened = 0
+        val callbacks = KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {}, onSettings = { settingsOpened++ })
+        rule.setContent {
+            MaterialTheme {
+                KeyboardView(vm, KeyboardUiState(keyboardHeightDp = 300), callbacks,
+                    Modifier.width(360.dp).height(300.dp), inputSessionManagedByHost = true)
+            }
+        }
+        rule.onNodeWithTag("toolbar-visual:settings", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithContentDescription("设置").performClick()
+        rule.runOnIdle { assertEquals(1, settingsOpened) }
     }
 
     @Test fun visibilityButtonsHideAndAppendWithoutSavingUntilConfirmed() {
@@ -143,7 +167,7 @@ class InlineQuickActionRenderTest {
         AppFonts.initialize(app)
         val vm = spy(KeyboardViewModel(app))
         vm.showOverlay(OverlayRoute.Menu)
-        var state by mutableStateOf(KeyboardUiState(toolbarButtons = listOf("emoji", "clipboard"), menuButtons = listOf("settings", "sound")))
+        var state by mutableStateOf(KeyboardUiState(keyboardHeightDp = 300, toolbarButtons = listOf("emoji", "clipboard"), menuButtons = listOf("settings", "sound")))
         var saved: QuickActionLayout? = null
         val callbacks = KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {},
             onUpdateQuickActions = { saved = it; state = state.copy(toolbarButtons = it.toolbar, menuButtons = it.menu) })
@@ -161,35 +185,35 @@ class InlineQuickActionRenderTest {
         val hint = rule.onNodeWithTag("quick-actions-save-hint").fetchSemanticsNode().boundsInRoot
         assertTrue("保存提示应位于对钩下方并留在键盘内", hint.top >= editSlot.bottom && hint.right <= 360f && hint.center.x > 180f)
         rule.onNodeWithContentDescription("隐藏声音振动", useUnmergedTree = true).assertIsDisplayed()
-        rule.onNodeWithContentDescription("添加拍照识别", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithContentDescription("添加编辑", useUnmergedTree = true).assertIsDisplayed()
         val view = rule.activity.window.decorView
         val image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
         rule.runOnIdle { view.draw(android.graphics.Canvas(image)) }
         val output = File("build/reports/inline-quick-action-visibility.png")
         output.parentFile?.mkdirs()
         output.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        val badge = rule.onNodeWithContentDescription("添加拍照识别", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val badge = rule.onNodeWithContentDescription("添加编辑", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val opaqueBlue = android.graphics.Color.rgb(36, 120, 248)
         val bluePixels = (badge.left.toInt().coerceAtLeast(0) until badge.right.toInt().coerceAtMost(image.width)).sumOf { x ->
             (badge.top.toInt().coerceAtLeast(0) until badge.bottom.toInt().coerceAtMost(image.height)).count { y -> image.getPixel(x, y) == opaqueBlue }
         }
         assertTrue("添加按钮保持完全不透明", bluePixels > 20)
         val shown = rule.onNodeWithTag("menu-visual:settings", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        val hidden = rule.onNodeWithTag("menu-visual:ocr", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val hidden = rule.onNodeWithTag("menu-visual:edit", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val shownPixel = image.getPixel((shown.left + 12).toInt(), (shown.bottom - 12).toInt())
         val hiddenPixel = image.getPixel((hidden.left + 12).toInt(), (hidden.bottom - 12).toInt())
         assertTrue("隐藏卡片应比显示卡片更透明", android.graphics.Color.red(hiddenPixel) < android.graphics.Color.red(shownPixel))
         rule.onNodeWithContentDescription("隐藏声音振动", useUnmergedTree = true).performClick()
-        rule.onNodeWithContentDescription("添加拍照识别", useUnmergedTree = true).performClick()
-        rule.onNodeWithContentDescription("隐藏拍照识别", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithContentDescription("添加编辑", useUnmergedTree = true).performClick()
+        rule.onNodeWithContentDescription("隐藏编辑", useUnmergedTree = true).assertIsDisplayed()
         rule.runOnIdle { assertNull(saved) }
         rule.onNodeWithContentDescription("保存排列").performClick()
-        rule.runOnIdle { assertEquals(listOf("settings", "ocr"), saved?.menu) }
+        rule.runOnIdle { assertEquals(listOf("settings", "edit"), saved?.menu) }
         rule.onNodeWithTag("toolbar-edit").assertIsDisplayed()
         rule.onNodeWithContentDescription("返回").assertIsDisplayed()
         rule.onNodeWithTag("menu-item:sound").assertDoesNotExist()
-        rule.onNodeWithTag("menu-item:ocr").assertIsDisplayed()
-        rule.onNodeWithTag("quick-action-visibility:ocr", useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithTag("menu-item:edit").assertIsDisplayed()
+        rule.onNodeWithTag("quick-action-visibility:edit", useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test fun otherMenuCardsMoveThroughIntermediatePositionsWhileDragging() {
@@ -199,7 +223,7 @@ class InlineQuickActionRenderTest {
         AppFonts.initialize(app)
         val vm = spy(KeyboardViewModel(app))
         vm.showOverlay(OverlayRoute.Menu)
-        val state = KeyboardUiState(toolbarButtons = listOf("emoji", "clipboard"), menuButtons = listOf("settings", "sound"))
+        val state = KeyboardUiState(keyboardHeightDp = 300, toolbarButtons = listOf("emoji", "clipboard"), menuButtons = listOf("settings", "sound"))
         val callbacks = KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {}, onUpdateQuickActions = {})
         rule.setContent {
             MaterialTheme {
@@ -249,7 +273,7 @@ class InlineQuickActionRenderTest {
         AppFonts.initialize(app)
         val vm = spy(KeyboardViewModel(app))
         vm.showOverlay(OverlayRoute.Menu)
-        var state by mutableStateOf(KeyboardUiState(toolbarButtons = listOf("emoji", "clipboard"), menuButtons = listOf("settings", "sound")))
+        var state by mutableStateOf(KeyboardUiState(keyboardHeightDp = 300, toolbarButtons = listOf("emoji", "clipboard"), menuButtons = listOf("settings", "sound")))
         var saved: QuickActionLayout? = null
         val callbacks = KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {},
             onUpdateQuickActions = { saved = it; state = state.copy(toolbarButtons = it.toolbar, menuButtons = it.menu) })

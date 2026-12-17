@@ -17,6 +17,6 @@ class CursorGesturePolicyTest {
         val repeat = KeyboardInputPreferences(spaceHold = SpaceHoldAction.REPEAT)
         val cursor = repeat.copy(cursorGesture = CursorGestureMode.SPACE)
         assertEquals(SpaceHoldAction.CURSOR, cursor.effectiveSpaceHold)
-        assertEquals(SpaceHoldAction.REPEAT, cursor.copy(cursorGesture = CursorGestureMode.KEYBOARD).effectiveSpaceHold)
+        assertEquals(SpaceHoldAction.REPEAT, cursor.copy(cursorGesture = CursorGestureMode.NONE).effectiveSpaceHold)
     }
 }

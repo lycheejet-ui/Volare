@@ -23,8 +23,9 @@ class OpenCcAssetsTest {
     @Test fun everyTraditionalizeConfigShipsWithItsTables() {
         val schemas = File("src/main/assets/rime_chinese").listFiles { f -> f.name.endsWith(".schema.yaml") }.orEmpty().toList()
         val referenced = schemas.flatMap { configsOf(it.readText()) }.toSet()
-        // 26 键和双拼由 tasks-chinese.gradle.kts 从 rime-ice 生成，同样改成这张表。
-        assertTrue(File("build-logic/tasks-chinese.gradle.kts").readText().contains("opencc_config: cyime_s2tw.json"))
+        // 26 键和双拼由 app/build-logic/tasks-chinese.gradle.kts 从 rime-ice 生成，繁体链改成 cyime_s2tw*.json。
+        val script = File("build-logic/tasks-chinese.gradle.kts").readText()
+        assertTrue("生成脚本应仍写繁体链", script.contains("cyime_s2tw_user.json"))
         for (config in referenced + setOf("s2t.json", "s2tw.json", "s2hk.json", "cyime_s2tw.json")) {
             val dir = listOf(opencc, iceOpencc).firstOrNull { File(it, config).isFile }
             assertTrue("缺少 $config", dir != null)

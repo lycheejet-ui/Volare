@@ -71,13 +71,20 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kingzcheung.xime.rime.RimeCandidate
+import com.kingzcheung.xime.rime.RimeRevisionToken
+import com.kingzcheung.xime.learning.CandidateExposureObservation
+import com.kingzcheung.xime.learning.CandidateExposureSurface
 import com.kingzcheung.xime.service.ExpandedCandidatePager
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -142,6 +149,9 @@ data class CandidatePageState(
     val matchT9Geometry: Boolean = false,
     val qwertyGeometry: CandidateQwertyGeometry? = null,
     val floating: Boolean = false,
+    /** Exact composing snapshot eligible for exposure research; null disables capture. */
+    val candidateExposureToken: RimeRevisionToken? = null,
+    val candidateExposureRankById: Map<String, Int> = emptyMap(),
 )
 
 /**
@@ -172,6 +182,7 @@ data class CandidatePageCallbacks(
     val onUndoClear: (() -> Unit)? = null,
     /** 在候选区左右划过门槛：收回展开页，回到键盘（用户 11-20，右边不再有收回按钮）。 */
     val onCollapse: (() -> Unit)? = null,
+    val onCandidateExposureChanged: ((RimeRevisionToken, CandidateExposureSurface, List<CandidateExposureObservation>) -> Unit)? = null,
 )
 
 /** 左栏快捷符号（对齐主流输入法候选展开页的符号栏）。 */
@@ -442,6 +453,47 @@ private fun CandidatePageContent(
                         }
                     }
                     val hasCandidateContent = sanitizedGroups.any { it.second.isNotEmpty() }
+                    val exposureRows = remember(sanitizedGroups) {
+                        buildMap<Int, List<CandidateEntry>> {
+                            var lazyIndex = 0
+                            sanitizedGroups.forEachIndexed { groupIdx, (_, groupRows) ->
+                                if (groupIdx > 0 && groupRows.isNotEmpty()) lazyIndex++
+                                groupRows.forEach { row -> put(lazyIndex++, row) }
+                            }
+                        }
+                    }
+                    val exposureToken = state.candidateExposureToken
+                    val exposureRanks = state.candidateExposureRankById
+                    LaunchedEffect(listState, exposureToken, exposureRows, exposureRanks) {
+                        val token = exposureToken ?: return@LaunchedEffect
+                        try {
+                            androidx.compose.runtime.snapshotFlow {
+                                val layout = listState.layoutInfo
+                                layout.visibleItemsInfo.asSequence()
+                                    .filter { info ->
+                                        info.offset >= layout.viewportStartOffset &&
+                                            info.offset + info.size <= layout.viewportEndOffset
+                                    }
+                                    .flatMap { info -> exposureRows[info.index].orEmpty().asSequence() }
+                                    .mapNotNull { entry ->
+                                        val unified = entry.unified ?: return@mapNotNull null
+                                        val rank = exposureRanks[unified.id] ?: return@mapNotNull null
+                                        if (unified.displayText != entry.text || unified.isPrivate) return@mapNotNull null
+                                        CandidateExposureObservation(rank, unified.id, unified.displayText)
+                                    }
+                                    .distinctBy { it.rank }
+                                    .toList()
+                            }.distinctUntilChanged().collectLatest { observations ->
+                                latestCallbacks.onCandidateExposureChanged?.invoke(
+                                    token, CandidateExposureSurface.EXPANDED_CANDIDATE_PAGE, observations
+                                )
+                            }
+                        } finally {
+                            latestCallbacks.onCandidateExposureChanged?.invoke(
+                                token, CandidateExposureSurface.EXPANDED_CANDIDATE_PAGE, emptyList()
+                            )
+                        }
+                    }
                     LazyColumn(
                         modifier = Modifier.fillMaxSize()
                             .onSizeChanged { viewportHeightPx = it.height }
@@ -884,7 +936,7 @@ private fun CandidateRailSymbolKey(
     accentColor: Color = Color.Unspecified,
     isPinyin: Boolean = false,
     approximate: Boolean = false,
-    /** 同一栏的全部读音，整栏一个字号（见 [FittedRailText]）。 */
+    /** 同一栏的全部读音，整栏一个字号（见 [RailFittedText]）。 */
     fitTo: List<String> = emptyList(),
 ) {
     val cornerRadius = LocalKeyCornerRadius.current
@@ -920,6 +972,8 @@ private fun CandidateRailSymbolKey(
     ) {
         BoxWithConstraints(contentAlignment = Alignment.Center) {
             val meaning = if (approximate) Modifier.semantics { contentDescription = "相近读音 $text" } else Modifier
+            // 读音放不下时缩字号，不能靠折行：maxLines=1 + 折行会把末尾字母直接丢掉（neng 只显示 nen）。
+            val fitWidth = if (isPinyin) maxWidth else null
             if (isSelected) {
                 Box(
                     modifier = meaning
@@ -927,13 +981,80 @@ private fun CandidateRailSymbolKey(
                         .background(pillColor.copy(alpha = 0.2f))
                         .padding(horizontal = 3.dp, vertical = 1.dp)
                 ) {
-                    Text(text, color = pillColor, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                    RailFittedText(text, pillColor, 13.sp, FontWeight.Medium,
+                        fitWidth = fitWidth?.minus(6.dp), fitTo = fitTo)
                 }
             } else {
-                Text(text, color = textColor, fontSize = if (isPinyin) 13.sp else 16.sp, fontWeight = FontWeight.Normal, maxLines = 1, modifier = meaning)
+                RailFittedText(text, textColor, if (isPinyin) 13.sp else 16.sp, FontWeight.Normal,
+                    modifier = meaning, fitWidth = fitWidth, fitTo = fitTo)
             }
         }
     }
+}
+
+/**
+ * 左栏一行读音：整栏按最宽的一条定字号（[fitTo]），放不下就等比缩小到放得下，永不折行。
+ *
+ * 左栏只有 40dp 宽，13sp 的四字母读音（neng/chen）刚好越过可用宽度；一旦折行，`maxLines = 1` 会把折到第二行的
+ * 末尾字母整字丢掉，屏幕上就变成 nen / che——数据没错，是排版被截断（12-09 用户反馈：输入 ng，左栏 neng 只显示 nen）。
+ */
+@Composable
+private fun RailFittedText(
+    text: String,
+    color: Color,
+    fontSize: TextUnit,
+    fontWeight: FontWeight,
+    modifier: Modifier = Modifier,
+    /** 这条读音可用的宽度；为 null 表示不缩（符号键）。 */
+    fitWidth: Dp? = null,
+    /** 同一栏的全部读音：按其中最宽的一个缩，整栏一个字号。 */
+    fitTo: List<String> = emptyList(),
+) {
+    val fitted = if (fitWidth == null) fontSize else {
+        val measurer = rememberTextMeasurer()
+        // 按选中时的字重（Medium）量，选中、没选中同一个字号，点一下不会跳。
+        val measureStyle = remember(fontSize) {
+            TextStyle(fontSize = fontSize, fontWeight = FontWeight.Medium)
+        }
+        val widestPx = remember(text, fitTo, measureStyle, measurer) {
+            fitTo.ifEmpty { listOf(text) }.maxOfOrNull {
+                measurer.measure(it, style = measureStyle, maxLines = 1, softWrap = false).size.width
+            } ?: 0
+        }
+        val availablePx = with(LocalDensity.current) { (fitWidth - RAIL_FIT_EDGE_INSET).toPx() }
+        fittedRailFontSize(fontSize, widestPx.toFloat(), availablePx)
+    }
+    Text(
+        text = text,
+        modifier = modifier,
+        color = color,
+        fontSize = fitted,
+        lineHeight = fitted * 1.2f,
+        fontWeight = fontWeight,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        softWrap = false,
+    )
+}
+
+/** 左栏读音缩字号的底线：再窄也不小于基准字号的这个比例，免得小到看不清。 */
+internal const val RAIL_FIT_MIN_RATIO = 0.6f
+
+/** 缩到刚好放得下时字会贴着栏边（实测 zhuang 的 g 距边缘只有 1px），留 1dp 余量防不同字体、密度下再被切。 */
+private val RAIL_FIT_EDGE_INSET = 1.dp
+
+/**
+ * 左栏读音的实际字号：整栏按最宽的一条（[widestPx]）量，超出可用宽度（[availablePx]）就等比缩到放得下。
+ * 缩到 [minRatio] 倍为止——最长的「zhuang」在 40dp 栏里 0.6 倍也放得下。
+ */
+internal fun fittedRailFontSize(
+    base: TextUnit,
+    widestPx: Float,
+    availablePx: Float,
+    minRatio: Float = RAIL_FIT_MIN_RATIO,
+): TextUnit {
+    if (widestPx <= 0f || availablePx <= 0f) return base
+    return (base.value * (availablePx / widestPx).coerceIn(minRatio, 1f)).sp
 }
 
 /** 右栏实体按键：圆角方块、按压加深（enabled=false 时淡化）。等分栏高由调用方传 weight。 */
@@ -1022,22 +1143,23 @@ private fun SizedExpandedLeftRail(state: CandidatePageState, callbacks: Candidat
             LazyColumn(Modifier.fillMaxSize().testTag("expanded-pinyin-options")) {
                 itemsIndexed(items) { index, item ->
                     val selected = index == state.railSelectedPinyinIndex
-                    Box(
+                    BoxWithConstraints(
                         Modifier.fillMaxWidth().height(rowHeight)
                             .clickable {
                                 callbacks.onKeyPressDown?.invoke(item)
                                 if (state.railPinyinOptions.isNotEmpty()) callbacks.onRailPinyinSelect?.invoke(index)
                                 else callbacks.onCommitText?.invoke(item)
                             }
-                            .padding(horizontal = 6.dp),
+                            .padding(horizontal = 4.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
+                        RailFittedText(
                             text = item,
                             color = if (selected) state.railAccentColor else state.textColor,
                             fontSize = if (pinyin) 13.sp else 16.sp,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            maxLines = 1,
+                            fitWidth = if (pinyin) maxWidth else null,
+                            fitTo = if (pinyin) items else emptyList(),
                         )
                     }
                 }

@@ -180,14 +180,13 @@ object CandidateLatencyTracker {
         startUptimeMs: Long,
         count: Int,
         settledDelayMs: Long,
-        chained: Boolean,
     ) {
         val assocMs = (SystemClock.uptimeMillis() - startUptimeMs).coerceAtLeast(0L)
         push(Record("assoc", assocMs * 1000L, assocMs = assocMs, count = count))
         if (enabled) {
             Log.d(
                 TAG,
-                "kind=assoc assocMs=$assocMs settleMs=$settledDelayMs count=$count chained=$chained"
+                "kind=assoc assocMs=$assocMs settleMs=$settledDelayMs count=$count"
             )
         }
     }

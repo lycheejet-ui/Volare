@@ -15,22 +15,21 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = android.app.Application::class)
 class RecentUsageIncognitoTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
-    private val saved = Triple(IncognitoState.manual, IncognitoState.sensitiveEditor, IncognitoState.clipboardSearch)
+    private val saved = Pair(IncognitoState.sensitiveEditor, IncognitoState.clipboardSearch)
 
     @After fun restore() {
-        IncognitoState.manual = saved.first
-        IncognitoState.sensitiveEditor = saved.second
-        IncognitoState.clipboardSearch = saved.third
+        IncognitoState.sensitiveEditor = saved.first
+        IncognitoState.clipboardSearch = saved.second
     }
 
     @Test fun recentsDoNotChangeInIncognitoOrPasswordFields() {
-        IncognitoState.manual = false; IncognitoState.sensitiveEditor = false; IncognitoState.clipboardSearch = false
+        IncognitoState.sensitiveEditor = false; IncognitoState.clipboardSearch = false
         val key = RecentUsageStore.KEY_RECENT_EMOJIS
         assertEquals(listOf("😀"), RecentUsageStore.record(context, key, "😀"))
 
-        IncognitoState.manual = true
+        IncognitoState.clipboardSearch = true
         assertEquals(listOf("😀"), RecentUsageStore.record(context, key, "🙈"))
-        IncognitoState.manual = false
+        IncognitoState.clipboardSearch = false
 
         IncognitoState.sensitiveEditor = true
         assertEquals(listOf("😀"), RecentUsageStore.record(context, key, "🔑"))

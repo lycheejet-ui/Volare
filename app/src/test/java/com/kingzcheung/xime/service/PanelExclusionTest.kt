@@ -21,7 +21,6 @@ import org.mockito.kotlin.*
 class PanelExclusionTest {
     private val service = mock<XimeInputMethodService>()
     private val uiState = mutableStateOf(InputUIState())
-    private val savedManual = IncognitoState.manual.also { IncognitoState.manual = false }
 
     init {
         val clipboard = mock<ClipboardManager>()
@@ -47,7 +46,6 @@ class PanelExclusionTest {
 
     @After fun restore() {
         IncognitoState.clipboardSearch = false
-        IncognitoState.manual = savedManual
     }
 
     @Test fun openingSearchClosesTheEditForm() {

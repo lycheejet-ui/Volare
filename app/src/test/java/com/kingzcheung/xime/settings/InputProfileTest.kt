@@ -78,21 +78,24 @@ class InputProfileTest {
             assertFalse(InputProfiles.describe(id).capabilities.editablePinyin)
         }
         val thirdParty = entry("external")
-        assertTrue(InputModes.available(listOf(thirdParty)).any { it.schemaId == "external" })
-        assertEquals(InputLanguage.UNSPECIFIED,
-            InputModes.languageChoices(listOf(thirdParty), InputModes.ENGLISH, emptyMap()).last().language)
+        // 保留历史元数据识别，但旧的外部方案不能重新进入个人输入法的菜单。
+        assertEquals(listOf(InputModes.ENGLISH),
+            InputModes.available(listOf(thirdParty)).map { it.schemaId })
+        val choices = InputModes.languageChoices(listOf(thirdParty), InputModes.ENGLISH, emptyMap())
+        assertEquals(listOf(InputLanguage.ENGLISH), choices.map { it.language })
+        assertFalse(choices.any { it.schemaId == thirdParty.schemaId })
         assertTrue(thirdParty.selectionLabel.contains("external"))
     }
 
-    /** 11-15 小鹤音形：中文的形码方案，不算拼音、双拼，拼音的改读音、纠错这些不碰它；双拼辅助码的码表不当方案列出来。 */
-    @Test fun `Xiaohe shape code is Chinese external coding and aux tables stay hidden`() {
+    /** 小鹤音形仍作为中文外部形码识别；独立的码表方案不当输入方式列出来。 */
+    @Test fun `Xiaohe shape code is Chinese external coding and its tables stay hidden`() {
         val flypy = InputProfiles.describe("flypy")
         assertEquals(InputLanguage.CHINESE, flypy.language)
         assertEquals(InputScheme.EXTERNAL, flypy.scheme)
         assertFalse(flypy.capabilities.editablePinyin)
         assertEquals("形码", InputProfiles.schemePreview(entry("flypy").profile))
         assertEquals("自定义编码", InputProfiles.schemePreview(entry("external").profile))
-        for (id in SpellingPatches.AuxCode.schemaIds + listOf("flypydz", "flypyok")) {
+        for (id in listOf("flypydz", "flypyok")) {
             assertTrue(id, id in CyimeInputDefaults.dependencies)
         }
     }

@@ -59,14 +59,14 @@ class SettingsWidthRenderTest {
                     Box(Modifier.requiredSize(size.width.dp, size.height.dp)) {
                         SettingsWidthLimit {
                             SettingsMainContent(onNavigateToSchema = {}, onNavigateToTheme = {}, onNavigateToKeyEffect = {},
-                                onNavigateToLayoutDisplay = {}, onNavigateToDictionary = {},
+                                onNavigateToLayoutDisplay = {},
                                 onNavigateToSmartPrediction = {}, onNavigateToAbout = {})
                         }
                     }
                 }
             }
         }
-        // 首页每 0.5 秒刷新状态的循环不会停，自动推进时钟会一直等不到空闲；改成手动推进。
+        // 手动推进时钟，等每张图的首帧稳定后再截图。
         rule.mainClock.autoAdvance = false
         File(out!!).mkdirs()
         fun capture(name: String, size: Size) {

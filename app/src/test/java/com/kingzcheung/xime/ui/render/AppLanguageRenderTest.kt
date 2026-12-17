@@ -45,12 +45,12 @@ class AppLanguageRenderTest {
             XimeTheme(darkTheme = false) {
                 Box(Modifier.width(420.dp).fillMaxHeight()) {
                     SettingsMainContent(onNavigateToSchema = {}, onNavigateToTheme = {}, onNavigateToKeyEffect = {},
-                        onNavigateToLayoutDisplay = {}, onNavigateToDictionary = {},
+                        onNavigateToLayoutDisplay = {},
                         onNavigateToSmartPrediction = {}, onNavigateToAbout = {})
                 }
             }
         }
-        // 首页每 0.5 秒刷新状态，时钟手动推进（同 SettingsHomeRenderTest）。
+        // 手动推进时钟，等首帧稳定后再出图。
         rule.mainClock.autoAdvance = false
         rule.mainClock.advanceTimeBy(1500)
         rule.waitForIdle()

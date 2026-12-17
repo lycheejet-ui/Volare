@@ -6,12 +6,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.kingzcheung.xime.R
 import com.kingzcheung.xime.ui.settings.SettingsNavigationRequest
 import com.kingzcheung.xime.ui.settings.SettingsRoutes
 import com.kingzcheung.xime.ui.settings.SettingsScreen
@@ -44,7 +45,7 @@ class SettingsHomeRequestTest {
         rule.setContent { XimeTheme { SettingsScreen(initialRoute = SettingsRoutes.KeyEffect, navigationRequest = request) } }
         rule.onNodeWithText("启用按键音").assertIsDisplayed()
         request = SettingsNavigationRequest(SettingsRoutes.Main, 1)
-        rule.onNodeWithText(rule.activity.getString(R.string.settings_title)).assertIsDisplayed()
+        rule.onAllNodesWithText("Volare", substring = false).assertCountEquals(2)
         rule.onNodeWithText("启用按键音").assertDoesNotExist()
     }
 
@@ -53,6 +54,6 @@ class SettingsHomeRequestTest {
         var request by mutableStateOf<SettingsNavigationRequest?>(null)
         rule.setContent { XimeTheme { SettingsScreen(initialRoute = SettingsRoutes.Theme, navigationRequest = request) } }
         request = SettingsNavigationRequest(SettingsRoutes.Main, 1)
-        rule.onNodeWithText(rule.activity.getString(R.string.settings_title)).assertIsDisplayed()
+        rule.onAllNodesWithText("Volare", substring = false).assertCountEquals(2)
     }
 }

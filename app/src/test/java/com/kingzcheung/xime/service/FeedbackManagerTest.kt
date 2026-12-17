@@ -22,7 +22,6 @@ class FeedbackManagerTest {
         val posted = body.indexOf("soundHandler().post")
         org.junit.Assert.assertTrue(posted > 0)
         org.junit.Assert.assertTrue(body.indexOf("pool.play(") > posted)
-        org.junit.Assert.assertTrue(body.indexOf("mutedForCapture(") > posted)
     }
 
     @Test fun `no sound thread is started while nothing can play`() {
@@ -75,33 +74,6 @@ class FeedbackManagerTest {
     @Test fun `removed crisp style falls back to default`() {
         org.junit.Assert.assertEquals("default", FeedbackManager.resolveKeySoundStyle("crisp", hardware = false))
         org.junit.Assert.assertEquals("mahjong", FeedbackManager.resolveKeySoundStyle("crisp", hardware = true))
-    }
-
-    @Test fun `key sounds stay system sounds unless screen-recording capture is switched on`() {
-        org.junit.Assert.assertEquals(android.media.AudioAttributes.USAGE_ASSISTANCE_SONIFICATION, FeedbackManager.soundUsage(false))
-        org.junit.Assert.assertEquals(android.media.AudioAttributes.USAGE_GAME, FeedbackManager.soundUsage(true))
-    }
-
-    @Test fun `capturable key sounds stay quiet in silent and vibrate mode`() {
-        org.junit.Assert.assertTrue(FeedbackManager.mutedByRinger(true, android.media.AudioManager.RINGER_MODE_SILENT))
-        org.junit.Assert.assertTrue(FeedbackManager.mutedByRinger(true, android.media.AudioManager.RINGER_MODE_VIBRATE))
-        org.junit.Assert.assertFalse(FeedbackManager.mutedByRinger(true, android.media.AudioManager.RINGER_MODE_NORMAL))
-        // 默认的系统提示音由系统自己静音，这里不重复拦截。
-        org.junit.Assert.assertFalse(FeedbackManager.mutedByRinger(false, android.media.AudioManager.RINGER_MODE_SILENT))
-    }
-
-    @Test fun `capturable key sounds follow do not disturb like system sounds`() {
-        val all = android.app.NotificationManager.INTERRUPTION_FILTER_ALL
-        val priority = android.app.NotificationManager.INTERRUPTION_FILTER_PRIORITY
-        val none = android.app.NotificationManager.INTERRUPTION_FILTER_NONE
-        val alarms = android.app.NotificationManager.INTERRUPTION_FILTER_ALARMS
-        org.junit.Assert.assertFalse(FeedbackManager.mutedByDnd(true, all, systemSoundsAllowed = false))
-        org.junit.Assert.assertTrue(FeedbackManager.mutedByDnd(true, priority, systemSoundsAllowed = false))
-        org.junit.Assert.assertFalse(FeedbackManager.mutedByDnd(true, priority, systemSoundsAllowed = true))
-        org.junit.Assert.assertTrue(FeedbackManager.mutedByDnd(true, none, systemSoundsAllowed = true))
-        org.junit.Assert.assertTrue(FeedbackManager.mutedByDnd(true, alarms, systemSoundsAllowed = true))
-        // 不可录屏时是系统提示音，勿扰由系统处理。
-        org.junit.Assert.assertFalse(FeedbackManager.mutedByDnd(false, none, systemSoundsAllowed = false))
     }
 
     @Test fun `plain motors get pulses long enough to be felt`() {

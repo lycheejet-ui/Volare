@@ -40,7 +40,9 @@ class EnglishCandidatePolicyTest {
         KeysConfigHelper.clearSchemaBindingsForTest()
         fun info(id: String, name: String) = SchemaInfo(id, name, "", "", "")
         assertEquals("小鹤双拼 · 26键", info("double_pinyin_flypy", "小鹤双拼").resourceLabel)
-        assertEquals("小鹤双拼 · 14键", info("double_pinyin_flypy_14jian", "小鹤双拼").resourceLabel)
+        // 14 键已下线（CyimeInputDefaults.isRetiredBuiltin），不再产生「· 14键」这类后缀。
+        assertFalse(CyimeInputDefaults.isRetiredBuiltin("double_pinyin_flypy"))
+        assertTrue(CyimeInputDefaults.isRetiredBuiltin("double_pinyin_flypy_14jian"))
         assertEquals("Cyletix10 · 自定义", info("custom_pinyin_fixture", "Cyletix10").resourceLabel)
         assertEquals("Cyletix10（实验） · 内置", info(Cyletix10Layout.ID, "Cyletix10（实验）").resourceLabel)
     }

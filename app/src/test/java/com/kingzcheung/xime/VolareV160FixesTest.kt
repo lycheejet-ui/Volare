@@ -347,5 +347,12 @@ class VolareV160FixesTest {
         assertTrue(SymbolAutoReturnPolicy.shouldAutoReturn(symbolPage, KeyboardLayoutState.CommonSymbol, "[", true))
         assertFalse(SymbolAutoReturnPolicy.shouldAutoReturn(symbolPage, KeyboardLayoutState.CommonSymbol, "1", true))
         assertFalse(SymbolAutoReturnPolicy.shouldAutoReturn(symbolPage, KeyboardLayoutState.CommonSymbol, "0", true))
+        // 输入数字类内容的连接符号 . : - /（含全角）：不自动返回，留在符号页/面板继续输入（1.5、18:30、1-6、3/4）
+        for (symbol in listOf(".", ":", "-", "/", "．", "：", "－", "／")) {
+            assertFalse(symbol, SymbolAutoReturnPolicy.shouldAutoReturn(symbolPage, KeyboardLayoutState.CommonSymbol, symbol, true))
+            assertFalse(symbol, SymbolAutoReturnPolicy.isAutoReturnSymbol(symbol))
+        }
+        assertTrue(SymbolAutoReturnPolicy.shouldAutoReturn(symbolPage, KeyboardLayoutState.CommonSymbol, "，", true))
+        assertTrue(SymbolAutoReturnPolicy.shouldAutoReturn(symbolPage, KeyboardLayoutState.CommonSymbol, "。", true))
     }
 }

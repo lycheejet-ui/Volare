@@ -29,7 +29,7 @@ class TypingStatsAttributionTest {
         ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
         TypingStats.init(app); TypingStats.setEnabled(app, true); TypingStats.clear(app)
     }
-    @After fun tearDown() { IncognitoState.manual = false; TypingStats.clear(app) }
+    @After fun tearDown() { IncognitoState.sensitiveEditor = false; TypingStats.clear(app) }
 
     @Test
     fun keysPicksAndSpeedGoToTheComboThatCommits() {
@@ -61,13 +61,13 @@ class TypingStatsAttributionTest {
     }
 
     @Test
-    fun pasteDropsPendingKeysAndIncognitoRecordsNothing() {
+    fun pasteDropsPendingKeysAndSensitiveEditorRecordsNothing() {
         repeat(3) { TypingStats.onKeyDown("a") }
         TypingStats.onCommit("粘贴的一段", isPaste = true, source = Source.PINYIN, combo = qwerty)
         TypingStats.onCommit("好", isPaste = false, source = Source.PINYIN, combo = qwerty)
         assertEquals(0, TypingStats.snapshot(app).combos.getValue(qwerty.id).counts[Combo.KEYS])
 
-        IncognitoState.manual = true
+        IncognitoState.sensitiveEditor = true
         TypingStats.onKeyDown("a")
         TypingStats.onCommit("秘密", isPaste = false, source = Source.T9, combo = t9)
         assertNull(TypingStats.snapshot(app).combos[t9.id])

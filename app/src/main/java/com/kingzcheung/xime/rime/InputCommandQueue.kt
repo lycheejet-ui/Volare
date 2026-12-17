@@ -30,6 +30,8 @@ class InputCommandQueue(
     private val jobs = Channel<Entry>(Channel.UNLIMITED)
     private val pending = java.util.concurrent.atomic.AtomicInteger()
     private val enqueuedSequence = java.util.concurrent.atomic.AtomicLong(0L)
+    private val enqueueLock = Any()
+    private var nextSequence = 0L
     @Volatile private var startedSequence: Long = 0L
     val hasPendingCommands: Boolean get() = pending.get() != 0
     val latestSequence: Long get() = enqueuedSequence.get()
@@ -94,10 +96,17 @@ class InputCommandQueue(
     }
 
     private fun enqueue(turn: CompletableDeferred<Unit>, job: Job) {
-        val seq = enqueuedSequence.incrementAndGet()
-        pending.incrementAndGet()
-        job.invokeOnCompletion { pending.decrementAndGet() }
-        if (!jobs.trySend(Entry(seq, turn, job)).isSuccess) job.cancel()
+        synchronized(enqueueLock) {
+            val seq = nextSequence + 1L
+            pending.incrementAndGet()
+            job.invokeOnCompletion { pending.decrementAndGet() }
+            if (jobs.trySend(Entry(seq, turn, job)).isSuccess) {
+                nextSequence = seq
+                enqueuedSequence.set(seq)
+            } else {
+                job.cancel()
+            }
+        }
     }
 
     override fun close() {

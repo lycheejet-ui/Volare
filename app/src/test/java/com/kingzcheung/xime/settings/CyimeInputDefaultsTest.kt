@@ -6,7 +6,7 @@ import org.junit.Test
 class CyimeInputDefaultsTest {
     @Test fun modesHaveOneEntryPerLayoutWithOneEnglish() {
         val ids = listOf("pinyin_simp", "rime_ice", "t9", "t9_pinyin", "melt_eng", "jaroomaji", "japanese", "japanese_kana", "pinyin_14jian")
-        assertEquals(listOf("rime_ice", "t9_pinyin", "japanese", "japanese_kana", "pinyin_14jian"), CyimeInputDefaults.canonicalIds(ids, ids.toSet()))
+        assertEquals(listOf("rime_ice"), CyimeInputDefaults.canonicalIds(ids, ids.toSet()))
         val modes = InputModes.available(ids.map { SchemaInfo(it, it, "", "", "") })
         assertEquals(1, modes.count { it.schemaId == InputModes.ENGLISH })
         assertFalse(modes.any { it.schemaId in setOf("melt_eng", "pinyin_simp", "jaroomaji", "t9") })
@@ -23,9 +23,12 @@ class CyimeInputDefaultsTest {
         assertEquals(listOf("double_pinyin_flypy"), SchemaManager.fallbackNativeSchema(setOf(pause, "double_pinyin_flypy")))
         assertEquals("double_pinyin_flypy", com.kingzcheung.xime.rime.RimeConfigHelper.fallbackSchema("rime_ice", listOf(pause, "double_pinyin_flypy"), setOf("rime_ice")))
     }
-    @Test fun marketOnlyAndUnknownSchemasKeepTheirIdsAndOrder() {
+    @Test fun legacyUnknownSchemasStayOutOfTheInstalledListAndPinyinAliasStillResolves() {
         val ids = listOf("my_personal", "pinyin_simp", "t9", "jaroomaji", "wanxiang")
-        assertEquals(ids, CyimeInputDefaults.canonicalIds(ids, ids.toSet()))
+        assertEquals(listOf("rime_ice"), CyimeInputDefaults.canonicalIds(ids, ids.toSet() + "rime_ice"))
+        for (id in ids.filterNot { it == "pinyin_simp" }) {
+            assertFalse(id, CyimeInputDefaults.visibleSchema(id, ids.toSet()))
+        }
     }
     @Test fun defaultChineseModesShareOneOfflineDictionaryFamily() {
         assertEquals(listOf("double_pinyin_flypy", "rime_ice"), CyimeInputDefaults.recommended)
@@ -41,8 +44,11 @@ class CyimeInputDefaultsTest {
         assertTrue(CyimeInputDefaults.isRetiredBuiltin("cyime_cangjie"))
         assertTrue(CyimeInputDefaults.isRetiredBuiltin("double_pinyin"))
         assertFalse(CyimeInputDefaults.visibleSchema("t9_pinyin", emptySet()))
-        assertTrue(CyimeInputDefaults.visibleSchema("double_pinyin_flypy", emptySet()))
-        assertTrue(CyimeInputDefaults.visibleSchema("rime_ice", emptySet()))
+        val installed = setOf("double_pinyin_flypy", "rime_ice")
+        for (id in installed) {
+            assertFalse("Uncompiled schema must not be offered: $id", CyimeInputDefaults.visibleSchema(id, emptySet()))
+            assertTrue(id, CyimeInputDefaults.visibleSchema(id, installed))
+        }
     }
     @Test fun builtinDoublePinyinOnlyRetainsFlypyRightAfterFullPinyin() {
         val dp = CyimeInputDefaults.doublePinyin

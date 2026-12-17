@@ -11,7 +11,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.kingzcheung.xime.settings.SettingsPreferences
 
 /** 菜单/工具栏开关项的当前状态；设置页改动后立即反映到键盘上。 */
-internal data class QuickToggleStates(val sound: Boolean, val vibration: Boolean, val incognito: Boolean)
+internal data class QuickToggleStates(val sound: Boolean, val vibration: Boolean)
 
 @Composable
 internal fun rememberQuickToggleStates(): QuickToggleStates {
@@ -19,12 +19,11 @@ internal fun rememberQuickToggleStates(): QuickToggleStates {
     fun read() = QuickToggleStates(
         sound = SettingsPreferences.isSoundEnabled(context),
         vibration = SettingsPreferences.isVibrationEnabled(context),
-        incognito = SettingsPreferences.isIncognito(context),
     )
     var states by remember(context) { mutableStateOf(read()) }
     DisposableEffect(context) {
         val prefs = SettingsPreferences.getPrefsPublic(context)
-        val keys = setOf("sound_enabled", "haptic_mode", SettingsPreferences.KEY_INCOGNITO)
+        val keys = setOf("sound_enabled", "haptic_mode")
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             if (key == null || key in keys) states = read()
         }

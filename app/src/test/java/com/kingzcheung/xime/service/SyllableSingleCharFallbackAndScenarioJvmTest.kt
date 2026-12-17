@@ -15,7 +15,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.kingzcheung.xime.ai.DeepSeekAutoCorrectionCoordinator
 import com.kingzcheung.xime.clipboard.ClipboardItem
 import com.kingzcheung.xime.rime.InputCommandQueue
 import com.kingzcheung.xime.rime.RimeAtomicSelectionCoordinator
@@ -321,23 +320,11 @@ class SyllableSingleCharFallbackAndScenarioJvmTest {
     private val committedLog = mutableListOf<String>()
     @Volatile private var acceptHostCommit = true
 
-    private fun locateDictFile(name: String): File {
-        val candidates = listOf(
-            File("app/build/generated/chinese-assets/rime_ice/cn_dicts/$name"),
-            File("build/generated/chinese-assets/rime_ice/cn_dicts/$name"),
-            File("/Users/JethroLai/agy-test/volāre/volare-dev/app/build/generated/chinese-assets/rime_ice/cn_dicts/$name"),
-        )
-        return candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate active Rime dictionary file $name in generated assets")
-    }
-
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         val context = ApplicationProvider.getApplicationContext<Application>()
-        lexicon = RimeYamlSingleCharLexicon.loadFromFiles(
-            listOf(locateDictFile("8105.dict.yaml"), locateDictFile("base.dict.yaml"))
-        )
+        lexicon = sharedLexicon
 
         executor = Executors.newSingleThreadExecutor()
         val workerDispatcher = executor.asCoroutineDispatcher()
@@ -448,7 +435,7 @@ class SyllableSingleCharFallbackAndScenarioJvmTest {
             if (!acceptHostCommit) return@doAnswer TextCommitResult.REJECTED
             committedLog.add(text)
             TextCommitResult.ACCEPTED_HOST
-        }.whenever(mockService).commitTextAndPredict(any(), any(), any(), any(), any())
+        }.whenever(mockService).commitTextAndPredict(any(), any(), any(), any())
 
         gateway = LexiconBackedRimeGateway(lexicon)
         router = ImeKeyRouter(mockService, rimeGateway = gateway)
@@ -671,5 +658,23 @@ class SyllableSingleCharFallbackAndScenarioJvmTest {
         drainQueue()
         assertTrue(committedLog.isEmpty())
         assertTrue("Rejected commit must NOT call setInputAndGetComposition", gateway.setInputCalls.isEmpty())
+    }
+
+    private companion object {
+        val sharedLexicon: RimeYamlSingleCharLexicon by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+            RimeYamlSingleCharLexicon.loadFromFiles(
+                listOf(locateDictFile("8105.dict.yaml"), locateDictFile("base.dict.yaml"))
+            )
+        }
+
+        fun locateDictFile(name: String): File {
+            val candidates = listOf(
+                File("app/build/generated/chinese-assets/rime_ice/cn_dicts/$name"),
+                File("build/generated/chinese-assets/rime_ice/cn_dicts/$name"),
+                File("/Users/JethroLai/agy-test/volāre/volare-dev/app/build/generated/chinese-assets/rime_ice/cn_dicts/$name"),
+            )
+            return candidates.firstOrNull { it.exists() }
+                ?: error("Could not locate active Rime dictionary file $name in generated assets")
+        }
     }
 }

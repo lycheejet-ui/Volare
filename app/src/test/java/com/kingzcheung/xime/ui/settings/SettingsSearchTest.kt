@@ -10,28 +10,31 @@ import androidx.compose.ui.text.TextRange
 class SettingsSearchTest {
     private fun titles(q: String) = searchSettings(q).map { it.title }
 
-    @Test fun layoutManagementIsReachableWithThePreviousName() {
+    @Test fun retiredCustomLayoutManagerHasNoSearchDestination() {
         for (query in listOf("布局管理", "自定义布局", "布局排序")) {
-            assertTrue(searchSettings(query).any { it.title == "布局管理" && it.target == SEARCH_TARGET_CUSTOM_LAYOUT })
+            assertTrue(query, searchSettings(query).none { it.target == SEARCH_TARGET_CUSTOM_LAYOUT })
         }
     }
 
     @Test fun everydayWordsFindTheSwitch() {
-        // 用户以为九键长按坏了：搜“长按”要能找到九键拂动。
-        assertTrue("拂动选字母" in titles("长按"))
+        // 长按操作按用户的日常说法可找到。
+        assertTrue("长按空格" in titles("长按"))
         assertTrue("数字框自动数字键盘" in titles("验证码"))
         assertTrue("按键效果" in titles("振动"))
     }
 
-    @Test fun englishWordsFindTheGlossSetting() {
-        // 用户 10-30：想在中文键盘里选英文单词，搜“单词”“英文”找不到要选「释义」的那一项。
-        for (q in listOf("单词", "英文单词", "选英文", "下一项")) assertEquals(q, "候选注释内容", titles(q).first())
-        assertTrue("候选注释内容" in titles("英文"))
+    @Test fun englishWordsFindTheAddressFieldSetting() {
+        for (query in listOf("网址", "邮箱", "自动英文", "url", "email")) {
+            assertTrue(query, "网址、邮箱框自动切英文" in titles(query))
+        }
+        assertTrue(SettingsSearchIndex.none { it.title == "候选注释内容" })
+        assertEquals(SettingsRoutes.LayoutDisplay + "?page=candidates",
+            SettingsSearchIndex.single { it.title == "候选注释" }.target)
     }
 
     /** 11-02 整理：中文输出、拼音纠错、模糊音收进「中文输入」页，英文输入单独一页；搜到的都去那一页。 */
     @Test fun chineseAndEnglishInputItemsOpenTheirOwnPages() {
-        val chinese = listOf("繁体输出", "生僻字", "日文汉字", "韩文汉字", "粤语字", "时间日期候选", "候选里显示表情", "打符号名出符号", "希腊字母",
+        val chinese = listOf("候选里显示表情",
             "邻键纠错", "双拼邻键纠错", "模糊音")
         val english = listOf("网址、邮箱框自动切英文", "选词后自动加空格", "标点后自动加空格", "打 @ 时给邮箱后缀")
         for (title in chinese) SettingsSearchIndex.single { it.title == title }.let {
@@ -45,21 +48,13 @@ class SettingsSearchTest {
         assertEquals(SettingsRoutes.ChineseInput, settingsJumpEntry("语言与方案 › 中文输入")?.target)
     }
 
-    /** 用户 11-19：找不到怎么导入 Rime 方案。搜「导入方案」「rime」直接到语言与方案页的那一行。 */
-    @Test fun importSchemeIsFoundOnTheLanguagePage() {
-        for (q in listOf("导入方案", "rime", "怎么导入")) {
-            val entry = searchSettings(q).first { it.title == "导入方案" }
-            assertEquals(q, "languages", entry.target)
-        }
-    }
-
     @Test fun titleMatchesComeFirst() {
-        assertEquals("拂动选字母", titles("拂动").first())
+        assertEquals("数字位置", titles("数字位置").first())
     }
 
     @Test fun allTermsMustMatchAndBlankFindsNothing() {
-        assertEquals("假名方向提示", titles("假名 方向").first())
-        assertTrue(titles("假名 方向").none { it == "按键效果" })
+        assertTrue("长按空格" in titles("长按 空格"))
+        assertTrue(titles("长按 空格").none { it == "按键效果" })
         assertTrue(titles("   ").isEmpty())
         assertTrue(titles("不存在的设置词").isEmpty())
     }
@@ -70,18 +65,11 @@ class SettingsSearchTest {
         assertEquals(pages, linked)
     }
 
-    /** 「时长与距离」默认收起：里面每一项搜到都要能让它自动展开（用户 10-31）。 */
-    @Test fun foldedTimingItemsExpandOnSearch() {
-        val folded = SettingsSearchIndex.filter { it.section == "时长与距离" }.map { it.title }
-        assertEquals(7, folded.size)
-        assertTrue("没登记自动展开：${folded - TIMING_SEARCH_KEYS}", TIMING_SEARCH_KEYS.containsAll(folded))
-    }
-
-    /** 新设置树：每项只出现一处，路径都从首页五组之一开始。 */
+    /** 新设置树：每项只出现一处，路径都从首页四组之一开始。 */
     @Test fun everySettingLivesInOnePlaceUnderTheNewGroups() {
         val dup = SettingsSearchIndex.groupBy { it.title }.filterValues { it.size > 1 }.keys
         assertTrue("重复：$dup", dup.isEmpty())
-        val groups = setOf("配置选择", "输入", "外观", "智能", "系统")
+        val groups = setOf("输入", "外观", "智能", "系统")
         val stray = SettingsSearchIndex.filter { it.path.substringBefore(" › ") !in groups }.map { it.title }
         assertTrue("不在新分组下：$stray", stray.isEmpty())
     }
@@ -91,79 +79,49 @@ class SettingsSearchTest {
         assertEquals("触觉反馈模式", titles("触觉反馈").first())
         assertTrue("触觉反馈模式" in titles("震动"))
         assertTrue("按键振动振幅" in titles("震动强度"))
-        assertTrue("空格两侧的标点" in titles("拳角"))
-        assertTrue("空格两侧的标点" in titles("板角"))
-        assertTrue("靠边停靠" in titles("扶窗"))
-        assertTrue("游戏直通" in titles("打游戏"))
-        assertTrue("游戏直通" in titles("WASD"))
         assertTrue("显示模式" in titles("夜间模式"))
-        assertTrue("玻璃效果" in titles("毛玻璃"))
+        assertTrue("键盘主题" in titles("配色"))
         assertTrue("卡片显示行数" in titles("剪切板"))
-        assertTrue("性能与省电" in titles("卡顿"))
-        assertTrue("我的短语" in titles("快捷短语"))
-        assertTrue("Ctrl + 空格" in titles("ctrl"))
-        assertTrue("Ctrl + 空格" in titles("ＣＴＲＬ"))
+        assertTrue("个人语言资产" in titles("我的短语"))
+        assertTrue("语言键切换方式" in titles("地球键"))
+        assertTrue("长按空格" in titles("长按"))
     }
 
-    /** 开着「繁体输出」搜设置：繁体字按简体找（10-31 新用户模拟里搜“十四鍵”什么都没找到）。 */
+    /** 繁体查询仍可搜索保留的设置；输入法输出字形功能已裁剪。 */
     @Test fun traditionalCharactersFindSimplifiedSettings() {
-        assertEquals(titles("繁体输出"), titles("繁體輸出"))
-        assertTrue("繁体输出" in titles("繁體"))
-        assertTrue("繁体输出" in titles("注音轉簡體"))
-        assertEquals(titles("14键"), titles("十四鍵"))
-        assertTrue(titles("十四鍵").isNotEmpty())
+        assertEquals(titles("键盘布局"), titles("鍵盤佈局"))
+        assertTrue("键盘布局" in titles("鍵盤佈局"))
+        assertEquals(titles("按键效果"), titles("按鍵效果"))
         assertTrue("卡片显示行数" in titles("剪貼板"))
     }
 
-    /** 「时间日期候选」按说法能搜到（用户 10-31 要的功能）。 */
-    @Test fun timeAndDateCandidatesAreSearchable() {
-        assertTrue("时间日期候选" in titles("当前时间"))
-        assertTrue("时间日期候选" in titles("日期"))
-    }
-
-    /** 「打符号名出符号」按符号名和说法能搜到。 */
-    @Test fun symbolNameCandidatesAreSearchable() {
-        assertTrue("打符号名出符号" in titles("加号"))
-        assertTrue("打符号名出符号" in titles("符号名"))
-    }
-
-    /** 「希腊字母」按字母名和说法能搜到。 */
-    @Test fun greekLetterCandidatesAreSearchable() {
-        assertTrue("希腊字母" in titles("希腊"))
-        assertTrue("希腊字母" in titles("西塔"))
-        assertTrue("希腊字母" in titles("alpha"))
-    }
-
-    /** 14 键默认没启用：搜“14键”要能找到启用它的「已安装的方案」，不只是 14 键的手势设置。 */
-    @Test fun fourteenKeySearchFindsWhereToEnableIt() {
-        assertTrue("已安装的方案" in titles("14键"))
-        assertTrue("已安装的方案" in titles("启用14键"))
+    @Test fun retiredFeaturesHaveNoSearchDestinations() {
+        val retired = setOf("繁体输出", "生僻字", "日文汉字", "韩文汉字", "粤语字", "假名方向提示",
+            "拂动选字母", "布局管理", "时间日期候选", "打符号名出符号", "希腊字母", "辅助码",
+            "数字行", "横竖屏分开记布局", "空格两侧的标点", "逗号键分词", "Shift 键分词",
+            "分体键盘", "合并键均匀排布", "长音键", "上滑取消", "液态玻璃", "浅色遮罩",
+            "深色遮罩", "用自己的图片", "轮播图片", "图标设置", "按键动效", "键缝动效", "剪贴板图片占用上限",
+            "空格上屏联想候选", "连续联想", "单次联想", "无痕模式")
+        assertTrue(SettingsSearchIndex.none { it.title in retired })
+        for (query in listOf("启用14键", "十四鍵")) {
+            assertTrue(query, searchSettings(query).none { it.title == "已安装的方案" })
+        }
     }
 
     /** 词没有连着出现时按相邻两字近似匹配：“候选字号”“按键声音大小”这类自己组的说法。 */
     @Test fun nearMatchesFindSettingsWithoutExactWords() {
         assertEquals("候选字大小", titles("候选字号").first())
         assertTrue("音量大小" in titles("按键声音大小"))
-        assertTrue("长按语言键弹出列表" in titles("语言键长按时间"))
         // 只沾一个字的不算：太宽的近似会把整张列表都翻出来。
         assertTrue(titles("键盘高度调节").size < 5)
-    }
-
-    /** 「数字行」：用户说法「数字栏」「平板一排数字」都能找到。 */
-    @Test fun numberRowIsSearchable() {
-        assertTrue("数字行" in titles("数字栏"))
-        assertTrue("数字行" in titles("平板 一排数字"))
     }
 
     /** 11-01 整理：保留功能和用户自己的说法都能找到；已裁剪功能不再出现在搜索结果中。 */
     @Test fun newFeaturesAndEverydayWordsAreSearchable() {
         assertTrue("中英混输" in titles("中英混打"))
-        assertTrue("逗号键分词" in titles("隔音符"))
-        assertTrue("中文滑行" in titles("划词"))
-        assertTrue("生僻字" in titles("罕用字"))
         assertTrue("按键音色" in titles("案件音色"))
-        assertTrue("浅色遮罩" in titles("变暗"))
-        assertTrue("深色遮罩" in titles("背景暗度"))
+        assertTrue("显示模式" in titles("深色"))
+        assertTrue("键盘主题" in titles("主题色"))
         assertTrue("关于 Volare" in titles("关于"))
         // 已裁剪模块不再出现在搜索结果中
         assertTrue(titles("OCR").none { it == "拍照识别模型" })
@@ -175,9 +133,8 @@ class SettingsSearchTest {
         for (q in listOf("取消候选按钮", "关闭候选按钮", "候选时取消按钮", "取消候选", "关闭候选", "关闭按钮")) {
             assertEquals(q, "显示 ‹ 取消键", titles(q).first())
         }
-        assertTrue("关联想用 ⊗" in titles("取消联想"))
+        assertEquals("显示 ‹ 取消键", titles("取消联想").first())
         assertEquals("显示 ‹ 取消键", titles("候选栏取消按钮").first())
-        assertEquals("关联想用 ⊗", titles("联想关闭键用叉号").first())
         assertTrue("键盘尺寸与位置" in titles("单手模式"))
     }
 

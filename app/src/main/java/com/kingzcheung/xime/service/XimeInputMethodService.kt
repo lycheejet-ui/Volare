@@ -107,7 +107,6 @@ import com.kingzcheung.xime.rime.RimeConfigHelper
 import com.kingzcheung.xime.rime.RimeEngine
 import com.kingzcheung.xime.rime.inlineOffset
 
-import com.kingzcheung.xime.settings.SchemaConfigHelper
 import com.kingzcheung.xime.settings.SchemaManager
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.ui.keyboard.KeyboardView
@@ -798,7 +797,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     
     private fun registerSharedPrefsListener() {
         val prefs = SettingsPreferences.getPrefsPublic(this)
-        privacy.loadManual(SettingsPreferences.isIncognito(this))
         privacy.loadLockWordOrder(SettingsPreferences.isLockWordOrder(this))
         rimeEngine.doublePinyinKeysPreedit = com.kingzcheung.xime.settings.SpellingPatches.doublePinyinRawPreedit(this)
         rimeEngine.strokeGlyphPreedit = com.kingzcheung.xime.settings.SpellingPatches.strokeGlyphPreedit(this)
@@ -845,18 +843,12 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                     t9PartialSegments.clear()
                     withContext(Dispatchers.Main) { updateUI() }
                 }
-                SettingsPreferences.KEY_INCOGNITO -> {
-                    privacy.setManual(SettingsPreferences.isIncognito(this))
-                }
                 SettingsPreferences.KEY_LOCK_WORD_ORDER -> {
                     privacy.setLockWordOrder(SettingsPreferences.isLockWordOrder(this))
                 }
-                // 候选开关（繁体输出、表情、时间日期、符号名、希腊字母、生僻字、日文汉字、韩文汉字、粤语字、中英混输）：工具栏、菜单按钮或设置页一改就写进引擎，
+                // 候选开关（繁体输出、表情、生僻字、日文汉字、韩文汉字、粤语字、中英混输）：工具栏、菜单按钮或设置页一改就写进引擎，
                 // 正在打的拼音当场按新设置出候选，不用等下一个字母键（以前关了繁体直接点候选或空格，上屏的还是繁体）。
                 com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.CANDIDATE_EMOJI_KEY,
-                com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.DATETIME_CANDIDATES_KEY,
-                com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.SYMBOL_NAMES_KEY,
-                com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.GREEK_LETTERS_KEY,
                 com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.CYLM_LONG_ALTERNATIVE_KEY,
                 com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.MIXED_INPUT_KEY -> {
                     sessionController.candidateOptionsDirty = true
@@ -1017,9 +1009,9 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     }
     
     
-    private fun getPredictionFromPlugin(contextText: String, afterWholeWord: Boolean, chained: Boolean = false) {
+    private fun getPredictionFromPlugin(contextText: String, afterWholeWord: Boolean) {
         if (!isChineseMode || !canPredictAfter(contextText)) return
-        predictionManager.getPrediction(contextText, afterWholeWord, chained)
+        predictionManager.getPrediction(contextText, afterWholeWord)
     }
 
     /** 中文默认保持简体输出（已移除繁体输出开关）。 */
@@ -1323,7 +1315,16 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 val windowVisibleHeightDp = effectiveScreenH
                 // 浮动窗口使用物理屏高，底部始终预留实际系统栏；不能根据配置屏高猜测已扣除。
                 val floatingMinY = floatingMinimumBottomDp()
-                val callbacks = rememberImeKeyboardCallbacks(this@XimeInputMethodService, floatingMinY, state, effectiveScreenH)
+                val callbacks = rememberImeKeyboardCallbacks(this@XimeInputMethodService, floatingMinY, state, effectiveScreenH).copy(
+                    onCandidateExposureChanged = if (settingsPreviewEditor) null else { surface, token, observations ->
+                        com.kingzcheung.xime.learning.PersonalInputRecorder.onCandidateExposureChanged(
+                            token = token,
+                            surface = surface,
+                            observations = observations,
+                            elapsedRealtimeMs = SystemClock.elapsedRealtime(),
+                        )
+                    },
+                )
                 keyboardCallbacks = callbacks
                 if (settingsPreviewEditor && KeyboardPanelLaunch.previewVisible && KeyboardPanelLaunch.pendingPanel != null)
                     SideEffect { openPendingKeyboardPanel() }
@@ -1551,6 +1552,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                 predictionTransition = if (settingsPreviewEditor) null else predictionManager.transitionPending,
                                 callbacks = callbacks,
                                 inlineSuggestions = if (settingsPreviewEditor) emptyList() else inlineSuggestionManager?.suggestions.orEmpty(),
+                                inlineSuggestionManager = inlineSuggestionManager,
                                 modifier = Modifier.graphicsLayer {
                                     alpha = keyboardLayerOpacity
                                     compositingStrategy = com.kingzcheung.xime.ui.keyboard.dockedKeyboardCompositing(
@@ -2000,6 +2002,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
 
     override fun onUnbindInput() {
         super.onUnbindInput()
+        inlineSuggestionManager?.onUnbindInput()
         synchronized(trackedConnectionLock) { trackedConnection = null }
         fixedCardBounds = null
         fixedCardBoundsDecorHeight = 0
@@ -2009,6 +2012,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
+        inlineSuggestionManager?.onStartInput(attribute, restarting)
         fixedCardBounds = null
         fixedCardBoundsDecorHeight = 0
         if (!restarting) softEditorBoundsOnScreen = null
@@ -2214,6 +2218,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        inlineSuggestionManager?.onStartInputView(info)
         fixedCardBounds = null
         fixedCardBoundsDecorHeight = 0
         keyRouter.discardPendingCandidateCommitIfExpired(uiState.value.inputSessionId)
@@ -2452,7 +2457,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         applyWindowBackground()
     }
 
-    /** 引擎学习开关跟随生效中的无痕；在输入队列中执行，与按键保持先后顺序。 */
+    /** 引擎学习开关跟随生效中的隐私保护与锁定词序；在输入队列中执行，与按键保持先后顺序。 */
     internal val privacy = InputPrivacy { active -> inputCommands.submit { rimeEngine.setIncognito(active) } }
 
     internal fun applyWindowBackground() {
@@ -2628,7 +2633,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         super.onFinishInput()
         // 离开输入框：之后在网页等处复制的不算密码框里复制的（用户 11-09）。
         privacy.endEditor()
-        inlineSuggestionManager?.clear()
+        inlineSuggestionManager?.onFinishInput()
         setInputLifecycleResumed(false)
         clearInputState()
         recentClipboardItemsState.value = emptyList()
@@ -2660,6 +2665,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         closeClipboardSearch(openBoard = false)
         com.kingzcheung.xime.keyboard.VolareTouchSession.clear()
         super.onFinishInputView(finishingInput)
+        if (finishingInput) inlineSuggestionManager?.onFinishInput()
         softEditorBoundsOnScreen = null
         com.kingzcheung.xime.stats.TypingStats.flush()
         com.kingzcheung.xime.association.AssociationManager.flushLearning()
@@ -3081,6 +3087,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     }
 
     override fun onDestroy() {
+        inlineSuggestionManager?.onUnbindInput()
         com.kingzcheung.xime.learning.PersonalInputRecorder.flushAsync()
         com.kingzcheung.xime.touch.PersonalTouchRecorder.flushAsync()
         com.kingzcheung.xime.archive.LanguageArchiveRecorder.flushAsync()
@@ -3377,9 +3384,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         return result
     }
 
-    /** [chained]: [text] 是选中的联想词，接着出的联想要够有把握才出（[continuesAssociationChain]）。 */
     internal fun commitTextAndPredict(text: String, isPaste: Boolean, allowPrediction: Boolean = true,
-        caret: CommitCaret = CommitCaret.NONE, chained: Boolean = false): TextCommitResult {
+        caret: CommitCaret = CommitCaret.NONE): TextCommitResult {
         // Invalidate before delivery: a queued prediction or English completion must
         // not reappear after a paste, including rejected/internal-editor pastes.
         if (isPaste) dismissPredictionsForPaste()
@@ -3401,7 +3407,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                     if (predictionAdmission != null && inputReadiness.accepts(predictionAdmission) &&
                         uiState.value.inputSessionId == predictionEditor && !uiState.value.isAsciiMode &&
                         predictionManager.requestRevision == predictionRevision) {
-                        getPredictionFromPlugin(predictionManager.lastCommittedText, endsWithWholeWord(text), chained)
+                        getPredictionFromPlugin(predictionManager.lastCommittedText, endsWithWholeWord(text))
                     }
                 } finally {
                     predictionManager.releasePrediction(predictionRevision)

@@ -5,13 +5,6 @@ import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import androidx.compose.runtime.mutableStateOf
 import androidx.test.core.app.ApplicationProvider
-import com.kingzcheung.xime.ai.AiCallStatus
-import com.kingzcheung.xime.ai.AiClientResult
-import com.kingzcheung.xime.ai.AiJsonProtocol
-import com.kingzcheung.xime.ai.DeepSeekApiClient
-import com.kingzcheung.xime.ai.DeepSeekAutoCorrectionCoordinator
-import com.kingzcheung.xime.ai.DeepSeekConfig
-import com.kingzcheung.xime.ai.DeepSeekKeyVault
 import com.kingzcheung.xime.clipboard.ClipboardItem
 import com.kingzcheung.xime.rime.InputCommandQueue
 import com.kingzcheung.xime.rime.RimeAtomicSelectionCoordinator
@@ -347,7 +340,7 @@ class Phase3bU4ConcurrencySafetyJvmTest {
             val text = it.getArgument<String>(0)
             committedTexts.add(text)
             TextCommitResult.ACCEPTED_HOST
-        }.whenever(service).commitTextAndPredict(any(), any(), any(), any(), any())
+        }.whenever(service).commitTextAndPredict(any(), any(), any(), any())
 
         router = ImeKeyRouter(service, fakeGateway)
     }
@@ -796,86 +789,6 @@ class Phase3bU4ConcurrencySafetyJvmTest {
             assertTrue(coordinator.recentDecisions().isEmpty())
         } finally {
             coordinator.close()
-        }
-    }
-
-    @Test
-    fun `C2 - stale DeepSeekAutoCorrectionCoordinator result drops cleanly after newer candidates published`() {
-        val context = ApplicationProvider.getApplicationContext<Application>()
-        DeepSeekKeyVault.testCipherOverride = object : DeepSeekKeyVault.VaultCipher {
-            override fun encrypt(plain: ByteArray): ByteArray = plain
-            override fun decrypt(blob: ByteArray): ByteArray = blob
-        }
-        try {
-            assertTrue(DeepSeekKeyVault.saveApiKey(context, "sk-u4-test-key"))
-            DeepSeekConfig.setBaseUrl(context, "https://api.deepseek.com")
-            DeepSeekConfig.setConsentAccepted(context, true)
-            DeepSeekConfig.setMasterEnabled(context, true)
-            DeepSeekConfig.setAutoCorrectEnabled(context, true)
-            DeepSeekConfig.setDebounceMs(context, 300L)
-
-            val requestStarted = CountDownLatch(1)
-            val allowResponse = CountDownLatch(1)
-            val mockClient = mock<DeepSeekApiClient>()
-            whenever(mockClient.isInRateLimitCooldown()).thenReturn(false)
-            whenever(mockClient.requestAutoCorrection(any(), any(), any(), any())).thenAnswer { inv ->
-                val req = inv.getArgument<AiJsonProtocol.AiCorrectionRequest>(3)
-                requestStarted.countDown()
-                allowResponse.await(3, TimeUnit.SECONDS)
-                AiClientResult(
-                    status = AiCallStatus.OK,
-                    data = AiJsonProtocol.AiCorrectionResponse(
-                        requestId = req.requestId,
-                        compositionRevision = req.compositionRevision,
-                        rankedCandidates = listOf(
-                            AiJsonProtocol.RankedCandidateItem("c1", 0.95),
-                            AiJsonProtocol.RankedCandidateItem("c0", 0.30),
-                        ),
-                        suggestedTexts = emptyList(),
-                    ),
-                )
-            }
-
-            val liveRev = AtomicLong(10L)
-            val liveInput = AtomicReference("nihk")
-            val reorderedCalls = AtomicInteger(0)
-            val coordinator = DeepSeekAutoCorrectionCoordinator(
-                client = mockClient,
-                ioDispatcher = Dispatchers.IO,
-                mainDispatcher = Dispatchers.Default,
-            )
-            val snap = CandidateState(
-                candidates = listOf("你好", "拟好"),
-                candidateComments = listOf("", ""),
-                candidateActions = listOf(CandidateAction.engine(0), CandidateAction.engine(1)),
-                inputText = "nihk",
-                isComposing = true,
-                engineRevision = 10L,
-                compositionRevision = 1L,
-                candidateRevision = 1L,
-            )
-
-            coordinator.onComposingUpdated(
-                context = context,
-                editorInfo = EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT },
-                snapshot = snap,
-                schemaId = "double_pinyin_flypy",
-                leftContext = "",
-                verifySuggestedText = { false },
-                isStillCurrent = { rev, input -> liveRev.get() == rev && liveInput.get() == input },
-                onReordered = { reorderedCalls.incrementAndGet() },
-            )
-
-            org.mockito.kotlin.verify(mockClient).cancelAllInFlight()
-            org.mockito.kotlin.verify(mockClient, org.mockito.kotlin.never())
-                .requestAutoCorrection(org.mockito.kotlin.any(), org.mockito.kotlin.any(), org.mockito.kotlin.any(), org.mockito.kotlin.any())
-            assertEquals(0, reorderedCalls.get())
-            assertEquals(0L, coordinator.staleDroppedCount())
-        } finally {
-            DeepSeekConfig.setMasterEnabled(context, false)
-            DeepSeekConfig.setAutoCorrectEnabled(context, false)
-            DeepSeekKeyVault.clearApiKey(context)
-            DeepSeekKeyVault.testCipherOverride = null
         }
     }
 

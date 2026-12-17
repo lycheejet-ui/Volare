@@ -33,13 +33,14 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowInsetsControllerCompat
 import com.kingzcheung.xime.rime.RimeEngine
-import com.kingzcheung.xime.settings.ImportManager
 import com.kingzcheung.xime.settings.KeysConfigHelper
 import com.kingzcheung.xime.settings.SchemaManager
 import com.kingzcheung.xime.settings.SettingsPreferences
+import com.kingzcheung.xime.ui.settings.DefaultImeGuideScreen
 import com.kingzcheung.xime.ui.settings.SettingsScreen
 import com.kingzcheung.xime.ui.settings.SettingsNavigationRequest
 import com.kingzcheung.xime.ui.settings.SetupWizardScreen
+import com.kingzcheung.xime.ui.settings.isCyimeSelected
 import com.kingzcheung.xime.ui.theme.XimeTheme
 import com.kingzcheung.xime.util.PermissionHelper
 import kotlinx.coroutines.CoroutineScope
@@ -52,6 +53,13 @@ import java.io.File
 
 class MainActivity : ComponentActivity() {
     private var settingsNavigationRequest by mutableStateOf<SettingsNavigationRequest?>(null)
+    /** 当前是否已把 Volare 设为系统默认输入法；启动和每次回到前台重新检测，决定是否显示引导页。 */
+    private var imeIsDefault by mutableStateOf(true)
+
+    override fun onResume() {
+        super.onResume()
+        imeIsDefault = isCyimeSelected(this)
+    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -141,6 +149,7 @@ class MainActivity : ComponentActivity() {
         }
         
         val openFragment = intent?.getStringExtra("open_fragment")
+        imeIsDefault = isCyimeSelected(this)
 
         setContent { com.kingzcheung.xime.ui.i18n.ProvideUiTranslations {
             val context = this
@@ -212,6 +221,10 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                         }
+                    } else if (!imeIsDefault) {
+                        DefaultImeGuideScreen(
+                            onCompleted = { imeIsDefault = true }
+                        )
                     } else {
                         SettingsScreen(
                             initialRoute = openFragment,
@@ -245,53 +258,11 @@ class MainActivity : ComponentActivity() {
     }
     
     private fun handleSharedIntent(intent: Intent?) {
-        if (intent == null) return
-        when (intent.action) {
-            Intent.ACTION_SEND -> {
-                val uri = intent.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM)
-                val mime = intent.type
-                if (uri != null) {
-                    if (mime?.startsWith("image/") == true) {
-                        importThemeImage(uri, mime)
-                    } else {
-                        importSchema(uri)
-                    }
-                }
-            }
-            Intent.ACTION_SEND_MULTIPLE -> {
-                val uris = intent.getParcelableArrayListExtra<android.net.Uri>(Intent.EXTRA_STREAM)
-                if (uris != null) {
-                    for (uri in uris) {
-                        importSchema(uri)
-                    }
-                }
-            }
-        }
-    }
-    
-    private fun importSchema(uri: android.net.Uri) {
-        prewarmScope.launch {
-            when (val result = ImportManager.import(this@MainActivity, uri)) {
-                is ImportManager.ImportResult.Content -> {
-                    launch(Dispatchers.Main) {
-                        // 同名文件确认在「已安装的方案」页；装好的方案由 ImportManager 自动应用（#340）。
-                        val msg = if (result.pendingPackageId != null) "${result.message}：到「已安装的方案」页确认"
-                            else result.message
-                        com.kingzcheung.xime.ui.i18n.UiToast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
-                    }
-                }
-                is ImportManager.ImportResult.Failed -> {
-                    launch(Dispatchers.Main) {
-                        com.kingzcheung.xime.ui.i18n.UiToast.makeText(this@MainActivity, "导入失败：${result.reason}", Toast.LENGTH_LONG).show()
-                    }
-                }
-                is ImportManager.ImportResult.Unsupported -> {
-                    launch(Dispatchers.Main) {
-                        com.kingzcheung.xime.ui.i18n.UiToast.makeText(this@MainActivity, "不支持的文件类型", Toast.LENGTH_LONG).show()
-                    }
-                }
-            }
-        }
+        if (intent?.action != Intent.ACTION_SEND) return
+        val mime = intent.type ?: return
+        if (!mime.startsWith("image/")) return
+        val uri = intent.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM) ?: return
+        importThemeImage(uri, mime)
     }
 
     /** 分享图片到 Xime：保存到 rime/themes/ 并提示用户如何引用。 */

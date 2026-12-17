@@ -474,12 +474,7 @@ fun PrivacyPolicyContent(
                         
                         PrivacySection(
                             title = "数据收集与离线优先",
-                            content = "Volare 默认完全在本地运行输入解码、候选排序、词库管理、剪贴板历史与离线 Emoji 搜索。打字内容和个人学习数据均不上传至任何第三方服务器。无痕模式与密码、验证码（OTP）、支付及标记 NO_PERSONALIZED_LEARNING 的输入框严格禁止一切学习与联网。"
-                        )
-                        
-                        PrivacySection(
-                            title = "可选 DeepSeek 官方 AI 能力",
-                            content = "DeepSeek AI 助手默认关闭。仅当您明确阅读告知、开启总开关并自行保存 API Key（使用 Android Keystore AES-256-GCM 加密保存在本机）后，才会直接请求官方 https://api.deepseek.com 接口。自动纠错仅附带当前输入方案、未上屏编码、前 6 个本地候选及可选的光标前最多 32 个字符，绝不发送全文历史或其他应用内容。"
+                            content = "Volare 默认完全在本地运行输入解码、候选排序、词库管理、剪贴板历史与离线 Emoji 搜索。打字内容和个人学习数据均不上传至任何第三方服务器。密码、验证码（OTP）、支付及标记 NO_PERSONALIZED_LEARNING 的输入框严格禁止一切学习与联网。"
                         )
                         
                         PrivacySection(

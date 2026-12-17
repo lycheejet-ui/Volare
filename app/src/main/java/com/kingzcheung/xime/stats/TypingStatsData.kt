@@ -34,7 +34,40 @@ class TypingStatsData {
         const val ACTIVE_CHARS = 9
         /** 用屏幕键盘打出的字（不含语音、手写、实体键盘），算码长用。 */
         const val KEY_CHARS = 10
-        const val SIZE = 11
+        /** 3.1.0 新增：有效完成的候选输入过程数（分母）。 */
+        const val COMPOSITIONS = 11
+        /** 3.1.0 新增：一次即采用首位候选完成的输入过程数（分子）。 */
+        const val ONE_SHOT_FIRST_PICKS = 12
+        /** 3.1.0 新增：无法判定或中途放弃的输入过程数（未知样本）。 */
+        const val UNKNOWN_COMPOSITIONS = 13
+        /** 3.1.0 新增：有效分段选词步数（分母）。 */
+        const val SEGMENTS = 14
+        /** 3.1.0 新增：分段选词中选择首位候选的步数（分子）。 */
+        const val SEGMENT_FIRST_PICKS = 15
+        /** 3.1.0 新增：索引异常或无法归类的分段选词步数（未知样本）。 */
+        const val UNKNOWN_SEGMENTS = 16
+        const val SIZE = 17
+    }
+
+    /** 带样本量与未知样本披露的比率指标。 */
+    data class RatioStat(
+        val numerator: Long,
+        val denominator: Long,
+        val unknown: Long,
+        val minThreshold: Long,
+    ) {
+        val rate: Double? get() = if (denominator < minThreshold || denominator <= 0L) null else numerator.toDouble() / denominator
+        val isInsufficient: Boolean get() = denominator < minThreshold
+    }
+
+    /** 按日历史趋势点。 */
+    data class DailyRatePoint(
+        val dayIndex: Int,
+        val numerator: Long,
+        val denominator: Long,
+        val unknown: Long,
+    ) {
+        val rate: Double? get() = if (denominator <= 0L) null else numerator.toDouble() / denominator
     }
 
     /** 输入方式，顺序就是存储顺序，只能往后加。 */
@@ -93,6 +126,10 @@ class TypingStatsData {
     /** 最多的一天：字数和那天的日序号。 */
     var bestDayChars = 0L
     var bestDay = 0
+    /** 3.1.0 新增：统计数据真实最近更新时间（毫秒时间戳，0 表示未知/旧版数据）。 */
+    var lastUpdatedMs = 0L
+    /** 3.1.0 新增：双指标（首选一次完成率/分段首选率）开始累计的本地日序号（0 表示尚未开始）。 */
+    var dualMetricStartDay = 0
     /** 键是 [TypingStatsCombo.id]（和 [ComboStats.id] 相同），按第一次出现的顺序。 */
     val combos = LinkedHashMap<String, ComboStats>()
 
@@ -177,6 +214,12 @@ class TypingStatsData {
             a.label = b.label
         }
         out.bestSpeed = maxOf(bestSpeed, other.bestSpeed)
+        out.lastUpdatedMs = maxOf(lastUpdatedMs, other.lastUpdatedMs)
+        out.dualMetricStartDay = when {
+            dualMetricStartDay <= 0 -> other.dualMetricStartDay
+            other.dualMetricStartDay <= 0 -> dualMetricStartDay
+            else -> minOf(dualMetricStartDay, other.dualMetricStartDay)
+        }
         out.recomputeBestDay()
         if (other.bestDayChars > out.bestDayChars) { out.bestDayChars = other.bestDayChars; out.bestDay = other.bestDay }
         return out
@@ -188,6 +231,7 @@ class TypingStatsData {
         total.copyInto(out.total); hours.copyInto(out.hours); sources.copyInto(out.sources)
         fixes.copyInto(out.fixes); wrongPairs.copyInto(out.wrongPairs)
         out.bestSpeed = bestSpeed; out.bestDayChars = bestDayChars; out.bestDay = bestDay
+        out.lastUpdatedMs = lastUpdatedMs; out.dualMetricStartDay = dualMetricStartDay
         combos.forEach { (id, c) -> out.combos[id] = c.copy() }
         return out
     }
@@ -230,6 +274,51 @@ class TypingStatsData {
 
     fun firstPickRate(): Double? = ratio(total[Day.FIRST_PICKS], total[Day.PICKS], 20)
 
+    fun firstPickStat(): RatioStat = RatioStat(
+        numerator = total[Day.FIRST_PICKS],
+        denominator = total[Day.PICKS],
+        unknown = total[Day.UNKNOWN_SEGMENTS],
+        minThreshold = 20L,
+    )
+
+    fun oneShotFirstPickStat(): RatioStat = RatioStat(
+        numerator = total[Day.ONE_SHOT_FIRST_PICKS],
+        denominator = total[Day.COMPOSITIONS],
+        unknown = total[Day.UNKNOWN_COMPOSITIONS],
+        minThreshold = 10L,
+    )
+
+    fun segmentFirstPickStat(): RatioStat = RatioStat(
+        numerator = total[Day.SEGMENT_FIRST_PICKS],
+        denominator = total[Day.SEGMENTS],
+        unknown = total[Day.UNKNOWN_SEGMENTS],
+        minThreshold = 10L,
+    )
+
+    fun dailyFirstPickSeries(today: Int, count: Int): List<DailyRatePoint> =
+        ((today - count + 1)..today).map { d ->
+            val row = days[d]
+            DailyRatePoint(
+                dayIndex = d,
+                numerator = row?.get(Day.FIRST_PICKS) ?: 0L,
+                denominator = row?.get(Day.PICKS) ?: 0L,
+                unknown = row?.get(Day.UNKNOWN_SEGMENTS) ?: 0L,
+            )
+        }
+
+    fun dailySegmentFirstPickSeries(today: Int, count: Int): List<DailyRatePoint> =
+        ((today - count + 1)..today).map { d ->
+            val row = days[d]
+            DailyRatePoint(
+                dayIndex = d,
+                numerator = row?.get(Day.SEGMENT_FIRST_PICKS) ?: 0L,
+                denominator = row?.get(Day.SEGMENTS) ?: 0L,
+                unknown = row?.get(Day.UNKNOWN_SEGMENTS) ?: 0L,
+            )
+        }
+
+    fun latestRecordedDay(): Int? = days.keys.maxOrNull()
+
     fun deleteRate(): Double? = ratio(total[Day.DELETES], total[Day.KEYS], 100)
 
     /** 每个字母被按错（打错或多打）的次数。 */
@@ -258,6 +347,8 @@ class TypingStatsData {
         append("pairs=").append(wrongPairs.indices.filter { wrongPairs[it] > 0 }
             .joinToString(",") { "$it:${wrongPairs[it]}" }).append('\n')
         append("best=").append(bestSpeed).append(',').append(bestDayChars).append(',').append(bestDay).append('\n')
+        if (lastUpdatedMs > 0L) append("updated=").append(lastUpdatedMs).append('\n')
+        if (dualMetricStartDay > 0) append("dual_start=").append(dualMetricStartDay).append('\n')
         // c/<id>=计数;名字。id 只有字母数字和 /_.-，名字是内置名称。
         combos.forEach { (id, c) ->
             append("c/").append(id).append('=').append(c.counts.joinToString(",")).append(';')
@@ -302,6 +393,8 @@ class TypingStatsData {
                             out.bestDayChars = it.getOrNull(1)?.toLongOrNull() ?: 0
                             out.bestDay = it.getOrNull(2)?.toIntOrNull() ?: 0
                         }
+                        key == "updated" -> out.lastUpdatedMs = value.toLongOrNull() ?: 0L
+                        key == "dual_start" -> out.dualMetricStartDay = value.toIntOrNull() ?: 0
                         key.startsWith("c/") -> {
                             val id = key.substring(2)
                             val semi = value.indexOf(';')

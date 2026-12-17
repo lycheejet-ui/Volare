@@ -4,12 +4,12 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.IntentCompat
 import com.google.android.gms.auth.api.phone.SmsRetriever
+import com.kingzcheung.xime.platform.AndroidPlatform
 
 /**
  * Translucent trampoline Activity that hosts the Google Play Services one-tap SMS User Consent
@@ -56,7 +56,8 @@ class SmsConsentActivity : ComponentActivity() {
 
     private fun finishSilently() {
         finish()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        // 版本判断只走 AndroidPlatform（见 PlatformApiGuardTest）。
+        if (AndroidPlatform.activityOverrideTransition) {
             overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
         } else {
             @Suppress("DEPRECATION")

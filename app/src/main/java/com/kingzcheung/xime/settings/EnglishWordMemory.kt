@@ -50,7 +50,7 @@ object EnglishWordMemory {
     }
 
     /**
-     * Digits typed right after an English word (Abc, then 1 2 3 on the number row) are kept with it, so typing abc
+     * Digits typed right after an English word are kept with it, so typing abc
      * offers Abc123. Each digit extends the newest line (Abc1 -> Abc12 -> Abc123) instead of adding another.
      */
     @Synchronized

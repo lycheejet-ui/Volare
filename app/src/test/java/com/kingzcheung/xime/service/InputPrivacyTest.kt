@@ -10,19 +10,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class InputPrivacyTest {
-    private val saved = Triple(IncognitoState.manual, IncognitoState.sensitiveEditor, IncognitoState.clipboardSearch)
+    private val saved = Pair(IncognitoState.sensitiveEditor, IncognitoState.clipboardSearch)
     private val savedPasswordField = IncognitoState.passwordField
     private val engine = mutableListOf<Boolean>()
     private val privacy = InputPrivacy { engine += it }.also {
-        it.loadManual(false)
         IncognitoState.sensitiveEditor = false
         IncognitoState.clipboardSearch = false
     }
 
     @After fun restore() {
-        IncognitoState.manual = saved.first
-        IncognitoState.sensitiveEditor = saved.second
-        IncognitoState.clipboardSearch = saved.third
+        IncognitoState.sensitiveEditor = saved.first
+        IncognitoState.clipboardSearch = saved.second
         IncognitoState.passwordField = savedPasswordField
     }
 
@@ -61,23 +59,6 @@ class InputPrivacyTest {
         privacy.setClipboardSearch(false)
         assertFalse(IncognitoState.active)
         assertEquals(listOf(false, true, false), engine)
-    }
-
-    @Test fun theManualSwitchDuringSearchOutlivesIt() {
-        privacy.beginEditor(field(text))
-        privacy.setClipboardSearch(true)
-        privacy.setManual(true)
-        privacy.setClipboardSearch(false)
-        assertTrue(IncognitoState.active)
-        privacy.setManual(false)
-        assertEquals(listOf(false, true, false), engine)
-    }
-
-    @Test fun theSavedSwitchWaitsForTheFirstField() {
-        privacy.loadManual(true)
-        assertTrue(engine.isEmpty())
-        privacy.beginEditor(field(text))
-        assertEquals(listOf(true), engine)
     }
 
     /** 用户 11-09：网页上复制的普通文字被当成密码。剪贴板只认开着的藏字密码框。 */

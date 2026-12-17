@@ -145,7 +145,7 @@ internal data class LetterRowGeometry(
 
 /** Keep the existing compact range. Its 2x phone spacing endpoint (68.8dp) is
  * calibrated against the user's rounded tablet default pitch (98.4dp), not a new device category. */
-internal fun wideQwertyStagger(cellWidthDp: Float, targetCellWidthDp: Float?): Float {
+internal fun wideKeyboardSizeProgress(cellWidthDp: Float, targetCellWidthDp: Float?): Float {
     if (!cellWidthDp.isFinite() || targetCellWidthDp == null ||
         !targetCellWidthDp.isFinite() || targetCellWidthDp <= 0f) return 0f
     val start = targetCellWidthDp *
@@ -160,14 +160,10 @@ internal fun standardLetterRowGeometry(
     cellWidthDp: Float,
     @Suppress("UNUSED_PARAMETER") hasCustomLayout: Boolean,
     isSplit: Boolean,
-    physicalTargetCellDp: Float? = null,
-    /** 用户选定的错位（见 [QwertyStaggerMode]）；null 时按尺寸自动。 */
-    stagger: Float? = null,
 ): LetterRowGeometry? {
     if (isSplit || !cellWidthDp.isFinite() || cellWidthDp <= 0f) return null
     if (isHoneycomb(keyRows)) return HoneycombRowGeometry
-    return letterKeyboardFrame(keyRows)?.geometry(cellWidthDp,
-        stagger ?: wideQwertyStagger(cellWidthDp, physicalTargetCellDp))
+    return letterKeyboardFrame(keyRows)?.geometry(cellWidthDp)
 }
 
 /**

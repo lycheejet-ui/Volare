@@ -43,7 +43,6 @@ class XimeApplication : Application() {
         // same Rime directory or load the keyboard/plugin runtime a second time.
         val processName = getProcessName()
         if (processName != packageName) return
-        SettingsPreferences.initializeIncognitoForVersion(this, BuildConfig.VERSION_CODE)
         // 键盘和设置页都收起后把用完的 Java 堆还给系统（见 HeapReclaim）。
         registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: android.app.Activity) = com.kingzcheung.xime.service.HeapReclaim.onActivityStarted()
@@ -54,8 +53,11 @@ class XimeApplication : Application() {
             override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) = Unit
             override fun onActivityDestroyed(activity: android.app.Activity) = Unit
         })
-        // 先于任何下载、导入和词库准备列出上次中断的残留，后台删除。
+        // 先于词库准备列出上次中断的临时文件，后台删除。
         com.kingzcheung.xime.settings.StorageHousekeeping.sweepAtStartup(this, applicationScope)
+        applicationScope.launch {
+            com.kingzcheung.xime.settings.LegacyDeepSeekCleanup.purgeOnce(this@XimeApplication)
+        }
         com.kingzcheung.xime.model.DeviceDefaults.initialize(this)
         com.kingzcheung.xime.settings.LanguagePreferences.initialize(this)
         com.kingzcheung.xime.ui.theme.VisualStyles.current = SettingsPreferences.getVisualStyle(this)

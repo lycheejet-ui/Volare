@@ -30,6 +30,8 @@ internal data class U5ObservedInputState(
     val leftContext: String = "",
     val isKnownEnglishWord: Boolean = false,
     val shadowV2: XiaoheCorrectionEngine.XiaoheShadowV2Result? = null,
+    val baseAlreadyCoversBareInitial: Boolean = false,
+    val fuzzyMask: Int = 0,
     val observedAtNanos: Long = System.nanoTime(),
     val commandSequence: Long = -1L,
     val appendOnlySuggestions: Boolean = false,
@@ -234,15 +236,20 @@ internal object U5ShadowAdapter {
 
         val learnedCopy = state.learnedTexts.toSet()
         val marksCopy = state.rimeCorrectionMarks.toMap()
-        val baseInputs = state.baseSnapshot.items.mapIndexed { idx, item ->
+        val baseInputs = state.baseSnapshot.items.map { item ->
             U5BaseCandidateInput(
-                index = idx,
+                index = item.engineIndex.takeIf {
+                    item.origin == CandidateOrigin.RIME && item.type == CandidateType.CHINESE && it >= 0
+                } ?: -1,
                 text = item.displayText,
                 pinyinComment = item.comment,
                 isLearnedOrUser = item.displayText in learnedCopy,
                 isAsciiOrEnglish = item.type == CandidateType.ENGLISH ||
                     item.origin == CandidateOrigin.ENGLISH_COMPLETION,
                 correctionHint = marksCopy[item.displayText].orEmpty(),
+                origin = item.origin,
+                type = item.type,
+                engineIndex = item.engineIndex,
             )
         }
         val shadowInputs = shadowV2?.candidates?.map { U5ShadowCandidateInput.fromShadowV2(it) }.orEmpty()
@@ -259,6 +266,8 @@ internal object U5ShadowAdapter {
             englishGuardTriggered = shadowV2?.englishGuardTriggered ?: false,
             isKnownEnglishWord = state.isKnownEnglishWord,
             baseTop1SingleDictEntry = shadowV2?.baseTop1SingleDictEntry ?: false,
+            baseAlreadyCoversBareInitial = state.baseAlreadyCoversBareInitial,
+            fuzzyMask = state.fuzzyMask,
             baseTop1LexiconLp = shadowV2?.baseTop1LexiconLp ?: -99.0,
             baseTop1SpanLen = shadowV2?.baseTop1SpanLen ?: -1,
             baseSegLen = shadowV2?.baseSegLen ?: -1,
@@ -365,6 +374,9 @@ internal class U5ShadowEvaluator(
     private val confidenceCounts = EnumMap<U5ConfidenceBucket, Long>(U5ConfidenceBucket::class.java)
     private val staleReasonCounts = EnumMap<U5StaleRejectReason, Long>(U5StaleRejectReason::class.java)
     private val conversionRejectReasonCounts = EnumMap<U5ConversionRejectReason, Long>(U5ConversionRejectReason::class.java)
+    private val diagnosticAggregator = U5DiagnosticAggregator()
+
+    fun diagnosticsSnapshot(): U5FiveDimCounters = diagnosticAggregator.snapshot()
 
     private val observationRing = ArrayDeque<U5ShadowObservationRecord>(MAX_OBSERVATION_RECORDS)
     private val requestBuildSamples = ArrayDeque<Long>(MAX_LATENCY_SAMPLES)
@@ -546,6 +558,11 @@ internal class U5ShadowEvaluator(
                 observationRing.removeFirst()
             }
             observationRing.addLast(record)
+            diagnosticAggregator.record(
+                compositionRevision = tok.compositionRevision,
+                result = u5Result,
+                fuzzyMask = shadowRequest.u5Request.fuzzyMask,
+            )
 
             appendSample(validationSamples, valUs)
             appendSample(endToEndSamples, endToEndUs)

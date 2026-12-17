@@ -256,64 +256,6 @@ internal fun HapticModeIllustration(mode: String) {
 /** [HapticModeIllustration] 两行文字的行高之和，随系统字号缩放。 */
 internal val HAPTIC_CARD_TEXT_HEIGHT = 40.sp
 
-/** 三行字母错位示意：按真实单位画出 10/9/7 键，突出 s 与 z 看是否对齐。 */
-@Composable
-internal fun QwertyStaggerIllustration(stagger: Float) {
-    val geometry = com.kingzcheung.xime.ui.keyboard.LetterKeyboardFrame(listOf(10, 9, 7)).geometry(1f, stagger)
-    val key = MaterialTheme.colorScheme.surface
-    val mark = MaterialTheme.colorScheme.primary
-    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(44.dp)) {
-        val unit = size.width / 10f
-        val rowHeight = size.height / 3f
-        val gap = unit * 0.12f
-        fun row(index: Int, start: Float, count: Int, highlight: Int) {
-            repeat(count) { i ->
-                drawRoundRect(if (i == highlight) mark else key,
-                    androidx.compose.ui.geometry.Offset((start + i) * unit + gap / 2f, index * rowHeight + gap / 2f),
-                    androidx.compose.ui.geometry.Size(unit - gap, rowHeight - gap),
-                    androidx.compose.ui.geometry.CornerRadius(unit * 0.15f))
-            }
-        }
-        row(0, 0f, 10, -1)
-        row(1, geometry.middleRowInsetDp, 9, 1)   // s
-        row(2, geometry.outerKeyWeight, 7, 0)     // z
-    }
-}
-
-/** 底排预览：模式键、空格两侧标点、语言键与回车，按设置实时变化。 */
-@Composable
-internal fun SpacePunctuationIllustration(comma: Boolean, period: Boolean) = LegendKeyboardColors {
-    SpacePunctuationContent(comma, period)
-}
-
-@Composable
-private fun SpacePunctuationContent(comma: Boolean, period: Boolean) {
-    val (left, right) = com.kingzcheung.xime.ui.keyboard.spacePunctuationKeys(comma, period, fullWidth = true)
-    val onSurface = MaterialTheme.colorScheme.onSurface
-    @Composable
-    fun RowScopeKey(label: String, sub: String?, weight: Float, scope: androidx.compose.foundation.layout.RowScope, accent: Boolean = false) {
-        with(scope) {
-            Box(Modifier.weight(weight).height(34.dp).padding(horizontal = 2.dp).clip(RoundedCornerShape(5.dp))
-                .background(if (accent) MaterialTheme.colorScheme.primary.copy(alpha = 0.3f) else MaterialTheme.colorScheme.surface)) {
-                Text(label, Modifier.align(Alignment.Center), fontSize = 12.sp, color = onSurface, maxLines = 1)
-                if (sub != null) Text(sub, Modifier.align(Alignment.TopEnd).padding(end = 3.dp), fontSize = 9.sp,
-                    color = onSurface.copy(alpha = 0.6f))
-            }
-        }
-    }
-    // 和真键盘底排一样：键画在键盘底色上（原来直接画在设置卡片上，浅色主题键和卡片分不开）。
-    Row(Modifier.widthIn(max = SETTINGS_LEGEND_MAX_WIDTH).fillMaxWidth().clip(RoundedCornerShape(6.dp))
-        .background(MaterialTheme.colorScheme.surfaceVariant).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        RowScopeKey("!@#", null, 1.2f, this)
-        RowScopeKey("123", null, 1.2f, this)
-        if (comma) RowScopeKey(left?.primary ?: "，", left?.alternate ?: "。", 1f, this, accent = true)
-        RowScopeKey("空格", null, 3.9f + 1f - (if (comma) 1 else 0) - (if (period) 1 else 0), this)
-        if (right != null) RowScopeKey(right.primary, right.alternate, 1f, this, accent = true)
-        RowScopeKey("中", null, 1f, this)
-        RowScopeKey("↵", null, 1.7f, this)
-    }
-}
-
 /**
  * 开关下面的图例框（11-01 合并设置时加）：只看不点，随开关实时变化；和 [CandidateCancelIllustration] 同一底色。
  * 放在没有图标的设置行下面，左右和文字对齐。最宽 [SETTINGS_LEGEND_MAX_WIDTH]：平板上是一张限宽卡片，不撑满整行（11-02）。
@@ -410,44 +352,6 @@ private fun LegendNote(text: String) {
     Text(text, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), maxLines = 1)
 }
 
-/**
- * 角标输入方式三选一：键上的两个角标各用什么手势输入，长按做什么。
- * 随「反转上下滑方向」和「上方／下方角标提示」变化（用户 11-08）：关掉的角标键上不画，对应那一行也不列；
- * 角标提示只管显示，手势照样能输入，这句写在卡片下面的说明里。长按输入卡不再列「→ 无」那一行。
- */
-@Composable
-internal fun CornerInputIllustration(
-    choice: com.kingzcheung.xime.ui.keyboard.CornerInputChoice,
-    reversed: Boolean,
-    upHint: Boolean = true,
-    downHint: Boolean = true,
-) {
-    val down = "↓下滑"
-    val up = "↑上滑"
-    val top = if (reversed) up else down
-    val bottom = if (reversed) down else up
-    MiniKey("a", "@".takeIf { upHint }, "1".takeIf { downHint })
-    Spacer(Modifier.height(6.dp))
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp), horizontalAlignment = Alignment.Start) {
-        when (choice) {
-            com.kingzcheung.xime.ui.keyboard.CornerInputChoice.SWIPE -> {
-                if (upHint) GestureLine(top, "@")
-                if (downHint) GestureLine(bottom, "1")
-                GestureLine("长按", "无")
-            }
-            com.kingzcheung.xime.ui.keyboard.CornerInputChoice.SWIPE_BUBBLE -> {
-                if (upHint) GestureLine(top, "@")
-                if (downHint) GestureLine(bottom, "1")
-                GestureLine("长按", "A á")
-            }
-            com.kingzcheung.xime.ui.keyboard.CornerInputChoice.LONG_PRESS -> {
-                if (upHint) GestureLine("长按", "@")
-                if (downHint) GestureLine(bottom, "1")
-            }
-        }
-    }
-}
-
 /** 长按空格三选一：移动光标、连续空格、按住说话。 */
 @Composable
 internal fun SpaceHoldChoiceIllustration(action: com.kingzcheung.xime.ui.keyboard.SpaceHoldAction) {
@@ -473,65 +377,6 @@ internal fun SpaceHoldChoiceIllustration(action: com.kingzcheung.xime.ui.keyboar
     }, fontSize = 11.sp, color = primary, maxLines = 1)
 }
 
-/** 键盘面板滑动光标：开着时手指在按键上横扫就移光标；关着时横扫照常是滑动输入。 */
-@Composable
-internal fun KeyboardSwipeCursorLegend(on: Boolean) {
-    val primary = MaterialTheme.colorScheme.primary
-    val surface = MaterialTheme.colorScheme.surface
-    SettingsLegend("keyboard-swipe-cursor-legend") {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            listOf("q", "w", "e", "r", "t", "y").forEach { key ->
-                Box(Modifier.size(width = 22.dp, height = 26.dp).clip(RoundedCornerShape(4.dp))
-                    .background(if (on) primary.copy(alpha = 0.3f) else surface), contentAlignment = Alignment.Center) {
-                    Text(key, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
-                }
-            }
-            Text(if (on) "  ←  手指横扫  →" else "", fontSize = 12.sp, color = primary, maxLines = 1)
-        }
-        LegendField("你好", "世界", label = if (on) "光标" else null)
-        Text(if (on) "在按键上左右滑，光标跟着走；滑行输入这时用不了" else "按键上滑动照常输入，只有按住空格能移光标",
-            fontSize = 12.sp, color = if (on) primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), maxLines = 2)
-    }
-}
-
-/** 打字中清空：还有没上屏的拼音时，清空是否连输入框里的字一起清。 */
-@Composable
-internal fun ClearWhileComposingLegend(on: Boolean, reversed: Boolean) {
-    SettingsStepLegend("clear-while-composing-legend", if (reversed) "上滑删除键" else "下滑删除键",
-        before = { LegendBox("今天天气", pinyin = "hao") },
-        after = { LegendBox(if (on) "" else "今天天气") })
-}
-
-/** 只清空光标前：光标后面的字留不留。 */
-@Composable
-internal fun ClearBeforeCursorLegend(on: Boolean, reversed: Boolean) {
-    SettingsStepLegend("clear-before-cursor-legend", if (reversed) "上滑删除键" else "下滑删除键",
-        before = { LegendBox("你好", "世界") },
-        after = { LegendBox("", if (on) "世界" else "") })
-}
-
-/** 退格直接删字：上屏后候选栏出了联想词，第一下退格是删字还是只去掉联想词。 */
-@Composable
-internal fun DeleteSkipsAssociationLegend(on: Boolean) {
-    SettingsStepLegend("delete-skips-association-legend", "退格",
-        before = { LegendBox("你好"); LegendChip("联想", "世界 朋友") },
-        after = {
-            LegendBox(if (on) "你" else "你好")
-            if (!on) LegendNote("只去掉了联想词")
-        })
-}
-
-/** 删字后给同音字：退格删掉的字放回候选栏，后面跟同音字。 */
-@Composable
-internal fun DeleteRecoveryLegend(on: Boolean) {
-    SettingsStepLegend("delete-recovery-legend", "退格",
-        before = { LegendBox("你号") },
-        after = {
-            LegendBox("你")
-            if (on) LegendChip("号", "好 浩 豪", highlight = true) else LegendNote("候选栏空着")
-        })
-}
-
 /** 键帽字母三选一：中文、英文键盘上各显示大写还是小写。 */
 @Composable
 internal fun KeyLabelCaseIllustration(choice: com.kingzcheung.xime.ui.keyboard.KeyLabelCaseChoice) {
@@ -553,46 +398,6 @@ internal fun KeyLabelCaseIllustration(choice: com.kingzcheung.xime.ui.keyboard.K
     }
 }
 
-/**
- * 「角标与气泡」的图例：上方角标、下方角标、双拼键位提示三个开关和角标不透明度一起实时变化。
- * 双拼键位提示和角标都开着时分上下两层（和键盘上一样，见 KeyButton 的 dpWithCorners）。
- */
-@Composable
-internal fun KeyFaceHintsLegend(up: Boolean, down: Boolean, doublePinyin: Boolean, opacity: Float) {
-    val onSurface = MaterialTheme.colorScheme.onSurface
-    val primary = MaterialTheme.colorScheme.primary
-    // 小鹤双拼的 u、i、o 三个键；角标只是示意。
-    val keys = listOf(Triple("u", "sh", "u"), Triple("i", "ch", "i"), Triple("o", null, "uo"))
-    val corners = listOf("&" to "7", "*" to "8", "(" to "9")
-    val cornerColor = onSurface.copy(alpha = 0.6f * opacity.coerceIn(0.1f, 1f))
-    SettingsLegend("key-face-hints-legend", Modifier.padding(top = 8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            keys.zip(corners).forEach { (key, corner) ->
-                val (letter, initial, finals) = key
-                Box(Modifier.size(width = 48.dp, height = 54.dp).clip(RoundedCornerShape(7.dp))
-                    .background(MaterialTheme.colorScheme.surface)
-                    .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(7.dp))) {
-                    Text(letter, Modifier.align(Alignment.Center), fontSize = if (doublePinyin) 16.sp else 20.sp, color = onSurface)
-                    if (doublePinyin && initial != null) Text(initial, Modifier.align(Alignment.TopStart).padding(start = 4.dp, top = 2.dp),
-                        fontSize = 10.sp, color = primary, fontWeight = FontWeight.Medium)
-                    if (doublePinyin) Text(finals, Modifier.align(Alignment.BottomEnd).padding(end = 4.dp, bottom = 2.dp),
-                        fontSize = 10.sp, color = primary)
-                    if (up) Text(corner.first, Modifier.align(Alignment.TopEnd).padding(end = 4.dp, top = 2.dp),
-                        fontSize = 10.sp, color = cornerColor)
-                    if (down) Text(corner.second, Modifier.align(Alignment.BottomStart).padding(start = 4.dp, bottom = 2.dp),
-                        fontSize = 10.sp, color = cornerColor)
-                }
-            }
-        }
-        if (!doublePinyin && !up && !down) Text("键上只有字母，滑动照样能输入符号",
-            fontSize = 12.sp, color = onSurface.copy(alpha = 0.7f), maxLines = 2)
-    }
-}
-
-/**
- * 「液态玻璃强度」三选一（主题与外观 › 材质效果，液态玻璃开着才显示）：标准／加强／最强，标准是原来的样子。
- * 卡片里的两个键用键盘上同一段代码画这一档的亮边、厚度和高光；图片背景的折射画不进示意图，写在下面那行说明里。
- */
 /** 键盘顶部样式二选一：上面一块是应用界面，下面是固定键盘，看两者交界处。 */
 @Composable
 internal fun KeyboardTopStyleIllustration(style: com.kingzcheung.xime.ui.keyboard.KeyboardTopStyle) {

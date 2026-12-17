@@ -160,10 +160,9 @@ fun TypingStatsScreen(onBack: () -> Unit) {
             }
             SettingsSection(title = "设置", content = {
                 SettingsToggleItem(Icons.TwoTone.QueryStats, "记录打字统计", "关闭后停止计数，已有数据保留",
-                    checked = enabled, onCheckedChange = { enabled = it; TypingStats.setEnabled(context, it) },
-                    costItem = com.kingzcheung.xime.settings.PerformanceCosts.Item.TYPING_STATS)
+                    checked = enabled, onCheckedChange = { enabled = it; TypingStats.setEnabled(context, it) })
             })
-            SettingsNote("只在本机计数，不记录输入内容，不联网。密码框和无痕模式不计数。")
+            SettingsNote("只在本机计数，不记录输入内容，不联网。密码框不计数。")
         }
     }
 }

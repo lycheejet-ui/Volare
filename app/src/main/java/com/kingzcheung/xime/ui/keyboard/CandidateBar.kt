@@ -1,6 +1,9 @@
 package com.kingzcheung.xime.ui.keyboard
 
+import android.view.inputmethod.InlineSuggestion
 import com.kingzcheung.xime.service.displaySelection
+import com.kingzcheung.xime.service.InlineSuggestionIdentity
+import com.kingzcheung.xime.service.InlineSuggestionManager
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
@@ -87,6 +90,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.boundsInWindow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -209,6 +214,8 @@ data class CandidateBarCallbacks(
     val onCandidateStripScrolled: (() -> Unit)? = null,
     /** 打字候选滑到最后几个了。 */
     val onCandidateStripNearEnd: (() -> Unit)? = null,
+    /** Display-list indices that have a fully readable candidate label in the bar viewport. */
+    val onCandidateExposureChanged: ((List<Int>) -> Unit)? = null,
     val onSaveQuickActions: (() -> Unit)? = null,
     val onEditQuickActions: (() -> Unit)? = null,
 )
@@ -240,6 +247,7 @@ fun CandidateBar(
     visuals: CandidateBarVisuals,
     callbacks: CandidateBarCallbacks,
     inlineSuggestions: List<*> = listOf<Any>(),
+    inlineSuggestionManager: InlineSuggestionManager? = null,
     @SuppressLint("ModifierParameter") modifier: Modifier = Modifier,
     isFloatingMode: Boolean = false,
     /** 点拼音打开编辑；参数是点在第几个字母后面（算不出来是 null，光标照旧）。 */
@@ -273,62 +281,38 @@ fun CandidateBar(
         ?: if (protectedVisuals.isDarkTheme) Color.White.copy(alpha = 0.25f * edgeStrength)
         else Color(0xFFE0E0E0).copy(alpha = edgeStrength)
     val preferences = remember(context) { SettingsPreferences.getPrefsPublic(context) }
+    val autofillSuggestions = inlineSuggestions.filterIsInstance<InlineSuggestion>()
+    inlineSuggestionManager?.takeIf { com.kingzcheung.xime.platform.AndroidPlatform.inlineSuggestions }?.let { manager ->
+        autofillSuggestions.forEach { suggestion ->
+            androidx.compose.runtime.key(InlineSuggestionIdentity(suggestion)) {
+                LaunchedEffect(manager, manager.inflateRevision) {
+                    manager.inflate(suggestion, context)
+                }
+            }
+        }
+    }
+    val hasInlineSuggestionView = inlineSuggestionManager != null &&
+        autofillSuggestions.any { inlineSuggestionManager.visibleView(it) != null }
     var showCancelButton by remember(preferences) {
         mutableStateOf(SettingsPreferences.shouldShowCandidateCancelButton(context))
     }
-    var associationCancelCross by remember(preferences) {
-        mutableStateOf(SettingsPreferences.isAssociationCancelCross(context))
-    }
-    var swipeExpand by remember(preferences) {
-        mutableStateOf(SettingsPreferences.isCandidateSwipeExpand(context))
-    }
-    var closeOnRight by remember(preferences) {
-        mutableStateOf(SettingsPreferences.isCandidateCloseOnRight(context))
-    }
-    var hidesOnRight by remember(preferences) {
-        mutableStateOf(preferences.getBoolean(SettingsPreferences.KEY_CANDIDATE_RIGHT_HIDES, false))
-    }
-    // 两端按钮按下时的底色。原来「候选栏按钮按压高亮」开着时更深一档；那个开关 11-24 去掉了（关着也亮，他说有没有都一样），
-    // 存着的旧值不再读，大家都是原来的默认样子。
     val edgePressedFill = iconButtonContainer
     DisposableEffect(preferences) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             if (key == SettingsPreferences.KEY_SHOW_CANDIDATE_CANCEL_BUTTON || key == null) {
                 showCancelButton = SettingsPreferences.shouldShowCandidateCancelButton(context)
             }
-            if (key == SettingsPreferences.KEY_ASSOCIATION_CANCEL_CROSS || key == null) {
-                associationCancelCross = SettingsPreferences.isAssociationCancelCross(context)
-            }
-            if (key == SettingsPreferences.KEY_CANDIDATE_SWIPE_EXPAND || key == null) {
-                swipeExpand = SettingsPreferences.isCandidateSwipeExpand(context)
-            }
-            if (key == SettingsPreferences.KEY_CANDIDATE_CLOSE_ON_RIGHT || key == null) {
-                closeOnRight = SettingsPreferences.isCandidateCloseOnRight(context)
-            }
-            if (key == SettingsPreferences.KEY_CANDIDATE_RIGHT_HIDES || key == null) {
-                hidesOnRight = preferences.getBoolean(SettingsPreferences.KEY_CANDIDATE_RIGHT_HIDES, false)
-            }
         }
         preferences.registerOnSharedPreferenceChangeListener(listener)
         onDispose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
     }
-    // 候选栏两端最多两个按钮（用户 11-03）：左边取消，最右展开候选，位置固定。左边打字和联想都是「<」，
-    // 设置「关联想用 ⊗」打开后联想时才是 ⊗（用户 11-03：两种状态图标不一样）；
-    // 收起键盘只在空闲（没有候选）时有。
     val closesAssociation = state is CandidateBarState.AssociationOnly
-    // 两个开关分开管（11-24 用户反馈：关掉取消键后联想就没办法关了）：「显示 ‹ 取消键」管打字时左边的「‹」，
-    // 「关联想用 ⊗」管联想时左边的 ⊗——取消键关着、⊗ 开着，联想时左边照样有 ⊗。两个都关时联想左边不放键（和以前一样）；
-    // 取消键开着、⊗ 关着时联想左边仍是「‹」（和以前一样）。
-    val showCompositionCancel = state !is CandidateBarState.Idle && callbacks.onCancelInput != null &&
-        (showCancelButton || (closesAssociation && associationCancelCross))
-    // V1.4：候选栏最右侧统一提供向下展开 / 向上收起箭头（不再显示 X 关闭按钮）。
+    val showCompositionCancel = state !is CandidateBarState.Idle && callbacks.onCancelInput != null && showCancelButton
     val rightCloses = false
-    val rightHides = swipeExpand && hidesOnRight
+    val rightHides = false
     val closeAtRight = false
     val cancelAtLeft = showCompositionCancel
-    // 「<」右边那 4dp：开了「候选滑到头回弹展开」、后面是候选行时算拉动区的一部分（11-21 平板上按在空白处拉不动）；
-    // 开关关着时和 1.15.101 一样画在拉动区外面。
-    val pullLeadingGap = if (swipeExpand && cancelAtLeft && inlineSuggestions.isEmpty()) 4.dp else 0.dp
+    val pullLeadingGap = 0.dp
     val commentsAllowed = rememberCandidateCommentsAllowed()
     // 终端里编码一律显示在候选栏（见 TerminalEditor）。
     // 超过 22sp 的部分由 ScaledCandidateBar 整条放大，这里写 22sp 那一档（见 candidateBarTextSp）。
@@ -406,23 +390,12 @@ fun CandidateBar(
         else -> true
     }
 
-    // 在候选栏上往左拉开展开页：有更多候选、还没展开、不是滑行预览时才拉得动；展开着往右拉收回（11-21，合并后方向反了改回）。
-    // 只在设置「候选滑到头回弹展开」打开时有（11-21 他：默认关，关着时和 1.15.101 一样只有 ▾/▴）。
     val pullExpand = callbacks.onShowMoreCandidates
-    // 栏里已经全部露全、后面也没有了：不让拉开一个空的展开页（11-22 平板分体：上屏「你好」后联想只有 6 个，全在栏里，
-    // 往左一拉展开页是空的）。露全了几个由候选行报上来（-1 是还没报），换一组候选就重新算。只管开关打开时，▾ 照旧。
     var barShownCandidates by remember(state) { mutableStateOf(-1) }
     var barShownAssociations by remember(state) { mutableStateOf(-1) }
     var associationsAllFit by remember(state) { mutableStateOf(false) }
-    val barShowsAll = swipeExpand && when (state) {
-        is CandidateBarState.ChineseCandidates -> !state.hasMore && barShownCandidates >= displayCandidates.size &&
-            (displayAssociation.isEmpty() || barShownAssociations >= displayAssociation.size)
-        is CandidateBarState.AssociationOnly -> associationsAllFit ||
-            (barShownAssociations >= 0 && barShownAssociations >= displayAssociation.size)
-        else -> false
-    }
-    val pullExpands = swipeExpand && pullExpand != null && !candidatePageExpanded && hasAnyMore && !barShowsAll
-    val pullCollapse = callbacks.onCollapseCandidates?.takeIf { swipeExpand && candidatePageExpanded }
+    val pullExpands = false
+    val pullCollapse: (() -> Unit)? = null
     val associationHighlight = (state as? CandidateBarState.AssociationOnly)?.highlightIndex
         ?.takeIf { it in displayAssociation.indices }
     // 换了一组候选回到最前；「下一项」移动联想高亮时，高亮已完整露出就不滚，移出栏外才滚到刚好露出，
@@ -539,9 +512,10 @@ fun CandidateBar(
         // 空闲工具栏：菜单、收起与中间各图标同为等宽一格，胶囊同尺寸（分体时扣除中缝）。
         val rowDensity = LocalDensity.current
         var toolbarRowWidth by remember { mutableStateOf(0.dp) }
+        var inlineRoomWidthPx by remember(inlineSuggestionManager) { mutableStateOf(0) }
         val panelHasToolbarBack = page is KeyboardPage.Overlay &&
             (page.route is OverlayRoute.Menu || page.route is OverlayRoute.SchemaList || page.route is OverlayRoute.Edit ||
-                page.route is OverlayRoute.Emoji || page.route is OverlayRoute.Clipboard || page.route is OverlayRoute.AiSelectionAction)
+                page.route is OverlayRoute.Emoji || page.route is OverlayRoute.Clipboard)
         val showIdleLeading = showLeftIcon && (
             (panelHasToolbarBack && callbacks.onBack != null) ||
             (!panelHasToolbarBack && callbacks.onLogoClick != null)
@@ -551,7 +525,7 @@ fun CandidateBar(
             (page is KeyboardPage.Overlay && page.route is OverlayRoute.Menu && callbacks.onEditQuickActions != null) ||
             (showIdleHideButton && callbacks.onHideKeyboard != null)
         // 联想态不放收起键盘按钮，最右只有展开按钮（用户 11-02）。
-        val idleToolbarCell = if (inlineSuggestions.isEmpty() && toolbarRowWidth > 0.dp) {
+        val idleToolbarCell = if (!hasInlineSuggestionView && toolbarRowWidth > 0.dp) {
             val gap = splitGapX?.let { (l, r) -> with(rowDensity) { (r - l).toDp() } } ?: 0.dp
             val fixed = (if (showIdleLeading) 1 else 0) + (if (showIdleTrailing) 1 else 0)
             val spacerWidth = (if (showIdleLeading) 4.dp else 0.dp) + (if (showIdleTrailing) 4.dp else 0.dp)
@@ -590,17 +564,7 @@ fun CandidateBar(
                 .cySwapFadeIn(state is CandidateBarState.Idle),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (cancelAtLeft && closesAssociation && associationCancelCross) {
-                KeyboardToolbarButton({ callbacks.onCancelInput?.invoke() }, edgePressedFill,
-                    modifier = Modifier.testTag("association-cancel-cross"), restingFill = edgeButtonFill,
-                    slotWidth = edgeSlot, cornerRadius = edgeCorner, continuousPill = true) {
-                    Icon(Icons.Outlined.HighlightOff, contentDescription = "关闭联想",
-                        tint = protectedVisuals.textColor, modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current))
-                }
-                // 这 4dp 铺满栏高、自己接点按，免得点在第一个候选左边被这个键放大的触摸范围接走（#274）。
-                // 后面是候选行时这 4dp 放进拉动区里（[PullToExpandCandidates] 的 leadingGap），按在空白处也拉得动（11-21）。
-                if (pullLeadingGap == 0.dp) Spacer(Modifier.width(4.dp).fillMaxHeight().candidateGapTaps())
-            } else if (cancelAtLeft) {
+            if (cancelAtLeft) {
                 KeyboardBackButton({ callbacks.onCancelInput?.invoke() }, edgePressedFill, protectedVisuals.textColor,
                     label = if (closesAssociation) "关闭联想" else "取消输入",
                     modifier = if (closesAssociation) Modifier.testTag("association-cancel") else Modifier,
@@ -641,20 +605,32 @@ fun CandidateBar(
                 }
             }
 
-            if (inlineSuggestions.isNotEmpty()) {
+            if (hasInlineSuggestionView) {
                 LazyRow(
                     // 占满配额：内容少时建议靠左、右侧留白到收起按钮（收起按钮
                     // 因此固定最右）；内容超出配额时占满并可横向滑动查看后续建议；
                     // clipToBounds：滑动时滑出边界的建议裁剪掉，避免与左侧 logo 重叠
                     modifier = Modifier
                         .weight(1f)
-                        .clipToBounds(),
+                        .clipToBounds()
+                        .onSizeChanged {
+                            if (it.width > 0 && inlineRoomWidthPx != it.width) inlineRoomWidthPx = it.width
+                            inlineSuggestionManager?.onCandidateBarSizeChanged(it.width, it.height)
+                        },
                     overscrollEffect = null,
                 ) {
-                    itemsIndexed(inlineSuggestions, key = { index, _ -> index }) { _, suggestion ->
-                        Box(modifier = Modifier.fillMaxHeight()) {
+                    itemsIndexed(autofillSuggestions, key = { _, suggestion -> InlineSuggestionIdentity(suggestion) }) { _, suggestion ->
+                        Box(
+                            modifier = Modifier.fillMaxHeight().widthIn(
+                                max = with(LocalDensity.current) {
+                                    minOf(inlineRoomWidthPx.takeIf { it > 0 } ?: inlineSuggestionManager!!.maxChipWidthPx,
+                                        inlineSuggestionManager!!.maxChipWidthPx).toDp()
+                                },
+                            ),
+                        ) {
                             InlineSuggestionView(
                                 suggestion = suggestion,
+                                manager = inlineSuggestionManager!!,
                                 modifier = Modifier.fillMaxHeight(),
                             )
                             // 每条尾部 1dp 分隔线：条目之间为间隔，最后一条的尾线
@@ -673,11 +649,7 @@ fun CandidateBar(
             if (state is CandidateBarState.ChineseCandidates ||
                 (splitGapX != null && state !is CandidateBarState.Idle) ||
                 (candidatePageExpanded && state is CandidateBarState.AssociationOnly && state.hasMore)) {
-                val stripCallbacks = if (swipeExpand) callbacks.copy(
-                    // 记下栏里露全了几个（见 barShowsAll），再照常往上报。
-                    onVisibleCandidatesChanged = { shown -> barShownCandidates = shown.size; callbacks.onVisibleCandidatesChanged?.invoke(shown) },
-                    onVisibleAssociationsChanged = { shown -> barShownAssociations = shown.size; callbacks.onVisibleAssociationsChanged?.invoke(shown) },
-                ) else callbacks
+                val stripCallbacks = callbacks
                 PullToExpandCandidates(pullExpands, { pullExpand?.invoke() }, protectedVisuals.textColor,
                     Modifier.weight(1f).fillMaxHeight(), onCollapse = pullCollapse, leadingGap = pullLeadingGap) {
                 FixedCandidateStrip(
@@ -699,11 +671,12 @@ fun CandidateBar(
                     // 加上栏尾露半截的那一个；把它露全就到头，再往左拉就展开。不用滑完「每页候选词数」那 20 个（群里：「划到头太费时间」）。
                     // 一屏没排满（平板宽屏）时接上展开列表把这一屏填满，多出来的照样不排，尾巴不会越滑越远。
                     // 也不因为滑了一下收起展开页：展开、收回只靠拉。
-                    firstScreenOnly = swipeExpand,
-                    onUserScroll = callbacks.onCandidateStripScrolled.takeUnless { swipeExpand },
+                    firstScreenOnly = false,
+                    onUserScroll = callbacks.onCandidateStripScrolled,
                     onNearEnd = callbacks.onCandidateStripNearEnd,
                     scrollKey = (state as? CandidateBarState.ChineseCandidates)?.let { it.inputText to it.candidates.firstOrNull() },
                     itemPadding = candidateItemPadding,
+                    onVisibleCandidateIndicesChanged = stripCallbacks.onCandidateExposureChanged,
                 )
                 }
             } else if (state !is CandidateBarState.Idle) PullToExpandCandidates(pullExpands, { pullExpand?.invoke() },
@@ -714,7 +687,7 @@ fun CandidateBar(
                 val itemDividerColor = candidateDividerColor(protectedVisuals.textColor)
                 // 开了「候选滑到头回弹展开」，上屏后的纯联想也只排一屏（11-22 他）：露全的几个加栏尾露半截的那一个，
                 // 露全它就到头，再往左拉就展开。键盘「下一项」在联想里走时照旧全排。
-                val capAssociations = swipeExpand && displayCandidates.isEmpty() && associationHighlight == null
+                val capAssociations = false
                 val associationFitting = rememberFirstScreenCount(displayAssociation, capAssociations,
                     constraints.maxWidth, candidateTextSize.sp, candidateFontFamily, candidateItemPadding, 4.dp,
                     numbered = showNumberLabels && state is CandidateBarState.AssociationOnly)
@@ -727,10 +700,13 @@ fun CandidateBar(
                 val nonBlankCandidates = displayCandidates.withIndex().filter { it.value.isNotBlank() }
                 val nonBlankAssociations = rowAssociation.withIndex().filter { it.value.isNotBlank() }
                 LazyRow(
-                    modifier = Modifier.fillMaxWidth(),
+                    // 联想态与打字态必须共用同一垂直几何：这一支原来只 fillMaxWidth，LazyRow 默认顶对齐，
+                    // 导致联想整行比打字候选高约 19px（实测 1584 vs 1565）。补满高度并显式居中。
+                    modifier = Modifier.fillMaxWidth().fillMaxHeight(),
                     state = candidateListState,
                     flingBehavior = rememberCandidateFlingBehavior(),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                     overscrollEffect = null,
                 ) {
                     itemsIndexed(nonBlankCandidates, key = { _, item -> item.index }) { pos, indexedCandidate ->
@@ -817,7 +793,7 @@ fun CandidateBar(
                 state is CandidateBarState.Idle -> {
                     // 显示内联建议时隐藏工具栏按钮区，把宽度让给建议；logo 与
                     // 收起按钮保留，退格回到 idle 时的状态感知不变
-                    if (inlineSuggestions.isEmpty()) {
+                    if (!hasInlineSuggestionView) {
                         val editor = LocalInlineQuickActionEditor.current
                         ReorderableToolbar(toolbarActions, protectedVisuals.accentColor, callbacks.onReorderToolbar,
                             modifier = Modifier.weight(1f).onGloballyPositioned {
@@ -965,7 +941,6 @@ internal fun ToolbarActionButton(
     val isStealthButton = (action.item as? com.kingzcheung.xime.keyboard.ToolbarButtonItem.Builtin)?.button in setOf(
         com.kingzcheung.xime.keyboard.ToolbarButton.CLIPBOARD,
         com.kingzcheung.xime.keyboard.ToolbarButton.EMOJI,
-        com.kingzcheung.xime.keyboard.ToolbarButton.AI_ASSISTANT,
     ) && inlineEditor?.active != true
     // Hover/focus events must not cancel a release fade and leave a permanent glow.
     val pressAlpha by animateFloatAsState(if (pressed) 1f else 0f,
@@ -1134,18 +1109,12 @@ internal fun clipboardCapsuleWidths(availablePx: Int, gapPx: Int, extractedWantP
 internal fun candidatePrimaryTextStyle(
     fontSize: androidx.compose.ui.unit.TextUnit,
     fontFamily: androidx.compose.ui.text.font.FontFamily,
-    isSelected: Boolean,
-) = TextStyle(
-    fontSize = fontSize,
-    fontFamily = fontFamily,
-    fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
-    lineHeight = (fontSize.value * 1.35f).sp,
-    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
-)
+    @Suppress("UNUSED_PARAMETER") isSelected: Boolean,
+) = KeyboardCandidateTypography.primary(fontSize, fontFamily)
 
 /** 长候选缩到两行时：同一字体，行距收紧，量宽和绘制共用。 */
 internal fun candidateTwoLineTextStyle(primary: TextStyle, fontSize: androidx.compose.ui.unit.TextUnit) =
-    primary.copy(fontSize = fontSize, lineHeight = (fontSize.value * CANDIDATE_TWO_LINE_SPACING).sp)
+    KeyboardCandidateTypography.twoLine(primary, fontSize)
 
 /** 当前候选中用户以前打过的词（按文字），由键盘根部提供。 */
 internal val LocalLearnedCandidates = androidx.compose.runtime.compositionLocalOf<Set<String>> { emptySet() }
@@ -1382,7 +1351,7 @@ fun CandidateItem(
             onTextLayout = { textLayout = it },
             color = if (isSelected) selectedTextColor else textColor,
             fontSize = textSize,
-            fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+            fontWeight = KeyboardCandidateTypography.Weight,
             maxLines = if (twoLineWidth != null) 2 else 1,
             fontFamily = candidateFontFamily,
             style = primaryStyle,
@@ -1987,7 +1956,7 @@ class CandidateFit(val fontSize: androidx.compose.ui.unit.TextUnit, val twoLines
     val textWidth: Int, val totalWidth: Int)
 
 /** 两行时的行高（字号的倍数）。 */
-private const val CANDIDATE_TWO_LINE_SPACING = 1.2f
+internal const val CANDIDATE_TWO_LINE_SPACING = 1.2f
 
 /** 长候选一行缩字的下限（原字号的倍数）。 */
 private const val CANDIDATE_SHRINK_FLOOR = 0.75f
@@ -2011,6 +1980,7 @@ internal fun FixedCandidateStrip(
     onUserScroll: (() -> Unit)? = null,
     /** 滑到最后几个候选了（接着加载展开列表）。 */
     onNearEnd: (() -> Unit)? = null,
+    onVisibleCandidateIndicesChanged: ((List<Int>) -> Unit)? = null,
     /** 换了这个值（新的编码）就回到最前面。 */
     scrollKey: Any? = null,
     /** 每个候选左右的留白，见 [rememberCandidateItemPadding]。 */
@@ -2186,6 +2156,8 @@ internal fun FixedCandidateStrip(
             if (!scrollable || localGap != null) {
                 callbacks.onVisibleCandidatesChanged?.invoke(if (visibleIndices.first == 0)
                     candidates.take(window.completeCount) else emptyList())
+                onVisibleCandidateIndicesChanged?.invoke(visibleIndices.take(window.completeCount)
+                    .filter { it < candidates.size && all[it].isNotBlank() })
                 val completeEnd = visibleIndices.first + window.completeCount
                 callbacks.onVisibleAssociationsChanged?.invoke(if (candidates.size >= visibleIndices.first && candidates.size < completeEnd)
                     associations.take(completeEnd - candidates.size)
@@ -2208,6 +2180,7 @@ internal fun FixedCandidateStrip(
             ScrollableCandidateRow(candidates, rowItems, shownComments, visuals, callbacks, fontSize, focused, showNumberLabels,
                 itemSpacing, itemPadding, visibleIndices, window.tailPadding, window.fits, scrollKey, onUserScroll, onNearEnd,
                 corrections = correctedCandidates,
+                onVisibleCandidateIndicesChanged = onVisibleCandidateIndicesChanged,
                 selectionFill = shiftDragFree && !highlightShown,
                 onFocusedBounds = { focusedBounds = it; focusedOnScreen = true },
                 onFocusedGone = { focusedOnScreen = false },
@@ -2270,6 +2243,7 @@ private fun ScrollableCandidateRow(
     showNumberLabels: Boolean, itemSpacing: androidx.compose.ui.unit.Dp, itemPadding: androidx.compose.ui.unit.Dp,
     shown: IntRange, tailPaddingPx: Int, fits: Map<Int, CandidateFit>, scrollKey: Any?,
     onUserScroll: (() -> Unit)?, onNearEnd: (() -> Unit)?,
+    onVisibleCandidateIndicesChanged: ((List<Int>) -> Unit)?,
     /** 已按注释显示与否过滤过的纠错标记（注释不显示时为空）。 */
     corrections: Map<String, String>,
     selectionFill: Boolean,
@@ -2312,6 +2286,24 @@ private fun ScrollableCandidateRow(
                 }.mapTo(HashSet()) { it.index }
             }
         }
+    }
+    val visibleRowIndices = remember(all) { (0 until all.size).filter { all[it].isNotBlank() } }
+    val currentExposureCallback by rememberUpdatedState(onVisibleCandidateIndicesChanged)
+    LaunchedEffect(listState, visibleRowIndices, candidates.size, labelPadding) {
+        snapshotFlow {
+            val layout = listState.layoutInfo
+            layout.visibleItemsInfo.mapNotNull { info ->
+                val index = visibleRowIndices.getOrNull(info.index) ?: return@mapNotNull null
+                index.takeIf {
+                    it < candidates.size && it !in cutAtEdge &&
+                        candidateLabelFits(info.offset, info.size, labelPadding,
+                            layout.viewportStartOffset, layout.viewportEndOffset)
+                }
+            }.distinct()
+        }.distinctUntilChanged().collectLatest { currentExposureCallback?.invoke(it) }
+    }
+    DisposableEffect(listState) {
+        onDispose { currentExposureCallback?.invoke(emptyList()) }
     }
     // The expanded page skips only the actual readable prefix. Resting estimates include touch padding.
     val readablePrefix = remember(listState, labelPadding) {
@@ -2362,7 +2354,6 @@ private fun ScrollableCandidateRow(
         flingBehavior = if (longVisible) freeFling else snapFling,
         overscrollEffect = null,
         horizontalArrangement = Arrangement.spacedBy(itemSpacing), verticalAlignment = Alignment.CenterVertically) {
-        val visibleRowIndices = (0 until all.size).filter { all[it].isNotBlank() }
         items(visibleRowIndices.size) { rowPos ->
             val index = visibleRowIndices[rowPos]
             val hidden = index in cutAtEdge

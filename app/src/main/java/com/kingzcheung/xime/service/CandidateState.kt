@@ -27,6 +27,8 @@ data class CandidateState(
     val learnedCandidates: Set<String> = emptySet(),
     /** 当前引擎候选中纠错来的词（按文字）→ 引擎给的逐音节纠正，候选旁标出怎么改的。 */
     val correctedCandidates: Map<String, String> = emptyMap(),
+    /** 3.1.0：U4 小鹤纠错产出的 lattice 结构级标签（按候选词），仅供个人输入学习与统计，不用于候选栏渲染。 */
+    val xiaoheCorrectedTags: Map<String, String> = emptyMap(),
     /** 跨页全量候选（仅候选展开态时由服务层填充，供本地分页与单字筛选）。
      *  空列表 = 未填充或引擎无候选。全局索引用于 selectCandidateByGlobalIndex。 */
     val expandedCandidates: List<RimeCandidate> = emptyList(),

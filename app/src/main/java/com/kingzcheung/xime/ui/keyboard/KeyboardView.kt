@@ -107,6 +107,8 @@ import com.kingzcheung.xime.keyboard.resolveToolbarButtonItem
 import com.kingzcheung.xime.service.CandidateState
 import com.kingzcheung.xime.service.showsTypedEnglishWord
 import com.kingzcheung.xime.service.ExpandedCandidatePager
+import com.kingzcheung.xime.service.revisionToken
+import com.kingzcheung.xime.service.InlineSuggestionManager
 import com.kingzcheung.xime.settings.KeysConfigHelper
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.settings.InputLanguage
@@ -181,6 +183,7 @@ fun KeyboardView(
     callbacks: KeyboardCallbacks,
     modifier: Modifier = Modifier,
     inlineSuggestions: List<*> = listOf<Any>(),
+    inlineSuggestionManager: InlineSuggestionManager? = null,
     onCardPositioned: (left: Int, top: Int, right: Int, bottom: Int) -> Unit = { _: Int, _: Int, _: Int, _: Int -> },
     candidateState: State<CandidateState> = remember { mutableStateOf(CandidateState()) },
     predictionTransition: kotlinx.coroutines.flow.StateFlow<Boolean>? = null,
@@ -330,7 +333,6 @@ fun KeyboardView(
     LaunchedEffect(inlineEditingEnabled) { if (!inlineEditingEnabled && inlineEditor.active) inlineEditor.cancel() }
     val punctuationFull = !state.isAsciiMode && !state.inputProfile.language.typesLettersDirectly && (state.schemaSwitches.firstOrNull { it.name == "full_shape" }?.currentIndex?.let { it == 1 }
         ?: SettingsPreferences.punctuationFullWidth(androidx.compose.ui.platform.LocalContext.current, true))
-    com.kingzcheung.xime.settings.KeysConfigHelper.cornerFullWidth = punctuationFull
     val roundedTop = rememberRoundedKeyboardTop()
     val roundedBottom = rememberRoundedKeyboardBottom()
     val cardTopCorner = if (roundedTop) FloatingKeyboardCardCorner else 0.dp
@@ -340,11 +342,9 @@ fun KeyboardView(
         bottomStart = cardBottomCorner, bottomEnd = cardBottomCorner,
     )
     val renderedBottomPaddingDp = state.keyboardBottomPaddingDp
-    val bottomLiftCursorOn = inputPreferences.bottomLiftCursor
     CompositionLocalProvider(
         LocalInlineQuickActionEditor provides inlineEditor,
         LocalKeyboardCardTopCorner provides cardTopCorner,
-        LocalDpPerMillimeter provides rememberDpPerMillimeter(),
         com.kingzcheung.xime.ui.theme.LocalMaterialPalette provides
             com.kingzcheung.xime.ui.theme.MaterialPalette(keyboardBgColor, accentColor),
         LocalKeyboardExplicitWidth provides (state.keyboardWidthDp > 0),
@@ -368,13 +368,6 @@ fun KeyboardView(
         LocalFunctionKeyColors provides KeyboardKeyColors(specialKeyBgColor, specialKeyTextColor),
         LocalKeyboardInputActions provides KeyboardInputActions(
             englishLetters = state.isAsciiMode,
-            onLetterSwipeAction = { action ->
-                when {
-                    action.startsWith("text:") -> callbacks.onCommitText?.invoke(action.removePrefix("text:"))
-                    action == "clipboard" -> viewModel.showOverlay(OverlayRoute.Clipboard(0))
-                    else -> callbacks.onToolbarEditingAction?.invoke(action)
-                }
-            },
             onCursorMove = callbacks.onCursorMove,
             onCursorMoveVertical = callbacks.onCursorMoveVertical,
             onCursorModeChange = { if (it) callbacks.onPreeditCursorMove?.invoke("preedit_cursor:0") },
@@ -761,8 +754,6 @@ fun KeyboardView(
         // 工具栏与菜单共用一组入口：动作、开/关状态和按键反馈相同，放在哪一处都一样。
         val quickContext = LocalContext.current
         val quickToggles = rememberQuickToggleStates()
-        // 开无痕前先确认：菜单里一碰就开，之后复制的内容不再进剪贴板，用户不知道为什么。关掉不用确认。
-        var incognitoConfirm by remember(state.inputSessionId) { mutableStateOf(false) }
         fun quickAction(id: String): ToolbarAction? {
             val item = resolveToolbarButtonItem(id) ?: return null
             val widthSwitch = if (state.isAsciiMode) null else state.schemaSwitches.firstOrNull { it.name == "full_shape" }
@@ -774,7 +765,6 @@ fun KeyboardView(
                     ToolbarButton.SYMBOL -> ({ viewModel.toggleOverlay(OverlayRoute.Symbol) })
                     ToolbarButton.FLOAT -> ({ viewModel.closeOverlay(); callbacks.onKeyboardResize?.invoke() })
                     ToolbarButton.EDIT -> ({ viewModel.toggleOverlay(OverlayRoute.Edit) })
-                    ToolbarButton.AI_ASSISTANT -> ({ viewModel.toggleOverlay(OverlayRoute.AiSelectionAction) })
                     ToolbarButton.SETTINGS -> ({ callbacks.onSettings?.invoke(); viewModel.closeOverlay() })
                     ToolbarButton.ARRANGE -> ({ viewModel.showOverlay(OverlayRoute.ToolbarCustomize) })
                     // 布局手势开关只在适用的布局出现；排列页用同一规则（[quickAction] 为 null 即不列出）。
@@ -789,10 +779,6 @@ fun KeyboardView(
                         callbacks.onFloatingModeChange?.invoke(!state.isFloatingMode)
                     })
                     ToolbarButton.GLASS -> ({ })
-                    ToolbarButton.INCOGNITO -> ({
-                        if (quickToggles.incognito) SettingsPreferences.setIncognito(quickContext, false)
-                        else incognitoConfirm = true
-                    })
                     // 英文状态标点固定半角，入口不出现，避免“点了看不到变化，实际却改了状态”。
                     ToolbarButton.FULL_SHAPE -> widthSwitch?.let { sw -> { callbacks.onToggleSchemaSwitch?.invoke(sw) } } ?: return null
                     ToolbarButton.TRADITIONAL -> return null
@@ -807,7 +793,6 @@ fun KeyboardView(
             } }
             return ToolbarAction(item, onLongClick = openSettings, active = item is ToolbarButtonItem.Builtin && when (item.button) {
                 ToolbarButton.EDIT -> (page as? KeyboardPage.Overlay)?.route == OverlayRoute.Edit
-                ToolbarButton.AI_ASSISTANT -> (page as? KeyboardPage.Overlay)?.route == OverlayRoute.AiSelectionAction
                 ToolbarButton.EMOJI -> (page as? KeyboardPage.Overlay)?.route == OverlayRoute.Emoji
                 ToolbarButton.CLIPBOARD -> (page as? KeyboardPage.Overlay)?.route is OverlayRoute.Clipboard
                 ToolbarButton.SYMBOL -> (page as? KeyboardPage.Overlay)?.route == OverlayRoute.Symbol
@@ -815,7 +800,6 @@ fun KeyboardView(
                 ToolbarButton.SOUND -> quickToggles.sound || quickToggles.vibration
                 ToolbarButton.FLOATING -> state.isFloatingMode
                 ToolbarButton.GLASS -> false
-                ToolbarButton.INCOGNITO -> quickToggles.incognito
                 in ToolbarButton.LAYOUT_GESTURES -> item.button.gestureOn(inputPreferences)
                 ToolbarButton.FULL_SHAPE -> widthSwitch?.let { it.states.getOrNull(it.currentIndex) == "全角" } == true
                 else -> false
@@ -824,14 +808,7 @@ fun KeyboardView(
                 onClick()
             }
         }
-        // 无痕只在它自己的位置（工具栏或菜单）显示开启状态，不额外插入图标。
-        val baseToolbarQuickActions = (if (inlineEditor.active) inlineEditor.toolbar else state.toolbarButtons).mapNotNull(::quickAction)
-        val contextualAiAction = if (state.hasEditorSelection && !inlineEditor.active) {
-            listOfNotNull(quickAction(ToolbarButton.AI_ASSISTANT.id))
-        } else {
-            emptyList()
-        }
-        val toolbarQuickActions = baseToolbarQuickActions + contextualAiAction
+        val toolbarQuickActions = (if (inlineEditor.active) inlineEditor.toolbar else state.toolbarButtons).mapNotNull(::quickAction)
         val menuQuickActions = (if (inlineEditor.active) inlineEditor.menu else state.menuButtons).mapNotNull(::quickAction)
         val unusedQuickActions = if (inlineEditor.active) inlineEditor.unused.mapNotNull(::quickAction) else emptyList()
         val startInlineEditing: (() -> Unit)? = callbacks.onUpdateQuickActions?.takeIf { inlineEditingEnabled }?.let { {
@@ -1089,6 +1066,39 @@ fun KeyboardView(
                     preeditBackgroundColor = keyBgColor,
                 ),
                 callbacks = CandidateBarCallbacks(
+                    onCandidateExposureChanged = { displayIndices ->
+                        val exposureSnapshot = cs.snapshot?.takeIf { snapshot ->
+                            cs.isComposing && !cs.isShowingRecentClipboard && !state.isAsciiMode &&
+                                sentenceEdit == null && !holdingBar &&
+                                snapshot.snapshotId > 0L && snapshot.engineGeneration > 0L &&
+                                snapshot.schemaId == com.kingzcheung.xime.learning.PersonalInputPrivacyGate.SUPPORTED_SCHEMA_ID
+                        }
+                        if (exposureSnapshot != null) {
+                            val observations = displayIndices.mapNotNull { displayIndex ->
+                                val unified = if (expandedDataMode) {
+                                    val (globalIndex, candidate) = railExpanded.getOrNull(displayIndex)
+                                        ?: return@mapNotNull null
+                                    exposureSnapshot.items.firstOrNull {
+                                        it.engineIndex == globalIndex && it.displayText == candidate.text
+                                    }
+                                } else {
+                                    exposureSnapshot.items.getOrNull(displayIndex)?.takeIf {
+                                        it.displayText == cs.candidates.getOrNull(displayIndex)
+                                    }
+                                } ?: return@mapNotNull null
+                                if (unified.isPrivate) return@mapNotNull null
+                                val rank = exposureSnapshot.items.indexOfFirst { it.id == unified.id }
+                                if (rank < 0) null else com.kingzcheung.xime.learning.CandidateExposureObservation(
+                                    rank, unified.id, unified.displayText
+                                )
+                            }
+                            callbacks.onCandidateExposureChanged?.invoke(
+                                com.kingzcheung.xime.learning.CandidateExposureSurface.CANDIDATE_BAR,
+                                exposureSnapshot.revisionToken(),
+                                observations,
+                            )
+                        }
+                    },
                     onVisibleCandidatesChanged = {
                         visibleBarCandidates = it
                         visibleBarCandidateRevision = cs.engineRevision
@@ -1247,6 +1257,7 @@ fun KeyboardView(
                     },
                 ),
                 inlineSuggestions = if (barPage is KeyboardPage.Overlay) emptyList<Any>() else inlineSuggestions,
+                inlineSuggestionManager = inlineSuggestionManager,
                 showPreeditPreview = preeditEditSession == null,
                 inlinePreeditEditor = drawPreeditEditor,
                 onEditPreedit = if (!state.isAsciiMode &&
@@ -1425,6 +1436,12 @@ fun KeyboardView(
                 val expandedEntries = if (expandedReady || cs.candidates.isEmpty()) currentEntries else lastExpandedFrame.second
                 val expandedGroups = if (expandedReady || cs.candidates.isEmpty()) currentGroups else lastExpandedFrame.third
                 val displayedExpandedRevision = if (expandedReady || cs.candidates.isEmpty()) cs.engineRevision else lastExpandedFrame.first
+                val exposureSnapshot = cs.snapshot?.takeIf { snapshot ->
+                    sentenceEdit == null && cs.isComposing && !cs.isShowingRecentClipboard && !state.isAsciiMode &&
+                        snapshot.snapshotId > 0L && snapshot.engineGeneration > 0L &&
+                        snapshot.schemaId == com.kingzcheung.xime.learning.PersonalInputPrivacyGate.SUPPORTED_SCHEMA_ID &&
+                        snapshot.engineRevision == displayedExpandedRevision
+                }
                 val candidateQwerty = remember(configVersion, keyboardState, state.inputProfile,
                     inputPreferences.splitKeyboardEnabled, underlyingPage) {
                     val ascii = keyboardState is KeyboardLayoutState.English
@@ -1476,15 +1493,15 @@ fun KeyboardView(
                         matchT9Geometry = isT9Layout,
                         qwertyGeometry = candidateQwerty,
                         floating = state.isFloatingMode,
+                        candidateExposureToken = exposureSnapshot?.revisionToken(),
+                        candidateExposureRankById = exposureSnapshot?.items
+                            ?.withIndex()?.associate { it.value.id to it.index }.orEmpty(),
                     ),
                     callbacks = CandidatePageCallbacks(
-                        // 展开页里左右划收回：只在「候选滑到头回弹展开」打开时有（11-21 他：默认关，同 1.15.101）。
-                        onCollapse = if (inputPreferences.candidateSwipeExpand) {
-                            {
-                                toolbarFeedback()
-                                viewModel.setCandidatePageExpanded(false)
-                            }
-                        } else null,
+                        onCandidateExposureChanged = { token, surface, observations ->
+                            callbacks.onCandidateExposureChanged?.invoke(surface, token, observations)
+                        },
+                        onCollapse = null,
                         onCandidateSelect = { entry ->
                             if (sentenceEdit != null) {
                                 if (sentenceWordsCode == sentenceCode && sentenceWordsSelection == sentenceSelected) sentenceWords.getOrNull(entry.globalIndex)?.let {
@@ -1632,7 +1649,7 @@ fun KeyboardView(
                 when (mainType) {
                     MainType.FULL -> {
                         val suppressCursorMove = remember { mutableStateOf(false) }
-                        val cursorMod = keyboardSwipeCursor(callbacks.onCursorMove, inputPreferences, suppressCursorMove)
+                        val cursorMod = Modifier
 
                         val fullScreenOnKeyPress: (String) -> Unit = { key ->
                             when (key) {
@@ -1721,7 +1738,7 @@ fun KeyboardView(
                                 onKeyPress = currentOnKeyPress,
                                 modifier = Modifier.weight(1f).then(cursorMod),
                             )
-                            BottomLiftSpacer(renderedBottomPaddingDp, bottomLiftCursorOn, callbacks.onCursorMove)
+                            if (renderedBottomPaddingDp > 0) Spacer(Modifier.fillMaxWidth().height(renderedBottomPaddingDp.dp))
                         }
                     }
 
@@ -1738,7 +1755,7 @@ fun KeyboardView(
                     state.inputProfile.layout.kind == com.kingzcheung.xime.settings.LayoutKind.KANA_KEYPAD
                 val numberSpacing = kbKey.spacingFor(numberKeyboardSpacingSection(state.inputProfile, state.isAsciiMode))
                 val panelSuppressCursorMove = remember { mutableStateOf(false) }
-                val panelCursorMod = keyboardSwipeCursor(callbacks.onCursorMove, inputPreferences, panelSuppressCursorMove)
+                val panelCursorMod = Modifier
                 CompositionLocalProvider(LocalSuppressCursorMove provides panelSuppressCursorMove,
                     LocalKeyReleaseFeedback provides callbacks.onKeyRelease) {
                 when (panelType) {
@@ -1820,7 +1837,7 @@ fun KeyboardView(
 
                 }
                 }
-                BottomLiftSpacer(renderedBottomPaddingDp, bottomLiftCursorOn, callbacks.onCursorMove)
+                if (renderedBottomPaddingDp > 0) Spacer(Modifier.fillMaxWidth().height(renderedBottomPaddingDp.dp))
             }
             } // Full candidate panel reveals over the complete keyboard body.
             KeyboardPanelReveal(
@@ -2015,23 +2032,6 @@ fun KeyboardView(
                             enterKeyText = state.enterKeyText,
                         )
                     }
-                    is OverlayRoute.AiSelectionAction -> AiSelectionActionPanel(
-                        captureSelection = callbacks.captureAiSelection,
-                        replaceSelection = callbacks.replaceAiSelection,
-                        copyResult = callbacks.copyAiResult,
-                        currentEditorInfo = callbacks.currentEditorInfo,
-                        onOpenAiSettings = {
-                            viewModel.closeOverlay()
-                            callbacks.onSettingsPage?.invoke(com.kingzcheung.xime.ui.settings.SettingsRoutes.AiAssistant)
-                        },
-                        onBack = { toolbarFeedback(); viewModel.closeOverlay() },
-                        backgroundColor = keyboardBgColor,
-                        textColor = keyTextColor,
-                        accentColor = accentColor,
-                        keyBgColor = keyBgColor,
-                        bottomPaddingDp = renderedBottomPaddingDp.dp,
-                        modifier = panelMaterial.fillMaxWidth().fillMaxHeight(),
-                    )
                     is OverlayRoute.Emoji -> EmojiKeyboardLayout(
                         onEmojiSelect = { emoji ->
                             onHapticFeedback?.invoke()
@@ -2102,22 +2102,6 @@ fun KeyboardView(
         }
         InlineQuickActionOverlay(inlineEditor, toolbarQuickActions + menuQuickActions, showInlineSaveHint,
             keyBgColor, keyTextColor, accentColor)
-        // 画在面板之后：从菜单或打开着的面板上点「无痕」时，确认卡也在最上面。
-        if (incognitoConfirm) {
-            KeyboardConfirmCard(
-                title = "开启无痕模式？",
-                message = "开启后打字不学新词、不调选词顺序，新复制的内容不会记进剪贴板；已有的剪贴板记录照常能用。再点一次「无痕」就关闭。",
-                confirmLabel = "开启",
-                destructive = false,
-                tag = "incognito-confirm",
-                modifier = Modifier.matchParentSize(),
-                onCancel = { onHapticFeedback?.invoke(); incognitoConfirm = false },
-                onConfirm = {
-                    onHapticFeedback?.invoke()
-                    incognitoConfirm = false
-                    SettingsPreferences.setIncognito(quickContext, true)
-                })
-        }
     }
     }
 }
@@ -2368,7 +2352,7 @@ private fun PinCardIconView(icon: PinCardIcon, tint: Color) {
 }
 
 /**
- * 键盘内的确认卡（忘掉学习、开启无痕）。和剪贴板删除确认同一套卡片颜色：按键色卡片、主题字色，
+ * 键盘内的确认卡（忘掉学习）。和剪贴板删除确认同一套卡片颜色：按键色卡片、主题字色，
  * 不用 Material 底（深色 iOS 上曾是白卡）。点卡片外面等于取消。
  */
 @Composable
@@ -2585,55 +2569,3 @@ private fun ClipboardSearchResults(
  * 以前只有字母键盘接了，切到数字页、常用符号页就滑不动（用户反馈 10-31「左右快捷横移在部分界面不可用」）。
  * [suppressCursorMove] 由页面里的语言键、退格左滑等置位，这一下手势不再当成移光标。
  */
-@Composable
-private fun keyboardSwipeCursor(onCursorMove: ((Int) -> Unit)?, inputPreferences: KeyboardInputPreferences,
-    suppressCursorMove: androidx.compose.runtime.MutableState<Boolean>): Modifier {
-    val currentOnCursorMove = rememberUpdatedState(onCursorMove)
-    val cursorUnitPx = rememberCursorUnitPx()
-    val cursorRootView = LocalView.current.rootView
-    if (onCursorMove == null || inputPreferences.cursorGesture != CursorGestureMode.KEYBOARD) return Modifier
-    return Modifier.pointerInput(inputPreferences.cursorStepDp, inputPreferences.cursorSwipeLines, cursorUnitPx) {
-        val fallbackStepPx = inputPreferences.cursorStepDp * cursorUnitPx
-        val activationThresholdPx = 60.dp.toPx()
-        awaitEachGesture {
-            suppressCursorMove.value = false
-            val down = awaitFirstDown(requireUnconsumed = false)
-            var isCursorGesture = false
-            val cursorSteps = CursorStepAccumulator(fallbackStepPx)
-            var lastX = down.position.x
-
-            do {
-                val event = awaitPointerEvent()
-                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                val dx = change.position.x - down.position.x
-                val dy = change.position.y - down.position.y
-
-                if (!change.pressed) {
-                    if (isCursorGesture) {
-                        event.changes.forEach { it.consume() }
-                        SpaceAfterCursorGuard.mark(change.uptimeMillis)
-                    }
-                    break
-                }
-                if (suppressCursorMove.value || change.isConsumed) break
-                if (abs(dx) > abs(dy) * 4f) {
-
-                    if (!isCursorGesture && abs(dx) > activationThresholdPx) {
-                        isCursorGesture = true
-                        lastX = change.position.x
-                        CursorLineMetrics.request()
-                    }
-
-                    if (isCursorGesture) {
-                        event.changes.forEach { it.consume() }
-                        cursorSteps.stepPx = lineCursorStepPx(cursorRootView.width / 2f,
-                            inputPreferences.cursorSwipeLines, CursorLineMetrics.charsPerLine, fallbackStepPx, cursorUnitPx)
-                        val steps = cursorSteps.move(change.position.x - lastX)
-                        lastX = change.position.x
-                        if (steps != 0) currentOnCursorMove.value?.invoke(steps)
-                    }
-                }
-            } while (true)
-        }
-    }
-}

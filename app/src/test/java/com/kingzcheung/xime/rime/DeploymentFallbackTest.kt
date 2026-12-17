@@ -23,10 +23,16 @@ class DeploymentFallbackTest {
 
     @Test
     fun `同语言优先`() {
-        val broken = setOf("rime_ice", "pinyin_14jian", "double_pinyin_ziranma_14jian")
-        assertEquals("t9_pinyin", RimeConfigHelper.fallbackSchema("double_pinyin_ziranma_14jian", enabled, broken))
-        assertEquals("t9_pinyin", RimeConfigHelper.fallbackSchema("double_pinyin_ziranma_14jian",
-            listOf("japanese") + enabled.filter { it != "japanese" }, broken))
+        // 全拼坏了要换同语言（中文）的方案，而不是列表里排在前面的日语；退役方案不再参与（自然码、14 键、九键拼音）。
+        val picked = RimeConfigHelper.fallbackSchema(
+            "rime_ice", listOf("japanese", "rime_ice", "double_pinyin_flypy"), setOf("rime_ice"))
+        assertEquals("double_pinyin_flypy", picked)
+        assertEquals(com.kingzcheung.xime.settings.InputLanguage.CHINESE,
+            com.kingzcheung.xime.settings.InputLanguage.forSchema(picked!!))
+        // 同语言的也坏了，才退到别的语言。
+        assertEquals("japanese", RimeConfigHelper.fallbackSchema(
+            "rime_ice", listOf("japanese", "rime_ice", "double_pinyin_flypy"),
+            setOf("rime_ice", "double_pinyin_flypy")))
     }
 
     @Test

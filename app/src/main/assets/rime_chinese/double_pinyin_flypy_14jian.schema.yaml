@@ -50,12 +50,7 @@ engine:
   filters:
     - cyime_candidate_policy
     # 时间、日期、星期后面接当前时间和日期（设置 › 语言与方案 › 中文输出，默认关）。
-    - cyime_datetime
     - simplifier@emoji
-    # 打符号名出符号（设置 › 语言与方案 › 中文输出，默认关）：加号后面多出 +。
-    - simplifier@cyime_symbols
-    # 打希腊字母名出希腊字母（设置 › 语言与方案 › 中文输出，默认关）：xita 第 3 个候选是 θ Θ，见 lua/cyime_greek_letters.lua。
-    - lua_filter@*cyime_greek_letters
     - simplifier@traditionalize
     # 我的短语里写的「余」照写的出（余宛如），见 traditionalize_user。
     - simplifier@traditionalize_user
@@ -176,13 +171,6 @@ recognizer:
 emoji:
   option_name: emoji
   opencc_config: emoji.json
-  inherit_comment: false
-
-# 打符号名出符号（默认关）：打「加号」「问号」「括号」时词后面多出 +、？ ?、（） ()；词本身位置不变。
-# 表与 26 键共用 opencc/cyime_symbols.json；输入法按键前按设置写 cyime_symbol_names 选项（ImeKeyRouter）。
-cyime_symbols:
-  option_name: cyime_symbol_names
-  opencc_config: cyime_symbols.json
   inherit_comment: false
 
 traditionalize:

@@ -4,20 +4,15 @@ import android.view.inputmethod.EditorInfo
 import com.kingzcheung.xime.settings.IncognitoState
 
 /**
- * The service's one writer of [IncognitoState]. Each source (the manual switch, the current field,
- * clipboard search) changes only here, and every change re-applies the engine's learning switch,
- * so no source can change without the engine following it. Readers keep reading [IncognitoState].
+ * The service's one writer of [IncognitoState]. Each source (the current field, clipboard search)
+ * changes only here, and every change re-applies the engine's learning switch, so no source can
+ * change without the engine following it. Readers keep reading [IncognitoState].
  */
 internal class InputPrivacy(private val applyEngine: (active: Boolean) -> Unit) {
     private var applied: Boolean? = null
     private var lockWordOrder = false
 
-    /** The saved switch at start-up; the first field applies it to the engine. */
-    fun loadManual(on: Boolean) { IncognitoState.manual = on }
-
-    fun setManual(on: Boolean) { IncognitoState.manual = on; apply() }
-
-    /** 「锁定词序」：只关引擎的学习（同无痕的那个开关），不算无痕，剪贴板和联想照常。启动时同样等第一个输入框。 */
+    /** 「锁定词序」：只关引擎的学习，不算隐私保护，剪贴板和联想照常。启动时同样等第一个输入框。 */
     fun loadLockWordOrder(on: Boolean) { lockWordOrder = on }
 
     fun setLockWordOrder(on: Boolean) { lockWordOrder = on; apply() }

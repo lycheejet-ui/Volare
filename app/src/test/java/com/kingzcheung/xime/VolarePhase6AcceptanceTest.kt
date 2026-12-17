@@ -5,9 +5,6 @@ import android.content.Context
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import androidx.test.core.app.ApplicationProvider
-import com.kingzcheung.xime.ai.DeepSeekAutoCorrectionCoordinator
-import com.kingzcheung.xime.ai.DeepSeekConfig
-import com.kingzcheung.xime.ai.DeepSeekKeyVault
 import com.kingzcheung.xime.clipboard.ClipboardCard
 import com.kingzcheung.xime.clipboard.ClipboardFilter
 import com.kingzcheung.xime.clipboard.ClipboardItem
@@ -54,42 +51,21 @@ class VolarePhase6AcceptanceTest {
 
     private lateinit var context: Context
 
-    private val testCipher = object : DeepSeekKeyVault.VaultCipher {
-        private val key: SecretKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
-        private val rng = SecureRandom()
-        override fun encrypt(plain: ByteArray): ByteArray {
-            val iv = ByteArray(12).also { rng.nextBytes(it) }
-            val c = Cipher.getInstance("AES/GCM/NoPadding")
-            c.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(128, iv))
-            return iv + c.doFinal(plain)
-        }
-        override fun decrypt(blob: ByteArray): ByteArray {
-            val c = Cipher.getInstance("AES/GCM/NoPadding")
-            c.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, blob.copyOfRange(0, 12)))
-            return c.doFinal(blob.copyOfRange(12, blob.size))
-        }
-    }
-
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
-        IncognitoState.manual = false
         IncognitoState.sensitiveEditor = false
         IncognitoState.passwordField = false
         IncognitoState.clipboardSearch = false
         RecentUsageStore.clear(context)
-        DeepSeekKeyVault.testCipherOverride = testCipher
     }
 
     @After
     fun tearDown() {
-        IncognitoState.manual = false
         IncognitoState.sensitiveEditor = false
         IncognitoState.passwordField = false
         IncognitoState.clipboardSearch = false
         RecentUsageStore.clear(context)
-        DeepSeekKeyVault.clearApiKey(context)
-        DeepSeekKeyVault.testCipherOverride = null
     }
 
     @Test
@@ -121,10 +97,10 @@ class VolarePhase6AcceptanceTest {
         assertEquals(listOf("☕", "😀"), fav2)
         assertEquals(listOf("😀"), RecentUsageStore.toggleFavorite(context, "☕"))
 
-        IncognitoState.manual = true
+        IncognitoState.sensitiveEditor = true
         val blocked = RecentUsageStore.toggleFavorite(context, "🔥")
         assertFalse("🔥" in blocked)
-        IncognitoState.manual = false
+        IncognitoState.sensitiveEditor = false
     }
 
     @Test
@@ -216,18 +192,6 @@ class VolarePhase6AcceptanceTest {
         }
 
         try {
-            DeepSeekKeyVault.saveApiKey(context, "sk-test-nonblocking-12345678")
-            DeepSeekConfig.setBaseUrl(context, "http://127.0.0.1:${socket.localPort}")
-            DeepSeekConfig.setConsentAccepted(context, true)
-            DeepSeekConfig.setMasterEnabled(context, true)
-            DeepSeekConfig.setAutoCorrectEnabled(context, true)
-            DeepSeekConfig.setDebounceMs(context, 300L)
-
-            val coordinator = DeepSeekAutoCorrectionCoordinator(ioDispatcher = Dispatchers.IO, mainDispatcher = Dispatchers.Default)
-            val normalInfo = EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT }
-            val state = CandidateState(candidates = listOf("我们", "我门"), inputText = "wome", isComposing = true, engineRevision = 1L)
-            coordinator.onComposingUpdated(context, normalInfo, state, "double_pinyin_flypy", leftContext = "你好", verifySuggestedText = { false }, isStillCurrent = { _, _ -> true }, onReordered = {})
-
             // Benchmark 200 local touch + contextual reranker updates concurrently
             val rects = ('a'..'z').mapIndexed { idx, ch ->
                 ch to LetterKeyRect(x = (idx % 10) * 100f, y = (idx / 10) * 140f, width = 96f, height = 136f)
@@ -255,7 +219,6 @@ class VolarePhase6AcceptanceTest {
                 timesNs[i] = System.nanoTime() - t0
                 assertTrue(obs.candidates.isNotEmpty() && out.size == 6)
             }
-            coordinator.cancelAll()
 
             val sorted = timesNs.sorted()
             val p50Ms = sorted[sorted.size / 2] / 1_000_000.0

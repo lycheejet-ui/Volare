@@ -17,7 +17,6 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.kingzcheung.xime.R
 import com.kingzcheung.xime.keyboard.*
 import com.kingzcheung.xime.ui.common.menuSwipeBack
 import com.kingzcheung.xime.ui.keyboard.AppFonts
@@ -61,10 +60,10 @@ class MenuSwipeBackTest {
         rule.onNodeWithText("按键效果").assertIsDisplayed()
         shot("settings-scrolled")
         rule.onRoot().performTouchInput { edgeSwipe() }
-        rule.onNodeWithText(rule.activity.getString(R.string.settings_title)).assertIsDisplayed()
+        rule.onAllNodesWithText("Volare", substring = false).assertCountEquals(2)
         shot("settings-returned")
         rule.onRoot().performTouchInput { edgeSwipe() }
-        rule.onNodeWithText(rule.activity.getString(R.string.settings_title)).assertIsDisplayed()
+        rule.onAllNodesWithText("Volare", substring = false).assertCountEquals(2)
     }
 
     @Test fun slidersOwnTheirHorizontalDragAndAnInitiallyVerticalGestureCannotBecomeBack() {
@@ -92,14 +91,14 @@ class MenuSwipeBackTest {
         }
     }
 
-    @Test fun swipeInAnEditedSettingsFormUsesItsExistingBackConfirmation() {
+    @Test fun builtInDoublePinyinHasNoCustomSchemeFormAndSwipesBack() {
         rule.setContent { XimeTheme { SettingsScreen(initialRoute = SettingsRoutes.DoublePinyin) } }
-        rule.onNodeWithTag("double-pinyin-new").performScrollTo().performClick()
-        rule.onAllNodes(hasSetTextAction())[0].performTextReplacement("保留这份方案")
+        rule.onNodeWithTag("double-pinyin-settings").assertIsDisplayed()
+        rule.onNodeWithTag("double-pinyin-new").assertDoesNotExist()
+        rule.onAllNodes(hasSetTextAction()).assertCountEquals(0)
         rule.onRoot().performTouchInput { edgeSwipe() }
-        rule.onNodeWithText("放弃未保存的修改？").assertIsDisplayed()
-        rule.onNodeWithText("继续编辑").performClick()
-        rule.onNodeWithText("保留这份方案").assertExists()
+        rule.onAllNodesWithText("Volare", substring = false).assertCountEquals(2)
+        rule.onNodeWithText("放弃未保存的修改？").assertDoesNotExist()
     }
 
     @Test fun shortDiagonalRightwardReversedHeldAndMultitouchSwipesDoNotReturn() {
@@ -221,22 +220,23 @@ class MenuSwipeBackTest {
 
     /** 三页的菜单：翻到第三页以后一页一页往右划回去，中间那页也照样能往回翻。 */
     @Test fun threePageMenuSwipesBackPageByPage() {
-        val buttons = ToolbarButton.entries.take(20)
+        // 窄面板每页 3 列 × 2 行，保留三页往返覆盖。
+        val buttons = ToolbarButton.entries.toList()
         var taps = 0
         val actions = buttons.map { ToolbarAction(ToolbarButtonItem.Builtin(it)) { taps++ } }
         rule.setContent {
             MenuBar(MenuBarState(true, false, backgroundColor = Color.LightGray), actions,
-                Modifier.width(360.dp).height(230.dp).testTag("menu-body"))
+                Modifier.width(240.dp).height(230.dp).testTag("menu-body"))
         }
         val menu = rule.onNodeWithTag("menu-body")
         val forward: TouchInjectionScope.() -> Unit = { swipe(Offset(width * .68f, centerY), Offset(width * .04f, centerY), 330) }
         val backward: TouchInjectionScope.() -> Unit = { swipe(Offset(width * .3f, centerY), Offset(width * .96f, centerY), 330) }
         menu.performTouchInput(forward)
-        rule.onNodeWithTag("menu-item:${buttons[8].id}").assertIsDisplayed()
+        rule.onNodeWithTag("menu-item:${buttons[6].id}").assertIsDisplayed()
         menu.performTouchInput(forward)
-        rule.onNodeWithTag("menu-item:${buttons[16].id}").assertIsDisplayed()
+        rule.onNodeWithTag("menu-item:${buttons[12].id}").assertIsDisplayed()
         menu.performTouchInput(backward)
-        rule.onNodeWithTag("menu-item:${buttons[8].id}").assertIsDisplayed()
+        rule.onNodeWithTag("menu-item:${buttons[6].id}").assertIsDisplayed()
         menu.performTouchInput(backward)
         rule.onNodeWithTag("menu-item:${buttons[0].id}").assertIsDisplayed()
         rule.runOnIdle { assertEquals(0, taps) }

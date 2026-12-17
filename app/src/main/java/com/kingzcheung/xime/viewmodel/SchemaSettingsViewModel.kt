@@ -1,27 +1,19 @@
 package com.kingzcheung.xime.viewmodel
 
 import android.app.Application
-import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.kingzcheung.xime.rime.RimeConfigHelper
 import com.kingzcheung.xime.rime.RimeEngine
 import com.kingzcheung.xime.rime.SchemaChangeApplier
-import com.kingzcheung.xime.settings.ImportManager
 import com.kingzcheung.xime.settings.KeysConfigHelper
-import com.kingzcheung.xime.settings.PersonalDictManager
 import com.kingzcheung.xime.settings.SchemaManager
-import com.kingzcheung.xime.settings.InputLanguage
-import com.kingzcheung.xime.settings.SchemaLanguageChoice
 import com.kingzcheung.xime.ui.theme.KeyboardThemes
 import com.kingzcheung.xime.settings.SchemaMeta
 import com.kingzcheung.xime.settings.SettingsPreferences
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -30,9 +22,9 @@ import kotlinx.coroutines.withContext
 data class SchemaUiState(
     val allSchemas: List<SchemaMeta> = emptyList(),
     val enabledSchemas: List<String> = emptyList(),
-    val currentSchema: String = "t9_pinyin",
+    val currentSchema: String = "rime_ice",
     val isDeploying: Boolean = false,
-    /** 启停、导入后正在自动应用（#340）。 */
+    /** 启停后正在自动应用（#340）。 */
     val isApplying: Boolean = false,
     val toastMessage: String? = null,
     /** 整个部署没过时的说明，显示在列表顶上；个别方案没生效的原因写在那个方案自己那一行（[schemaProblems]）。 */
@@ -41,7 +33,6 @@ data class SchemaUiState(
     val deployedSchemas: Set<String>? = null,
     /** 上次部署没生效的方案和原因。 */
     val schemaProblems: Map<String, String> = emptyMap(),
-    val importReport: String? = null,
 )
 
 class SchemaSettingsViewModel(application: Application) : AndroidViewModel(application) {
@@ -49,10 +40,6 @@ class SchemaSettingsViewModel(application: Application) : AndroidViewModel(appli
 
     private val _uiState = MutableStateFlow(SchemaUiState())
     val uiState: StateFlow<SchemaUiState> = _uiState.asStateFlow()
-
-    /** 每次导入完成发一次；方案包有同名文件待确认时带上它，页面接着问用户。 */
-    private val _importCompleted = MutableSharedFlow<ImportManager.ImportResult.Content?>(extraBufferCapacity = 1)
-    val importCompleted: SharedFlow<ImportManager.ImportResult.Content?> = _importCompleted.asSharedFlow()
 
     init {
         refresh()
@@ -96,15 +83,6 @@ class SchemaSettingsViewModel(application: Application) : AndroidViewModel(appli
                     schemaProblems = problems,
                 )
             }
-        }
-    }
-
-    /** 没写语言的导入方案：存下用户选的语言（null 回到未标注语言），刷新列表（GitHub #86）。 */
-    fun setSchemaLanguage(schemaId: String, language: InputLanguage?, onDone: () -> Unit = {}) {
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) { SchemaLanguageChoice.choose(context, schemaId, language) }
-            refresh()
-            onDone()
         }
     }
 
@@ -163,7 +141,7 @@ class SchemaSettingsViewModel(application: Application) : AndroidViewModel(appli
                 }
             } else {
                 rollbackSchemaSelection(previous)
-                // 刚启用、导入的方案还没编译进去：自动应用完就能选（#340）。
+                // 刚启用的方案还没编译进去：自动应用完就能选（#340）。
                 if (!_uiState.value.isApplying) SchemaChangeApplier.request(context)
                 showToast("正在应用方案更改，稍等再选")
             }
@@ -180,22 +158,6 @@ class SchemaSettingsViewModel(application: Application) : AndroidViewModel(appli
     private fun rollbackSchemaSelection(previous: String) {
         SettingsPreferences.setCurrentSchema(context, previous)
         _uiState.update { it.copy(currentSchema = previous) }
-    }
-
-    fun importSchemaFile(uri: Uri) {
-        viewModelScope.launch {
-            when (val result = ImportManager.import(context, uri)) {
-                is ImportManager.ImportResult.Content -> {
-                    refresh()
-                    _importCompleted.emit(result)
-                    if (!result.success || (result.pendingPackageId == null && '\n' in result.message))
-                        reportImport(result.message)
-                    else showToast(result.message)
-                }
-                is ImportManager.ImportResult.Failed -> reportImport("导入失败：${result.reason}")
-                is ImportManager.ImportResult.Unsupported -> showToast("不支持的文件类型")
-            }
-        }
     }
 
     /** [onDeployed] runs on the main thread only after a deployment without problems. */
@@ -232,12 +194,6 @@ class SchemaSettingsViewModel(application: Application) : AndroidViewModel(appli
     fun clearDeployReport() {
         _uiState.update { it.copy(deployReport = null) }
     }
-
-    fun reportImport(message: String) = _uiState.update {
-        it.copy(importReport = listOfNotNull(it.importReport, message).joinToString("\n\n"))
-    }
-
-    fun clearImportReport() = _uiState.update { it.copy(importReport = null) }
 
     fun clearToast() {
         _uiState.update { it.copy(toastMessage = null) }

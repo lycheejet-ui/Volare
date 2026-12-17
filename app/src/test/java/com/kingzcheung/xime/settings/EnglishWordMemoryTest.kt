@@ -46,7 +46,7 @@ class EnglishWordMemoryTest {
     fun digitsTypedAfterAWordAreKeptWithIt() {
         val dir = tempDir.root
         EnglishWordMemory.remember(dir, "Abc")
-        // Abc, then 1 2 3 on the number row: one line grows instead of three.
+        // Abc followed by 1 2 3: one line grows instead of three.
         listOf("见 Abc1", "见 Abc12", "见 Abc123").forEach { before ->
             val (word, digits) = EnglishWordMemory.wordWithDigits(before)!!
             EnglishWordMemory.rememberWithDigits(dir, word, digits)

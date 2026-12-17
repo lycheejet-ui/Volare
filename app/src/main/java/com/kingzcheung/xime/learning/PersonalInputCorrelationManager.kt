@@ -36,6 +36,14 @@ internal class PersonalInputCorrelationManager(
         var u5Judgment: RecordedU5Judgment,
         var u5Result: U5CorrectionResult? = null,
         var lastRequestId: Long = 0L,
+        val exposureByRank: LinkedHashMap<Int, CandidateExposureAccumulator> = LinkedHashMap(),
+        val visibleRanksBySurface: MutableMap<CandidateExposureSurface, Set<Int>> = HashMap(),
+    )
+
+    private class CandidateExposureAccumulator(
+        val firstVisibleElapsedMs: Long,
+        var visibleIntervals: Int = 0,
+        val surfaces: MutableSet<CandidateExposureSurface> = linkedSetOf(),
     )
 
     private class PendingCommittedEntry(
@@ -169,6 +177,43 @@ internal class PersonalInputCorrelationManager(
     }
 
     /**
+     * Adds only layout-confirmed observations for the exact already-authorized snapshot. The UI
+     * supplies global snapshot ranks and stable candidate ids; both are verified against the
+     * immutable snapshot captured by the existing Personal Input privacy gates.
+     */
+    fun onCandidateExposureChanged(
+        token: RimeRevisionToken,
+        surface: CandidateExposureSurface,
+        observations: List<CandidateExposureObservation>,
+        elapsedRealtimeMs: Long,
+    ): Boolean {
+        if (token.snapshotId <= 0L) return false
+        synchronized(lock) {
+            val observed = observedBySnapshotId[token.snapshotId] ?: return false
+            if (!exactTokenMatch(observed.token, token)) return false
+            val verifiedRanks = observations.asSequence()
+                .filter { it.rank in 0 until MAX_EXPOSURE_RANKS }
+                .filter { item ->
+                    val snapshotItem = observed.candidateSnapshot.items.getOrNull(item.rank)
+                    snapshotItem != null && !snapshotItem.isPrivate &&
+                        snapshotItem.id == item.candidateId && snapshotItem.displayText == item.displayText
+                }
+                .map { it.rank }
+                .toSet()
+            val previouslyVisible = observed.visibleRanksBySurface[surface].orEmpty()
+            for (rank in verifiedRanks) {
+                val accumulator = observed.exposureByRank.getOrPut(rank) {
+                    CandidateExposureAccumulator(elapsedRealtimeMs.coerceAtLeast(0L))
+                }
+                accumulator.surfaces.add(surface)
+                if (rank !in previouslyVisible) accumulator.visibleIntervals++
+            }
+            observed.visibleRanksBySurface[surface] = verifiedRanks
+            return true
+        }
+    }
+
+    /**
      * Correlates an asynchronous completed U5 result strictly by 6-field [RimeRevisionToken]
      * and monotonic [requestId]. If the event was already committed before U5 finished, upgrades
      * the historical event with both U5 judgment and personalized Shadow evaluation and returns it.
@@ -190,10 +235,8 @@ internal class PersonalInputCorrelationManager(
         )
         synchronized(lock) {
             val observed = observedBySnapshotId[token.snapshotId]
-            if (observed != null &&
-                exactTokenMatch(observed.token, token) &&
-                requestId > observed.lastRequestId
-            ) {
+            val exactObservedMatch = observed != null && exactTokenMatch(observed.token, token)
+            if (observed != null && exactObservedMatch && requestId > observed.lastRequestId) {
                 observed.lastRequestId = requestId
                 observed.u5Judgment = judgment
                 observed.u5Result = result
@@ -228,6 +271,8 @@ internal class PersonalInputCorrelationManager(
                 u5 = completedJudgment,
                 personalized_shadow = personalized,
                 implicit_feedback = feedback,
+                candidate_exposure = observed?.takeIf { exactObservedMatch }
+                    ?.toRecordedCandidateExposure(token),
             )
             pendingCommittedBySnapshotId.remove(token.snapshotId)
             return upgraded
@@ -298,11 +343,16 @@ internal class PersonalInputCorrelationManager(
                     observed.observedCommandSequence < 0L ||
                     capture.commandSequence >= observed.observedCommandSequence)
 
+            val mergedCorrectionHints = if (capture.preCommitState.xiaoheCorrectedTags.isEmpty()) {
+                capture.preCommitState.correctedCandidates
+            } else {
+                capture.preCommitState.xiaoheCorrectedTags + capture.preCommitState.correctedCandidates
+            }
             val snapList = when {
                 exactObservedMatch -> observed!!.candidateList
                 capture.preCommitState.snapshot != null -> capture.preCommitState.snapshot!!.toRecordedCandidateList(
                     learnedTexts = capture.preCommitState.learnedCandidates,
-                    correctedMarks = capture.preCommitState.correctedCandidates,
+                    correctedMarks = mergedCorrectionHints,
                 )
                 else -> RecordedCandidateList(
                     snapshot_id = token.snapshotId,
@@ -319,7 +369,7 @@ internal class PersonalInputCorrelationManager(
                             candidate_type = capture.preCommitState.candidateActions.getOrNull(idx)?.type?.name ?: "CHINESE",
                             comment = capture.preCommitState.candidateComments.getOrElse(idx) { "" },
                             is_learned = txt in capture.preCommitState.learnedCandidates,
-                            rime_correction_hint = capture.preCommitState.correctedCandidates[txt],
+                            rime_correction_hint = mergedCorrectionHints[txt],
                         )
                     },
                 )
@@ -415,6 +465,8 @@ internal class PersonalInputCorrelationManager(
                     previous_event_id = prevEventId,
                 ),
                 implicit_feedback = feedback,
+                candidate_exposure = observed?.takeIf { exactObservedMatch }
+                    ?.toRecordedCandidateExposure(token),
             )
 
             val evicted = ArrayList<PersonalInputEvent>()
@@ -485,9 +537,33 @@ internal class PersonalInputCorrelationManager(
             expected.schemaId == actual.schemaId
     }
 
+    private fun ObservedSnapshotEntry.toRecordedCandidateExposure(
+        token: RimeRevisionToken,
+    ): RecordedCandidateExposure? {
+        if (exposureByRank.isEmpty() || !exactTokenMatch(this.token, token)) return null
+        return RecordedCandidateExposure(
+            snapshot_id = token.snapshotId,
+            candidate_revision = token.candidateRevision,
+            composition_revision = token.compositionRevision,
+            engine_revision = token.engineRevision,
+            engine_generation = token.engineGeneration,
+            schema_id = token.schemaId,
+            items = exposureByRank.entries.sortedBy { it.key }.map { (rank, exposure) ->
+                RecordedCandidateExposureItem(
+                    rank = rank,
+                    candidate_id = candidateSnapshot.items[rank].id,
+                    first_visible_elapsed_ms = exposure.firstVisibleElapsedMs,
+                    visible_intervals = exposure.visibleIntervals.coerceAtLeast(1),
+                    surfaces = exposure.surfaces.toList(),
+                )
+            },
+        )
+    }
+
     companion object {
         private const val MAX_OBSERVED_SNAPSHOTS = 64
         private const val MAX_PENDING_COMMITS = 32
+        private const val MAX_EXPOSURE_RANKS = 256
 
         fun computeSessionDay(sessionMeta: RecordedSessionMetadata, nowMs: Long): Int {
             if (sessionMeta.started_at_ms <= 0L) return 1

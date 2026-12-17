@@ -1,7 +1,7 @@
 """Runs an automated typing/test command on a device so it leaves the device exactly as it found it.
 
-Before: snapshot CyIME's settings (无痕, 全角, scheme, layout and every other kime_settings key), custom layouts,
-Rime saved options, CyLM learned layer and the user dictionary; then turn 无痕 on.
+Before: snapshot CyIME's settings (全角, scheme, layout and every other kime_settings key), custom layouts,
+Rime saved options, CyLM learned layer and the user dictionary.
 After (also when the command fails or is interrupted): put all of it back, restart the IME process (only when a
 file kept in memory had to be put back, and after the keyboard is hidden), reselect the IME, and check everything matches the snapshot.
 Refuses to start unless CyIME is the default keyboard, and after the restart sets it again until it sticks.
@@ -85,7 +85,6 @@ def main():
     print(answer)
     if not answer.startswith("snapshot:"):
         raise SystemExit("snapshot failed, nothing was run")
-    print(dev_op(args.serial, "incognito", "--ez", "on", "true"))
 
     code = 1
     try:

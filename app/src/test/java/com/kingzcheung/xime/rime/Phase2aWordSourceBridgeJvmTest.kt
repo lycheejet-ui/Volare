@@ -1,7 +1,6 @@
 package com.kingzcheung.xime.rime
 
 import com.kingzcheung.xime.service.CandidateAction
-import com.kingzcheung.xime.service.shouldRunLegacyXiaoheInlineCorrection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -96,7 +95,7 @@ class Phase2aWordSourceBridgeJvmTest {
     }
 
     @Test
-    fun `production evaluator uses prepared V2 decoder and preserves base top candidate context`() {
+    fun `production V2 decoder stays in the bounded worker and live rerank uses validated U5`() {
         val correction = listOf(
             File("src/main/java/com/kingzcheung/xime/rime/XiaoheCorrectionEngine.kt"),
             File("app/src/main/java/com/kingzcheung/xime/rime/XiaoheCorrectionEngine.kt"),
@@ -110,15 +109,20 @@ class Phase2aWordSourceBridgeJvmTest {
             File("src/main/java/com/kingzcheung/xime/service/ImeKeyRouter.kt"),
             File("app/src/main/java/com/kingzcheung/xime/service/ImeKeyRouter.kt"),
         ).first { it.isFile }.readText()
-        val call = router.substringAfter("XiaoheCorrectionEngine.evaluateWithEngine(")
-            .substringBefore("applyWithActions(")
-        assertTrue(call.contains("rimeTop1Text = baseCands.firstOrNull()?.text.orEmpty()"))
-        assertTrue(call.contains("nonBlockingLock = true"))
-        assertTrue(shouldRunLegacyXiaoheInlineCorrection("a".repeat(23)))
-        assertFalse(shouldRunLegacyXiaoheInlineCorrection("a".repeat(24)))
         val inlineRoute = router.substringAfter("private fun sendTransformedResult(")
             .substringBefore("/** 英文选词后自动补的空格")
-        assertTrue(inlineRoute.contains("shouldRunLegacyXiaoheInlineCorrection(result.inputText)"))
+        assertFalse(inlineRoute.contains("XiaoheCorrectionEngine.evaluateWithEngine("))
+        assertFalse(inlineRoute.contains("applyWithActions("))
+        assertTrue(inlineRoute.contains("updateUIWithResult("))
+
+        val session = listOf(
+            File("src/main/java/com/kingzcheung/xime/service/ImeSessionController.kt"),
+            File("app/src/main/java/com/kingzcheung/xime/service/ImeSessionController.kt"),
+        ).first { it.isFile }.readText()
+        assertTrue(session.contains("onReachablePromotion ="))
+        assertTrue(session.contains("tryApplyReachableCandidatePromotion("))
+        assertTrue(session.contains("token.matchesPublication(currentRevisionToken())"))
+        assertTrue(session.contains("expectedCandidateRevision = token.candidateRevision"))
 
         val engine = listOf(
             File("src/main/java/com/kingzcheung/xime/rime/RimeEngine.kt"),

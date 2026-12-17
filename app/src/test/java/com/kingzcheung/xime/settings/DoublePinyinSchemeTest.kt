@@ -124,8 +124,7 @@ class DoublePinyinSchemeTest {
         assertTrue(text.contains("  # dictionary_exclude: []\n"))
         assertFalse(text.contains("xform/iu${'$'}/Ⓠ/") || text.contains("# - abbrev") || text.contains("(\\w)g"))
         val algebra = text.substringAfter("  algebra:\n").lines().takeWhile { it.startsWith("    - ") }
-        assertEquals(custom.algebra().size + custom.separatorRules().size, algebra.size)
-        assertEquals("    - \"abbrev/^(.).+${'$'}/${'$'}1'/\"", algebra.last())
+        assertEquals(custom.algebra().size, algebra.size)
         assertEquals("    - \"xform/(?<=[A-Z])\\\\s(?=[A-Z])//\"", text.substringAfter("  preedit_format:\n")
             .lines().takeWhile { it.startsWith("    - ") }.last())
     }
@@ -141,7 +140,7 @@ class DoublePinyinSchemeTest {
             assertTrue(text.contains("  dictionary: rime_ice\n  prism: $id\n  enable_user_dict: false\n  enable_correction: true\n"))
             val rules = text.substringAfter("  algebra:\n").lines().takeWhile { it.startsWith("    - ") }
                 .map { it.removePrefix("    - \"").removeSuffix("\"").replace("\\\"", "\"").replace("\\\\", "\\") }
-            assertEquals(scheme.algebra() + scheme.separatorRules(), rules.dropLast(5))
+            assertEquals(scheme.algebra(), rules.dropLast(5))
             val slips = rules.takeLast(5).map { it.split('/') }
             assertTrue(slips.all { it[0] == "fuzz" })
             val code = scheme.code("zhong")!!
@@ -282,31 +281,6 @@ class DoublePinyinSchemeTest {
             assertTrue(syllable, DoublePinyinScheme.FLYPY.code(syllable) in spellings(shippedFlypy, syllable))
     }
 
-    /**
-     * 反馈 10-31（1.15.24）：双拼开了 Shift 键分词，a've 出的是 ave 不是啊这。双拼两键一字，单个键加 ' 以前没有拼写对得上。
-     * a' o' e' 是零声母字本身，其他单键加 ' 是这个键开头的字；不打 ' 时每个音节仍只有自己的两键编码。
-     */
-    @Test fun separatorAfterOneKeyTypesThatSyllable() {
-        val schemes = DoublePinyinScheme.BUILTINS + custom
-        for (scheme in schemes) {
-            val rules = scheme.algebra() + scheme.separatorRules()
-            assertTrue(scheme.id, "a'" in spellings(rules, "a") && "e'" in spellings(rules, "e") && "o'" in spellings(rules, "o"))
-            for (syllable in DoublePinyinScheme.SYLLABLES) {
-                val code = scheme.code(syllable)!!
-                val typed = spellings(rules, syllable)
-                assertEquals("${scheme.id} $syllable", codes(scheme, syllable), typed.filterNot { '\'' in it }.toSet())
-                assertTrue("${scheme.id} $syllable $typed", "${code[0]}'" in typed)
-            }
-        }
-        val flypy = DoublePinyinScheme.FLYPY
-        assertEquals(listOf("derive/^aa$/a'/", "derive/^oo$/o'/", "derive/^ee$/e'/", "abbrev/^(.).+$/${'$'}1'/"), flypy.separatorRules())
-        assertEquals(setOf("aa", "a'"), spellings(shippedFlypy + flypy.separatorRules(), "a"))
-        assertEquals(setOf("ve", "v'"), spellings(shippedFlypy + flypy.separatorRules(), "zhe"))
-        // 内置小鹤双拼在打包时加同样几条（雾凇原文的规则不在 DoublePinyinScheme 里）。
-        val gradle = java.io.File("build-logic/tasks-chinese.gradle.kts").readText().replace("\\${'$'}", "${'$'}")
-        for (rule in flypy.separatorRules()) assertTrue(rule, gradle.contains("\"$rule\""))
-    }
-
     @Test fun t9VersionTypesEachSyllableOnTwoDigitKeys() {
         // 微软双拼 ing 的分号和 L 同在 5 键。
         val digits = mapOf("abc" to '2', "def" to '3', "ghi" to '4', "jkl;" to '5', "mno" to '6', "pqrs" to '7', "tuv" to '8', "wxyz" to '9')
@@ -326,14 +300,12 @@ class DoublePinyinSchemeTest {
             assertFalse(text.contains("joint_decoder") || text.contains("cylm"))
             val rules = text.substringAfter("  algebra:\n").lines().takeWhile { it.startsWith("    - ") }
                 .map { it.removePrefix("    - \"").removeSuffix("\"").replace("\\\"", "\"").replace("\\\\", "\\") }
-            assertEquals(scheme.algebra().size + scheme.separatorRules().size + 8, rules.size)
+            assertEquals(scheme.algebra().size + 8, rules.size)
             for (syllable in DoublePinyinScheme.SYLLABLES) {
                 val code = scheme.code(syllable)!!
                 val result = spellings(rules, syllable)
                 assertTrue("$syllable $result", code in result && t9(code) in result)
-                // 分词键后的单个数字是这个键开头的字（4' 出好、吃），不按分词时拼写一个不多。
-                assertTrue("$syllable $result", t9(code.take(1)) + "'" in result)
-                assertTrue("$syllable $result", result.filterNot { it.endsWith("'") }.all { it.length == 2 })
+                assertTrue("$syllable $result", result.all { it.length == 2 })
             }
         }
         assertEquals("87", t9(DoublePinyinScheme.FLYPY.code("zhong")!!))
@@ -437,7 +409,7 @@ class DoublePinyinSchemeTest {
             assertFalse(text.contains("enable_correction") || text.contains("cyime_neighbor_correction"))
             val rules = text.substringAfter("  algebra:\n").lines().takeWhile { it.startsWith("    - ") }
                 .map { it.removePrefix("    - \"").removeSuffix("\"").replace("\\\"", "\"").replace("\\\\", "\\") }
-            assertEquals(scheme.algebra() + scheme.separatorRules() + listOfNotNull("derive/;/l/".takeIf { scheme.usesSemicolon }) + listOf(0, 1).flatMap { p -> groups.filter { it.length == 2 }.map { "derive/^(.{$p})[${it[1]}](.*)$/\$1${it[0]}\$2/" } }, rules)
+            assertEquals(scheme.algebra() + listOfNotNull("derive/;/l/".takeIf { scheme.usesSemicolon }) + listOf(0, 1).flatMap { p -> groups.filter { it.length == 2 }.map { "derive/^(.{$p})[${it[1]}](.*)$/\$1${it[0]}\$2/" } }, rules)
             for (syllable in DoublePinyinScheme.SYLLABLES) {
                 val expected = codes(scheme, syllable).flatMap(::onL).flatMap { setOf(it, "${merged(it[0])}${it[1]}", "${it[0]}${merged(it[1])}", "${merged(it[0])}${merged(it[1])}") }.toSet()
                 assertEquals(syllable, expected, spellings(rules, syllable).filterNot { '\'' in it }.toSet())

@@ -5,7 +5,6 @@ import com.kingzcheung.xime.settings.InputModes
 import com.kingzcheung.xime.settings.InputLanguage
 import com.kingzcheung.xime.settings.LanguagePreferences
 import com.kingzcheung.xime.settings.LeaveEnglishOnOpen
-import com.kingzcheung.xime.settings.OrientationLayouts
 import com.kingzcheung.xime.settings.SchemaManager
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.util.FileLogger
@@ -22,13 +21,10 @@ internal class EditorInputPreparation(private val service: XimeInputMethodServic
             if (engine.isMaintaining()) return@postRimeJob
             val available = engine.getAvailableSchemas().toList()
             val saved = SettingsPreferences.getCurrentSchema(service)
-            // 横竖屏分开记布局：这个方向记的条目（横屏 26 键、竖屏九键），关着时就是 saved。
-            val stored = if (service.editorInputPolicy.scoped) saved
-                else OrientationLayouts.prepared(service, saved, InputModes.available(service.uiState.value.schemas))
-            val selectable = selectableWithStored(stored, available, { SchemaManager.getEnabledSchemas(service) },
+            val selectable = selectableWithStored(saved, available, { SchemaManager.getEnabledSchemas(service) },
                 { false }) { SchemaManager.isSchemaCompiled(service, it) }
             val policy = service.editorInputPolicy
-            var target = policy.schemaOverride ?: LanguagePreferences.nativeSchema(stored, selectable, LanguagePreferences.enabled(service))
+            var target = policy.schemaOverride ?: LanguagePreferences.nativeSchema(saved, selectable, LanguagePreferences.enabled(service))
             if (target !in available && !SchemaManager.isSchemaCompiled(service, target)) {
                 target = available.firstOrNull() ?: return@postRimeJob
             }
@@ -54,11 +50,6 @@ internal class EditorInputPreparation(private val service: XimeInputMethodServic
             withContext(Dispatchers.Main) {
                 owner.requireCurrent(service.inputReadiness, service.uiState.value.inputSessionId)
                 if (target != saved && !policy.scoped) SettingsPreferences.setCurrentSchema(service, target)
-                // 换了方向的条目时，该语言的选中条目也跟着换，语言键切回来、菜单里打勾的都是它。
-                if (stored != saved && target == stored && !policy.scoped) InputModes.selectProfile(service, target,
-                    InputModes.languageOf(target, service.uiState.value.schemas))
-                // 字母排列（双拼、码表、英文的 QWJRTK、Colemak、自己排的布局）也换成这个方向记的那个（用户 11-20）。
-                if (!policy.scoped) com.kingzcheung.xime.settings.LetterLayouts.restoreForOrientation(service)
                 val refreshName = service.uiState.value.currentSchemaId != target || service.uiState.value.schemas.isEmpty() ||
                     service.schemaNameStale
                 service.schemaNameStale = false

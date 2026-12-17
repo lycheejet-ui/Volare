@@ -31,14 +31,11 @@ class KeyboardInputPreferencesTest {
         assertEquals(SpaceHoldAction.CURSOR, cursorOnSpace.effectiveSpaceHold)
         val repeat = cursorOnSpace.withSpaceHold(SpaceHoldAction.REPEAT)
         assertEquals(SpaceHoldAction.REPEAT, repeat.effectiveSpaceHold)
-        assertEquals(CursorGestureMode.KEYBOARD, repeat.cursorGesture)
-        // 没占着空格时只换空格功能，移动光标方式原样不动。
-        for (mode in listOf(CursorGestureMode.KEYBOARD, CursorGestureMode.NONE)) {
-            val other = KeyboardInputPreferences(spaceHold = SpaceHoldAction.REPEAT, cursorGesture = mode)
-                .withSpaceHold(SpaceHoldAction.REPEAT)
-            assertEquals(mode, other.cursorGesture)
-            assertEquals(SpaceHoldAction.REPEAT, other.effectiveSpaceHold)
-        }
+        assertEquals(CursorGestureMode.NONE, repeat.cursorGesture)
+        val other = KeyboardInputPreferences(spaceHold = SpaceHoldAction.REPEAT, cursorGesture = CursorGestureMode.NONE)
+            .withSpaceHold(SpaceHoldAction.REPEAT)
+        assertEquals(CursorGestureMode.NONE, other.cursorGesture)
+        assertEquals(SpaceHoldAction.REPEAT, other.effectiveSpaceHold)
     }
 
     @Test fun `uppercase key labels default off and persist without touching other settings`() {
@@ -65,17 +62,7 @@ class KeyboardInputPreferencesTest {
         }
     }
 
-    @Test fun `symbol direction defaults to pulling into key and persists either habit`() {
-        assertEquals(false, KeyboardInputPreferences.read(context).reverseSymbolSwipe)
-        for (reversed in listOf(true, false)) {
-            val before = KeyboardInputPreferences.read(context)
-            before.copy(reverseSymbolSwipe = reversed).save(context)
-            val after = KeyboardInputPreferences.read(context)
-            assertEquals(reversed, after.reverseSymbolSwipe)
-            assertEquals(before, after.copy(reverseSymbolSwipe = before.reverseSymbolSwipe))
-        }
-    }
-    @Test fun `fourteen swipe preferences reload without changing shared cursor or symbol settings`() {
+    @Test fun `fourteen swipe preferences reload without changing shared cursor settings`() {
         val previous = KeyboardInputPreferences.read(context)
         assertEquals(true, previous.fourteenLetterSwipe)
         assertEquals(24f, previous.fourteenLetterSwipeDp, 0f)
@@ -84,80 +71,7 @@ class KeyboardInputPreferencesTest {
         assertEquals(false, restored.fourteenLetterSwipe)
         assertEquals(52f, restored.fourteenLetterSwipeDp, 0f)
         assertEquals(previous.cursorGesture, restored.cursorGesture)
-        assertEquals(previous.symbolInputMode, restored.symbolInputMode)
         assertEquals(previous.neighborCorrection, restored.neighborCorrection)
-    }
-
-    @Test fun `comma is on by default and period key defaults off via v3 key`() {
-        val fresh = KeyboardInputPreferences.read(context)
-        assertEquals(true, fresh.qwertyCommaKey)
-        assertEquals(false, fresh.qwertyPeriodKey)
-        values["qwerty_period_key_v2"] = true
-        assertEquals(false, KeyboardInputPreferences.read(context).qwertyPeriodKey)
-        KeyboardInputPreferences.read(context).copy(qwertyPeriodKey = true).save(context)
-        assertEquals(true, KeyboardInputPreferences.read(context).qwertyPeriodKey)
-    }
-
-    @Test fun `corner hint opacity defaults to today's look, persists and is bounded`() {
-        assertEquals(1f, KeyboardInputPreferences().cornerHintOpacity, 0f)
-        assertEquals(1f, KeyboardInputPreferences.read(context).cornerHintOpacity, 0f)
-        KeyboardInputPreferences.read(context).copy(cornerHintOpacity = 0.35f).save(context)
-        assertEquals(0.35f, KeyboardInputPreferences.read(context).cornerHintOpacity, 0.001f)
-        assertEquals(0.1f, normalizeCornerHintOpacity(0f), 0f)
-        assertEquals(1f, normalizeCornerHintOpacity(3f), 0f)
-        assertEquals(1f, normalizeCornerHintOpacity(Float.NaN), 0f)
-        assertTrue(KeyboardInputPreferences.CORNER_HINT_OPACITY_KEY in KeyboardInputPreferences.watchedKeys)
-    }
-
-    @Test fun `time and date candidates are off by default and stay on once turned on`() {
-        // 更新不改原有习惯（用户 10-31）：新功能默认关，在 语言与方案 › 中文输出 打开。
-        assertEquals(false, KeyboardInputPreferences().datetimeCandidates)
-        assertEquals(false, KeyboardInputPreferences.read(context).datetimeCandidates)
-        KeyboardInputPreferences.read(context).copy(datetimeCandidates = false).save(context)
-        assertEquals(false, values[KeyboardInputPreferences.DATETIME_CANDIDATES_KEY])
-        assertEquals(false, KeyboardInputPreferences.read(context).datetimeCandidates)
-        KeyboardInputPreferences.read(context).copy(datetimeCandidates = true).save(context)
-        assertEquals(true, KeyboardInputPreferences.read(context).datetimeCandidates)
-    }
-
-    @Test fun `symbol name candidates are on by default and persist`() {
-        // 11-18 起默认开（B 站反馈以为 ℃ ° ² 打不出来）；只改读不到时的默认，存过的值照旧。
-        assertEquals(true, KeyboardInputPreferences().symbolNames)
-        assertEquals(true, KeyboardInputPreferences.read(context).symbolNames)
-        KeyboardInputPreferences.read(context).copy(symbolNames = false).save(context)
-        assertEquals(false, values[KeyboardInputPreferences.SYMBOL_NAMES_KEY])
-        assertEquals(false, KeyboardInputPreferences.read(context).symbolNames)
-        KeyboardInputPreferences.read(context).copy(symbolNames = true).save(context)
-        assertEquals(true, KeyboardInputPreferences.read(context).symbolNames)
-    }
-
-    @Test fun `an existing stored off for symbol names is not flipped on by the new default`() {
-        // 升级：旧版存下的 false（自己关的或 save() 顺手写的旧默认）都保持关。
-        values[KeyboardInputPreferences.SYMBOL_NAMES_KEY] = false
-        assertEquals(false, KeyboardInputPreferences.read(context).symbolNames)
-    }
-
-    @Test fun `greek letter candidates are off by default and persist`() {
-        // 别人请求的功能默认关，不改原有习惯；在 语言与方案 › 中文输出 打开。
-        assertEquals(false, KeyboardInputPreferences().greekLetters)
-        assertEquals(false, KeyboardInputPreferences.read(context).greekLetters)
-        KeyboardInputPreferences.read(context).copy(greekLetters = true).save(context)
-        assertEquals(true, values[KeyboardInputPreferences.GREEK_LETTERS_KEY])
-        assertEquals(true, KeyboardInputPreferences.read(context).greekLetters)
-        KeyboardInputPreferences.read(context).copy(greekLetters = false).save(context)
-        assertEquals(false, KeyboardInputPreferences.read(context).greekLetters)
-    }
-
-    @Test fun `bottom lift cursor is off by default and persists without touching the cursor gesture choice`() {
-        val before = KeyboardInputPreferences.read(context)
-        assertEquals(false, before.bottomLiftCursor)
-        for (enabled in listOf(true, false)) {
-            before.copy(bottomLiftCursor = enabled).save(context)
-            val after = KeyboardInputPreferences.read(context)
-            assertEquals(enabled, after.bottomLiftCursor)
-            assertEquals(before, after.copy(bottomLiftCursor = false))
-        }
-        assertTrue(KeyboardInputPreferences.BOTTOM_LIFT_CURSOR_KEY in KeyboardInputPreferences.watchedKeys)
     }
 
     @Test fun `edge gesture exclusion is off by default and persists on its own`() {
@@ -182,31 +96,6 @@ class KeyboardInputPreferencesTest {
             assertEquals(before, after.copy(deleteRepeatSpeed = before.deleteRepeatSpeed))
         }
         assertTrue(com.kingzcheung.xime.keyboard.DeleteRepeatSpeed.KEY in KeyboardInputPreferences.watchedKeys)
-    }
-
-    @Test fun `delete swipe reverse and clear distance default to the old behaviour and persist`() {
-        val before = KeyboardInputPreferences.read(context)
-        assertEquals(false, before.reverseDeleteSwipe)
-        assertEquals(100f, before.clearSwipePercent, 0.001f)
-        assertEquals(80f, before.clearSwipeDistanceDp, 0.001f)
-        assertEquals(before.reverseSymbolSwipe, before.deleteSwipeReversed)
-        before.copy(reverseDeleteSwipe = true, clearSwipePercent = 70f).save(context)
-        val after = KeyboardInputPreferences.read(context)
-        assertEquals(true, after.reverseDeleteSwipe)
-        assertEquals(56f, after.clearSwipeDistanceDp, 0.001f)
-        assertEquals(before, after.copy(reverseDeleteSwipe = false, clearSwipePercent = 100f))
-        // 单独反向在「反转上下滑方向」之上再对调
-        assertEquals(true, KeyboardInputPreferences(reverseDeleteSwipe = true).deleteSwipeReversed)
-        assertEquals(false, KeyboardInputPreferences(reverseSymbolSwipe = true, reverseDeleteSwipe = true).deleteSwipeReversed)
-        assertTrue(KeyboardInputPreferences.REVERSE_DELETE_SWIPE_KEY in KeyboardInputPreferences.watchedKeys)
-        assertTrue(KeyboardInputPreferences.CLEAR_SWIPE_PERCENT_KEY in KeyboardInputPreferences.watchedKeys)
-    }
-
-    @Test fun `clear distance stays inside the narrow fine-tune range`() {
-        assertEquals(70f, normalizeClearSwipePercent(10f), 0.001f)
-        assertEquals(120f, normalizeClearSwipePercent(500f), 0.001f)
-        assertEquals(90f, normalizeClearSwipePercent(88f), 0.001f)
-        assertEquals(100f, normalizeClearSwipePercent(Float.NaN), 0.001f)
     }
 
     @Test fun `every saved setting refreshes the keyboard already on screen`() {
@@ -262,9 +151,7 @@ class KeyboardInputPreferencesTest {
     fun `existing installs default to cursor hold and usable sensitivity`() {
         val settings = KeyboardInputPreferences.read(context)
         assertEquals(SpaceHoldAction.CURSOR, settings.spaceHold)
-        assertEquals(0.2f, settings.cursorHoldSeconds, 0f)
         assertEquals(200L, settings.spaceHoldDelayMs)
-        assertEquals(10f, settings.cursorStepDp, 0f)
         assertEquals(1.2f, settings.keyTextScale, 0f)
         assertEquals(1.2f, KeyboardInputPreferences().keyTextScale, 0f)
         values["key_text_scale"] = 1.15f
@@ -284,44 +171,12 @@ class KeyboardInputPreferencesTest {
 
     @Test
     fun `saved input preferences can be read without restarting the app`() {
-        val changed = KeyboardInputPreferences(spaceHold = SpaceHoldAction.REPEAT, cursorStepDp = 6f, keyTextScale = 1.4f, fixedSymbols = "…\n→",
+        val changed = KeyboardInputPreferences(spaceHold = SpaceHoldAction.REPEAT, keyTextScale = 1.4f, fixedSymbols = "…\n→",
             showPressBubble = true) // 按键浮标是单独的设置，默认开
         changed.save(context)
         assertEquals(changed, KeyboardInputPreferences.read(context))
-        changed.copy(spaceHold = SpaceHoldAction.CURSOR, cursorStepDp = 24f).save(context)
+        changed.copy(spaceHold = SpaceHoldAction.CURSOR).save(context)
         assertEquals(SpaceHoldAction.CURSOR, KeyboardInputPreferences.read(context).spaceHold)
-        assertEquals(24f, KeyboardInputPreferences.read(context).cursorStepDp, 0f)
-    }
-
-    @Test fun `cursor hold delay persists tenths normalizes invalid values and leaves other actions unchanged`() {
-        for (tenth in 1..10) {
-            val seconds = tenth / 10f
-            KeyboardInputPreferences(cursorHoldSeconds = seconds).save(context)
-            val restored = KeyboardInputPreferences.read(context)
-            assertEquals(seconds, restored.cursorHoldSeconds, 0f)
-            assertEquals(tenth * 100L, restored.spaceHoldDelayMs)
-            for (action in listOf(SpaceHoldAction.REPEAT)) {
-                assertEquals("every space hold action uses the space hold delay", tenth * 100L,
-                    restored.copy(spaceHold = action, cursorGesture = CursorGestureMode.NONE).spaceHoldDelayMs)
-                assertEquals("Space cursor override uses its configured delay", tenth * 100L,
-                    restored.copy(spaceHold = action, cursorGesture = CursorGestureMode.SPACE).spaceHoldDelayMs)
-            }
-        }
-        val invalid = listOf(
-            Float.NaN to 0.2f,
-            Float.POSITIVE_INFINITY to 0.2f,
-            Float.NEGATIVE_INFINITY to 0.2f,
-            -1f to 0.1f,
-            9f to 1f,
-            0.26f to 0.3f,
-        )
-        for ((stored, expected) in invalid) {
-            values["cursor_hold_seconds"] = stored
-            assertEquals("Read normalizes $stored", expected, KeyboardInputPreferences.read(context).cursorHoldSeconds, 0f)
-            KeyboardInputPreferences(cursorHoldSeconds = stored).save(context)
-            assertEquals("Save normalizes $stored", expected, values["cursor_hold_seconds"] as Float, 0f)
-            assertEquals(expected, KeyboardInputPreferences.read(context).cursorHoldSeconds, 0f)
-        }
     }
 
     @Test
@@ -330,21 +185,8 @@ class KeyboardInputPreferencesTest {
         assertEquals(SpaceHoldAction.CURSOR, KeyboardInputPreferences.read(context).spaceHold)
     }
 
-    @Test fun `symbol input keeps swipe default and persists an explicit hold choice`() {
-        assertEquals(SymbolInputMode.SWIPE_UP, KeyboardInputPreferences.read(context).symbolInputMode)
-        val hold = KeyboardInputPreferences(symbolInputMode = SymbolInputMode.LONG_PRESS,
-            spaceHold = SpaceHoldAction.REPEAT, cursorGesture = CursorGestureMode.KEYBOARD, showPressBubble = true)
-        hold.save(context)
-        assertEquals(hold, KeyboardInputPreferences.read(context))
-        hold.copy(symbolInputMode = SymbolInputMode.SWIPE_UP).save(context)
-        assertEquals(SymbolInputMode.SWIPE_UP, KeyboardInputPreferences.read(context).symbolInputMode)
-        values["symbol_input_mode"] = "unknown-future-mode"
-        assertEquals(SymbolInputMode.SWIPE_UP, KeyboardInputPreferences.read(context).symbolInputMode)
-        assertEquals(SpaceHoldAction.REPEAT, KeyboardInputPreferences.read(context).effectiveSpaceHold)
-    }
-
     @Test fun `explicit repeat toggle survives save while cursor override preserves it`() {
-        val repeat = KeyboardInputPreferences(spaceHold = SpaceHoldAction.REPEAT, cursorGesture = CursorGestureMode.KEYBOARD)
+        val repeat = KeyboardInputPreferences(spaceHold = SpaceHoldAction.REPEAT, cursorGesture = CursorGestureMode.NONE)
         repeat.save(context)
         assertEquals(SpaceHoldAction.REPEAT, KeyboardInputPreferences.read(context).effectiveSpaceHold)
         repeat.copy(cursorGesture = CursorGestureMode.SPACE).save(context)
@@ -355,11 +197,9 @@ class KeyboardInputPreferencesTest {
     @Test
     fun `unknown modes and invalid numeric settings recover to usable defaults`() {
         values["space_hold_action"] = "REMOVED_MODE"
-        values["cursor_step_dp"] = Float.NaN
         values["key_text_scale"] = Float.POSITIVE_INFINITY
         val settings = KeyboardInputPreferences.read(context)
         assertEquals(SpaceHoldAction.CURSOR, settings.spaceHold)
-        assertEquals(10f, settings.cursorStepDp, 0f)
         assertEquals(1.2f, settings.keyTextScale, 0f)
     }
 
@@ -422,39 +262,5 @@ class KeyboardInputPreferencesTest {
         values.clear()
         KeyEffectPreferences.setGlowEnabled(prefs, true)
         assertEquals(false, KeyboardInputPreferences.read(context).keyAnimationEnabled)
-    }
-
-    @Test fun `language key and space have separate hold delays with their own defaults`() {
-        val defaults = KeyboardInputPreferences()
-        assertEquals(0.15f, defaults.languageMenuHoldSeconds, 0f)
-        assertEquals(200L, defaults.spaceHoldDelayMs)
-        KeyboardInputPreferences(languageMenuHoldSeconds = 0.35f, cursorHoldSeconds = 0.6f).save(context)
-        val restored = KeyboardInputPreferences.read(context)
-        assertEquals(0.35f, restored.languageMenuHoldSeconds, 0f)
-        assertEquals(600L, restored.spaceHoldDelayMs)
-    }
-
-    @Test fun `stored old language hold default migrates to new default but custom values stay`() {
-        values["language_key_hold_seconds"] = 0.1f
-        assertEquals(0.15f, KeyboardInputPreferences.read(context).languageMenuHoldSeconds, 0f)
-        values["language_key_hold_seconds"] = 0.35f
-        assertEquals(0.35f, KeyboardInputPreferences.read(context).languageMenuHoldSeconds, 0f)
-        KeyboardInputPreferences(languageMenuHoldSeconds = 0.1f).save(context)
-        assertEquals(0.1f, KeyboardInputPreferences.read(context).languageMenuHoldSeconds, 0f)
-    }
-
-    @Test fun `corner long press delay defaults to 0_5 s, persists, and is bounded`() {
-        // 用户 11-08：关闭角标滑动后长按时间要能调。用户 11-15：默认改成 0.5 秒（原来 0.3 秒）。
-        assertEquals(0.5f, KeyboardInputPreferences().symbolLongPressSeconds, 0f)
-        assertEquals(500L, KeyboardInputPreferences.read(context).symbolLongPressMs)
-        KeyboardInputPreferences(symbolInputMode = SymbolInputMode.LONG_PRESS, symbolLongPressSeconds = 0.55f).save(context)
-        val restored = KeyboardInputPreferences.read(context)
-        assertEquals(0.55f, restored.symbolLongPressSeconds, 0.001f)
-        assertEquals(550L, restored.symbolLongPressMs)
-        assertTrue("symbol_long_press_seconds_v2" in KeyboardInputPreferences.watchedKeys)
-        assertEquals(0.1f, normalizeSymbolLongPressSeconds(0f), 0f)
-        assertEquals(1f, normalizeSymbolLongPressSeconds(5f), 0f)
-        assertEquals(0.5f, normalizeSymbolLongPressSeconds(Float.NaN), 0f)
-        assertEquals(0.25f, normalizeSymbolLongPressSeconds(0.26f), 0.001f)
     }
 }

@@ -13,7 +13,7 @@ import java.util.concurrent.Executors
  * 打字统计的记录入口。只在本机计数，不记录、不保存、不发送打过的任何文字。
  *
  * 打字路径上只做内存里的加法（一把不争用的锁，微秒级），不读写磁盘；
- * 键盘收起时才在后台线程写一次文件。无痕（手动无痕、密码框、不学习的输入框、剪贴板搜索）时什么都不记。
+ * 键盘收起时才在后台线程写一次文件。隐私保护（密码框、不学习的输入框、剪贴板搜索）时什么都不记。
  */
 object TypingStats {
     private const val FILE_NAME = "typing_stats.txt"
@@ -38,6 +38,11 @@ object TypingStats {
     private var pendingPicks = 0L
     private var pendingFirstPicks = 0L
 
+    // 3.1.0：活跃输入过程（composition）内的分段选词追踪（纯内存，零磁盘 I/O）。
+    private var compSteps = 0
+    private var compAllFirst = true
+    private var compUnknown = false
+
     /** 输入法服务和设置页启动时调用；读盘在后台线程。 */
     fun init(context: Context) {
         if (appContext != null) return
@@ -58,8 +63,10 @@ object TypingStats {
         if (!recording()) return
         TouchStats.keyDown(key)
         val today = today()
+        val now = System.currentTimeMillis()
         synchronized(lock) {
             data.add(today, Day.KEYS, 1)
+            data.lastUpdatedMs = now
             pendingKeys++
             if (key == "delete") { data.add(today, Day.DELETES, 1); pendingDeletes++ }
             dirty = true
@@ -81,6 +88,8 @@ object TypingStats {
         val elapsed = SystemClock.elapsedRealtime()
         synchronized(lock) {
             dirty = true
+            data.lastUpdatedMs = now
+            if (compSteps > 0 || compUnknown) settleCompositionLocked(today)
             if (isPaste) { data.add(today, Day.PASTED, chars); clearPendingLocked(); return }
             data.add(today, Day.CHARS, chars)
             data.hours[hourOf(now)] += chars
@@ -117,16 +126,45 @@ object TypingStats {
         }
     }
 
-    /** 点选了第 [index] 个候选；[correction] 是这个候选的纠错标记（没纠错为空）。 */
-    fun onCandidatePicked(index: Int, correction: String) {
+    /** 点选了第 [index] 个候选；[correction] 是这个候选的纠错标记（没纠错为空）；[finishesComposition] 表示该次选词是否结束了整次输入过程。 */
+    fun onCandidatePicked(index: Int, correction: String, finishesComposition: Boolean = false) {
         if (!recording()) return
         TouchStats.picked(correction)
-        val today = today()
+        val now = System.currentTimeMillis()
+        val today = dayIndex(now)
         synchronized(lock) {
             data.recordPick(today, index, correction)
+            data.lastUpdatedMs = now
+            if (data.dualMetricStartDay == 0) data.dualMetricStartDay = today
+            if (index >= 0) {
+                data.add(today, Day.SEGMENTS, 1)
+                if (index == 0) data.add(today, Day.SEGMENT_FIRST_PICKS, 1)
+                compSteps++
+                if (index != 0) compAllFirst = false
+            } else {
+                data.add(today, Day.UNKNOWN_SEGMENTS, 1)
+                compUnknown = true
+            }
+            if (finishesComposition) settleCompositionLocked(today)
             pendingPicks++
             if (index == 0) pendingFirstPicks++
             dirty = true
+        }
+    }
+
+    /** 用户中途清空/放弃未完成的输入过程时调用；若此前已有部分分段选词，计入未知过程样本。 */
+    fun onCompositionAbandoned() {
+        if (!recording()) return
+        val now = System.currentTimeMillis()
+        val today = dayIndex(now)
+        synchronized(lock) {
+            if (compSteps > 0 || compUnknown) {
+                if (data.dualMetricStartDay == 0) data.dualMetricStartDay = today
+                data.add(today, Day.UNKNOWN_COMPOSITIONS, 1)
+                data.lastUpdatedMs = now
+                resetCompositionLocked()
+                dirty = true
+            }
         }
     }
 
@@ -135,8 +173,9 @@ object TypingStats {
         if (!recording()) return
         val chars = TypingStatsText.countChars(word)
         if (chars == 0L) return
-        val today = today()
-        synchronized(lock) { data.add(today, Day.ASSOC_CHARS, chars); dirty = true }
+        val now = System.currentTimeMillis()
+        val today = dayIndex(now)
+        synchronized(lock) { data.add(today, Day.ASSOC_CHARS, chars); data.lastUpdatedMs = now; dirty = true }
     }
 
     /** 键盘收起：结算这一段速度，后台写盘。 */
@@ -182,6 +221,7 @@ object TypingStats {
             dirty = false
             lastTypedAt = 0; burstChars = 0; burstMs = 0
             clearPendingLocked()
+            resetCompositionLocked()
         }
         io.execute { runCatching { file()?.delete() } }
     }
@@ -206,6 +246,21 @@ object TypingStats {
 
     private fun clearPendingLocked() {
         pendingKeys = 0; pendingDeletes = 0; pendingPicks = 0; pendingFirstPicks = 0
+    }
+
+    private fun settleCompositionLocked(today: Int) {
+        if (data.dualMetricStartDay == 0) data.dualMetricStartDay = today
+        if (compUnknown) {
+            data.add(today, Day.UNKNOWN_COMPOSITIONS, 1)
+        } else if (compSteps > 0) {
+            data.add(today, Day.COMPOSITIONS, 1)
+            if (compSteps == 1 && compAllFirst) data.add(today, Day.ONE_SHOT_FIRST_PICKS, 1)
+        }
+        resetCompositionLocked()
+    }
+
+    private fun resetCompositionLocked() {
+        compSteps = 0; compAllFirst = true; compUnknown = false
     }
 
     private fun finishBurstLocked() {

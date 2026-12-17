@@ -296,7 +296,7 @@ fun KeyButton(
                     val displayText = if (swipeText.length <= 4) swipeText else swipeText.take(4)
                     Text(
                         text = punctuationKeyLabel(displayText),
-                        color = keyHintColor(textColor, 0.5f, LocalKeyboardInputPreferences.current.cornerHintOpacity),
+                        color = keyHintColor(textColor, 0.5f),
                         fontSize = hintSize.sp,
                         lineHeight = (hintSize * 1.2f).sp,
                         fontWeight = FontWeight.Normal,
@@ -310,7 +310,7 @@ fun KeyButton(
                 if (badgeText != null && !(flickPreview?.fromTop == true && flickPreview?.text == badgeText)) {
                     Text(
                         text = badgeText,
-                        color = keyHintColor(textColor, 0.5f, LocalKeyboardInputPreferences.current.cornerHintOpacity),
+                        color = keyHintColor(textColor, 0.5f),
                         fontSize = (10f * hintScale).sp,
                         lineHeight = (12f * hintScale).sp,
                         fontWeight = FontWeight.Normal,
@@ -401,7 +401,6 @@ fun SwipeableKeyButton(
     val letterGeometry = LocalLetterGeometry.current
     val resolvedBackground = backgroundColor
     val resolvedText = textColor
-    val symbolInputMode = LocalKeyboardInputPreferences.current.symbolInputMode
     val inputPreferences = LocalKeyboardInputPreferences.current
     val letterSwipeLayout = letterSwipeAvailable(LocalFourteenKeyLayout.current, false)
     val letters = fourteenKeyLetters(letterGroup, letterSwipeLayout &&
@@ -437,11 +436,7 @@ fun SwipeableKeyButton(
         hadActivePreview = needsBubbleBounds
         onSwipeStateChange?.invoke(emitted, liveBounds.current(buttonBounds, "key $text"))
     }
-    // In flick mode the held key's own value (the digit) is a one-item long-press popup: it shows
-    // what will be entered and commits only on release, like every other long-press choice.
-    // 「长按输入」（关闭角标滑动）时和其他布局的角标一样：按满设定时长立刻输入，气泡显示它，松手消失（用户 11-08）。
     val flickLongPressLabel = (badgeText ?: swipeText ?: text).takeIf { onFlickLongPress != null }
-    val flickLongPressNow = flickLongPressLabel != null && symbolInputMode == SymbolInputMode.LONG_PRESS
     val flick = flickLetters?.takeIf { onFlickLetter != null && it.isNotEmpty() }
     fun flickAt(index: Int): String? = flick?.getOrNull(index)
     fun flickAction(index: Int): (() -> Unit)? = flickAt(index)?.let { letter -> { onFlickLetter?.invoke(letter); Unit } }
@@ -499,27 +494,14 @@ fun SwipeableKeyButton(
             }
         }
     }
-    // 「上下滑输入符号」关着时（用户 11-14：关了提示还能滑出符号，要能真关）：直接上屏的角标不接上下滑、也不接长按。
-    // 用户给字母设的上下滑动作（撤销、复制这类）和功能键的滑动不是角标，照旧。
-    val cornerSymbols = inputPreferences.cornerSymbolInput
-    val upSymbol = symbolInputText?.takeIf { it.isNotBlank() }
-    val downSymbol = symbolInputDownText?.takeIf { it.isNotBlank() }
-    // 滑不出来的角标也不画（用户 11-16：功能关了还显示上下角标）。用户给这个字母设了动作的那一角照画动作名。
-    // 只是不画，「上方/下方角标提示」存的值不动，功能打开后照原来的显示。
-    val boundCorners = if (cornerSymbols || letterGroup?.length != 1) null to null
-        else letterSwipeCornerLabels(letterGroup.lowercase())
-    val upCornerOff = !cornerSymbols && upSymbol != null && boundCorners.first == null
-    val downCornerOff = !cornerSymbols && downSymbol != null && boundCorners.second == null
-    val upCornerLabel = (swipeUpKeyLabel ?: swipeText).takeUnless { upCornerOff }
-    val downCornerLabel = swipeDownKeyLabel.takeUnless { downCornerOff }
-    val keyOnSwipe = onSwipe.takeUnless { !cornerSymbols && upSymbol != null }
-    val keyOnSwipeDown = onSwipeDown.takeUnless { !cornerSymbols && downSymbol != null }
-    // 角标提示关着时键上不画角标，滑动时照样提示要输入的符号（用户 11-14：长按有提示，上下滑没有）。
-    val upHint = swipeText?.takeIf { it.isNotEmpty() } ?: upSymbol?.takeIf { keyOnSwipe != null }
-    val downHint = swipeDownText?.takeIf { it.isNotEmpty() } ?: downSymbol?.takeIf { keyOnSwipeDown != null }
-    // 滑到哪个键按哪个键（用户 11-14，像三星键盘）：「上下滑输入符号」关着、整个键盘滑动移光标也关着时才有。
-    val slideTaps = !cornerSymbols &&
-        inputPreferences.cursorGesture != CursorGestureMode.KEYBOARD && ctrlTargets != null
+    val upCornerLabel: String? = null
+    val downCornerLabel: String? = null
+    val keyOnSwipe: ((String) -> Unit)? = null
+    val keyOnSwipeDown: ((String) -> Unit)? = null
+    val upHint: String? = null
+    val downHint: String? = null
+    // 滑到哪个键按哪个键：整个键盘滑动移光标关着时启用。
+    val slideTaps = ctrlTargets != null
     // 这个键在键盘坐标里的左上角（和 Shift 拖动用的 dragBounds 同一坐标），手指在键里的位置加上它就是键盘坐标。
     val slideOrigin = remember { floatArrayOf(0f, 0f) }
     val menuKeyboard = LocalLongPressMenuKeyboard.current
@@ -563,11 +545,11 @@ fun SwipeableKeyButton(
         reserveHorizontalSwipe = true,
         freeDirection = true,
         keyWidth = buttonBounds.width,
-        longPressItems = if (flickLongPressNow) emptyList() else listOfNotNull(flickLongPressLabel),
-        onLongPressSelect = if (flickLongPressNow) null else { _ -> onFlickLongPress?.invoke() },
-        onLongPress = if (flickLongPressNow) { { onFlickLongPress?.invoke() } } else null,
-        longPressBubbleText = flickLongPressLabel?.takeIf { flickLongPressNow },
-        longPressTimeoutMillis = if (flickLongPressNow) inputPreferences.symbolLongPressMs else 300L,
+        longPressItems = listOfNotNull(flickLongPressLabel),
+        onLongPressSelect = { _ -> onFlickLongPress?.invoke() },
+        onLongPress = null,
+        longPressBubbleText = null,
+        longPressTimeoutMillis = 300L,
         onLongPressFeedback = { view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS) },
     ) else KeyGestureActions(
         text = text,
@@ -595,8 +577,7 @@ fun SwipeableKeyButton(
         onRight = letters?.let { { onLetterSelection?.invoke(it.second); Unit } } ?: onSwipeRight,
         rightText = letters?.second?.let { if (inputPreferences.uppercaseKeyLabels) it.uppercase() else it } ?: swipeRightText,
         horizontalThresholdDp = if (letters != null) normalizeLetterSwipeDistance(inputPreferences.fourteenLetterSwipeDp) else 50f,
-        // 上下滑输入符号要滑多远（#426，默认 50dp 和原来一样）；拂动键（上面那支）照旧用拂动距离。
-        verticalThresholdDp = normalizeSymbolSwipeDistance(inputPreferences.symbolSwipeDp),
+        verticalThresholdDp = 50f,
         reserveHorizontalSwipe = letters != null,
         // 14 键双字母键四个方向都有东西：不管开不开方向盘，都按松手时落在哪个 45° 扇区算，和日语假名、九键拂动一样。
         // 以前键内模式沿用 26 键的锁轴：先往上拖就一直算上，要先拖回中线附近才换成左右，同一个位置出什么取决于刚才怎么拖，
@@ -611,21 +592,8 @@ fun SwipeableKeyButton(
         onLongPressSelect = onLongPressSelect,
         longPressTimeoutMillis = longPressTimeoutMillis,
         onLongPressFeedback = { view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS) },
-    ).let { actions ->
-        // 「上下滑输入符号」关着：长按也不出角标。
-        if (!cornerSymbols) actions
-        // 底排标点固定上滑（空格两侧标点、数字键盘点键）：上滑和长按都输入角标（用户 11-09：键在底边，长按更顺手）。
-        else actions.withSymbolInput(if (keepSymbolSwipeOnLongPress) SymbolInputMode.LONG_PRESS else symbolInputMode,
-            symbolInputText, keepSymbolSwipeOnLongPress, inputPreferences.symbolLongPressMs)
-    }.let {
-        if (followSymbolSwipeDirection) it.withSymbolSwipeDirection(inputPreferences.reverseSymbolSwipe) else it
-    }
-    val inputActions = LocalKeyboardInputActions.current
-    val bindings = if (inputActions.englishLetters) inputPreferences.englishLetterSwipes else inputPreferences.chineseLetterSwipes
-    val effectiveActions = if (bindings.isEmpty() || letterSwipeLayout ||
-        flick != null || letterGroup?.length != 1 || inputActions.onLetterSwipeAction == null) gestureActions
-        else gestureActions.withLetterSwipes(letterGroup.lowercase(), bindings, inputActions.onLetterSwipeAction)
-    val currentActions by rememberUpdatedState(effectiveActions.let { actions ->
+    )
+    val currentActions by rememberUpdatedState(gestureActions.let { actions ->
         // 没有任何方向手势的键：滑出去以后交给键盘找手指下的键，松手按那个键。
         if (!slideTaps || ctrlTargets == null || actions.onUp != null || actions.onDown != null || actions.onLeft != null ||
             actions.onRight != null || actions.freeDirection || actions.blockUpSwipe || actions.blockDownSwipe) actions
@@ -692,17 +660,6 @@ fun SwipeableKeyButton(
         if (ctrlLetter != null) ctrlFade.animateTo(1f, androidx.compose.animation.core.tween(CTRL_FACE_FADE_MS))
         else ctrlFade.snapTo(0f)
     }
-    // 双拼键位提示：这个键代表的翘舌声母和韵母（只在开着开关的双拼 26 键有）。开着时所有字母键都不画上下角标
-    // （没有提示的 a、e 也一样），滑动照常。
-    val doublePinyinHints = LocalDoublePinyinKeyHints.current
-    val doublePinyinHint = doublePinyinHints?.forKey(letterGroup ?: text)
-    val dpHidesCorners = doublePinyinHints?.hidesCornerLabels(letterGroup ?: text) == true
-    // 开着上方或下方角标提示时，角标不藏，和键位提示分层排开，由 DoublePinyinCornerFace 一起画（用户 11-01 去掉了
-    // 「和角标一起显示」开关；以前打开过它的照旧分层）。紧凑键面不支持，照旧藏角标。
-    val longSwipeDownLabels = LocalLongSwipeDownLabels.current && layoutMode != ButtonLayout.COMPACT
-    val dpWithCorners = dpHidesCorners && layoutMode != ButtonLayout.COMPACT &&
-        LocalKeyboardInputPreferences.current.let { it.doublePinyinKeyHintsWithCorners || it.swipeUpHints || it.swipeDownHints }
-
     val blankKeycaps = LocalBlankKeycaps.current
     val shadowModifier = remember(shadowEnabled, shadowElevation, shadowShapeRadius, KeyShapes.current, density, resolvedBackground) {
         if (shadowEnabled) {
@@ -842,31 +799,11 @@ fun SwipeableKeyButton(
             maxWidth.value, maxHeight.value, density.fontScale,
             LocalKeyboardInputPreferences.current.keyTextScale)
         val hintScale = adaptiveHintScale(contentScale)
-        val effectiveSwipeFontSize = swipeHintFontSp(swipeFontSize.value, contentScale).sp
-        // 实际键帽太小时只留主字符，灰色上下滑提示不再挤在键面上。
-        val hintsVisible = showKeyHints(maxWidth.value, maxHeight.value, LocalDpPerMillimeter.current)
+        val effectiveSwipeFontSize = (swipeFontSize.value * 0.9f * hintScale.coerceAtMost(1.45f)).sp
         val compactIconSize = keyIconSizeDp(maxWidth.value, maxHeight.value, 16f).dp
         val mainIconSize = keyIconSizeDp(maxWidth.value, maxHeight.value, iconSizeDp).dp
-        val keyHeight = maxHeight
         // 快捷键键面画在里层 Box 里，那里拿不到 BoxWithConstraints 的 maxWidth，先取出来。
         val keyWidthDp = maxWidth.value
-        // 和角标一起显示时键面实际写的上下角标（截短规则同下面单独画角标时）。
-        val dpUpCorner = upCornerLabel?.takeIf { it.isNotEmpty() && it != badgeText }
-            ?.let { punctuationKeyLabel(if (it.length <= 4) it else it.take(4)) }
-        val dpDownCorner = downCornerLabel?.takeIf { it.isNotEmpty() }
-            ?.let { punctuationKeyLabel(if (it.length <= 4) it else it.take(4)) }
-        // 放不下（键太小）时为 null：这个键退回只画键位提示、不画角标，不让两者重叠。
-        val dpCornerLayout = if (dpWithCorners && hintsVisible) fitDoublePinyinWithCorners(
-            doublePinyinHint?.initial, doublePinyinHint?.finals.orEmpty(), dpUpCorner, dpDownCorner,
-            maxWidth.value, maxHeight.value, effectiveSwipeFontSize.value, labelSize, density.fontScale) else null
-        val dpHint = doublePinyinHint?.takeIf { hintsVisible && dpCornerLayout == null }
-        val dpFinals = dpHint?.let { fitDoublePinyinFinals(it.finals, maxWidth.value - 6f, maxHeight.value * 0.42f,
-            effectiveSwipeFontSize.value, density.fontScale) }
-        // 下滑标签写得长的键盘（导入的乱序十七的韵母助记）：下滑标签写在键底部一行，主标签上移半行，见 [LocalLongSwipeDownLabels]。
-        // 排法不看滑动预览，滑动时那一行照角标一样淡出，主标签不跳。
-        val downLine = if (longSwipeDownLabels && hintsVisible && !dpHidesCorners && dpHint == null &&
-            !downCornerLabel.isNullOrBlank()) fitSwipeDownLine(downCornerLabel, maxWidth.value - 6f, maxHeight.value * 0.42f,
-            effectiveSwipeFontSize.value, density.fontScale) else null
         Box(Modifier.fillMaxSize().graphicsLayer {
             alpha = (1f - if (ctrlLetter != null) ctrlFade.value else 0f) * (if (showDisc) 1f else 1f - flickFade.strongest)
         }, contentAlignment = if (layoutMode == ButtonLayout.COMPACT) Alignment.TopStart else Alignment.Center) {
@@ -897,54 +834,6 @@ fun SwipeableKeyButton(
                             fontFamily = keyFontFamily
                         )
                     }
-
-                    if (!blankKeycaps) {
-                        Column(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .fillMaxHeight()
-                                .padding(start = 4.dp, top = 4.dp, end = 4.dp, bottom = 2.dp),
-                            horizontalAlignment = Alignment.End
-                        ) {
-                            val swipeUpHint = upCornerLabel
-                            if (hintsVisible && !dpHidesCorners && flickPreview?.fromTop != true && !swipeUpHint.isNullOrEmpty()) {
-                                val displayText = if (swipeUpHint.length <= 2) swipeUpHint else swipeUpHint.take(2)
-                                Text(
-                                    text = punctuationKeyLabel(displayText),
-                                    color = keyHintColor(resolvedText, 0.6f, LocalKeyboardInputPreferences.current.cornerHintOpacity),
-                                    fontSize = effectiveSwipeFontSize,
-                                    fontWeight = FontWeight.Medium,
-                                    textAlign = TextAlign.End,
-                                    maxLines = 1,
-                                    lineHeight = 1.sp
-                                )
-                            }
-
-                            val swipeDownHint = downCornerLabel
-                            if (hintsVisible && !dpHidesCorners && flickPreview?.fromTop != false && !swipeDownHint.isNullOrEmpty()) {
-                                val hasChinese = swipeDownHint.any { it in '\u4e00'..'\u9fff' || it in '\u3400'..'\u4dbf' || it in '\uf900'..'\ufaff' }
-                                val adjustedFontSize = if (hasChinese && effectiveSwipeFontSize > 6.sp) (effectiveSwipeFontSize.value * 0.85f).sp else effectiveSwipeFontSize
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .weight(1f),
-                                    contentAlignment = Alignment.BottomStart
-                                ) {
-                                    val displayText = if (swipeDownHint.length <= 12) swipeDownHint else swipeDownHint.take(12)
-                                    Text(
-                                        text = punctuationKeyLabel(displayText),
-                                        color = keyHintColor(resolvedText, 0.7f, LocalKeyboardInputPreferences.current.cornerHintOpacity),
-                                        fontSize = adjustedFontSize,
-                                        fontWeight = FontWeight.Medium,
-                                        textAlign = TextAlign.Start,
-                                        maxLines = 3,
-                                        lineHeight = adjustedFontSize,
-                                        fontFamily = keyLabelFontFamily
-                                    )
-                                }
-                            }
-                        }
-                    }
                 }
             } else {
                 if (icon != null && !blankKeycaps) {
@@ -956,22 +845,14 @@ fun SwipeableKeyButton(
                     )
                 } else if (!blankKeycaps) {
                     val primaryLabel = punctuationKeyLabel(text)
-                    val primarySp = dpCornerLayout?.letterSp ?: labelSize
+                    val primarySp = labelSize
                     val opticalOffsetPx = if (primaryLabel in OPTICAL_CENTER_PUNCTUATION) {
                         OpticalPunctuationCentering.horizontalOffsetPx(primaryLabel, with(density) { primarySp.sp.toPx() })
                     } else 0f
                     Text(
                         text = primaryLabel,
-                        // 双拼键位提示的韵母在字母下面：字母上移半个提示高，两者一起居中。
-                        modifier = Modifier.fillMaxWidth().offset(y = if (dpCornerLayout != null) dpCornerLayout.letterOffsetDp.dp
-                            else if (dpHint != null) (-(dpFinals?.heightDp ?: 0f) / 2f).dp
-                            else if (downLine != null) (-downLine.heightDp / 2f).dp
-                            else if (hintsVisible && !upCornerLabel.isNullOrEmpty() && keyHeight >= 40.dp) 2.dp else 0.dp)
-                            .then(if (opticalOffsetPx != 0f) Modifier.graphicsLayer { translationX = opticalOffsetPx } else Modifier)
-                            // 和角标一起显示：字母框固定为 1.2 倍字号高、居中、超出裁掉，备用字体（全角分号等）不会伸进上下层。
-                            .then(if (dpCornerLayout != null) Modifier
-                                .height((dpCornerLayout.letterSp * 1.2f * density.fontScale).dp)
-                                .clipToBounds().wrapContentHeight(unbounded = true) else Modifier),
+                        modifier = Modifier.fillMaxWidth()
+                            .then(if (opticalOffsetPx != 0f) Modifier.graphicsLayer { translationX = opticalOffsetPx } else Modifier),
                         color = resolvedText,
                         fontSize = primarySp.sp,
                         lineHeight = (primarySp * 1.2f).sp,
@@ -982,74 +863,25 @@ fun SwipeableKeyButton(
                     )
                 }
 
-                if (!blankKeycaps) {
-                    // 上滑提示与角标文字相同（如九键/笔画上滑输入键面数字）时不再重复渲染提示，
-                    // 角标已表达该信息；swipeText 状态保持非空，上滑触发与气泡不受影响。
-                    if (hintsVisible && !dpHidesCorners && flickPreview?.fromTop != true && !upCornerLabel.isNullOrEmpty() && upCornerLabel != badgeText) {
-                        val keyLabel = upCornerLabel
-                        val displayText = if (keyLabel.length <= 4) keyLabel else keyLabel.take(4)
-                        Text(
-                            text = punctuationKeyLabel(displayText),
-                            color = keyHintColor(resolvedText, 0.6f, LocalKeyboardInputPreferences.current.cornerHintOpacity),
-                            fontSize = effectiveSwipeFontSize,
-                            lineHeight = (effectiveSwipeFontSize.value * 1.2f).sp,
-                            fontWeight = FontWeight.Medium,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            modifier = Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 5.dp),
-                            fontFamily = keyLabelFontFamily
-                        )
-                    }
-
-                    if (downLine == null && hintsVisible && !dpHidesCorners && flickPreview?.fromTop != false && !downCornerLabel.isNullOrEmpty()) {
-                        val displayText = if (downCornerLabel.length <= 4) downCornerLabel else downCornerLabel.take(4)
-                        Text(
-                            text = punctuationKeyLabel(displayText),
-                            color = keyHintColor(resolvedText, 0.5f, LocalKeyboardInputPreferences.current.cornerHintOpacity),
-                            fontSize = effectiveSwipeFontSize,
-                            lineHeight = (effectiveSwipeFontSize.value * 1.2f).sp,
-                            fontWeight = FontWeight.Normal,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            modifier = Modifier.align(Alignment.BottomStart).padding(start = 5.dp, bottom = 2.dp),
-                            fontFamily = keyLabelFontFamily
-                        )
-                    }
-
-                    if (badgeText != null && !(flickPreview?.fromTop == true && flickPreview?.text == badgeText)) {
-                        Text(
-                            text = badgeText,
-                            color = keyHintColor(resolvedText, 0.5f, LocalKeyboardInputPreferences.current.cornerHintOpacity),
-                            fontSize = (10f * hintScale).sp,
-                            fontWeight = FontWeight.Normal,
-                            textAlign = TextAlign.End,
-                            maxLines = 1,
-                            lineHeight = 1.sp,
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(top = 6.dp, end = 6.dp)
-                        )
-                    }
+                if (!blankKeycaps && badgeText != null && !(flickPreview?.fromTop == true && flickPreview?.text == badgeText)) {
+                    Text(
+                        text = badgeText,
+                        color = keyHintColor(resolvedText, 0.5f),
+                        fontSize = (10f * hintScale).sp,
+                        fontWeight = FontWeight.Normal,
+                        textAlign = TextAlign.End,
+                        maxLines = 1,
+                        lineHeight = 1.sp,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 6.dp, end = 6.dp)
+                    )
                 }
             }
-            if (!blankKeycaps && dpCornerLayout != null) DoublePinyinCornerFace(doublePinyinHint, dpCornerLayout,
-                upCorner = dpUpCorner?.takeIf { flickPreview?.fromTop != true },
-                downCorner = dpDownCorner?.takeIf { flickPreview?.fromTop != false },
-                initialColor = keyHintColor(resolvedText, 0.7f, LocalKeyboardInputPreferences.current.cornerHintOpacity),
-                finalsColor = keyHintColor(resolvedText, 0.6f, LocalKeyboardInputPreferences.current.cornerHintOpacity),
-                upColor = keyHintColor(resolvedText, 0.6f, LocalKeyboardInputPreferences.current.cornerHintOpacity),
-                downColor = keyHintColor(resolvedText, 0.5f, LocalKeyboardInputPreferences.current.cornerHintOpacity), fontFamily = keyLabelFontFamily)
-            if (!blankKeycaps && downLine != null && flickPreview?.fromTop != false) DoublePinyinKeyHintFace(DoublePinyinKeyHint(null, emptyList()),
-                downLine, effectiveSwipeFontSize, initialColor = Color.Unspecified,
-                finalsColor = keyHintColor(resolvedText, 0.5f, LocalKeyboardInputPreferences.current.cornerHintOpacity),
-                fontFamily = keyLabelFontFamily)
-            if (!blankKeycaps && dpHint != null) DoublePinyinKeyHintFace(dpHint, dpFinals, effectiveSwipeFontSize,
-                initialColor = keyHintColor(resolvedText, 0.7f, LocalKeyboardInputPreferences.current.cornerHintOpacity),
-                finalsColor = keyHintColor(resolvedText, 0.6f, LocalKeyboardInputPreferences.current.cornerHintOpacity), fontFamily = keyLabelFontFamily)
         }
         if (ctrlLetter != null) Box(Modifier.matchParentSize().graphicsLayer { alpha = ctrlFade.value }) {
             CtrlShortcutFace(ctrlLetter, resolvedText, labelSize,
-                effectiveSwipeFontSize, hintsVisible, keyWidthDp, keyFontFamily,
+                effectiveSwipeFontSize, true, keyWidthDp, keyFontFamily,
                 cornerLabel = badgeText?.takeIf { ctrlShortcutLetter != null } ?: ctrlLetter.uppercase())
         }
         else {
@@ -1263,15 +1095,12 @@ fun SwipeableIconKeyButton(
     val currentOnSwipeLeft by rememberUpdatedState(onSwipeLeft)
     val startDeleteDrag by rememberUpdatedState(LocalDeleteDrag.current.takeIf { distanceDelete })
     val repeatIntervalMs by rememberUpdatedState(if (deleteKey) LocalKeyboardInputPreferences.current.deleteRepeatSpeed.intervalMs else 30L)
-    // 删除键的清空、撤回按「清空滑动距离」，其他功能键照旧 80dp。
-    val actionDistanceDp by rememberUpdatedState(if (deleteKey) LocalKeyboardInputPreferences.current.clearSwipeDistanceDp else 80f)
+    val actionDistanceDp = 80f
     val currentOnSwipeStateChange by rememberUpdatedState(onSwipeStateChange)
     val currentSwipeText by rememberUpdatedState(swipeText)
     val currentSwipeUpLabel by rememberUpdatedState(swipeUpLabel)
     val currentSwipeDownLabel by rememberUpdatedState(swipeDownLabel)
-    // 删除键另有「删除键单独反向」，实际方向见 deleteSwipeReversed；其他键只跟「反转上下滑方向」。
-    val swapVertical by rememberUpdatedState(followSymbolSwipeDirection &&
-        !LocalKeyboardInputPreferences.current.let { if (deleteKey) it.deleteSwipeReversed else it.reverseSymbolSwipe })
+    val swapVertical by rememberUpdatedState(followSymbolSwipeDirection)
     var isPressed by remember { mutableStateOf(false) }
     var flickPreview by remember { mutableStateOf<KeyFlickPreview?>(null) }
     var buttonBounds by remember { mutableStateOf(Rect(0f, 0f, 0f, 0f)) }
@@ -1343,7 +1172,7 @@ fun SwipeableIconKeyButton(
                             flickPreview = state.keyFlick
                             currentOnSwipeStateChange?.invoke(state, liveBounds.current(buttonBounds, "function key"))
                         },
-                    ).let { if (swapVertical) it.withSymbolSwipeDirection(reverse = false) else it }
+                    ).let { if (swapVertical) it.withVerticalSwipeReversed(reverse = false) else it }
                 }
             }
             .onGloballyPositioned { coordinates ->
@@ -1381,7 +1210,7 @@ fun SwipeableIconKeyButton(
             !LocalKeyboardInputPreferences.current.hideFunctionKeyHints) {
             Text(
                 text = punctuationKeyLabel(swipeText),
-                color = keyHintColor(iconColor, 0.5f, LocalKeyboardInputPreferences.current.cornerHintOpacity),
+                color = keyHintColor(iconColor, 0.5f),
                 fontSize = hintSize.sp,
                 lineHeight = (hintSize * 1.2f).sp,
                 fontWeight = FontWeight.Normal,

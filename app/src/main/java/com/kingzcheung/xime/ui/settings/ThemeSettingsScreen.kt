@@ -69,9 +69,9 @@ fun ThemeSettingsContent(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         val modes = listOf(
-                            1 to "跟随系统",
-                            2 to "始终浅色",
-                            3 to "始终深色",
+                            2 to "跟随系统",
+                            0 to "始终浅色",
+                            1 to "始终深色",
                         )
                         Row(
                             modifier = Modifier

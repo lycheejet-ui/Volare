@@ -88,39 +88,14 @@ internal data class KeyGestureActions(
     val slideCancel: () -> Unit = {},
 )
 
-internal fun KeyGestureActions.withLetterSwipes(
-    letter: String, bindings: Map<String, String>, execute: (String) -> Unit,
-): KeyGestureActions {
-    val left = bindings["$letter.left"]
-    val right = bindings["$letter.right"]
-    val up = bindings["$letter.up"]
-    val down = bindings["$letter.down"]
-    if (left == null && right == null && up == null && down == null) return this
-    fun label(value: String?) = com.kingzcheung.xime.settings.LetterSwipeBindings.label(value)
-    return copy(leftText = label(left) ?: leftText, rightText = label(right) ?: rightText,
-        upText = label(up) ?: upText, downText = label(down) ?: downText,
-        upPreviewText = label(up) ?: upPreviewText, downPreviewText = label(down) ?: downPreviewText,
-        onLeft = left?.let { { execute(it) } } ?: onLeft,
-        onRight = right?.let { { execute(it) } } ?: onRight,
-        onUp = up?.let { action -> { _: String -> execute(action) } } ?: onUp,
-        onDown = down?.let { action -> { _: String -> execute(action) } } ?: onDown,
-        blockUpSwipe = up == null && blockUpSwipe, blockDownSwipe = down == null && blockDownSwipe,
-        inlineHorizontalPreview = inlineHorizontalPreview || left != null || right != null,
-        reserveHorizontalSwipe = reserveHorizontalSwipe || left != null || right != null)
-}
-
-/**
- * 「按键符号」给单字母键设的上下滑动作，键面角标改写动作名（如 Z X C V 预设的撤销、剪切、复制、粘贴）。
- * 条件和 SwipeableKeyButton 套用 [withLetterSwipes] 时一样；返回（上方角标, 下方角标），没设的方向为 null。
- */
-@androidx.compose.runtime.Composable
-internal fun letterSwipeCornerLabels(key: String): Pair<String?, String?> {
-    val preferences = LocalKeyboardInputPreferences.current
-    val actions = LocalKeyboardInputActions.current
-    if (key.length != 1 || actions.onLetterSwipeAction == null || letterSwipeAvailable(LocalFourteenKeyLayout.current, false)) return null to null
-    val bindings = if (actions.englishLetters) preferences.englishLetterSwipes else preferences.chineseLetterSwipes
-    return com.kingzcheung.xime.settings.LetterSwipeBindings.cornerLabels(bindings, key, preferences.reverseSymbolSwipe)
-}
+/** 删除键等重复功能键上下滑反向。 */
+internal fun RepeatingKeyActions.withVerticalSwipeReversed(reverse: Boolean): RepeatingKeyActions =
+    if (reverse) this else copy(
+        onUp = onDown, onDown = onUp,
+        upLabel = downLabel?.replaceFirst("下滑", "上滑"),
+        downLabel = upLabel?.replaceFirst("上滑", "下滑"),
+        swappedVertical = !swappedVertical,
+    )
 
 /**
  * 这组手势按多少毫秒算长按；没有长按时是 null。[systemTimeoutMillis] 传系统的长按时限。
@@ -295,7 +270,10 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
                 // 滑到哪个键按哪个键：一出这个键就交给键盘找手指下的键，之后回到本键也由它按（松手按本键）。
                 if (actions.slideOver != null && !longPressed) {
                     val p = change.position
-                    if (slid || p.x < 0f || p.y < 0f || p.x > size.width || p.y > size.height) {
+                    // 快打时落在键的上沿、手指往上抖进上一排：只要还悬在本键这一列上方，仍算按的本键，不换给上一排。
+                    val driftedUpAboveOwnColumn = p.y < 0f && p.x >= 0f && p.x <= size.width
+                    if (slid || (!driftedUpAboveOwnColumn &&
+                            (p.x < 0f || p.y < 0f || p.x > size.width || p.y > size.height))) {
                         slid = true
                         actions.slideOver.invoke(p)
                     }

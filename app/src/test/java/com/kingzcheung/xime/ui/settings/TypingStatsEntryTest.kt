@@ -1,23 +1,42 @@
 package com.kingzcheung.xime.ui.settings
 
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/**
- * 关掉打字统计后要能开回来（用户 11-13）：首页「智能」组里一直有一行带开关的打字统计，
- * 搜索结果的路径写的也是「智能」。标题栏右边的小字只在开着时显示，不能当唯一入口。
- */
+/** 统计关闭后仍可从个人数据智能中心或搜索进入，重新打开记录开关。 */
 class TypingStatsEntryTest {
-    private val main = File("src/main/java/com/kingzcheung/xime/ui/settings/SettingsMainScreen.kt").readText()
+    private fun source(name: String) =
+        File("src/main/java/com/kingzcheung/xime/ui/settings/$name.kt").readText()
 
-    @Test fun smartSectionAlwaysShowsTheTypingStatsSwitch() {
-        val smart = main.substringAfter("searchKey = \"智能\"").substringBefore("R.string.section_system")
-        assertTrue("智能组里要有打字统计一行", smart.contains("TypingStatsSmartRow"))
-        val row = main.substringAfter("private fun TypingStatsSmartRow").substringBefore("\n}\n")
-        assertTrue(row.contains("SettingsToggleItem"))
-        assertTrue("关着也要显示，不能提前 return", !row.contains("return"))
-        val search = File("src/main/java/com/kingzcheung/xime/ui/settings/SettingsSearch.kt").readText()
-        assertTrue(search.contains("page(\"打字统计\", smart, SettingsRoutes.TypingStats"))
+    @Test fun personalDataHubAlwaysKeepsTheStatsEntry() {
+        val smart = source("SettingsMainScreen").substringAfter("searchKey = \"智能\"")
+            .substringBefore("R.string.section_system")
+        assertTrue("首页智能组应能进入个人数据智能",
+            smart.contains("onNavigateToRoute(SettingsRoutes.PersonalAssetsHub)"))
+        val hub = source("PersonalAssetsHubScreen")
+        val statsEntry = hub.substringAfter("title = \"输入统计\"").substringBefore("HubDivider()")
+        assertTrue("中心页应能进入统计页",
+            statsEntry.contains("onNavigateToRoute(SettingsRoutes.TypingStats)"))
+        assertFalse("中心入口不能依赖统计开关", hub.contains("TypingStats.isEnabled"))
+    }
+
+    @Test fun statsRecordingSwitchRemainsOutsideTheOptionalDetailCards() {
+        val screen = source("TypingStatsScreen").substringBefore("private fun")
+        val settings = screen.substringAfter("SettingsSection(title = \"设置\"")
+        assertTrue(settings.contains("SettingsToggleItem"))
+        assertTrue(settings.contains("记录打字统计"))
+        assertTrue(settings.contains("TypingStats.setEnabled(context, it)"))
+        assertFalse("关着也必须显示设置，不能提前 return", screen.contains("return"))
+        assertFalse("记录开关不能随统计开关隐藏", screen.contains("if (enabled)"))
+    }
+
+    @Test fun statisticsSearchOpensTheSamePageDirectly() {
+        val entry = SettingsSearchIndex.single { it.title == "输入统计" }
+        assertEquals(SettingsRoutes.TypingStats, entry.target)
+        assertTrue(entry.path.contains("个人数据智能"))
+        assertTrue(searchSettings("打字统计").any { it.target == SettingsRoutes.TypingStats })
     }
 }

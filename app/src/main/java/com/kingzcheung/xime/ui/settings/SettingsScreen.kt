@@ -26,7 +26,7 @@ fun SettingsScreen(
     navigationRequest: SettingsNavigationRequest? = null,
 ) {
     val navController = rememberNavController()
-    val startDestination = if (initialRoute == "manage_dict") SettingsRoutes.Dictionary
+    val startDestination = if (initialRoute == "manage_dict") SettingsRoutes.PersonalLanguageAssets
     else if (initialRoute == "schema") SettingsRoutes.Schema
     else SettingsRoutes.Main
 
@@ -42,7 +42,7 @@ fun SettingsScreen(
     LaunchedEffect(navigationRequest) {
         val request = navigationRequest ?: return@LaunchedEffect
         val destination = when (request.route) {
-            "manage_dict" -> SettingsRoutes.Dictionary
+            "manage_dict" -> SettingsRoutes.PersonalLanguageAssets
             else -> request.route
         }
         if (destination == SettingsRoutes.Main) {
@@ -97,7 +97,6 @@ fun SettingsScreen(
                     onNavigateToTheme = { navController.navigate(SettingsRoutes.Theme) },
                     onNavigateToKeyEffect = { navController.navigate(SettingsRoutes.KeyEffect) },
                     onNavigateToLayoutDisplay = { navController.navigate(SettingsRoutes.LayoutDisplay) },
-                    onNavigateToDictionary = { navController.navigate(SettingsRoutes.Dictionary) },
                     onNavigateToSmartPrediction = { navController.navigate(SettingsRoutes.SmartPrediction) },
                     onNavigateToAbout = { navController.navigate(SettingsRoutes.About) },
                     onNavigateToClipboard = { navController.navigate(SettingsRoutes.ClipboardPanel) },
@@ -115,7 +114,12 @@ fun SettingsScreen(
         }
         composable(SettingsRoutes.PersonalTouchModel) { PersonalTouchModelScreen { navController.popBackStack() } }
         composable(SettingsRoutes.PersonalLanguageArchive) { PersonalLanguageArchiveScreen { navController.popBackStack() } }
-        composable(SettingsRoutes.PersonalLanguageAssets) { PersonalLanguageAssetsScreen { navController.popBackStack() } }
+        composable(SettingsRoutes.PersonalLanguageAssets) {
+            PersonalLanguageAssetsScreen(
+                onBack = { navController.popBackStack() },
+                onOpenLanguageArchive = { navController.navigate(SettingsRoutes.PersonalLanguageArchive) },
+            )
+        }
         composable(SettingsRoutes.PersonalAssetsHub) {
             PersonalAssetsHubScreen(
                 onBack = { navController.popBackStack() },
@@ -134,7 +138,6 @@ fun SettingsScreen(
         composable("languages") {
             LanguageSettingsContent(onBack = { navController.popBackStack() },
                 onOpenSchemaResources = { navController.navigate(SettingsRoutes.Schema) },
-                onImportSchema = { navController.navigate(SettingsRoutes.SchemaImport) },
                 onOpenDoublePinyin = { navController.navigate(SettingsRoutes.DoublePinyin) },
                 onOpenChineseInput = { navController.navigate(SettingsRoutes.ChineseInput) },
                 onOpenEnglishInput = { navController.navigate(SettingsRoutes.EnglishInput) })
@@ -165,21 +168,11 @@ fun SettingsScreen(
                 onNavigateToRimeFileBrowser = { navController.navigate(SettingsRoutes.RimeFileBrowser) },
             )
         }
-        composable(SettingsRoutes.SchemaImport) {
-            SchemaSettingsContent(
-                onBack = { navController.popBackStack() },
-                onNavigateToRimeFileBrowser = { navController.navigate(SettingsRoutes.RimeFileBrowser) },
-                startImport = true,
-            )
-        }
         composable(SettingsRoutes.Theme) {
             ThemeSettingsContent(
                 onBack = { navController.popBackStack() },
                 onThemeChanged = onThemeChanged
             )
-        }
-        composable(SettingsRoutes.Performance) {
-            PerformanceSettingsContent(onBack = { navController.popBackStack() })
         }
         composable(SettingsRoutes.KeyEffect) {
             KeyEffectSettingsContent(
@@ -194,6 +187,18 @@ fun SettingsScreen(
                 initialPage = entry.arguments?.getString("page"),
             )
         }
+        composable(
+            SettingsRoutes.SideSymbolEditor + "/{target}",
+            arguments = listOf(navArgument("target") { type = NavType.StringType }),
+        ) { entry ->
+            val target = com.kingzcheung.xime.ui.keyboard.SideSymbolTarget.entries
+                .firstOrNull { it.name == entry.arguments?.getString("target") }
+            if (target != null) {
+                SideSymbolEditorScreen(target, onBack = { navController.popBackStack() })
+            } else {
+                androidx.compose.runtime.LaunchedEffect(Unit) { navController.popBackStack() }
+            }
+        }
         LayoutInputCategory.entries.forEach { category ->
             composable(category.route) {
                 LayoutInputSettingsContent(category, onBack = { navController.popBackStack() },
@@ -202,15 +207,6 @@ fun SettingsScreen(
         }
         composable(SettingsRoutes.SmartPrediction) {
             SmartPredictionSettingsContent(
-                onBack = { navController.popBackStack() },
-                onOpenTouchModel = { navController.navigate(SettingsRoutes.PersonalTouchModel) },
-            )
-        }
-        composable(SettingsRoutes.AiAssistant) {
-            AiAssistantSettingsContent(onBack = { navController.popBackStack() })
-        }
-        composable(SettingsRoutes.Dictionary) {
-            DictionarySettingsContent(
                 onBack = { navController.popBackStack() },
             )
         }
@@ -251,10 +247,7 @@ fun SettingsScreen(
             )
         }
         composable(SettingsRoutes.StorageSpace) {
-            StorageSpaceScreen(
-                onBack = { navController.popBackStack() },
-                onNavigateToPerformance = { navController.navigate(SettingsRoutes.Performance) }
-            )
+            StorageSpaceScreen(onBack = { navController.popBackStack() })
         }
         composable(SettingsRoutes.LogViewer) {
             LogViewerScreen(

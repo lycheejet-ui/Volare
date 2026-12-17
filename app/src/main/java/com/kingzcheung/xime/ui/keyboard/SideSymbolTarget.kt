@@ -10,8 +10,6 @@ enum class SideSymbolTarget(val key: String, val label: String, val where: Strin
     T9("t9", "九键侧栏", "九键左侧一列，空闲时显示", null, true),
     STROKE("stroke", "笔画侧栏", "笔画键盘左侧一列", null, true),
     COMMON("common", "常用符号栏", "符号键盘「常用」页最前面", null, false),
-    /** 26 键、14 键字母上方的一排（「键盘布局 → 数字行」打开，默认关）；格数不限，所有格平分这一排。 */
-    NUMBER_ROW("number_row", "数字行", "字母上方一排，在「键盘布局」里打开", null, false),
     /** 数字键盘左侧一列（用户 11-09：原来固定 + - * /，不能改、不能滑）；多于四格时上下滑。 */
     NUMBER("number", "数字侧栏", "数字键盘左侧一列，多于 4 格时上下滑", null, true);
 
@@ -22,12 +20,11 @@ enum class SideSymbolTarget(val key: String, val label: String, val where: Strin
         T9 -> KeysConfigHelper.getT9SideSymbols()
         STROKE -> KeysConfigHelper.getStrokeSideSymbols()
         COMMON -> emptyList()
-        NUMBER_ROW -> NUMBER_ROW_DEFAULT
         NUMBER -> NUMBER_SIDE_DEFAULT
     }
 
-    /** 旧的共用快捷符号列表只给原来那几条栏兜底；数字行、数字侧栏是新栏，没单独设置就用自己的默认，不能被它顶掉。 */
-    val usesLegacyList: Boolean get() = this != NUMBER_ROW && this != NUMBER
+    /** 旧的共用快捷符号列表只给原来那几条栏兜底；数字侧栏没单独设置就用自己的默认。 */
+    val usesLegacyList: Boolean get() = this != NUMBER
 
     /** 键盘实际显示的内容：固定格数的栏位不足时用默认补齐，多出的截掉。 */
     fun resolve(custom: List<String>?): List<String> = slots?.let { n ->
@@ -36,7 +33,6 @@ enum class SideSymbolTarget(val key: String, val label: String, val where: Strin
     } ?: (custom ?: defaults())
 
     companion object {
-        val NUMBER_ROW_DEFAULT = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
         /** 数字键盘左栏默认的四个运算符，和改动前一样。 */
         val NUMBER_SIDE_DEFAULT = listOf("+", "-", "*", "/")
 

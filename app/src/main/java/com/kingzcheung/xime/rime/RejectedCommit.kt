@@ -5,14 +5,14 @@ package com.kingzcheung.xime.rime
  * 在输入框里删掉它也还记着。开着时，Rime 刚上屏的一段中文紧接着被整个删掉（一下下退格删到它的第一个字，
  * 或上滑清空），就从用户词库里减去这一次学习，当作没选过。
  *
- * 只记最近一次 Rime 上屏、且这次真的学了（不在无痕里）、含汉字的那段；中间打了别的字、光标挪走（光标前
+ * 只记最近一次 Rime 上屏、且这次真的学了（不在隐私保护里）、含汉字的那段；中间打了别的字、光标挪走（光标前
  * 已经不是这段的剩余部分）、换了输入框就作废，不会减掉以前别的学习。只删掉后半截不算：可能只是改个尾巴。
  */
 internal class RejectedCommit {
     private var pending: String? = null
     private var deleted = 0
 
-    /** Rime 刚交出一段上屏文字；[learned] 为 false（无痕）时这次本来就没学，不跟踪。 */
+    /** Rime 刚交出一段上屏文字；[learned] 为 false（隐私保护）时这次本来就没学，不跟踪。 */
     @Synchronized fun committed(text: String, learned: Boolean) {
         pending = text.takeIf { learned && hasHan(it) }
         deleted = 0

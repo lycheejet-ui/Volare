@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -64,7 +65,7 @@ class ExpandedAssociationRowTest {
                 modifier = Modifier.width(411.dp).height(280.dp).testTag("keyboard"),
                 candidateState = snapshot, inputSessionManagedByHost = true)
         }
-        rule.onNodeWithTag("candidate-expansion").performClick()
+        rule.onNodeWithTag("candidate-expansion").clickBySemantics()
         rule.waitForIdle()
         rule.onNodeWithTag("expanded-candidates").assertExists()
         val inBar = rule.onAllNodesWithTag("candidate-fixed-strip", true).fetchSemanticsNodes().let {
@@ -76,7 +77,7 @@ class ExpandedAssociationRowTest {
         // 每个词只出现一次：栏里放下的不再出现在展开页，放不下的都在展开页里。
         for (word in words) assertEquals(word, 1, rule.onAllNodesWithText(word, substring = false, useUnmergedTree = true)
             .fetchSemanticsNodes().size)
-        rule.onNodeWithTag("bar-association:1", true).performClick()
+        rule.onNodeWithTag("bar-association:1", true).clickBySemantics()
         rule.waitForIdle()
         assertEquals(listOf(1), committed)
         rule.onNodeWithTag("expanded-candidates").assertDoesNotExist()
@@ -95,3 +96,7 @@ class ExpandedAssociationRowTest {
         }
     }
 }
+
+/** 测试里键盘只有 280/284dp 高，候选栏两端那几格量出来是 0×0，按坐标点不到；这里直接走语义点击。 */
+private fun androidx.compose.ui.test.SemanticsNodeInteraction.clickBySemantics() =
+    performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)

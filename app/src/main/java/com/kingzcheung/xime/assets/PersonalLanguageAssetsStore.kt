@@ -8,8 +8,10 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.encodeToStream
+import java.io.ByteArrayOutputStream
 import java.io.BufferedOutputStream
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.MessageDigest
@@ -25,6 +27,12 @@ class PersonalLanguageAssetsStore(
         fun exportUserDictWords(): Set<String>?
         fun learnWords(rows: String): Int
         fun unlearnWords(rows: String): Int
+        fun dictionaryId(): String = ""
+        fun supportsEntryOwnership(): Boolean = false
+        // 1 = managed operation succeeded, 2 = existing/user-owned entry, 0 = retryable failure.
+        fun learnManagedEntry(entry: ManagedLexiconEntry): Int =
+            if (learnWords("${entry.word}\t${entry.fullPinyin}\t1") == 1) 1 else 0
+        fun removeManagedEntry(entry: ManagedLexiconEntry): Int = 0
     }
 
     interface CustomPhraseBridge {
@@ -32,54 +40,118 @@ class PersonalLanguageAssetsStore(
         fun saveAndApply(entries: List<DictEntry>)
     }
 
-    private val lock = Any()
+    private val lock = fileLocks.computeIfAbsent(rootDir.canonicalPath) { Any() }
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
         prettyPrint = true
     }
+    @Volatile internal var beforeLoadForTest: (() -> Unit)? = null
 
     fun stateFile(): File = File(rootDir, STATE_FILENAME)
     private fun backupFile(): File = File(rootDir, "$STATE_FILENAME.bak")
 
     fun loadState(): PersonalLanguageAssetsState = synchronized(lock) {
+        beforeLoadForTest?.invoke()
         val file = stateFile()
-        if (!file.isFile) return@synchronized PersonalLanguageAssetsState()
-        val parsed = runCatching {
-            file.inputStream().buffered().use { input ->
-                @OptIn(ExperimentalSerializationApi::class)
-                json.decodeFromStream<PersonalLanguageAssetsState>(input)
-            }
-        }.getOrElse {
-            val bak = backupFile()
-            if (bak.isFile) {
-                runCatching {
-                    bak.inputStream().buffered().use { input ->
-                        @OptIn(ExperimentalSerializationApi::class)
-                        json.decodeFromStream<PersonalLanguageAssetsState>(input)
-                    }
-                }.getOrDefault(PersonalLanguageAssetsState())
-            } else {
-                PersonalLanguageAssetsState()
-            }
-        }
-        migrateIfNeeded(parsed)
+        val bak = backupFile()
+        val fileExists = file.exists()
+        val backupExists = bak.exists()
+        if (!fileExists && !backupExists) return@synchronized PersonalLanguageAssetsState()
+
+        val primary = if (file.isFile) decodeStateFile(file) else null
+        if (primary != null) return@synchronized migrateIfNeeded(primary)
+
+        val backup = if (bak.isFile) decodeStateFile(bak) else null
+        if (backup != null) return@synchronized migrateIfNeeded(backup)
+
+        throw PersonalLanguageAssetsCorruptException(
+            "个人语言资产主文件和备份均无法读取；原文件已保留。",
+        )
     }
 
+    private fun decodeStateFile(file: File): PersonalLanguageAssetsState? = runCatching {
+        file.inputStream().buffered().use { input ->
+            @OptIn(ExperimentalSerializationApi::class)
+            json.decodeFromStream<PersonalLanguageAssetsState>(input)
+        }
+    }.getOrNull()
+
     private fun migrateIfNeeded(state: PersonalLanguageAssetsState): PersonalLanguageAssetsState {
-        return if (state.schemaVersion < PERSONAL_ASSETS_SCHEMA_VERSION) {
+        var next = if (state.schemaVersion < PERSONAL_ASSETS_SCHEMA_VERSION) {
             state.copy(schemaVersion = PERSONAL_ASSETS_SCHEMA_VERSION)
         } else {
             state
         }
+        if (next.suggestions.isNotEmpty()) {
+            val lexList = next.lexicon.toMutableList()
+            val phrList = next.phrases.toMutableList()
+            val existingLex = lexList.mapTo(HashSet()) { it.word }
+            val existingPhr = phrList.mapTo(HashSet()) { it.text }
+            val tombstonedKeys = next.tombstones.mapTo(HashSet()) { it.key }
+            for (s in next.suggestions) {
+                val clean = s.text.trim()
+                if (clean.length !in 2..24 || clean in tombstonedKeys) continue
+                val pureChinese = clean.all { ch -> ch in '\u4E00'..'\u9FFF' }
+                if (clean.length in 2..4 && pureChinese) {
+                    if (clean !in existingLex) {
+                        lexList.add(
+                            PersonalLexiconEntry(
+                                id = "auto_lex_${clean.hashCode().toUInt().toString(16)}",
+                                word = clean,
+                                fullPinyin = "",
+                                xiaoheCode = "",
+                                category = "auto",
+                                source = "auto",
+                                confidence = "auto",
+                                occurrenceCount = s.occurrenceCount,
+                                distinctDays = s.distinctDays.coerceAtLeast(1),
+                                distinctSessions = s.distinctSessions.coerceAtLeast(1),
+                                lastUsedDate = s.lastSeenDate,
+                                enabled = true,
+                                userSelectionCount = s.explicitSelectionCount,
+                            ),
+                        )
+                        existingLex.add(clean)
+                    }
+                } else if (clean !in existingPhr) {
+                    phrList.add(
+                        PersonalPhraseEntry(
+                            id = "auto_phr_${clean.hashCode().toUInt().toString(16)}",
+                            text = clean,
+                            kind = PhraseKind.PREFIX,
+                            fullPinyin = "",
+                            compactPinyin = "",
+                            xiaoheCode = "",
+                            compactXiaohe = "",
+                            occurrenceCount = s.occurrenceCount,
+                            distinctDays = s.distinctDays.coerceAtLeast(1),
+                            distinctSessions = s.distinctSessions.coerceAtLeast(1),
+                            lastUsedDate = s.lastSeenDate,
+                            source = "auto",
+                            enabled = true,
+                        ),
+                    )
+                    existingPhr.add(clean)
+                }
+            }
+            next = next.copy(lexicon = lexList, phrases = phrList, suggestions = emptyList())
+        }
+        return next
     }
 
     fun saveState(state: PersonalLanguageAssetsState) = synchronized(lock) {
         rootDir.mkdirs()
         val target = stateFile()
         val bak = backupFile()
-        if (target.isFile) {
-            runCatching { target.copyTo(bak, overwrite = true) }
+        val targetExists = target.exists()
+        val backupExists = bak.exists()
+        val targetIsValid = target.isFile && decodeStateFile(target) != null
+        val backupIsValid = bak.isFile && decodeStateFile(bak) != null
+        if ((targetExists || backupExists) && !targetIsValid && !backupIsValid) {
+            throw PersonalLanguageAssetsCorruptException(
+                "个人语言资产主文件和备份均无法读取；拒绝覆盖原文件。",
+            )
         }
         val stamped = state.copy(
             schemaVersion = PERSONAL_ASSETS_SCHEMA_VERSION,
@@ -91,14 +163,71 @@ class PersonalLanguageAssetsStore(
                 @OptIn(ExperimentalSerializationApi::class)
                 json.encodeToStream(stamped, out)
             }
+            // Rotate only a verified primary. If it is damaged, keep the known-good backup intact.
+            if (targetIsValid) target.copyTo(bak, overwrite = true)
             moveAtomic(tmp, target)
         } catch (err: Throwable) {
             tmp.delete()
-            if (bak.isFile && !target.isFile) {
+            if (!targetIsValid && backupIsValid) {
                 runCatching { bak.copyTo(target, overwrite = true) }
             }
             throw err
         }
+    }
+
+    internal fun mergeUsage(updates: List<AssetUsageDelta>): PersonalLanguageAssetsState = synchronized(lock) {
+        var state = loadState()
+        for (delta in updates) {
+            if (delta.generation != state.usageGeneration) continue
+            state = when (delta.kind) {
+                TombstoneKind.LEXICON -> {
+                    val auto = delta.autoLexicon
+                    if (auto != null) {
+                        val blocked = state.tombstones.any { it.key == auto.word && (it.kind == TombstoneKind.LEXICON || it.kind == TombstoneKind.SUGGESTION) }
+                        if (blocked || state.lexicon.any { it.word == auto.word } || state.lexicon.size >= 2000) state
+                        else state.copy(lexicon = listOf(auto) + state.lexicon)
+                    } else {
+                        state.copy(lexicon = state.lexicon.map { e ->
+                            if (e.id != delta.id || e.word != delta.key) e else e.copy(
+                                occurrenceCount = e.occurrenceCount + 1,
+                                distinctDays = e.distinctDays + delta.days,
+                                distinctSessions = e.distinctSessions + delta.sessions,
+                                userSelectionCount = e.userSelectionCount + delta.selections,
+                                lastUsedDate = maxOf(e.lastUsedDate, delta.date),
+                            )
+                        })
+                    }
+                }
+                TombstoneKind.PHRASE -> {
+                    val auto = delta.autoPhrase
+                    if (auto != null) {
+                        val blocked = state.tombstones.any { it.key == auto.text || it.key == auto.managedKey() }
+                        if (blocked || state.phrases.any { it.text == auto.text } || state.phrases.size >= 1000) state
+                        else state.copy(phrases = listOf(auto) + state.phrases)
+                    } else {
+                        state.copy(phrases = state.phrases.map { e ->
+                            if (e.id != delta.id || e.managedKey() != delta.key) e else e.copy(
+                                occurrenceCount = e.occurrenceCount + 1,
+                                distinctDays = e.distinctDays + delta.days,
+                                distinctSessions = e.distinctSessions + delta.sessions,
+                                lastUsedDate = maxOf(e.lastUsedDate, delta.date),
+                            )
+                        })
+                    }
+                }
+                TombstoneKind.SUGGESTION -> {
+                    val suggestion = delta.suggestion
+                    if (suggestion == null || state.tombstones.any { it.key == delta.key &&
+                            (it.kind == TombstoneKind.SUGGESTION || it.kind == TombstoneKind.LEXICON) } ||
+                        state.lexicon.any { it.word == delta.key }) state
+                    else state.copy(suggestions = (listOf(suggestion) + state.suggestions.filterNot {
+                        it.text == delta.key
+                    }).take(50))
+                }
+            }
+        }
+        saveState(state.copy(updatedAtMs = System.currentTimeMillis()))
+        state
     }
 
     fun importBundleStream(
@@ -107,7 +236,20 @@ class PersonalLanguageAssetsStore(
         phraseBridge: CustomPhraseBridge? = null,
         nowMs: () -> Long = { System.currentTimeMillis() },
     ): PersonalAssetsImportSummary {
-        val bytes = runCatching { input.readBytes() }.getOrElse {
+        val bytes = runCatching {
+            val out = ByteArrayOutputStream()
+            val buffer = ByteArray(16 * 1024)
+            while (out.size() <= MAX_IMPORT_BYTES) {
+                val n = input.read(buffer, 0, minOf(buffer.size, MAX_IMPORT_BYTES + 1 - out.size()))
+                if (n < 0) break
+                if (n == 0) {
+                    val one = input.read()
+                    if (one < 0) break
+                    out.write(one)
+                } else out.write(buffer, 0, n)
+            }
+            out.toByteArray()
+        }.getOrElse {
             return PersonalAssetsImportSummary(false, errorMessage = "读取导入文件失败：${it.message}")
         }
         if (bytes.isEmpty()) {
@@ -288,31 +430,43 @@ class PersonalLanguageAssetsStore(
         var learnedCount = 0
         var alreadyLearnedCount = 0
         var updatedLexicon = state.lexicon
-
+        val managed = state.managedLexiconEntries.toMutableSet()
         if (rimeBridge != null) {
+            val dictionaryId = rimeBridge.dictionaryId()
             val existingUserWords = rimeBridge.exportUserDictWords()
-            if (existingUserWords != null) {
-                val toLearn = mutableListOf<String>()
+            if (existingUserWords != null && (!rimeBridge.supportsEntryOwnership() || dictionaryId.isNotEmpty())) {
+                val desired = state.lexicon.filter { it.enabled && it.fullPinyin.isNotBlank() }.map {
+                    ManagedLexiconEntry(it.word, it.fullPinyin, dictionaryId)
+                }.toSet()
+                // Retain failed removals for a later retry. Other databases are left untouched.
+                for (old in managed.toList()) {
+                    if (old.dictionaryId == dictionaryId && old !in desired &&
+                        rimeBridge.removeManagedEntry(old) in 1..2) managed.remove(old)
+                }
                 updatedLexicon = state.lexicon.map { entry ->
-                    val inDb = entry.word in existingUserWords
-                    if (entry.enabled) {
-                        if (inDb) {
-                            alreadyLearnedCount++
-                            entry.copy(learnedInUserDb = true)
-                        } else {
-                            toLearn.add("${entry.word}\t${entry.fullPinyin}\t1")
-                            entry.copy(learnedInUserDb = true, taughtByVolare = true)
-                        }
+                    val key = ManagedLexiconEntry(entry.word, entry.fullPinyin, dictionaryId)
+                    if (!entry.enabled || entry.fullPinyin.isBlank()) {
+                        entry.copy(learnedInUserDb = false)
+                    } else if (!rimeBridge.supportsEntryOwnership() && entry.word in existingUserWords) {
+                        alreadyLearnedCount++
+                        entry.copy(learnedInUserDb = true)
                     } else {
-                        entry.copy(learnedInUserDb = inDb)
+                        when (rimeBridge.learnManagedEntry(key)) {
+                            1 -> {
+                                managed.add(key)
+                                learnedCount++
+                                entry.copy(learnedInUserDb = true, taughtByVolare = true)
+                            }
+                            2 -> {
+                                alreadyLearnedCount++
+                                entry.copy(learnedInUserDb = true, taughtByVolare = key in managed)
+                            }
+                            else -> entry.copy(learnedInUserDb = false)
+                        }
                     }
                 }
-                if (toLearn.isNotEmpty()) {
-                    val taught = rimeBridge.learnWords(toLearn.joinToString("\n"))
-                    if (taught >= 0) {
-                        learnedCount = taught
-                    }
-                }
+            } else {
+                updatedLexicon = state.lexicon.map { it.copy(learnedInUserDb = false) }
             }
         }
 
@@ -327,7 +481,7 @@ class PersonalLanguageAssetsStore(
             }
             val manualKeys = preservedManual.map { "${it.word}\u0000${it.code.trim().lowercase()}" }.toSet()
             val enabledManaged = state.phrases
-                .filter { it.enabled && !PersonalPinyinCodec.containsTemplatePlaceholder(it.text) }
+                .filter { it.enabled && it.compactPinyin.isNotBlank() && !PersonalPinyinCodec.containsTemplatePlaceholder(it.text) }
                 .sortedWith(compareByDescending<PersonalPhraseEntry> { it.priority }.thenByDescending { it.distinctDays })
             val managedEntries = mutableListOf<DictEntry>()
             val newManagedKeys = linkedSetOf<String>()
@@ -345,6 +499,7 @@ class PersonalLanguageAssetsStore(
         val nextState = state.copy(
             lexicon = updatedLexicon,
             managedPhraseKeys = nextManagedKeys,
+            managedLexiconEntries = managed.toList(),
         )
         return nextState to SyncStats(learnedCount, alreadyLearnedCount, syncedPhrases)
     }
@@ -381,16 +536,13 @@ class PersonalLanguageAssetsStore(
     ): PersonalLanguageAssetsState = synchronized(lock) {
         val current = loadState()
         val target = current.lexicon.firstOrNull { it.id == id } ?: return@synchronized current
-        if (!enabled && target.taughtByVolare && rimeBridge != null) {
-            rimeBridge.unlearnWords("${target.word}\t1")
-        }
         val next = current.copy(
             updatedAtMs = System.currentTimeMillis(),
             lexicon = current.lexicon.map {
                 if (it.id == id) it.copy(enabled = enabled, learnedInUserDb = if (!enabled && it.taughtByVolare) false else it.learnedInUserDb) else it
             },
         )
-        val (synced, _) = if (enabled) syncStateToRimeLocked(next, rimeBridge, null) else (next to SyncStats())
+        val (synced, _) = syncStateToRimeLocked(next, rimeBridge, null)
         saveState(synced)
         synced
     }
@@ -401,9 +553,6 @@ class PersonalLanguageAssetsStore(
     ): PersonalLanguageAssetsState = synchronized(lock) {
         val current = loadState()
         val target = current.lexicon.firstOrNull { it.id == id } ?: return@synchronized current
-        if (target.taughtByVolare && rimeBridge != null) {
-            rimeBridge.unlearnWords("${target.word}\t1")
-        }
         val key = target.normalizedKey()
         val nextTombstones = (current.tombstones.filterNot { it.kind == TombstoneKind.LEXICON && it.key == key }) +
             AssetTombstone(key = key, kind = TombstoneKind.LEXICON, deletedAtMs = System.currentTimeMillis())
@@ -412,8 +561,9 @@ class PersonalLanguageAssetsStore(
             lexicon = current.lexicon.filterNot { it.id == id },
             tombstones = nextTombstones,
         )
-        saveState(next)
-        next
+        val (synced, _) = syncStateToRimeLocked(next, rimeBridge, null)
+        saveState(synced)
+        synced
     }
 
     fun upsertPhrase(
@@ -495,23 +645,20 @@ class PersonalLanguageAssetsStore(
         phraseBridge: CustomPhraseBridge? = null,
     ): PersonalLanguageAssetsState = synchronized(lock) {
         val current = loadState()
-        if (rimeBridge != null) {
-            val taughtRows = current.lexicon.filter { it.taughtByVolare }.map { "${it.word}\t1" }
-            if (taughtRows.isNotEmpty()) {
-                rimeBridge.unlearnWords(taughtRows.joinToString("\n"))
-            }
-        }
         val empty = PersonalLanguageAssetsState(
             schemaVersion = PERSONAL_ASSETS_SCHEMA_VERSION,
             updatedAtMs = System.currentTimeMillis(),
+            usageGeneration = current.usageGeneration + 1L,
             managedPhraseKeys = current.managedPhraseKeys,
+            managedLexiconEntries = current.managedLexiconEntries,
         )
-        val (synced, _) = syncStateToRimeLocked(empty, null, phraseBridge)
+        val (synced, _) = syncStateToRimeLocked(empty, rimeBridge, phraseBridge)
         saveState(synced)
         synced
     }
 
     companion object {
+        private val fileLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
         const val DIR_NAME = "personal_language_assets"
         private const val STATE_FILENAME = "assets_v1.json"
         private const val MAX_IMPORT_BYTES = 8 * 1024 * 1024
@@ -520,6 +667,15 @@ class PersonalLanguageAssetsStore(
             PersonalLanguageAssetsStore(File(context.applicationContext.filesDir, DIR_NAME))
 
         fun defaultRimeBridge(context: Context): RimeBridge = object : RimeBridge {
+            override fun dictionaryId(): String {
+                val engine = RimeEngine.getInstance()
+                return if (engine.ensureSession(5_000L)) engine.managedLexiconDictionaryId() else ""
+            }
+            override fun supportsEntryOwnership(): Boolean = true
+            override fun learnManagedEntry(entry: ManagedLexiconEntry): Int =
+                RimeEngine.getInstance().syncManagedLexiconEntry(entry.word, entry.fullPinyin, entry.dictionaryId, false)
+            override fun removeManagedEntry(entry: ManagedLexiconEntry): Int =
+                RimeEngine.getInstance().syncManagedLexiconEntry(entry.word, entry.fullPinyin, entry.dictionaryId, true)
             override fun exportUserDictWords(): Set<String>? {
                 val engine = RimeEngine.getInstance()
                 if (!engine.ensureSession(5_000L)) return null
@@ -587,3 +743,5 @@ class PersonalLanguageAssetsStore(
             MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }.take(16)
     }
 }
+
+class PersonalLanguageAssetsCorruptException(message: String) : IOException(message)

@@ -1444,6 +1444,55 @@ public:
         return taken;
     }
 
+    // Schemas can share a userdb. Scope ownership to the real database and data directory.
+    std::string managedLexiconDictionaryId() {
+        if (!rime || !session_id_) return {};
+        auto session = rime::Service::instance().GetSession(static_cast<rime::SessionId>(session_id_));
+        if (!session || !session->schema()) return {};
+        auto* component = rime::UserDictionary::Require("user_dictionary");
+        if (!component) return {};
+        rime::the<rime::UserDictionary> dictionary(component->Create(rime::Ticket(session->schema(), "translator")));
+        if (!dictionary || !dictionary->Load() || dictionary->readonly()) return {};
+        return user_data_dir_ + "/" + dictionary->name();
+    }
+
+    // Returns 1 on managed success, 2 when an existing entry belongs to the user, 0 on failure.
+    int syncManagedLexiconEntry(const std::string& row, bool remove) {
+        if (!rime || !session_id_) return 0;
+        const auto first = row.find('\t');
+        const auto second = first == std::string::npos ? first : row.find('\t', first + 1);
+        if (second == std::string::npos) return 0;
+        auto session = rime::Service::instance().GetSession(static_cast<rime::SessionId>(session_id_));
+        if (!session || !session->schema()) return 0;
+        const auto code = row.substr(first + 1, second - first - 1);
+        const auto word = row.substr(second + 1);
+        if (code.empty() || word.empty()) return 0;
+        auto* component = rime::UserDictionary::Require("user_dictionary");
+        if (!component) return 0;
+        rime::the<rime::UserDictionary> dictionary(component->Create(rime::Ticket(session->schema(), "translator")));
+        if (!dictionary || !dictionary->Load() || dictionary->readonly() ||
+            user_data_dir_ + "/" + dictionary->name() != row.substr(0, first)) return 0;
+        rime::UserDictEntryIterator entries;
+        dictionary->LookupWords(&entries, code, false);
+        while (!entries.exhausted()) {
+            auto entry = entries.Peek();
+            if (entry && entry->text == word && entry->custom_code == code + " ") {
+                if (!remove || entry->commit_count != 1) return 2;
+                if (!dictionary->Forget(*entry)) return 0;
+                if (auto* context = session->context()) context->RefreshNonConfirmedComposition();
+                return 1;
+            }
+            entries.Next();
+        }
+        if (remove) return 1;
+        rime::DictEntry entry;
+        entry.text = word;
+        entry.custom_code = code + " ";
+        if (!dictionary->UpdateEntry(entry, 1)) return 0;
+        if (auto* context = session->context()) context->RefreshNonConfirmedComposition();
+        return 1;
+    }
+
     // Developer tool: teaches the current schema's user dictionary words the user wrote elsewhere (his own
     // messages), as if each was picked that many times. Rows "text<TAB>pin yin<TAB>commits"; returns the
     // number of words taught, or -1.
@@ -3427,8 +3476,7 @@ static std::optional<std::vector<std::string>> ConfiguredDictionaryPacks(
 
 // 确保 T9 方案 schema 补丁已注入到 custom.yaml（幂等）。
 //   - 判定 T9 方案：schema_id 含 "t9"，或 schema.yaml 的 schema_id 字段含 "t9"。
-//   - 补齐缺失组件：t9_processor / t9_filter / t9_date_translator /
-//     t9/isDisplayOriginalPreedit / t9/enable_date_translator（schema 已有则尊重）。
+//   - 补齐缺失组件：t9_processor / t9_filter / t9/isDisplayOriginalPreedit。
 //   - 修复畸形 translator/packs（个人词库），合法补丁尊重、缺失交由 PersonalDictManager。
 // 返回 true 表示写入后词库/补丁尚未编译，调用方可据此触发部署。
 static jboolean DoEnsureT9SchemaPatches(
@@ -3511,19 +3559,10 @@ static jboolean DoEnsureT9SchemaPatches(
     // 否则运行时每次会话都报 "error creating translator" 并跳过该组件。
     const bool has_user_translator_patch =
         existing_content.find("t9_user_translator") != std::string::npos;
-    // 旧版 t9_date_translator 注入在 @before 0（曾与 user translator 抢占
-    // 首位冲突，迁移到 @after 0）。
-    const bool legacy_date_before0 =
-        existing_content.find("\"engine/translators/@before 0\": t9_date_translator") != std::string::npos;
-    if (schema_content.find("t9_date_translator") == std::string::npos &&
-        (existing_content.find("t9_date_translator") == std::string::npos ||
-         legacy_date_before0)) {
-        patch_lines.push_back("  \"engine/translators/@after 0\": t9_date_translator");
-    }
-    if (schema_content.find("t9/enable_date_translator") == std::string::npos &&
-        existing_content.find("t9/enable_date_translator") == std::string::npos) {
-        patch_lines.push_back("  \"t9/enable_date_translator\": true");
-    }
+    // Date candidates were removed. Strip old generated config without touching unrelated patches.
+    const bool has_legacy_date_patch =
+        existing_content.find("t9_date_translator") != std::string::npos ||
+        existing_content.find("t9/enable_date_translator") != std::string::npos;
 
     // 清理已废弃的 enable_abbrev_recall 产物
     const bool has_derive = existing_content.find("derive/^([a-z])") != std::string::npos;
@@ -3553,7 +3592,8 @@ static jboolean DoEnsureT9SchemaPatches(
     }
 
     // 无改动 → 仅判断词库是否仍需编译。
-    if (patch_lines.empty() && !need_remove_derive && !has_user_translator_patch) {
+    if (patch_lines.empty() && !need_remove_derive && !has_user_translator_patch &&
+        !has_legacy_date_patch) {
         const bool need_deploy = T9PackTableBinMissing(user_data_dir, actual_pack_name);
         return need_deploy ? JNI_TRUE : JNI_FALSE;
     }
@@ -3563,9 +3603,8 @@ static jboolean DoEnsureT9SchemaPatches(
     if (need_remove_derive) {
         base = StripLinesContaining(base, {"derive/^([a-z])", "derive/^([zcs]h)", "enable_abbrev_recall"});
     }
-    // 迁移旧版 translators/@before 0 的 date 行（与 user 冲突）
-    if (legacy_date_before0) {
-        base = StripLinesContaining(base, {"engine/translators/@before 0"});
+    if (has_legacy_date_patch) {
+        base = StripLinesContaining(base, {"t9_date_translator", "t9/enable_date_translator"});
     }
     // 迁移：清除已废弃 t9_user_translator 的历史注入行（组件已从模块移除）。
     if (has_user_translator_patch) {
@@ -4125,6 +4164,26 @@ Java_com_kingzcheung_xime_rime_RimeEngine_nativeUnlearn(JNIEnv* env, jobject, js
     const std::string copy(text ? text : "");
     if (text) env->ReleaseStringUTFChars(rows, text);
     return Rime::Instance().unlearn(copy);
+}
+
+JNIEXPORT jbyteArray JNICALL
+Java_com_kingzcheung_xime_rime_RimeEngine_nativeManagedLexiconDictionaryId(JNIEnv* env, jobject) {
+    const auto id = Rime::Instance().managedLexiconDictionaryId();
+    auto result = env->NewByteArray(static_cast<jsize>(id.size()));
+    if (result && !id.empty()) env->SetByteArrayRegion(result, 0, static_cast<jsize>(id.size()),
+        reinterpret_cast<const jbyte*>(id.data()));
+    return result;
+}
+
+JNIEXPORT jint JNICALL
+Java_com_kingzcheung_xime_rime_RimeEngine_nativeSyncManagedLexiconEntry(
+    JNIEnv* env, jobject, jbyteArray row, jboolean remove) {
+    if (!row) return 0;
+    const auto size = env->GetArrayLength(row);
+    std::string copy(static_cast<size_t>(size), '\0');
+    env->GetByteArrayRegion(row, 0, size, reinterpret_cast<jbyte*>(copy.data()));
+    if (env->ExceptionCheck()) return 0;
+    return Rime::Instance().syncManagedLexiconEntry(copy, remove == JNI_TRUE);
 }
 
 JNIEXPORT jint JNICALL

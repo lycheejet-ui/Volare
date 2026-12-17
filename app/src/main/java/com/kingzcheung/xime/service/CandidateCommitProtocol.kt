@@ -168,8 +168,7 @@ internal object CandidateCommitProtocol {
             cand.engineIndex < 0 ||
             cand.origin == CandidateOrigin.PLUGIN ||
             cand.origin == CandidateOrigin.EMOJI_LEXICON ||
-            cand.origin == CandidateOrigin.CONTEXTUAL_PUNCTUATION ||
-            cand.origin == CandidateOrigin.DEEPSEEK_APPEND
+            cand.origin == CandidateOrigin.CONTEXTUAL_PUNCTUATION
 
     fun validateAtLinearization(
         captured: CapturedSelection,

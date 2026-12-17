@@ -20,7 +20,7 @@ object SchemaPicking {
     /** Volare 仅保留小鹤双拼、全拼与 QWERTY 英文三种输入模式。 */
     fun isVolareAllowed(schema: SchemaInfo): Boolean =
         schema.schemaId in VOLARE_CHINESE_SCHEMAS ||
-            (schema.profile.language == InputLanguage.ENGLISH && schema.profile.layout == InputLayout.QWERTY)
+            schema.schemaId == InputModes.ENGLISH
 
     /** [installed] 是装着的方案（含关着的），[enabled] 是启用的方案 ID；只返回启用的。 */
     fun offered(installed: List<SchemaInfo>, enabled: Collection<String>): List<SchemaInfo> {

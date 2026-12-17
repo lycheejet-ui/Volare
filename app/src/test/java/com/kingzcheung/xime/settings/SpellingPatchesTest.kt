@@ -81,21 +81,14 @@ class SpellingPatchesTest {
         assertEquals(SpellingPatches.patch("", listOf("\"translator/enable_correction\": true")), correctionOnly)
     }
 
-    /** 编码显示双拼键：编码显示规则清空，原来的规则原样抄给希腊字母；关掉时整段去掉，文件回到原样。 */
-    @Test fun doublePinyinRawPreeditEmptiesTheFormatAndKeepsACopy() {
-        val flypy = schema.replace("translator:\n  dictionary: rime_ice\n",
-            "translator:\n  dictionary: rime_ice\n  preedit_format:\n    - xform/([bpmfdtnljqx])n/${'$'}1iao/\n    - \"xform/(?<=[A-Z])\\\\s(?=[A-Z])//\"\n")
-        val format = SpellingPatches.preeditFormatOf(flypy)!!
-        assertEquals(listOf("xform/([bpmfdtnljqx])n/\$1iao/", "xform/(?<=[A-Z])\\s(?=[A-Z])//"), format)
-        assertNull(SpellingPatches.preeditFormatOf(schema))
-        val patched = SpellingPatches.patch("", SpellingPatches.rawPreeditLines(format))!!
+    /** 清空编码显示规则；希腊字母功能删除后不再复制它的旧读取规则。 */
+    @Test fun doublePinyinRawPreeditClearsDisplayFormatWithoutLegacyGreekCopy() {
+        val patched = SpellingPatches.patch("", SpellingPatches.rawPreeditLines())!!
         val root = SchemaManager.yaml.parseToYamlNode(patched) as YamlMap
         val patch = root.entries.entries.single { it.key.content == "patch" }.value as YamlMap
         assertEquals(0, (patch.entries.entries.single { it.key.content == "translator/preedit_format" }.value as YamlList).items.size)
-        val copy = patch.entries.entries.single { it.key.content == SpellingPatches.DOUBLE_PINYIN_READING }.value as YamlList
-        assertEquals(format, copy.items.map { (it as YamlScalar).content })
-        // 方案没有编码显示规则时只清空，不抄空表。
-        assertEquals(listOf("\"translator/preedit_format\": []"), SpellingPatches.rawPreeditLines(emptyList()))
+        assertFalse(patch.entries.entries.any { it.key.content == "cyime_double_pinyin_reading" })
+        assertEquals(listOf("\"translator/preedit_format\": []"), SpellingPatches.rawPreeditLines())
         assertEquals("", SpellingPatches.patch(patched, emptyList())!!.replace("patch:\n", ""))
     }
 
@@ -162,11 +155,11 @@ class SpellingPatchesTest {
 
     /**
      * 双拼简拼（11-02）：按拼音首字母打（zh 也能打 z），也能打本方案 zh 所在的键；a、o、e 开头的字的简拼不被零声母规则改成 aa、oo、ee；
-     * 完整双拼编码和原来的 ' 分词拼写都还在，不留 # 记号。
+     * 完整双拼编码都还在，不留 # 记号。
      */
     @Test fun doublePinyinAbbreviationAddsInitialsAroundTheSchemeRules() {
         val scheme = DoublePinyinScheme.FLYPY
-        val original = scheme.algebra() + scheme.separatorRules()
+        val original = scheme.algebra()
         val (before, after) = SpellingPatches.abbreviationRules(scheme)
         val rules = before + original + after
         for (syllable in listOf("zhong", "guo", "ai", "an", "e", "er", "shi", "chi", "a")) {
@@ -259,46 +252,6 @@ class SpellingPatchesTest {
         val patch = root.entries.entries.single { it.key.content == "patch" }.value as YamlMap
         val list = patch.entries.entries.singleOrNull { it.key.content == key }?.value as? YamlList ?: return null
         return list.items.map { (it as YamlScalar).content }
-    }
-
-    /** 11-15 双拼辅助码：只把部件拼音那道筛选换成形码表，别的滤镜顺序不动，码表方案加进依赖一起编，再留个标记给输入法读。 */
-    @Test fun auxCodeSwapsOnlyTheRadicalSearchAndAddsItsTable() {
-        val parts = SpellingPatches.auxCodeParts(doublePinyinSchema, SpellingPatches.AuxCode.FLYPY)
-        val custom = SpellingPatches.patch("", parts.flatMap { it.lines })!!
-        assertEquals(listOf("simplifier@traditionalize_user", "lua_filter@*search@cyime_aux_flypy", "uniquifier"),
-            patchedList(custom, "engine/filters"))
-        assertEquals(listOf("melt_eng", "radical_pinyin", "cyime_aux_flypy"), patchedList(custom, "schema/dependencies"))
-        assertTrue(custom.contains("\"${SpellingPatches.AUX_CODE_MARK}\": flypy"))
-    }
-
-    @Test fun switchingAuxTablesDoesNotPileUpDependencies() {
-        val withZrm = doublePinyinSchema.replace("    - radical_pinyin\n", "    - radical_pinyin\n    - cyime_aux_zrm\n")
-        val parts = SpellingPatches.auxCodeParts(withZrm, SpellingPatches.AuxCode.FLYPY)
-        val custom = SpellingPatches.patch("", parts.flatMap { it.lines })!!
-        assertEquals(listOf("melt_eng", "radical_pinyin", "cyime_aux_flypy"), patchedList(custom, "schema/dependencies"))
-    }
-
-    /** 关着、或者方案自己改过没有部件拼音筛选时，一行都不写，方案原样。 */
-    @Test fun auxCodeOffOrUnknownSchemaWritesNothing() {
-        val off = SpellingPatches.auxCodeParts(null, null)
-        assertTrue(off.all { it.lines.isEmpty() })
-        assertTrue(SpellingPatches.auxCodeParts(doublePinyinSchema, null).all { it.lines.isEmpty() })
-        val noSearch = doublePinyinSchema.replace("    - lua_filter@*search@radical_pinyin\n", "")
-        assertTrue(SpellingPatches.auxCodeParts(noSearch, SpellingPatches.AuxCode.FLYPY).all { it.lines.isEmpty() })
-        assertTrue(SpellingPatches.auxCodeParts("not: [yaml", SpellingPatches.AuxCode.FLYPY).all { it.lines.isEmpty() })
-        // 开过再关：补丁段整段拿掉，回到原文件。
-        val original = "patch:\n  \"translator/enable_correction\": true\n"
-        val on = SpellingPatches.patch(original, SpellingPatches.auxCodeParts(doublePinyinSchema, SpellingPatches.AuxCode.FLYPY).flatMap { it.lines })!!
-        assertEquals(original, SpellingPatches.patch(on, off.flatMap { it.lines }))
-    }
-
-    @Test fun auxCodeIdsAndTablesStayStable() {
-        // 存的值是 id，改了旧设置就读不出来。
-        assertEquals(listOf("flypy"), SpellingPatches.AuxCode.entries.map { it.id })
-        assertEquals(setOf("cyime_aux_zrm", "cyime_aux_flypy"), SpellingPatches.AuxCode.schemaIds)
-        assertNull(SpellingPatches.AuxCode.of(null))
-        assertNull(SpellingPatches.AuxCode.of("off"))
-        assertEquals("`", SpellingPatches.AUX_CODE_TRIGGER)
     }
 
     /** 纠错强度（11-16）：和出厂方案一样的档不写也不读方案文件，没有这个键的方案不写，别的档写成方案补丁。 */

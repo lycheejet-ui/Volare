@@ -34,7 +34,7 @@ object RecentUsageStore {
         }.getOrDefault(emptyList())
     }
 
-    /** 记录一次使用并持久化，返回更新后的列表（供 UI 状态直接刷新）；无痕时（含密码框）不记，原样返回。 */
+    /** 记录一次使用并持久化，返回更新后的列表（供 UI 状态直接刷新）；隐私保护生效时（含密码框）不记，原样返回。 */
     fun record(context: Context, key: String, value: String): List<String> {
         if (IncognitoState.active) return get(context, key)
         val updated = record(get(context, key), value)
@@ -48,7 +48,7 @@ object RecentUsageStore {
     /** 获取已收藏的 Emoji 列表。 */
     fun getFavorites(context: Context): List<String> = get(context, KEY_FAVORITE_EMOJIS)
 
-    /** 切换 Emoji 收藏状态；无痕模式下严禁写入，原样返回当前列表。 */
+    /** 切换 Emoji 收藏状态；隐私保护生效时严禁写入，原样返回当前列表。 */
     fun toggleFavorite(context: Context, emoji: String): List<String> {
         val existing = get(context, KEY_FAVORITE_EMOJIS)
         if (IncognitoState.active || emoji.isBlank()) return existing

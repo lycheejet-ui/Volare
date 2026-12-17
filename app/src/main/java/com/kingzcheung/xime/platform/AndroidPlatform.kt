@@ -65,7 +65,8 @@ enum class PlatformFeature(val minSdk: Int, val label: String) {
     // —— 调试测量（只在调试工具里用） ——
     ASYNC_TRACE(Build.VERSION_CODES.Q, "异步 Trace 段"),
     GPU_FRAME_METRIC(Build.VERSION_CODES.S, "帧耗时里的 GPU 时间"),
-    MOTION_EVENT_NANOS(Build.VERSION_CODES.UPSIDE_DOWN_CAKE, "触摸事件纳秒时间戳");
+    MOTION_EVENT_NANOS(Build.VERSION_CODES.UPSIDE_DOWN_CAKE, "触摸事件纳秒时间戳"),
+    ACTIVITY_OVERRIDE_TRANSITION(Build.VERSION_CODES.UPSIDE_DOWN_CAKE, "Activity 自管进出场动画（overrideActivityTransition）");
 
     companion object {
         /** 一行写清某个 API 级别走哪些路：有的列名字，没有的列名字和从哪个 API 起有。 */
@@ -203,4 +204,8 @@ object AndroidPlatform {
     val gpuFrameMetric: Boolean = has(PlatformFeature.GPU_FRAME_METRIC)
     @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     val motionEventNanos: Boolean = has(PlatformFeature.MOTION_EVENT_NANOS)
+
+    // —— 界面转场 ——
+    @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    val activityOverrideTransition: Boolean = has(PlatformFeature.ACTIVITY_OVERRIDE_TRANSITION)
 }

@@ -16,15 +16,15 @@ import java.nio.file.attribute.BasicFileAttributes
 
 /**
  * 启动时清掉上次进程被杀（覆盖安装、系统回收）时没来得及删的临时文件，以及不再使用的模型。
- * 这些文件只在操作正常结束时删除：下载到一半的模型、导入和方案安装的暂存、
+ * 这些文件只在操作正常结束时删除：下载到一半的模型、模型导入的暂存、
  * 模型替换时挪开的旧目录、发布到 rime/ 途中的链接，一个就可能几百 MB。
  */
 object StorageHousekeeping {
     private const val TAG = "StorageHousekeeping"
     private const val UUID = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
 
-    /** ModelDownloader / ModelImporter / SchemaManager 的暂存，以及归档模型下载中的 tar.bz2。 */
-    private val CACHE_TEMP = Regex("^(?:model-download-$UUID|model-import-$UUID|schema-install-$UUID|-?\\d+\\.tar\\.bz2)$")
+    /** 模型下载/导入的暂存，以及归档模型下载中的 tar.bz2。 */
+    private val CACHE_TEMP = Regex("^(?:model-download-$UUID|model-import-$UUID|-?\\d+\\.tar\\.bz2)$")
     /** installDownloadedModel 替换时挪开的旧模型目录。 */
     private val MODEL_PREVIOUS = Regex("^\\.(.+)-$UUID\\.previous$")
     /** ModelDownloader / installLocal / installBundled 在 models/ 里的暂存目录。 */
@@ -141,7 +141,7 @@ object StorageHousekeeping {
     /** 主进程启动时调用：同步列出残留（很快），后台删除，再把误记成缓存的数据改回来。 */
     fun sweepAtStartup(context: Context, scope: CoroutineScope) {
         val leftovers = runCatching {
-            findLeftovers(context.cacheDir, StorageStats.modelsDir(context), StorageStats.rimeDir(context)).distinct()
+            findLeftovers(context.cacheDir, File(context.filesDir, "models"), StorageStats.rimeDir(context)).distinct()
         }.getOrDefault(emptyList())
         scope.launch {
             if (leftovers.isNotEmpty()) runCatching { removeLeftovers(leftovers) }

@@ -123,7 +123,8 @@ internal class ImeTextCommit(private val service: XimeInputMethodService) {
     }
 
     internal fun commitClipboardText(text: String) {
-        service.commitPastedText(text)
+        val expanded = com.kingzcheung.xime.settings.DynamicPhraseVariables.expand(text)
+        service.commitPastedText(expanded)
     }
 
     /**
@@ -190,7 +191,7 @@ internal class ImeTextCommit(private val service: XimeInputMethodService) {
         // 编码是 h s p n z，原样上屏没有用（11-18 贡献者）。
         val strokeKeyboard = !hardware && service.uiState.value.let {
             !it.isAsciiMode && it.inputProfile.scheme == com.kingzcheung.xime.settings.InputScheme.STROKE }
-        // 数字行、角标、长按打的数字（11-21 他报：想点候选误触了数字行，上屏成了 pinyinzimu1）：打着中文时先上屏高亮的候选再接数字
+        // 角标或长按输入的数字：打着中文时先上屏高亮的候选再接数字
         // （拼音字母 + 1），不再把字母原样上屏；打「di2」得到「第2」。实体键盘的数字照旧按序号选词，标点照旧先上屏字母。
         val emojiLiteral = !hardware && com.kingzcheung.xime.data.EmojiCandidateLexicon.containsEmoji(literal)
         val candidateFirst = !hardware && (strokeKeyboard || emojiLiteral || isComposingDigit(literal) || isSentencePunctuation(literal) &&
@@ -228,7 +229,7 @@ internal class ImeTextCommit(private val service: XimeInputMethodService) {
                 // onT9RefreshComposition 不再二次 post，屏上候选与本队列的引擎输入因此同源。
                 withContext(Dispatchers.Main) { Unit }
             }
-            // 只打了大写字母（N、AGENTS）时点数字行，连同大写原样上屏（N1），同实体键盘 #528，不先上屏首选英文词。
+            // 只打了大写字母（N、AGENTS）时输入数字，连同大写原样上屏（N1），同实体键盘 #528，不先上屏首选英文词。
             // 只在雾凇 26 键：14 键的合并键在引擎里是大写代表字母（di 送进去是 DU），不能当成打了大写（11-22 审查）。
             // 接着打「我的短语」里带数字的编码（打了 dz、有 dz1 这条短语）：数字进编码，不先上屏候选（用户 11-24：数字短语打不出）。
             if (!hardware && isComposingDigit(literal) && service.keyRouter.typePhraseCodeDigit(literal)) return@literal
@@ -237,7 +238,7 @@ internal class ImeTextCommit(private val service: XimeInputMethodService) {
             if (candidateFirst && !capitalsDigit && !emailDomain && owner == service.uiState.value.inputSessionId) {
                 val candPunctCommitted = commitCandidateAndPunctuation(paired, caret)
                 if (candPunctCommitted != null) {
-                    // 打着 Abc 点数字行：首选上屏接数字，这串字母加数字记进英文记忆（下面直接上屏数字的路同样记）。
+                    // 打着 Abc 输入数字：首选上屏接数字，这串字母加数字记进英文记忆（下面直接上屏数字的路同样记）。
                     if (!hardware && isComposingDigit(literal)) service.keyRouter.rememberEnglishDigits()
                     if (!hardware) maybeAutoReturnFromSymbolPanel(paired, candPunctCommitted)
                     return@literal
@@ -261,7 +262,7 @@ internal class ImeTextCommit(private val service: XimeInputMethodService) {
             if (committed && (literal == "@" || literal == "＠" ||
                     emailDomain && output.all { it == '.' || it == '-' || it in '0'..'9' }))
                 service.keyRouter.offerEmailSuffixesAfterAt()
-            // 数字行、角标打的数字：对得上「我的短语」编码的短语放到候选栏（默认开）。
+            // 角标打的数字：对得上「我的短语」编码的短语放到候选栏（默认开）。
             if (committed && !hardware && literal.lastOrNull()?.let { it in '0'..'9' || it in '０'..'９' } == true) {
                 service.keyRouter.rememberEnglishDigits()
                 service.keyRouter.offerDigitPhrases()

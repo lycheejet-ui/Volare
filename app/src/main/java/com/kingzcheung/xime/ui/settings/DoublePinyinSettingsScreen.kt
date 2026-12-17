@@ -34,7 +34,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** 韵母按键上的写法：v 写作 ü（lü、lüe），与常见双拼键位图、键盘上的双拼键位提示一致。 */
-private fun finalLabel(final: String) = com.kingzcheung.xime.ui.keyboard.doublePinyinFinalLabel(final)
+private fun finalLabel(final: String) = final.replace('v', 'ü')
 
 /** 两个设置入口共用同一项偏好，并响应另一处或备份恢复带来的更改。 */
 @Composable
@@ -61,7 +61,7 @@ internal fun DoublePinyinRawPreeditToggle() {
         })
 }
 
-/** 小鹤双拼设置：展示小鹤双拼键位图、方案栏开关、简拼、编码显示全拼与小鹤形码辅助码。 */
+/** 小鹤双拼设置：展示小鹤双拼键位图、方案栏开关、简拼与编码显示。 */
 @Composable
 fun DoublePinyinSettingsContent(onBack: () -> Unit) {
     val context = LocalContext.current
@@ -93,12 +93,10 @@ fun DoublePinyinSettingsContent(onBack: () -> Unit) {
         modifier = Modifier.testTag("double-pinyin-settings")) { modifier ->
         Column(modifier.settingsVerticalScroll()
             .padding(horizontal = 16.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            val keyboardPrefs = com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences()
-            SettingsJumpText("Volare 内置小鹤双拼；如需其他方案可通过「已安装的方案 › 导入方案」导入。",
+            SettingsJumpText("Volare 内置小鹤双拼。启用和切换见「语言与方案」。",
                 jumps = listOf("语言与方案"),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            SettingsNote("键盘上的双拼键位提示在「主题与外观 › 角标与气泡」", jumps = listOf("主题与外观 › 角标与气泡"))
             var abbreviation by remember { mutableStateOf(SpellingPatches.doublePinyinAbbreviation(context)) }
             Column(Modifier.settingsSearchAnchor("双拼简拼")) {
                 SettingsSection(title = "通用") {
@@ -108,13 +106,10 @@ fun DoublePinyinSettingsContent(onBack: () -> Unit) {
                             SpellingPatches.setDoublePinyinAbbreviation(context, on)
                             abbreviation = on
                             scope.launch(Dispatchers.IO) { runCatching { SpellingPatches.apply(context) } }
-                        }, costItem = com.kingzcheung.xime.settings.PerformanceCosts.Item.DOUBLE_PINYIN_ABBREVIATION)
+                        })
                     DoublePinyinAbbreviationLegend(abbreviation)
                     DoublePinyinRawPreeditToggle()
                 }
-            }
-            Column(Modifier.settingsSearchAnchor("辅助码")) {
-                SettingsSection(title = "辅助码") { DoublePinyinAuxCodeSetting(keyboardPrefs) }
             }
             val scheme = DoublePinyinScheme.FLYPY
             SettingsSection(title = scheme.name) {

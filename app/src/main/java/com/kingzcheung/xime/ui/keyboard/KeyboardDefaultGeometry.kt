@@ -106,7 +106,7 @@ internal fun defaultLetterKeyboardSize(
         // Derive the budget from the available viewport, not a previously resolved
         // preferred width: resolving that returned width again must not shrink it.
         val targetWidth = minOf(available.toFloat(), 16f + 10f * calibratedPitch)
-        val progress = wideQwertyStagger((targetWidth - 16f) / 10f, calibratedPitch)
+        val progress = wideKeyboardSizeProgress((targetWidth - 16f) / 10f, calibratedPitch)
         val expandedHeightLimit = maxOf(heightBudget, availableHeight * 0.50f).coerceAtMost(maximumHeight)
         // Keep this continuous. Rounding before interpolation made 832->833dp of
         // available width jump four dp. The half dp only allows final integer-dp

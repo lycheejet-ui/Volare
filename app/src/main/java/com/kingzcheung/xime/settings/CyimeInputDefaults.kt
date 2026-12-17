@@ -32,16 +32,16 @@ object CyimeInputDefaults {
     val listedWhenOff: List<String> get() = recommended
 
     val shapeAndStroke = emptyList<String>()
-    /**
-     * 只给别的方案查表用的方案，不在方案列表里出现：双拼辅助码的形码表（SpellingPatches.AuxCode）、
-     * 小鹤音形自带的单字反查和拼字表（flypydz、flypyok，CuratedRimeSchemes.flypy）。
-     */
+    /** Legacy auxiliary-table schema IDs stay hidden if an older install left copies in its private Rime directory. */
+    private val retiredAuxiliarySchemaIds = setOf("cyime_aux_zrm", "cyime_aux_flypy")
+
+    /** 只给其他代码查表用的方案，不在方案列表里出现。 */
     val dependencies = setOf("cyime_t9_english", "cyime_k14_english", "cyime_cn_en", "cyime_omission", "cyime_letter_swap",
         "cyime_digit_edit", "cyime_digit_tap", "melt_eng", "radical_pinyin", "numbers", "handwriting", "stroke_phrase",
-        "cyime_aux_zrm", "cyime_aux_flypy", "flypydz", "flypyok")
+        "flypydz", "flypyok")
 
     /** 只给别的方案当索引或词表、自己不是输入方式的方案：上面固定的几个，加每个双拼方案停顿纠错用的索引。 */
-    fun isDependency(id: String) = id in dependencies || id.startsWith(DoublePinyinScheme.PAUSE_PREFIX)
+    fun isDependency(id: String) = id in dependencies || id in retiredAuxiliarySchemaIds || id.startsWith(DoublePinyinScheme.PAUSE_PREFIX)
 
     /**
      * 方案 × 布局的组合配置：所需的方案和布局都启用时自动启用，不作为独立条目单独开关。
@@ -96,17 +96,11 @@ object CyimeInputDefaults {
     }
 
     fun canonicalIds(ids: List<String>, available: Set<String>): List<String> = ids.mapNotNull { id ->
-        when {
-            isDependency(id) || id == InputModes.ENGLISH -> null
-            id == "pinyin_simp" && "rime_ice" in available -> "rime_ice"
-            id == "t9" && "t9_pinyin" in available -> "t9_pinyin"
-            id == "jaroomaji" && "japanese" in available -> "japanese"
-            else -> id
-        }
+        val canonical = if (id == "pinyin_simp") "rime_ice" else id
+        canonical.takeIf { it in recommended && it in available }
     }.distinct()
 
-    fun visibleSchema(id: String, available: Set<String>): Boolean =
-        !isDependency(id) && !isRetiredBuiltin(id) && canonicalIds(listOf(id), available).singleOrNull() == id
+    fun visibleSchema(id: String, available: Set<String>): Boolean = id in recommended && id in available
 
     fun hasIndependentToggle(id: String, available: Set<String>) = !isCompanion(id) && visibleSchema(id, available)
 

@@ -39,7 +39,7 @@ enum class PersonalizationMode {
 
 /**
  * Phase 4 隐私与防漂移统一闸门：
- * 密码、无痕模式、OTP/验证码输入框、锁定词序、IME_FLAG_NO_PERSONALIZED_LEARNING 以及暂停学习时，
+ * 密码、OTP/验证码输入框、锁定词序、IME_FLAG_NO_PERSONALIZED_LEARNING 以及暂停学习时，
  * 严禁写入任何触点偏移、按键混淆或个人词频统计。
  */
 object PersonalizationGuard {

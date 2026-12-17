@@ -6,12 +6,11 @@ import androidx.compose.runtime.staticCompositionLocalOf
 internal data class LetterKeyboardFrame(val rowUnits: List<Int>) {
     val columns: Float get() = 10f
 
-    fun geometry(cellWidth: Float, stagger: Float): LetterRowGeometry {
-        val progress = stagger.coerceIn(QWERTY_STAGGER_MIN, QWERTY_STAGGER_MAX)
+    fun geometry(cellWidth: Float): LetterRowGeometry {
         val middleFree = columns - rowUnits[1]
-        val middleStart = middleFree * (.5f - .25f * progress)
+        val middleStart = middleFree * .5f
         val bottomFree = columns - rowUnits[2]
-        val shift = bottomFree * (.5f - .25f * progress)
+        val shift = bottomFree * .5f
         return LetterRowGeometry(cellWidth * middleStart, shift,
             middleRowEndInsetDp = cellWidth * (middleFree - middleStart),
             deleteKeyWeight = bottomFree - shift, bottomLetterWeight = rowUnits[2].toFloat())

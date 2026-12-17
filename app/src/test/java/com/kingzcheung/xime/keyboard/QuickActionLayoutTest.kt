@@ -1,6 +1,7 @@
 package com.kingzcheung.xime.keyboard
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -9,7 +10,12 @@ class QuickActionLayoutTest {
         val toolbar = listOf("schema", "emoji", "ocr", "clipboard")
         val layout = QuickActionLayout.normalize(toolbar, QuickActionLayout.defaultMenu(toolbar))
         assertEquals(toolbar, layout.toolbar)
-        assertEquals(listOf("settings", "float", "sound", "glass", "incognito", "full_shape", "floating", "traditional", "arrange"), layout.menu.filter { it !in ToolbarButton.LAYOUT_GESTURES.map { g -> g.id } })
+        val menu = layout.menu.filter { it !in ToolbarButton.LAYOUT_GESTURES.map { g -> g.id } }
+        // 工具栏上已有的不重复进菜单；设置入口必须在。
+        assertTrue(menu.none { it in toolbar })
+        assertTrue("settings" in menu)
+        // 液态玻璃、繁体输出、悬浮键盘这些按钮已下线，不再进默认菜单。
+        listOf("glass", "traditional", "float", "floating").forEach { assertFalse(it, it in menu) }
         // 字幕是插件的按钮：新装的默认菜单里没有，装了字幕插件才放进去。
         assertTrue("caption" !in QuickActionLayout.defaultMenu(emptyList()))
     }

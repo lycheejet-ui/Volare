@@ -234,9 +234,7 @@ fun SettingsToggleItem(
     searchKey: String = title,
     /** 说明里可点的「」指路，见 [settingsJumpText]。 */
     subtitleJumps: List<String> = emptyList(),
-    /** 耗性能的开关：说明下面多一行实测代价（没测过不显示），见 [PerformanceCostNote]。 */
-    costItem: com.kingzcheung.xime.settings.PerformanceCosts.Item? = null,
-    /** [costItem] 下面再加的代价行（如同一组模糊音在九键上的代价）。 */
+    /** 说明下面附加的说明行。 */
     extraCost: (@Composable () -> Unit)? = null,
 ) {
     val locked = lockMessage != null
@@ -281,7 +279,6 @@ fun SettingsToggleItem(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             if (lockMessage != null) SettingsLockNote(lockMessage)
-            costItem?.let { PerformanceCostNote(it) }
             extraCost?.invoke()
         }
         // 说明写满一行时也不能贴着开关：和其他“标题＋说明＋开关”的行一样留 12dp。

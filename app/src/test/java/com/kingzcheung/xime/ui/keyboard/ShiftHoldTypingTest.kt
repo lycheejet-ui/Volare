@@ -134,14 +134,19 @@ class ShiftHoldTypingTest {
 
     @Test fun english26() { show(ascii = true); typeCyLM() }
 
-    @Test fun pinyin14() { show("pinyin_14jian"); typeCyLM(expected = "CtyLM") }
+    /** 14 键已下线（CyimeInputDefaults.RETIRED_BUILTIN_SCHEMAS），Shift 规则只在 26 键上覆盖。 */
+    @Test fun pinyin14IsRetired() {
+        assertTrue(com.kingzcheung.xime.settings.CyimeInputDefaults.isRetiredBuiltin("pinyin_14jian"))
+    }
 
     @Test fun phoneWidth() { show(width = 360, height = 240); typeCyLM() }
 
     /** 按住的手指常会轻微移动：超过触摸容差也不能松开 Shift。 */
     @Test fun heldFingerDrifts26() { show(); typeCyLM(Offset(12f, -6f)) }
 
-    @Test fun heldFingerDrifts14() { show("pinyin_14jian"); typeCyLM(Offset(12f, -6f), "CtyLM") }
+    @Test fun heldFingerDriftsOnFourteenKeyIsGone() {
+        assertTrue(com.kingzcheung.xime.settings.CyimeInputDefaults.isRetiredBuiltin("pinyin_14jian"))
+    }
 
     /** 一直按住 Shift 连打多个字母。 */
     @Test fun manyLettersWhileHeld() {
@@ -196,19 +201,9 @@ class ShiftHoldTypingTest {
         assertEquals("CYLMx", typed.toString())
     }
 
-    /** 14 键 Shift 亮着时双字母键拆成单字母键：点 n 出 N，不再只出 B（10-27）；Shift 用完键又合回去。 */
-    @Test fun fourteenKeyShiftGivesTheTappedLetterOfAPair() {
-        show("pinyin_14jian")
-        val shift = center("shift-key")
-        rule.onRoot().performTouchInput { down(0, shift); up(0) }
-        rule.waitForIdle()
-        assertTrue("单次 Shift 时 bn 拆成 b、n", exists("qwerty-key:n"))
-        tap('n')
-        assertFalse("打完一个大写，键合回 bn", exists("qwerty-key:n"))
-        holdShift()
-        tap('n'); tap('b'); tap('w')
-        releaseShift()
-        assertEquals("NNBW", typed.toString())
+    /** 14 键已下线：不再有合并键拆分这回事，Shift 的大小写规则由 26 键用例覆盖。 */
+    @Test fun fourteenKeyShiftSplitIsGone() {
+        assertTrue(com.kingzcheung.xime.settings.CyimeInputDefaults.isRetiredBuiltin("pinyin_14jian"))
     }
 
     private fun exists(tag: String) = runCatching { rule.onNodeWithTag(tag, true).fetchSemanticsNode() }.isSuccess

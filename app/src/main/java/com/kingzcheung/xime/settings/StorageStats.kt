@@ -36,12 +36,7 @@ object StorageStats {
     const val ID_LOGS = "logs"
     const val ID_SCHEMA_CACHE = "schema_cache"
     const val ID_CLIPBOARD = "clipboard"
-    const val ID_MODELS = "models"
-    const val ID_PLUGINS = "plugins"
     const val ID_SCHEMAS = "schemas"
-    const val ID_OCR_MODELS = "ocr_models"
-    const val ID_SPEAKER = "speaker"
-    const val ID_EXTERNAL = "external"
     const val ID_OTHER = "other"
 
     /** 统计类目（只读信息；清除能力见 [clearCategory]）。 */
@@ -52,25 +47,14 @@ object StorageStats {
         val sizeBytes: Long,
         /** 提供就地"清理"按钮 */
         val clearable: Boolean,
-        /** 点击行跳转对应管理页（如插件） */
-        val navigable: Boolean = false,
     )
 
     // ── 路径 ──
 
-    fun modelsDir(context: Context): File = File(context.filesDir, "models")
     fun rimeDir(context: Context): File = File(context.filesDir, "rime")
     fun rimeBuildDir(context: Context): File = File(context.filesDir, "rime/build")
     fun rimeLogsDir(context: Context): File = File(context.filesDir, "rime/logs")
-    fun pluginsDir(context: Context): File = File(context.filesDir, "plugins")
-    fun pluginIconsDir(context: Context): File = File(context.filesDir, "plugin_icons")
     fun logsDir(context: Context): File = File(context.filesDir, "logs")
-    /** 旧版本的语音模型目录；新版首次使用时迁到 models/，没迁走的残留也算模型。 */
-    fun legacyAsrModelsDir(context: Context): File = File(context.filesDir, "asr_models")
-    fun speakerDir(context: Context): File = File(context.filesDir, "speaker")
-
-    /** 方案市场下载包目录（与 rime/ 同级；builtin 子目录为内置方案包，不可清除）。 */
-    fun marketDir(context: Context): File = File(context.filesDir, "market")
     fun clipboardDbFiles(context: Context): List<File> {
         val dbDir = File(context.filesDir, "databases")
         return listOf("clipboard.db", "clipboard.db-wal", "clipboard.db-shm")
@@ -103,17 +87,11 @@ object StorageStats {
     /** 汇总各类目占用（IO 耗时，须在后台线程调用）。 */
     fun collectCategories(context: Context): List<Category> {
         val counter = SizeCounter()
-        // 顺序决定硬链接归属：模型在前，rime/ 里指向同一份模型的链接不再计入方案。
-        val modelsSize = counter.count(modelsDir(context)) + counter.count(legacyAsrModelsDir(context))
-        val ocrSize = counter.count(context.noBackupFilesDir)
-        val speakerSize = counter.count(speakerDir(context))
         val buildSize = counter.count(rimeBuildDir(context)) + counter.count(rimeLogsDir(context))
         val schemasSize = counter.count(rimeDir(context))
-        val pluginsSize = counter.count(pluginsDir(context)) + counter.count(pluginIconsDir(context))
         val clipboardSize = clipboardDbFiles(context).sumOf { counter.count(it) }
         val logsSize = counter.count(logsDir(context))
         val cacheSize = counter.count(context.cacheDir) + counter.count(context.externalCacheDir)
-        val externalSize = counter.count(context.getExternalFilesDir(null))
         val otherSize = counter.count(context.dataDir)
 
         return listOf(
@@ -130,14 +108,6 @@ object StorageStats {
                 description = "已安装的方案、词库和自定义配置",
                 sizeBytes = schemasSize,
                 clearable = false,
-            ),
-            Category(
-                id = ID_PLUGINS,
-                title = "插件",
-                description = "已安装的插件，在插件管理里卸载",
-                sizeBytes = pluginsSize,
-                clearable = false,
-                navigable = true,
             ),
             Category(
                 id = ID_CLIPBOARD,
@@ -159,27 +129,6 @@ object StorageStats {
                 description = "图片与临时文件缓存，可安全清理",
                 sizeBytes = cacheSize,
                 clearable = true,
-            ),
-            Category(
-                id = ID_OCR_MODELS,
-                title = "文字识别模型",
-                description = "文字识别模型，用到时自动准备",
-                sizeBytes = ocrSize,
-                clearable = false,
-            ),
-            Category(
-                id = ID_SPEAKER,
-                title = "说话人声纹",
-                description = "字幕模式区分说话人用的声音特征",
-                sizeBytes = speakerSize,
-                clearable = false,
-            ),
-            Category(
-                id = ID_EXTERNAL,
-                title = "外部目录数据",
-                description = "语音录音、个人手写模型和样本，卸载应用时删除",
-                sizeBytes = externalSize,
-                clearable = false,
             ),
             Category(
                 id = ID_OTHER,

@@ -55,13 +55,19 @@ fun KeyboardLayoutScreen(
         KeyboardThemes.getSpecialKeyColor(uiState.themeId, uiState.isDarkTheme)
     val keyBgColor = KeyboardThemes.getKeyBgColorOverride(uiState.themeId, uiState.isDarkTheme)
         ?: if (uiState.isDarkTheme) longToColor(kbColors.keyBgColorDark) else longToColor(kbColors.keyBgColor)
-    val keyTextColor = KeyboardThemes.getKeyTextColorOverride(uiState.themeId, uiState.isDarkTheme)
-        ?: if (uiState.isDarkTheme) longToColor(kbColors.keyTextColorDark) else longToColor(kbColors.keyTextColor)
+    val keyTextColor = com.kingzcheung.xime.ui.theme.KeyboardInk.on(
+        keyBgColor,
+        KeyboardThemes.getKeyTextColorOverride(uiState.themeId, uiState.isDarkTheme)
+            ?: if (uiState.isDarkTheme) longToColor(kbColors.keyTextColorDark) else longToColor(kbColors.keyTextColor),
+    )
     val specialKeyBgColor = com.kingzcheung.xime.ui.theme.resolvedSpecialKeyColor(
         themeScheme, uiState.isDarkTheme,
         (if (uiState.isDarkTheme) kbColors.specialKeyBgColorDark else kbColors.specialKeyBgColor)?.let(longToColor)
     )
-    val specialKeyTextColor = KeyboardThemes.getSpecialKeyTextColor(uiState.themeId, uiState.isDarkTheme)
+    val specialKeyTextColor = com.kingzcheung.xime.ui.theme.KeyboardInk.on(
+        specialKeyBgColor,
+        KeyboardThemes.getSpecialKeyTextColor(uiState.themeId, uiState.isDarkTheme),
+    )
     val kbShadow = KeysConfigHelper.getKeyboardShadow()
     val kbKey = KeysConfigHelper.getKeyboardKeyConfig()
     val accentColor = KeyboardThemes.getAccentColor(uiState.themeId, uiState.isDarkTheme)

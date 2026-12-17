@@ -205,7 +205,7 @@ fun BackupSettingsContent(onBack: () -> Unit) {
                         onCheckedChange = { includeClipboardHistory = it; BackupChoices.setIncludeClipboardHistory(context, it) }
                     )
                     Text(
-                        text = "设置、主题、布局和固定的剪贴板记录总会备份；不含插件、模型、图片和密码。",
+                        text = "设置、主题、布局和固定的剪贴板记录总会备份；不含密码与本地加密学习档案。",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.outline,
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
@@ -229,7 +229,7 @@ fun BackupSettingsContent(onBack: () -> Unit) {
                             Button(
                                 onClick = {
                                     val date = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-                                    exportLauncher.launch("CyIME备份-$date.zip")
+                                    exportLauncher.launch("volare_backup-$date.zip")
                                 },
                                 modifier = Modifier.weight(1f),
                                 enabled = !busy

@@ -3,6 +3,9 @@ package com.kingzcheung.xime.ui.keyboard
 import com.kingzcheung.xime.keyboard.GestureAction
 import com.kingzcheung.xime.rime.RimeComposition
 import com.kingzcheung.xime.rime.RimeProcessResult
+import com.kingzcheung.xime.rime.RimeRevisionToken
+import com.kingzcheung.xime.learning.CandidateExposureObservation
+import com.kingzcheung.xime.learning.CandidateExposureSurface
 import com.kingzcheung.xime.viewmodel.SchemaSwitchUiState
 
 data class KeyboardCallbacks(
@@ -186,15 +189,7 @@ data class KeyboardCallbacks(
      *  before the caret, or minus the number to remove after it (right swipe = forward delete). */
     val startDeleteDrag: (() -> DeleteDragSession)? = null,
     val isDeleteDragging: () -> Boolean = { false },
-    val captureAiSelection: () -> com.kingzcheung.xime.ai.AiSelectionManager.CaptureResult = {
-        com.kingzcheung.xime.ai.AiSelectionManager.CaptureResult.EmptyOrUnavailable
-    },
-    val replaceAiSelection: (
-        com.kingzcheung.xime.ai.AiSelectionManager.CapturedEditorSelection,
-        String,
-    ) -> com.kingzcheung.xime.ai.AiSelectionManager.ReplaceResult = { _, _ ->
-        com.kingzcheung.xime.ai.AiSelectionManager.ReplaceResult.SELECTION_UNAVAILABLE
-    },
-    val copyAiResult: (String) -> Unit = {},
     val currentEditorInfo: () -> android.view.inputmethod.EditorInfo? = { null },
+    /** Layout-confirmed candidate visibility, correlated to the exact immutable snapshot. */
+    val onCandidateExposureChanged: ((CandidateExposureSurface, RimeRevisionToken, List<CandidateExposureObservation>) -> Unit)? = null,
 )

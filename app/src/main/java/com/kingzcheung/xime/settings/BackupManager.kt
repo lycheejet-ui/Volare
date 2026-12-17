@@ -176,6 +176,11 @@ object BackupManager {
                 val relative = file.relativeTo(filesDir).path.replace('\\', '/')
                 if (isFilesEntry(relative, includePersonal)) result += (META_PREFIX + "files/" + relative) to file
             }
+        // 导入、下载的分类词库：随包不带，恢复时也没法重新下载，漏了就是真的丢词库（12-10 回归修复：
+        // baf220d 删「未用的输入架构」时把这几行一起删了，而恢复侧的 cells/ 分支还在，导出、恢复不对称）。
+        File(filesDir, CELLS_DIR).listFiles().orEmpty()
+            .filter { it.isFile && isCellEntry(it.name) }
+            .forEach { result += (META_PREFIX + "cells/" + it.name) to it }
         return result.sortedBy { it.first }
     }
 

@@ -75,8 +75,6 @@ import com.kingzcheung.xime.viewmodel.StorageSpaceViewModel
 @Composable
 fun StorageSpaceScreen(
     onBack: () -> Unit,
-    onNavigateToModels: () -> Unit = {},
-    onNavigateToPerformance: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val viewModel: StorageSpaceViewModel = viewModel()
@@ -147,7 +145,7 @@ fun StorageSpaceScreen(
             contentPadding = PaddingValues(vertical = 8.dp)
         ) {
             item {
-                MemorySection(memory, onNavigateToPerformance = onNavigateToPerformance)
+                MemorySection(memory)
             }
             item {
                 SettingsSection(title = "数据目录占用") {
@@ -252,13 +250,6 @@ fun StorageSpaceScreen(
                                         }
                                     }
                                 }
-                                if (category.navigable) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
                             }
                         }
                     }
@@ -268,14 +259,9 @@ fun StorageSpaceScreen(
     }
 }
 
-/**
- * 运行内存（用户 11-04「更多对内存的控制和指示」）：CyIME 每个进程占多少、本机还剩多少；
- * 语音模型在内存里时可以立刻释放。系统不足时会自己先收回后台的语音进程。
- */
 @Composable
 private fun MemorySection(
     memory: MemoryStats.Snapshot?,
-    onNavigateToPerformance: () -> Unit,
 ) {
     val context = LocalContext.current
     SettingsSection(title = "运行内存") {
@@ -307,29 +293,6 @@ private fun MemorySection(
                 }
             }
         }
-        HorizontalDivider(
-            modifier = Modifier.padding(horizontal = 16.dp),
-            thickness = 0.5.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth().clickable(onClick = onNavigateToPerformance).padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("性能与省电", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                Text(
-                    "语音模型空闲多久从内存卸掉",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
     }
 }
 
@@ -340,7 +303,6 @@ internal fun storageClearShown(clearable: Boolean, sizeBytes: Long, cleaning: Bo
 private fun categoryIcon(id: String): ImageVector = when (id) {
     StorageStats.ID_SCHEMA_CACHE -> Icons.TwoTone.CloudDownload
     StorageStats.ID_SCHEMAS -> Icons.TwoTone.Description
-    StorageStats.ID_PLUGINS -> Icons.TwoTone.Extension
     StorageStats.ID_CLIPBOARD -> Icons.TwoTone.Widgets
     StorageStats.ID_LOGS -> Icons.TwoTone.Schedule
     StorageStats.ID_CACHE -> Icons.TwoTone.Folder

@@ -4,12 +4,11 @@ import android.text.InputType
 import android.view.inputmethod.EditorInfo
 
 /**
- * 当前是否无痕：用户手动开启，或当前输入框为密码 / 宿主声明 IME_FLAG_NO_PERSONALIZED_LEARNING。
- * 无痕时不学新词、不调词频、不记联想与剪贴板历史、不派发打字统计；已有数据照常使用。
+ * 当前输入是否处于隐私保护状态：当前输入框为密码 / 宿主声明 IME_FLAG_NO_PERSONALIZED_LEARNING，
+ * 或正在剪贴板搜索框里打字。保护生效时不学新词、不调词频、不记联想与剪贴板历史、不派发打字统计；已有数据照常使用。
  * 主线程写、引擎线程与剪贴板监听读，volatile 保证可见性。
  */
 object IncognitoState {
-    @Volatile var manual: Boolean = false
     @Volatile var sensitiveEditor: Boolean = false
     /**
      * 剪贴板只看这个：当前开着的是藏字的密码框，离开输入框就清掉。以前剪贴板看 [sensitiveEditor]，
@@ -22,7 +21,7 @@ object IncognitoState {
      * apart from [sensitiveEditor], which every new input field rewrites.
      */
     @Volatile var clipboardSearch: Boolean = false
-    val active: Boolean get() = manual || sensitiveEditor || clipboardSearch
+    val active: Boolean get() = sensitiveEditor || clipboardSearch
 
     fun isSensitiveEditor(attribute: EditorInfo?): Boolean {
         if (attribute == null) return false

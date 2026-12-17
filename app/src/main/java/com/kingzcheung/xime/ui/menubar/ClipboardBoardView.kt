@@ -86,8 +86,6 @@ internal fun ConnectedClipboardBoard(
     val returnTab = remember(groupStore) { if (showControls) groupStore.takeReturnTab() else null }
     val unpinnedTotal by manager.unpinnedCount.collectAsState()
     val room by manager.room.collectAsState()
-    // 手动开的无痕（不含密码框、剪贴板搜索自动生效的那种）：面板顶上说明新复制的为什么没进来。
-    val incognito = com.kingzcheung.xime.ui.keyboard.rememberQuickToggleStates().incognito
     // Older history is read page by page while open; closing returns to the first page.
     DisposableEffect(manager) { onDispose { manager.resetHistoryWindow() } }
     val cardMaxLines = remember(prefs) { clipboardCardMaxLines(prefs.getInt(CLIPBOARD_CARD_MAX_LINES_KEY, 4)) }
@@ -161,8 +159,6 @@ internal fun ConnectedClipboardBoard(
         searchQuery = (liveQuery?.display ?: boardQuery).takeIf { it.isNotBlank() },
         onClearSearch = { manager.boardQuery.value = "" }, searchChip = liveQuery == null,
         onOpenSearch = onOpenSearch, full = room.full, showControls = showControls,
-        incognito = incognito && showControls,
-        onIncognitoOff = { com.kingzcheung.xime.settings.SettingsPreferences.setIncognito(context, false) },
         closeAfterPaste = closeAfterPaste, onCloseAfterPasteChange = { value ->
             closeAfterPaste = value
             prefs.edit().putBoolean(CLIPBOARD_CLOSE_AFTER_PASTE_KEY, value).apply()
@@ -280,9 +276,6 @@ internal fun ClipboardBoardView(
     searchChip: Boolean = true,
     /** History has reached its capacity: new copies are not being saved. */
     full: Boolean = false,
-    /** The manual incognito switch is on: new copies are not being saved; existing records still work. */
-    incognito: Boolean = false,
-    onIncognitoOff: () -> Unit = {},
     /** False hides the category / actions row (a short search results area). */
     showControls: Boolean = true,
     /** The "close after paste" switch shown in the more menu; null hides it. */
@@ -402,9 +395,8 @@ internal fun ClipboardBoardView(
         fun visibleCell(key: String) = gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
         val focused = focusedKey?.takeIf { key -> visibleCards.any { it.key == key } }
             ?: visibleCards.firstOrNull()?.key
-        val gridKeys = remember(content, full, incognito, selecting) {
+        val gridKeys = remember(content, full, selecting) {
             buildList {
-                if (incognito) add("incognito")
                 if (full) add("full")
                 if (selecting && content.pinned.isNotEmpty()) add("select-fixed")
                 addAll(content.pinned.map { it.key })
@@ -602,9 +594,6 @@ internal fun ClipboardBoardView(
                     state = gridState,
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp), verticalItemSpacing = 6.dp) {
-                    if (incognito) item(key = "incognito", span = StaggeredGridItemSpan.FullLine) {
-                        ClipboardIncognitoNotice(onIncognitoOff)
-                    }
                     if (full) item(key = "full", span = StaggeredGridItemSpan.FullLine) {
                         Text("固定和分组的记录占满了剪贴板，新复制的内容存不下。删掉一些后恢复。",
                             Modifier.padding(horizontal = 4.dp, vertical = 6.dp).testTag("clipboard-full"),
@@ -993,46 +982,4 @@ private fun clipboardCardColor(): Color {
     val dark = colors.surface.luminance() < .5f
     return androidx.compose.ui.graphics.lerp(colors.surface, colors.onSurface, if (dark) .10f else .06f)
         .copy(alpha = 1f)
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun ClipboardIncognitoNotice(onOff: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Box(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.widthIn(max = 480.dp).clip(RoundedCornerShape(8.dp))
-                .keyboardPanelBackground(colors.surfaceContainerHigh)
-                .padding(horizontal = 8.dp, vertical = 2.dp)
-                .testTag("clipboard-incognito"),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            FlowRow(
-                Modifier.weight(1f, fill = false),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    "无痕模式已开启，新复制的内容不会记入剪贴板",
-                    color = colors.onSurfaceVariant,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(vertical = 5.dp),
-                )
-                Text(
-                    "关闭无痕",
-                    color = colors.primary,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                    maxLines = 1,
-                    modifier = Modifier.clip(RoundedCornerShape(4.dp))
-                        .testTag("clipboard-incognito-off")
-                        .clickable(role = Role.Button, onClick = onOff)
-                        .padding(horizontal = 2.dp, vertical = 5.dp),
-                )
-            }
-        }
-    }
 }

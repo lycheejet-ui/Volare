@@ -80,7 +80,9 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         isObserverEnabled = {
             SettingsPreferences.longSentenceMode(service) != com.kingzcheung.xime.rime.LongSentenceMode.OFF ||
                 com.kingzcheung.xime.rime.XiaoheShadowCoordinator.shadowObserverEnabledForDiagnostics ||
-                com.kingzcheung.xime.learning.PersonalInputRecorder.isRecordingActive()
+                com.kingzcheung.xime.learning.PersonalInputRecorder.isRecordingActive() ||
+                (service.uiState.value.currentSchemaId == "double_pinyin_flypy" &&
+                    com.kingzcheung.xime.settings.SpellingPatches.doublePinyinCorrection(service))
         },
         suggestionsEnabled = {
             SettingsPreferences.longSentenceMode(service) == com.kingzcheung.xime.rime.LongSentenceMode.SUGGEST
@@ -108,6 +110,11 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
                 } else {
                     com.kingzcheung.xime.rime.LongSentenceRuntimeDiagnostics.recordStale()
                 }
+            }
+        },
+        onReachablePromotion = { token, task, result ->
+            service.serviceScope.launch(Dispatchers.Main.immediate) {
+                applyValidatedReachableU5Promotion(token, task, result)
             }
         },
         shouldCompleteHistoricalForToken = { tok ->
@@ -418,6 +425,8 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         )
         val learningActive = com.kingzcheung.xime.learning.PersonalInputRecorder.isRecordingActive()
         val longSentenceMode = SettingsPreferences.longSentenceMode(service)
+        val realtimeCorrectionActive = com.kingzcheung.xime.settings.SpellingPatches
+            .doublePinyinCorrection(service)
         val legacyObserverActive = com.kingzcheung.xime.rime.XiaoheShadowCoordinator.shadowObserverEnabledForDiagnostics
         val secretEditor = runCatching { service.isSecretEditor() }.getOrDefault(false)
         val sensitiveOrIncognito = com.kingzcheung.xime.settings.IncognitoState.active ||
@@ -437,7 +446,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             return
         }
         if (longSentenceMode == com.kingzcheung.xime.rime.LongSentenceMode.OFF &&
-            !legacyObserverActive && !learningActive
+            !legacyObserverActive && !learningActive && !realtimeCorrectionActive
         ) {
             shadowCoordinator.invalidateIncrementalCache()
             return
@@ -504,6 +513,101 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
                     SettingsPreferences.longSentenceIncrementalEnabled(service),
                 suggestionsRequested = longSentenceMode == com.kingzcheung.xime.rime.LongSentenceMode.SUGGEST,
             )
+        )
+    }
+
+    /** Applies a validated C decision to one already-visible Rime row. */
+    private fun applyValidatedReachableU5Promotion(
+        token: com.kingzcheung.xime.rime.RimeRevisionToken,
+        task: com.kingzcheung.xime.rime.XiaoheShadowCoordinator.ShadowTask,
+        result: com.kingzcheung.xime.rime.u5.U5CorrectionResult,
+    ) {
+        val state = service.candidateState.value
+        val snapshot = state.snapshot ?: return
+        val profile = com.kingzcheung.xime.rime.u5.U5DecisionProfile.DEFAULT
+        val promoted = result.promotedCandidate ?: return
+        val target = promoted.candidate
+        val baseRank = target.baseRank ?: return
+        if (result.decisionType != com.kingzcheung.xime.rime.u5.U5DecisionType.PROMOTE ||
+            target.candidateSource == com.kingzcheung.xime.rime.u5.U5CandidateSource.BASE_RIME ||
+            baseRank !in 1..profile.maxPromotableBaseRank ||
+            promoted.calibratedConfidence < profile.minPromoteConfidence ||
+            task.suggestionsRequested || task.inputKeys.length !in 2..24 ||
+            task.inputKeys.any { it !in 'a'..'z' } ||
+            token.engineRevision != task.engineRevision ||
+            token.engineGeneration != task.engineGeneration ||
+            token.schemaId != task.schemaId ||
+            token.compositionRevision != task.compositionRevision ||
+            token.candidateRevision != task.candidateRevision ||
+            token.snapshotId != task.snapshotId ||
+            result.trace.candidateRevision != token.candidateRevision ||
+            result.trace.normalizedInput != com.kingzcheung.xime.rime.u5.XiaoheSyllableCodec.normalizeInput(task.inputKeys) ||
+            !com.kingzcheung.xime.settings.SpellingPatches.doublePinyinCorrection(service) ||
+            service.uiState.value.currentSchemaId != "double_pinyin_flypy" ||
+            !state.isComposing || state.isShowingRecentClipboard || state.inputText != task.inputKeys ||
+            state.expandedCandidatesLoaded || snapshot.inputText != task.inputKeys ||
+            snapshot.compositionRevision != token.compositionRevision ||
+            snapshot.candidateRevision != token.candidateRevision || snapshot.snapshotId != token.snapshotId ||
+            snapshot.engineRevision != token.engineRevision || snapshot.items != task.baseSnapshot.items ||
+            !snapshot.allowReorder || snapshot.interactionLocked ||
+            service.inputCommands.hasPendingCommands ||
+            com.kingzcheung.xime.settings.IncognitoState.active || service.isSecretEditor() ||
+            com.kingzcheung.xime.rime.PersonalizationGuard.isOtpOrSensitiveEditor(service.currentInputEditorInfo) ||
+            service.uiState.value.inputTarget.isInternal || service.uiState.value.toolPanelInputFocused ||
+            !token.matchesPublication(currentRevisionToken())
+        ) {
+            return
+        }
+
+        val exactMatches = snapshot.items.withIndex().filter { (_, item) ->
+            item.displayText == target.candidateText && item.commitText == target.candidateText &&
+                item.origin == CandidateOrigin.RIME && item.type == CandidateType.CHINESE &&
+                item.engineIndex == baseRank && !item.isPrivate && item.shadowMetadata == null
+        }
+        if (exactMatches.size != 1) return
+        val visibleRank = exactMatches.single().index
+        if (visibleRank !in 1..profile.maxPromotableBaseRank) return
+
+        val applied = snapshot.tryApplyReachableCandidatePromotion(
+            candidateText = target.candidateText,
+            expectedVisibleRank = visibleRank,
+            expectedBaseRank = baseRank,
+            maxAllowedBaseRank = profile.maxPromotableBaseRank,
+            expectedCandidateRevision = token.candidateRevision,
+            expectedSnapshotId = token.snapshotId,
+            incomingShadowRevision = token.candidateRevision,
+            incomingDecisionType = SnapshotDecisionType.PROMOTE,
+            nowUptimeMs = android.os.SystemClock.uptimeMillis(),
+        )
+        if (!applied.applied) return
+
+        val nextSnapshot = applied.snapshot
+        val nextItems = nextSnapshot.items
+        val nextActions = nextItems.map { item ->
+            CandidateAction(
+                engineIndex = item.engineIndex,
+                commitText = if (item.engineIndex < 0) item.commitText else "",
+                isPrivate = item.isPrivate,
+                type = item.type,
+                anchorText = item.anchorText,
+                replaceComposition = item.replaceComposition,
+            )
+        }
+        currentCandidateRevision = maxOf(currentCandidateRevision, nextSnapshot.candidateRevision)
+        service.candidateState.value = state.copy(
+            candidates = nextItems.map { it.displayText },
+            candidateComments = nextItems.map { it.comment },
+            candidateActions = nextActions,
+            candidateRevision = nextSnapshot.candidateRevision,
+            snapshot = nextSnapshot,
+        )
+        shadowCoordinator.onActiveRevisionChanged(
+            compositionRevision = nextSnapshot.compositionRevision,
+            candidateRevision = nextSnapshot.candidateRevision,
+            engineRevision = nextSnapshot.engineRevision,
+            schemaId = nextSnapshot.schemaId,
+            snapshotId = nextSnapshot.snapshotId,
+            engineGeneration = token.engineGeneration,
         )
     }
 
@@ -646,7 +750,8 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         }
         val leftTail = service.predictionManager.lastCommittedText.takeLast(16)
         val punctAnchor = if (!isT9Schema && SettingsPreferences.isContextualPunctuationEnabled(service)) {
-            topCandidates.firstOrNull { cand ->
+            // 主候选之外再看靠前的几个候选（跳过单字，避免把整串输入替换成单字加标点）。
+            rows.texts.take(5).filterIndexed { idx, cand -> idx == 0 || cand.length >= 2 }.firstOrNull { cand ->
                 ContextualPunctuationPredictor.predict(leftTail + cand, isAsciiMode = isAsciiMode).isNotEmpty()
             }.orEmpty()
         } else {
@@ -931,7 +1036,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         if (stabilized.reorderBlocked) {
             CandidateLatencyTracker.recordReorderBlocked(compRev, stabilized.snapshot.candidateRevision)
         }
-        val finalSnapshot = stabilized.snapshot
+        val finalSnapshot = stabilized.snapshot.copy(engineGeneration = composition.engineGeneration)
         currentCandidateRevision = maxOf(currentCandidateRevision, finalSnapshot.candidateRevision)
         val finalTexts = finalSnapshot.items.map { it.displayText }
         val finalComments = finalSnapshot.items.map { it.comment }
@@ -1104,6 +1209,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         updateInputBoxComposition: Boolean = true,
         clearPreviousAssociation: Boolean = false,
         keyTrace: CandidateLatencyTracker.KeyTrace? = null,
+        xiaoheCorrectedTags: Map<String, String> = emptyMap(),
     ) {
         if (suppressFieldComposition()) return
         val liveSchema = service.uiState.value.currentSchemaId
@@ -1202,6 +1308,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             candidateComments = finalComments,
             learnedCandidates = candidatesWithComments.filter { it.learned }.mapTo(HashSet()) { it.text },
             correctedCandidates = correctedMap,
+            xiaoheCorrectedTags = xiaoheCorrectedTags,
             isComposing = isComposing,
             // 刚打 @ 给的邮箱后缀（默认关）不是英文补全，跟着这次刷新留着。
             associationCandidates = if (clearPreviousAssociation || ((isAsciiMode || !service.isChineseMode) && pendingEnglish.isEmpty() &&
@@ -1445,7 +1552,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
     /**
      * 设置页里直接改 Rime 候选的开关写进引擎，按键路径、打开输入框和设置监听共用一处，设置是唯一来源：
      * 中英混输、繁体输出（雾凇系方案是 traditionalization；仓颉码表是繁体，反过来用 simplification）、
-     * 时间日期候选（选项是反的）、候选里显示表情、打符号名出符号、希腊字母、生僻字。只在值不同时写，返回是否有改动。
+     * 候选里显示表情和生僻字。只在值不同时写，返回是否有改动。
      * [persist] 时把方案开关 traditionalization、emoji 同步进 user.yaml：librime 自己重建会话时按
      * switcher/save_options 从那里恢复，旧值不能再盖过设置。按键路径不写文件。
      */
@@ -1459,10 +1566,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         val options = buildList {
             add("cyime_mixed_input" to prefs.getBoolean(KeyboardInputPreferences.MIXED_INPUT_KEY, false))
             add("traditionalization" to false)
-            add("_cyime_datetime_off" to !prefs.getBoolean(KeyboardInputPreferences.DATETIME_CANDIDATES_KEY, false))
             add("emoji" to prefs.getBoolean(KeyboardInputPreferences.CANDIDATE_EMOJI_KEY, false))
-            add("cyime_symbol_names" to prefs.getBoolean(KeyboardInputPreferences.SYMBOL_NAMES_KEY, true))
-            add("cyime_greek_letters" to prefs.getBoolean(KeyboardInputPreferences.GREEK_LETTERS_KEY, false))
             val cylmAlternative = prefs.getBoolean(KeyboardInputPreferences.CYLM_LONG_ALTERNATIVE_KEY, false)
             if (persist || cylmAlternative) add("cyime_cylm_alternative" to cylmAlternative)
             add("cyime_rare_chars" to false)

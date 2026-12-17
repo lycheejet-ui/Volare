@@ -1,6 +1,5 @@
 package com.kingzcheung.xime.ui.keyboard
 
-import android.util.Size
 import android.view.inputmethod.InlineSuggestion
 import android.widget.inline.InlineContentView
 import androidx.compose.foundation.background
@@ -8,50 +7,46 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.kingzcheung.xime.service.InlineSuggestionViews
+import com.kingzcheung.xime.service.InlineSuggestionIdentity
+import com.kingzcheung.xime.service.InlineSuggestionManager
 import com.kingzcheung.xime.platform.AndroidPlatform
 
 @Composable
 fun InlineSuggestionView(
     suggestion: Any?,
+    manager: InlineSuggestionManager,
     modifier: Modifier = Modifier,
 ) {
     if (!AndroidPlatform.inlineSuggestions) return
 
     val realSuggestion = suggestion as? InlineSuggestion ?: return
-    val context = LocalContext.current
     val density = LocalDensity.current
+    val identity = InlineSuggestionIdentity(realSuggestion)
 
     BoxWithConstraints(modifier = modifier) {
-        val targetHeightPx = with(density) { maxHeight.toPx().toInt() }
-
-        // InlineSuggestion#inflate 对同一对象只能调用一次（平台限制），
-        // 已 inflate 的结果由进程级缓存保存，避免重组/进出组合时重复 inflate 崩溃。
-        // 宽度按内容（WRAP_CONTENT）：原来每条固定 180dp，账号、邮箱长一点就被截掉（GitHub #117）。
-        LaunchedEffect(realSuggestion) {
-            InlineSuggestionViews.inflate(
-                realSuggestion,
-                context,
-                Size(android.view.ViewGroup.LayoutParams.WRAP_CONTENT, targetHeightPx),
-            )
-        }
-
-        val view = InlineSuggestionViews.views[realSuggestion]
+        val constrainedWidthPx = with(density) { maxWidth.toPx().toInt() }.takeIf { it > 0 && it < Int.MAX_VALUE }
+            ?: manager.maxChipWidthPx
+        val maxWidthPx = minOf(constrainedWidthPx, manager.maxChipWidthPx).coerceAtLeast(1)
+        val view = manager.visibleView(realSuggestion)
+        val intrinsicWidthPx = manager.visibleIntrinsicWidthPx(realSuggestion)?.coerceAtMost(maxWidthPx)
+        val intrinsicWidth = intrinsicWidthPx?.takeIf { it > 0 }?.let { with(density) { it.toDp() } }
         if (view != null) {
-            key(System.identityHashCode(realSuggestion)) {
+            key(identity) {
                 AndroidView(
                     factory = { view },
-                    modifier = Modifier.fillMaxHeight(),
+                    modifier = (if (intrinsicWidth != null) Modifier.width(intrinsicWidth).fillMaxHeight()
+                    else Modifier.fillMaxHeight().widthIn(max = with(density) { maxWidthPx.toDp() }))
+                        .onSizeChanged { manager.recordMeasuredWidth(realSuggestion, view, it.width) },
                 )
             }
         }

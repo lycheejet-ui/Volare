@@ -72,7 +72,6 @@ import com.kingzcheung.xime.viewmodel.SmartPredictionSettingsViewModel
 @Composable
 fun SmartPredictionSettingsContent(
     onBack: () -> Unit,
-    onOpenTouchModel: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val viewModel: SmartPredictionSettingsViewModel = viewModel()
@@ -137,7 +136,6 @@ fun SmartPredictionSettingsContent(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            PerformanceCostNote(com.kingzcheung.xime.settings.PerformanceCosts.Item.PREDICTION)
                         }
                         if (uiState.isLoading) {
                             CircularProgressIndicator(
@@ -169,7 +167,7 @@ fun SmartPredictionSettingsContent(
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
-                                text = "根据句末语气词与上下文推荐问号、感叹号、逗号和句号",
+                                text = "根据句末语气词与上下文推荐问号、感叹号",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -188,75 +186,14 @@ fun SmartPredictionSettingsContent(
 
             if (uiState.isEnabled) {
                 item {
-                    var spaceCommitEnabled by remember {
-                        mutableStateOf(SettingsPreferences.isSpaceCommitAssociationEnabled(context))
-                    }
-                    var singleMode by remember {
-                        mutableStateOf(SettingsPreferences.isSingleAssociationMode(context))
-                    }
-                    Column { SettingsSection(title = "联想行为", content = {
-                        SettingsToggleItem(
-                            icon = Icons.TwoTone.AutoAwesome,
-                            title = "空格上屏联想候选",
-                            subtitle = "有联想词时，按空格上屏第一个",
-                            checked = spaceCommitEnabled,
-                            onCheckedChange = {
-                                spaceCommitEnabled = it
-                                SettingsPreferences.setSpaceCommitAssociationEnabled(context, it)
-                            }
-                        )
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 16.dp),
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                        )
-                        AssociationModeRow(
-                            title = "连续联想",
-                            subtitle = "选了联想词后接着出下一批，接不上时自动停",
-                            isSelected = !singleMode,
-                            onClick = {
-                                singleMode = false
-                                SettingsPreferences.setAssociationSingleMode(context, false)
-                            }
-                        )
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 16.dp),
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                        )
-                        AssociationModeRow(
-                            title = "单次联想",
-                            subtitle = "选一个联想词就停，下次打字再出",
-                            isSelected = singleMode,
-                            onClick = {
-                                singleMode = true
-                                SettingsPreferences.setAssociationSingleMode(context, true)
-                            }
-                        )
-                    })
                     // 「退格直接删字」「删字后给同音字」11-01 搬到 按键与手势 › 删除键，这里只指个路，不放第二个开关。
                     SettingsNote("退格直接删字、删字后给同音字在「按键与手势 › 删除键」。", jumps = listOf("按键与手势 › 删除键"))
-                    }
                 }
             }
 
             item {
-                // 与键盘菜单「无痕」是同一个开关，两边改动立即互相反映。
-                val toggles = com.kingzcheung.xime.ui.keyboard.rememberQuickToggleStates()
-                SettingsSection(title = "无痕", content = {
-                    SettingsToggleItem(
-                        icon = Icons.TwoTone.VisibilityOff,
-                        title = "无痕模式",
-                        subtitle = "不学习打过的词，不记录剪贴板",
-                        checked = toggles.incognito,
-                        onCheckedChange = { SettingsPreferences.setIncognito(context, it) }
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 16.dp),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                    // 删掉刚上屏的词不学习（B站反馈 10-31，默认关）；无痕开着时本来就什么都不学，置灰。
+                SettingsSection(title = "学习与词序", content = {
+                    // 删掉刚上屏的词不学习（B站反馈 10-31，默认关）。
                     var unlearnRejected by remember { mutableStateOf(SettingsPreferences.isUnlearnRejectedCommit(context)) }
                     SettingsToggleItem(
                         icon = Icons.AutoMirrored.TwoTone.Backspace,
@@ -267,7 +204,6 @@ fun SmartPredictionSettingsContent(
                             unlearnRejected = it
                             SettingsPreferences.setUnlearnRejectedCommit(context, it)
                         },
-                        lockMessage = if (toggles.incognito) "无痕模式开着时不需要" else null,
                     )
                     HorizontalDivider(
                         modifier = Modifier.padding(start = 16.dp),
@@ -285,7 +221,6 @@ fun SmartPredictionSettingsContent(
                             lockWordOrder = it
                             SettingsPreferences.setLockWordOrder(context, it)
                         },
-                        lockMessage = if (toggles.incognito) "无痕模式开着时不需要" else null,
                     )
                     HorizontalDivider(
                         modifier = Modifier.padding(start = 16.dp),
@@ -308,109 +243,10 @@ fun SmartPredictionSettingsContent(
             }
 
             item {
-                var paused by remember { mutableStateOf(uiState.personalizationPaused) }
-                var mode by remember { mutableStateOf(uiState.personalizationMode) }
-                LaunchedEffect(uiState.personalizationPaused, uiState.personalizationMode) {
-                    paused = uiState.personalizationPaused
-                    mode = uiState.personalizationMode
-                }
-                val toggles = com.kingzcheung.xime.ui.keyboard.rememberQuickToggleStates()
-                SettingsSection(title = "个人化输入", content = {
-                    SettingsToggleItem(
-                        icon = Icons.TwoTone.AutoAwesome,
-                        title = "暂停个性化学习",
-                        subtitle = "暂停触点自适应与个人词频更新，保留已有数据",
-                        checked = paused,
-                        onCheckedChange = {
-                            paused = it
-                            viewModel.setPersonalizationPaused(it)
-                        },
-                        lockMessage = if (toggles.incognito) "无痕模式开着时已自动停止学习" else null,
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 16.dp),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                    AssociationModeRow(
-                        title = "仅对照评估（Shadow，默认）",
-                        subtitle = "后台对比个性化与基线排序，不改变当前候选顺序",
-                        isSelected = mode == "shadow",
-                        onClick = {
-                            mode = "shadow"
-                            viewModel.setPersonalizationMode("shadow")
-                        }
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 16.dp),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                    AssociationModeRow(
-                        title = "启用个性化自适应",
-                        subtitle = "结合个人触点偏移、场景与近期选词重排候选（绝不自动上屏）",
-                        isSelected = mode == "active",
-                        onClick = {
-                            mode = "active"
-                            viewModel.setPersonalizationMode("active")
-                        }
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 16.dp),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                    AssociationModeRow(
-                        title = "关闭个性化自适应",
-                        subtitle = "仅使用基础词库与默认 QWERTY 触点先验",
-                        isSelected = mode == "off",
-                        onClick = {
-                            mode = "off"
-                            viewModel.setPersonalizationMode("off")
-                        }
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 16.dp),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "触点反馈样本：${uiState.touchFeedbackEvents} 次 · 个人实体词：${uiState.personalEntityCount} 条",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        if (uiState.shadowSummary.isNotBlank()) {
-                            Text(
-                                text = uiState.shadowSummary,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Text(
-                            text = "个人触点统计与习惯仅以脱敏聚合形式保存在本机，密码、验证码与无痕模式完全不学习，默认绝不上传云端。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "触点模型状态、触点分布可视化与参数维护已统一归入「个人数据智能 → 触点模型」。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        OutlinedButton(
-                            onClick = viewModel::resetTouchModelToDefault,
-                            enabled = !uiState.isSaving,
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("重置触点模型为默认") }
-                        OutlinedButton(
-                            onClick = viewModel::clearAllPersonalizationData,
-                            enabled = !uiState.isSaving,
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("清空全部学习数据") }
-                    }
-                })
+                SettingsNote(
+                    "个性化自适应、触点模型与学习数据重置已统一归入「个人数据智能 › 触点模型」。",
+                    jumps = listOf("个人数据智能 › 触点模型"),
+                )
             }
 
             item {
@@ -429,38 +265,6 @@ fun SmartPredictionSettingsContent(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun AssociationModeRow(
-    title: String,
-    subtitle: String,
-    isSelected: Boolean,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier.settingsSearchAnchor(title)
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                color = if (isSelected) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        RadioButton(selected = isSelected, onClick = onClick)
     }
 }
 

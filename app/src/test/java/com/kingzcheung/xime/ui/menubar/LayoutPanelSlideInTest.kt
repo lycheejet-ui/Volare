@@ -29,15 +29,14 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * 用户 11-11：九键下打开布局选择那一下从右往左滑进来好看，26 键、14 键都要有；
- * 距离按九键那一下（约一张卡片），不能从第一张滑过来（后面卡片多了会滑很久）。
+ * 保留的全拼打开布局选择时从右侧滑入约一张卡片。
  */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w400dp-h800dp-xhdpi")
 class LayoutPanelSlideInTest {
     @get:Rule val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
-    private val schemas = listOf("rime_ice", "t9_pinyin", "pinyin_14jian").map { SchemaInfo(it, it, "", "", "") }
+    private val schemas = listOf("rime_ice").map { SchemaInfo(it, it, "", "", "") }
     private var current by mutableStateOf("rime_ice")
 
     private val layoutCard = SemanticsMatcher("layout card") {
@@ -65,7 +64,7 @@ class LayoutPanelSlideInTest {
                 }
             }
         }
-        for (schema in listOf("rime_ice", "t9_pinyin", "pinyin_14jian")) {
+        for (schema in listOf("rime_ice")) {
             rule.runOnUiThread { current = schema }
             rule.mainClock.advanceTimeByFrame()
             rule.mainClock.advanceTimeByFrame()

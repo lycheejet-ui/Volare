@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * 严格约束：
  * - 主输入路径零磁盘 I/O、零加密、零 JSON 序列化、零大锁、零候选栏阻塞；
  * - 默认记录状态为 STOPPED，必须由用户显式同意开启；状态持久化并在重启后保留；
- * - 遇到密码框、敏感输入框、无痕模式、`IME_FLAG_NO_PERSONALIZED_LEARNING` 立即阻断采集；
+ * - 遇到密码框、敏感输入框、`IME_FLAG_NO_PERSONALIZED_LEARNING` 立即阻断采集；
  * - 绝不向 Logcat 或普通日志打印用户原文。
  */
 object LanguageArchiveRecorder {
@@ -32,10 +32,23 @@ object LanguageArchiveRecorder {
             val targetState: ArchiveRecordingState,
         ) : WorkerEvent
         data class Flush(val context: Context) : WorkerEvent
-        data class DeleteSessions(val context: Context, val sessionIds: Set<String>, val latch: CountDownLatch) : WorkerEvent
-        data class DeleteDateRange(val context: Context, val startDate: String, val endDate: String, val latch: CountDownLatch) : WorkerEvent
-        data class ResetStats(val context: Context, val latch: CountDownLatch) : WorkerEvent
-        data class DeleteAll(val context: Context, val latch: CountDownLatch) : WorkerEvent
+        data class DeleteSessions(
+            val context: Context,
+            val sessionIds: Set<String>,
+            val onResult: (Result<Unit>) -> Unit,
+        ) : WorkerEvent
+        data class DeleteDateRange(
+            val context: Context,
+            val startDate: String,
+            val endDate: String,
+            val onResult: (Result<Unit>) -> Unit,
+        ) : WorkerEvent
+        data class ResetStats(val context: Context, val onResult: (Result<Unit>) -> Unit) : WorkerEvent
+        data class DeleteAll(
+            val context: Context,
+            val previousRecordingState: ArchiveRecordingState,
+            val onResult: (Result<Unit>) -> Unit,
+        ) : WorkerEvent
         data class ImportMergeBackup(
             val context: Context,
             val passphrase: CharArray,
@@ -312,54 +325,52 @@ object LanguageArchiveRecorder {
         offerBounded(WorkerEvent.Flush(app))
     }
 
-    fun deleteSessions(context: Context, sessionIds: Set<String>, onDone: (() -> Unit)? = null) {
+    fun deleteSessions(context: Context, sessionIds: Set<String>, onResult: (Result<Unit>) -> Unit = {}) {
         if (sessionIds.isEmpty()) {
-            onDone?.invoke()
+            onResult(Result.success(Unit))
             return
         }
         val app = context.applicationContext ?: context
         appContextRef = app
         ensureWorkerStarted()
-        val latch = CountDownLatch(1)
-        if (offerBounded(WorkerEvent.DeleteSessions(app, sessionIds, latch))) {
-            latch.await(5, TimeUnit.SECONDS)
+        if (!offerBounded(WorkerEvent.DeleteSessions(app, sessionIds, onResult))) {
+            onResult(Result.failure(IllegalStateException("Archive operation queue is full")))
         }
-        onDone?.invoke()
     }
 
-    fun deleteDateRange(context: Context, startDate: String, endDate: String, onDone: (() -> Unit)? = null) {
+    fun deleteDateRange(
+        context: Context,
+        startDate: String,
+        endDate: String,
+        onResult: (Result<Unit>) -> Unit = {},
+    ) {
         val app = context.applicationContext ?: context
         appContextRef = app
         ensureWorkerStarted()
-        val latch = CountDownLatch(1)
-        if (offerBounded(WorkerEvent.DeleteDateRange(app, startDate, endDate, latch))) {
-            latch.await(5, TimeUnit.SECONDS)
+        if (!offerBounded(WorkerEvent.DeleteDateRange(app, startDate, endDate, onResult))) {
+            onResult(Result.failure(IllegalStateException("Archive operation queue is full")))
         }
-        onDone?.invoke()
     }
 
-    fun resetStatistics(context: Context, onDone: (() -> Unit)? = null) {
+    fun resetStatistics(context: Context, onResult: (Result<Unit>) -> Unit = {}) {
         val app = context.applicationContext ?: context
         appContextRef = app
         ensureWorkerStarted()
-        val latch = CountDownLatch(1)
-        if (offerBounded(WorkerEvent.ResetStats(app, latch))) {
-            latch.await(5, TimeUnit.SECONDS)
+        if (!offerBounded(WorkerEvent.ResetStats(app, onResult))) {
+            onResult(Result.failure(IllegalStateException("Archive operation queue is full")))
         }
-        onDone?.invoke()
     }
 
-    fun deleteAll(context: Context, onDone: (() -> Unit)? = null) {
+    fun deleteAll(context: Context, onResult: (Result<Unit>) -> Unit = {}) {
         val app = context.applicationContext ?: context
         appContextRef = app
         ensureWorkerStarted()
+        val previousState = recordingState
         recordingState = ArchiveRecordingState.STOPPED
-        val latch = CountDownLatch(1)
-        if (offerBounded(WorkerEvent.DeleteAll(app, latch))) {
-            latch.await(5, TimeUnit.SECONDS)
+        if (!offerBounded(WorkerEvent.DeleteAll(app, previousState, onResult))) {
+            recordingState = previousState
+            onResult(Result.failure(IllegalStateException("Archive operation queue is full")))
         }
-        metrics.reset()
-        onDone?.invoke()
     }
 
     fun previewExport(
@@ -626,37 +637,38 @@ object LanguageArchiveRecorder {
             }
 
             is WorkerEvent.DeleteSessions -> {
-                try {
-                    flushPendingInternal(ev.context)
+                val result = runCatching {
+                    check(flushPendingInternal(ev.context)) { "Pending archive records could not be persisted" }
                     val targetEntries = synchronized(incrementalAssembler) {
                         incrementalAssembler.allSessionIndexEntries().filter { it.sessionId in ev.sessionIds }
                     }
                     if (targetEntries.isNotEmpty()) {
                         val seqRanges = targetEntries.map { it.firstSequence..it.lastSequence }
                         val kept = ArrayList<LanguageArchiveLogRecord>()
-                        LanguageArchiveStore.iterateEvents(ev.context, pageSize = 200) { page ->
+                        val status = LanguageArchiveStore.iterateEvents(ev.context, pageSize = 200) { page ->
                             for (rec in page.records) {
                                 val inDoomedRange = seqRanges.any { r -> rec.sequence in r }
                                 if (!inDoomedRange) kept += rec
                             }
                             true
                         }
-                        LanguageArchiveStore.rewriteAllRecords(ev.context, kept)
-                        LanguageArchiveStore.saveMeta(ev.context, workerMeta)
+                        check(status == ArchiveIntegrityStatus.READY) { "Archive integrity must be verified before deletion" }
+                        check(LanguageArchiveStore.commitRestoredArchive(ev.context, kept, workerMeta)) {
+                            "Archive records could not be persisted"
+                        }
                         rebuildFromStoreStreaming(ev.context)
                     } else {
                         publishIncrementalSummary(ev.context)
                     }
-                } finally {
-                    ev.latch.countDown()
                 }
+                runCatching { ev.onResult(result) }
             }
 
             is WorkerEvent.DeleteDateRange -> {
-                try {
-                    flushPendingInternal(ev.context)
+                val result = runCatching {
+                    check(flushPendingInternal(ev.context)) { "Pending archive records could not be persisted" }
                     val kept = ArrayList<LanguageArchiveLogRecord>()
-                    LanguageArchiveStore.iterateEvents(ev.context, pageSize = 200) { page ->
+                    val status = LanguageArchiveStore.iterateEvents(ev.context, pageSize = 200) { page ->
                         for (rec in page.records) {
                             if (rec.localDate !in ev.startDate..ev.endDate) {
                                 kept += rec
@@ -664,29 +676,33 @@ object LanguageArchiveRecorder {
                         }
                         true
                     }
-                    LanguageArchiveStore.rewriteAllRecords(ev.context, kept)
-                    LanguageArchiveStore.saveMeta(ev.context, workerMeta)
+                    check(status == ArchiveIntegrityStatus.READY) { "Archive integrity must be verified before deletion" }
+                    check(LanguageArchiveStore.commitRestoredArchive(ev.context, kept, workerMeta)) {
+                        "Archive records could not be persisted"
+                    }
                     rebuildFromStoreStreaming(ev.context)
-                } finally {
-                    ev.latch.countDown()
                 }
+                runCatching { ev.onResult(result) }
             }
 
             is WorkerEvent.ResetStats -> {
-                try {
-                    flushPendingInternal(ev.context)
+                val result = runCatching {
+                    check(flushPendingInternal(ev.context)) { "Pending archive records could not be persisted" }
                     val maxSeq = (workerMeta.nextSequence - 1L).coerceAtLeast(0L)
-                    workerMeta = workerMeta.copy(statsResetWatermarkSeq = maxSeq)
+                    val updatedMeta = workerMeta.copy(statsResetWatermarkSeq = maxSeq)
+                    check(LanguageArchiveStore.saveMeta(ev.context, updatedMeta)) {
+                        "Archive statistics could not be persisted"
+                    }
+                    workerMeta = updatedMeta
                     metrics.droppedEvents.set(0L)
-                    LanguageArchiveStore.saveMeta(ev.context, workerMeta)
                     rebuildFromStoreStreaming(ev.context)
-                } finally {
-                    ev.latch.countDown()
                 }
+                runCatching { ev.onResult(result) }
             }
 
             is WorkerEvent.DeleteAll -> {
-                try {
+                val result = runCatching {
+                    check(LanguageArchiveStore.deleteAll(ev.context)) { "Archive files could not be deleted" }
                     workerPendingFlush.clear()
                     synchronized(incrementalAssembler) {
                         incrementalAssembler.reset(0L)
@@ -700,11 +716,14 @@ object LanguageArchiveRecorder {
                     workerLastExportEventCount = 0
                     workerMeta = ArchivePersistedMeta(recordingState = ArchiveRecordingState.STOPPED)
                     recordingState = ArchiveRecordingState.STOPPED
-                    LanguageArchiveStore.deleteAll(ev.context)
+                    metrics.reset()
                     publishIncrementalSummary(ev.context)
-                } finally {
-                    ev.latch.countDown()
                 }
+                if (result.isFailure) {
+                    recordingState = ev.previousRecordingState
+                    publishIncrementalSummary(ev.context)
+                }
+                runCatching { ev.onResult(result) }
             }
 
             is WorkerEvent.ImportMergeBackup -> {
@@ -722,9 +741,10 @@ object LanguageArchiveRecorder {
                             existingRecords = existing,
                             existingMeta = workerMeta,
                         )
+                        check(LanguageArchiveStore.commitRestoredArchive(ev.context, imported.mergedRecords, imported.mergedMeta)) {
+                            "恢复未完成，记录或元数据写入失败，原有档案已保留"
+                        }
                         workerMeta = imported.mergedMeta
-                        LanguageArchiveStore.rewriteAllRecords(ev.context, imported.mergedRecords)
-                        LanguageArchiveStore.saveMeta(ev.context, workerMeta)
                         rebuildFromStoreStreaming(ev.context)
                         imported
                     }
@@ -863,12 +883,13 @@ object LanguageArchiveRecorder {
         publishIncrementalSummary(context)
     }
 
-    private fun flushPendingInternal(context: Context?) {
-        if (context == null || workerPendingFlush.isEmpty()) return
+    private fun flushPendingInternal(context: Context?): Boolean {
+        if (context == null) return workerPendingFlush.isEmpty()
+        if (workerPendingFlush.isEmpty()) return true
         if (workerIntegrityStatus == ArchiveIntegrityStatus.KEY_INVALIDATED ||
             workerIntegrityStatus == ArchiveIntegrityStatus.KEY_UNAVAILABLE
         ) {
-            return
+            return false
         }
         val batch = workerPendingFlush.toList()
         val t0 = System.nanoTime()
@@ -886,7 +907,7 @@ object LanguageArchiveRecorder {
                 }
                 needReindex = incrementalAssembler.hasOutOfOrderEvents()
             }
-            LanguageArchiveStore.saveMeta(context, workerMeta)
+            if (!LanguageArchiveStore.saveMeta(context, workerMeta)) return false
             workerUncheckpointedOps += batch.size
             if (needReindex) {
                 rebuildFromStoreStreaming(context)
@@ -900,7 +921,9 @@ object LanguageArchiveRecorder {
                 repeat(overflow) { workerPendingFlush.removeAt(0) }
                 metrics.droppedEvents.addAndGet(overflow.toLong())
             }
+            return false
         }
+        return true
     }
 
     private fun saveCheckpointInternal(context: Context) {

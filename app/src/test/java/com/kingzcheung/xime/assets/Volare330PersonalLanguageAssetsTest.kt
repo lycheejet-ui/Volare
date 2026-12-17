@@ -8,10 +8,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class Volare330PersonalLanguageAssetsTest {
 
@@ -199,10 +204,13 @@ class Volare330PersonalLanguageAssetsTest {
             PersonalLanguageAssetsObserver.onAcceptedCommit("卧槽", true, "s1", "2026-12-14", isPrivateOrBlocked = true)
             // Real commit updates existing lexicon entry
             PersonalLanguageAssetsObserver.onAcceptedCommit("卧槽", true, "s1", "2026-12-14", isPrivateOrBlocked = false)
-            // Recurring new expression across 2 days, 3 times -> surfaces suggestion
+            // Recurring 2-4 char Chinese word (2+ times) -> auto-promoted to lexicon
             PersonalLanguageAssetsObserver.onAcceptedCommit("挺不错的", true, "s1", "2026-12-14", isPrivateOrBlocked = false)
             PersonalLanguageAssetsObserver.onAcceptedCommit("挺不错的", true, "s2", "2026-12-14", isPrivateOrBlocked = false)
             PersonalLanguageAssetsObserver.onAcceptedCommit("挺不错的", true, "s3", "2026-12-15", isPrivateOrBlocked = false)
+            // Recurring 5+ char phrase (2 times) -> auto-promoted to phrases & smart prediction
+            PersonalLanguageAssetsObserver.onAcceptedCommit("今天天气真不错", false, "s3", "2026-12-15", isPrivateOrBlocked = false)
+            PersonalLanguageAssetsObserver.onAcceptedCommit("今天天气真不错", false, "s4", "2026-12-15", isPrivateOrBlocked = false)
             PersonalLanguageAssetsObserver.flushNowForTest()
 
             val loaded = store.loadState()
@@ -210,9 +218,142 @@ class Volare330PersonalLanguageAssetsTest {
             assertEquals(20, wocao.occurrenceCount)
             assertEquals(1, wocao.userSelectionCount)
             assertEquals("2026-12-14", wocao.lastUsedDate)
-            assertTrue(loaded.suggestions.any { it.text == "挺不错的" && it.occurrenceCount == 3 && it.distinctDays == 2 })
+            assertTrue(loaded.lexicon.any { it.word == "挺不错的" && it.source == "auto" && it.occurrenceCount == 3 })
+            assertTrue(loaded.phrases.any { it.text == "今天天气真不错" && it.source == "auto" && it.occurrenceCount == 2 })
+            assertEquals(listOf("真不错"), PersonalLanguageAssetsObserver.predictContinuations("今天天气"))
         } finally {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun `store recovers from missing or damaged primary without replacing known good backup`() {
+        val dir = Files.createTempDirectory("volare-assets-recovery").toFile()
+        try {
+            val store = PersonalLanguageAssetsStore(dir)
+            val first = PersonalLanguageAssetsState(lexicon = listOf(asset("卧槽", "one")))
+            val second = first.copy(lexicon = first.lexicon + asset("蛤蛤", "two"))
+            store.saveState(first)
+            store.saveState(second)
+
+            val primary = store.stateFile()
+            val backup = File(dir, "assets_v1.json.bak")
+            primary.writeText("{damaged-primary")
+            assertEquals(listOf("卧槽"), store.loadState().lexicon.map { it.word })
+
+            val recovered = store.loadState()
+            store.saveState(recovered.copy(lexicon = recovered.lexicon + asset("好呀", "three")))
+            val preservedBackup = Json { ignoreUnknownKeys = true }
+                .decodeFromString<PersonalLanguageAssetsState>(backup.readText())
+            assertEquals(listOf("卧槽"), preservedBackup.lexicon.map { it.word })
+            assertEquals(setOf("卧槽", "好呀"), store.loadState().lexicon.map { it.word }.toSet())
+
+            primary.delete()
+            assertEquals(listOf("卧槽"), store.loadState().lexicon.map { it.word })
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `store refuses to replace unrecoverable files`() {
+        val dir = Files.createTempDirectory("volare-assets-corrupt").toFile()
+        try {
+            val store = PersonalLanguageAssetsStore(dir)
+            val primary = store.stateFile()
+            val backup = File(dir, "assets_v1.json.bak")
+            val primaryBytes = "primary bytes".toByteArray()
+            val backupBytes = "backup bytes".toByteArray()
+            primary.writeBytes(primaryBytes)
+            backup.writeBytes(backupBytes)
+
+            try {
+                store.loadState()
+                throw AssertionError("Expected an explicit corruption error")
+            } catch (_: PersonalLanguageAssetsCorruptException) {
+                // Both damaged files must remain available for manual recovery.
+            }
+            try {
+                store.saveState(PersonalLanguageAssetsState())
+                throw AssertionError("Expected write protection for damaged files")
+            } catch (_: PersonalLanguageAssetsCorruptException) {
+                // A write based on an empty fallback would destroy the recovery sources.
+            }
+
+            assertTrue(primaryBytes.contentEquals(primary.readBytes()))
+            assertTrue(backupBytes.contentEquals(backup.readBytes()))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `observer asynchronously persists accepted commits without waiting for keyboard teardown`() = runBlocking {
+        val dir = Files.createTempDirectory("volare-assets-autoflush").toFile()
+        try {
+            val store = PersonalLanguageAssetsStore(dir)
+            PersonalLanguageAssetsObserver.attachStoreForTest(store)
+            val saveStarted = CountDownLatch(1)
+            PersonalLanguageAssetsObserver.beforeUsageSaveForTest = { saveStarted.countDown() }
+
+            PersonalLanguageAssetsObserver.onAcceptedCommit("今天天气真不错", false, "session", "2026-12-16")
+            PersonalLanguageAssetsObserver.onAcceptedCommit("今天天气真不错", false, "session", "2026-12-16")
+
+            assertTrue("background save should start while the IME remains open", saveStarted.await(5, TimeUnit.SECONDS))
+            withTimeout(5_000L) {
+                while (store.loadState().phrases.none { it.text == "今天天气真不错" }) delay(10L)
+            }
+        } finally {
+            PersonalLanguageAssetsObserver.beforeUsageSaveForTest = null
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `observer replays commits accepted while initial disk load is pending`() = runBlocking {
+        val dir = Files.createTempDirectory("volare-assets-init-race").toFile()
+        val store = PersonalLanguageAssetsStore(dir)
+        val loadStarted = CountDownLatch(1)
+        val releaseLoad = CountDownLatch(1)
+        try {
+            store.importBundleStream(ByteArrayInputStream(sampleBundleJson().toByteArray()))
+            PersonalLanguageAssetsObserver.attachStoreForTest(store)
+            store.beforeLoadForTest = {
+                loadStarted.countDown()
+                check(releaseLoad.await(5, TimeUnit.SECONDS))
+            }
+            PersonalLanguageAssetsObserver.initializeAsync(store)
+            assertTrue(loadStarted.await(5, TimeUnit.SECONDS))
+
+            PersonalLanguageAssetsObserver.onAcceptedCommit("今天天气真不错", false, "session-a", "2026-12-16")
+            PersonalLanguageAssetsObserver.onAcceptedCommit("今天天气真不错", false, "session-b", "2026-12-16")
+            PersonalLanguageAssetsObserver.onAcceptedCommit("卧槽", true, "private", "2026-12-16", isPrivateOrBlocked = true)
+            releaseLoad.countDown()
+
+            withTimeout(5_000L) {
+                while (PersonalLanguageAssetsObserver.predictContinuations("今天天气").isEmpty()) delay(10L)
+            }
+            assertEquals(listOf("天气真不错"), PersonalLanguageAssetsObserver.predictContinuations("今天"))
+            withTimeout(5_000L) {
+                while (store.loadState().phrases.none { it.text == "今天天气真不错" }) delay(10L)
+            }
+            val loaded = store.loadState()
+            assertTrue(loaded.lexicon.any { it.word == "卧槽" })
+            assertTrue(loaded.phrases.any { it.text == "今天天气真不错" })
+        } finally {
+            releaseLoad.countDown()
+            store.beforeLoadForTest = null
+            PersonalLanguageAssetsObserver.beforeUsageSaveForTest = null
+            dir.deleteRecursively()
+        }
+    }
+
+    private fun asset(word: String, id: String) = PersonalLexiconEntry(
+        id = id,
+        word = word,
+        fullPinyin = "",
+        xiaoheCode = "",
+        source = "auto",
+        confidence = "auto",
+    )
 }

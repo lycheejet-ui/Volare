@@ -4,9 +4,9 @@ import android.app.Application
 import android.content.Context
 import androidx.compose.runtime.mutableStateOf
 import androidx.test.core.app.ApplicationProvider
-import com.kingzcheung.xime.ai.DeepSeekAutoCorrectionCoordinator
 import com.kingzcheung.xime.clipboard.ClipboardItem
 import com.kingzcheung.xime.keyboard.TouchProbabilityModel
+import com.kingzcheung.xime.learning.PersonalInputRecorder
 import com.kingzcheung.xime.rime.InputCommandQueue
 import com.kingzcheung.xime.rime.LongSentenceMode
 import com.kingzcheung.xime.rime.PersonalizationMode
@@ -206,14 +206,12 @@ class Phase3bU5ShadowIntegrationJvmTest {
     @Before
     fun resetStaticsBefore() {
         XiaoheShadowCoordinator.shadowObserverEnabledForDiagnostics = false
-        IncognitoState.manual = false
         IncognitoState.sensitiveEditor = false
     }
 
     @After
     fun resetStaticsAfter() {
         XiaoheShadowCoordinator.shadowObserverEnabledForDiagnostics = false
-        IncognitoState.manual = false
         IncognitoState.sensitiveEditor = false
         Dispatchers.resetMain()
     }
@@ -445,6 +443,7 @@ class Phase3bU5ShadowIntegrationJvmTest {
             )
         )
         val completedLatch = CountDownLatch(1)
+        val reachablePromotionLatch = CountDownLatch(1)
         val coord = XiaoheShadowCoordinator(
             currentRevisionProvider = { 4L to 11L },
             currentIdentityProvider = { token.get() },
@@ -456,6 +455,7 @@ class Phase3bU5ShadowIntegrationJvmTest {
                     completedLatch.countDown()
                 }
             },
+            onReachablePromotion = { _, _, _ -> reachablePromotionLatch.countDown() },
         )
         try {
             coord.onActiveRevisionChanged(4L, 11L, 22L, "double_pinyin_flypy", snap.snapshotId, 2L)
@@ -480,6 +480,7 @@ class Phase3bU5ShadowIntegrationJvmTest {
                 )
             )
             assertTrue(completedLatch.await(3, TimeUnit.SECONDS))
+            assertTrue(reachablePromotionLatch.await(3, TimeUnit.SECONDS))
             assertTrue(awaitCondition { coord.u5SnapshotMetrics().completedRequests == 1L })
             val obs = coord.recentU5Observations().single()
             assertEquals(U5DecisionType.PROMOTE, obs.decisionType)
@@ -495,7 +496,10 @@ class Phase3bU5ShadowIntegrationJvmTest {
 
     @Test
     fun `shadow execution - disabled diagnostic gate prevents real session Shadow submission and execution`() = runBlocking {
+        // 门控是「诊断开关 或 个人输入录制」二选一（ImeSessionController 的 diagActive/learningActive）。
+        // 录制状态是进程级全局，别的用例把它留在 ACTIVE 就会放行 shadow；这里两个闸都关掉才是「门控关闭」。
         XiaoheShadowCoordinator.shadowObserverEnabledForDiagnostics = false
+        PersonalInputRecorder.resetForTest()
         val h = createSessionHarness()
         try {
             h.publishComposition("nijc", arrayOf("你", "你好"), engineRev = 50L)
@@ -897,6 +901,9 @@ class Phase3bU5ShadowIntegrationJvmTest {
 
             suspend fun runScenario(enableShadow: Boolean): SessionOutcome {
                 XiaoheShadowCoordinator.shadowObserverEnabledForDiagnostics = enableShadow
+                // 另一个闸（个人输入录制）也要按场景关掉，否则 enableShadow=false 那轮仍会真跑 shadow，
+                // 「隔离」就测不出来了（录制状态是进程级全局，随用例顺序变化）。
+                PersonalInputRecorder.resetForTest()
                 val h = createSessionHarness()
                 try {
                     val traces = mutableListOf<StepTrace>()
@@ -1515,7 +1522,7 @@ class Phase3bU5ShadowIntegrationJvmTest {
             doAnswer {
                 committedTexts.add(it.getArgument(0))
                 TextCommitResult.ACCEPTED_HOST
-            }.whenever(service).commitTextAndPredict(any(), any(), any(), any(), any())
+            }.whenever(service).commitTextAndPredict(any(), any(), any(), any())
 
             router = ImeKeyRouter(service, fakeGateway)
         }

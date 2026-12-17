@@ -1,7 +1,6 @@
 package com.kingzcheung.xime.service
 
 import androidx.compose.runtime.mutableStateOf
-import com.kingzcheung.xime.ai.DeepSeekAutoCorrectionCoordinator
 import com.kingzcheung.xime.clipboard.ClipboardItem
 import com.kingzcheung.xime.rime.InputCommandQueue
 import com.kingzcheung.xime.rime.RimeCandidate
@@ -355,7 +354,7 @@ class Phase3b01RouterWiringClosureTest {
                 committedTexts.add(text)
             }
             nextCommitResult
-        }.whenever(service).commitTextAndPredict(any(), any(), any(), any(), any())
+        }.whenever(service).commitTextAndPredict(any(), any(), any(), any())
 
         router = ImeKeyRouter(service, fakeGateway)
     }

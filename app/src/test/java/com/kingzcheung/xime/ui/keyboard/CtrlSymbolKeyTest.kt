@@ -19,7 +19,9 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.kingzcheung.xime.keyboard.CtrlShortcuts
 import com.kingzcheung.xime.keyboard.GestureAction
+import com.kingzcheung.xime.settings.CyimeInputDefaults
 import com.kingzcheung.xime.settings.KeysConfigHelper
+import com.kingzcheung.xime.settings.SchemaManager
 import com.kingzcheung.xime.viewmodel.KeyboardUiState
 import com.kingzcheung.xime.viewmodel.KeyboardViewModel
 import org.junit.Assert.assertEquals
@@ -51,7 +53,7 @@ class CtrlSymbolKeyTest {
         val vm = KeyboardViewModel(app)
         rule.setContent {
             CompositionLocalProvider(LocalKeyboardExplicitWidth provides true,
-                LocalKeyboardInputPreferences provides KeyboardInputPreferences(symbolKeyHoldSeconds = 1f)) {
+                LocalKeyboardInputPreferences provides KeyboardInputPreferences()) {
                 MaterialTheme {
                     Box(Modifier.requiredSize(360.dp, 240.dp)) {
                         KeyboardLayout({ keys += it }, vm, KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {},
@@ -70,16 +72,16 @@ class CtrlSymbolKeyTest {
     @Test fun holdShowsShortcutsAndDragSendsCtrlLetter() {
         show()
         assertTrue(!labelShown("复制"))
-        val symbol = bounds("mode-slot-1")
+        val symbol = bounds("mode-switch-key")
         val c = bounds("qwerty-key:c")
         rule.mainClock.autoAdvance = false
-        rule.onNodeWithTag("mode-slot-1", true).performTouchInput { down(center) }
+        rule.onNodeWithTag("mode-switch-key", true).performTouchInput { down(center) }
         rule.mainClock.advanceTimeBy(900)
         assertTrue("没按满时限不换键面", !labelShown("复制"))
         rule.mainClock.advanceTimeBy(100 + CTRL_FACE_FADE_MS + 50L)
         assertTrue("按满时限显示快捷键", labelShown("复制") && labelShown("粘贴") && labelShown("全选"))
         rule.mainClock.autoAdvance = true
-        rule.onNodeWithTag("mode-slot-1", true).performTouchInput {
+        rule.onNodeWithTag("mode-switch-key", true).performTouchInput {
             val target = c.center - symbol.topLeft
             for (step in 1..8) moveTo(center + (target - center) * (step / 8f))
             up()
@@ -94,28 +96,28 @@ class CtrlSymbolKeyTest {
     @Test fun quickTapNeverShowsShortcutFaces() {
         show()
         rule.mainClock.autoAdvance = false
-        rule.onNodeWithTag("mode-slot-1", true).performTouchInput { down(center) }
+        rule.onNodeWithTag("mode-switch-key", true).performTouchInput { down(center) }
         for (step in 1..6) {
             rule.mainClock.advanceTimeBy(50)
             assertTrue("按下 ${step * 50} 毫秒还不换键面", !labelShown("复制"))
         }
-        rule.onNodeWithTag("mode-slot-1", true).performTouchInput { up() }
+        rule.onNodeWithTag("mode-switch-key", true).performTouchInput { up() }
         rule.mainClock.advanceTimeBy(1500)
         assertTrue(!labelShown("复制"))
-        assertEquals(listOf("symbol"), keys)
+        assertEquals(listOf("mode_change_common_symbol"), keys)
     }
 
     /** 不等时限直接拖：一拖出符号键就显示快捷键，松在 V 上立刻发 Ctrl+V。 */
     @Test fun immediateDragShowsFacesAndSends() {
         show()
-        val symbol = bounds("mode-slot-1")
+        val symbol = bounds("mode-switch-key")
         val v = bounds("qwerty-key:v")
         rule.mainClock.autoAdvance = false
-        rule.onNodeWithTag("mode-slot-1", true).performTouchInput { down(center) }
+        rule.onNodeWithTag("mode-switch-key", true).performTouchInput { down(center) }
         rule.mainClock.advanceTimeBy(16)
         // 时钟手动走时，一次送进去的一串移动只有第一下被手势收到；每移一步走一帧，和真手指一样逐帧送到。
         for (step in 1..8) {
-            rule.onNodeWithTag("mode-slot-1", true).performTouchInput {
+            rule.onNodeWithTag("mode-switch-key", true).performTouchInput {
                 val target = v.center - symbol.topLeft
                 moveTo(center + (target - center) * (step / 8f))
             }
@@ -123,7 +125,7 @@ class CtrlSymbolKeyTest {
         }
         rule.mainClock.advanceTimeBy(CTRL_FACE_FADE_MS + 50L)
         assertTrue("拖出去就显示快捷键，不等时限", labelShown("粘贴"))
-        rule.onNodeWithTag("mode-slot-1", true).performTouchInput { up() }
+        rule.onNodeWithTag("mode-switch-key", true).performTouchInput { up() }
         rule.mainClock.advanceTimeBy(100)
         assertEquals(listOf("ctrl:v"), commands)
         assertEquals(emptyList<String>(), keys)
@@ -131,39 +133,39 @@ class CtrlSymbolKeyTest {
 
     @Test fun tapOpensSymbols() {
         show()
-        rule.onNodeWithTag("mode-slot-1", true).performTouchInput { down(center); up() }
+        rule.onNodeWithTag("mode-switch-key", true).performTouchInput { down(center); up() }
         rule.waitForIdle()
-        assertEquals(listOf("symbol"), keys)
+        assertEquals(listOf("mode_change_common_symbol"), keys)
         assertEquals(emptyList<String>(), commands)
     }
 
     @Test fun releaseWithinTheLimitOpensSymbols() {
         show()
         rule.mainClock.autoAdvance = false
-        rule.onNodeWithTag("mode-slot-1", true).performTouchInput { down(center) }
+        rule.onNodeWithTag("mode-switch-key", true).performTouchInput { down(center) }
         rule.mainClock.advanceTimeBy(900)
         assertEquals("按着不打开", emptyList<String>(), keys)
-        rule.onNodeWithTag("mode-slot-1", true).performTouchInput { up() }
+        rule.onNodeWithTag("mode-switch-key", true).performTouchInput { up() }
         rule.mainClock.advanceTimeBy(100)
-        assertEquals(listOf("symbol"), keys)
+        assertEquals(listOf("mode_change_common_symbol"), keys)
     }
 
     @Test fun releaseAfterTheLimitDoesNothing() {
         show()
         rule.mainClock.autoAdvance = false
-        rule.onNodeWithTag("mode-slot-1", true).performTouchInput { down(center) }
+        rule.onNodeWithTag("mode-switch-key", true).performTouchInput { down(center) }
         rule.mainClock.advanceTimeBy(1200)
         assertEquals("超过时限也不自己打开", emptyList<String>(), keys)
-        rule.onNodeWithTag("mode-slot-1", true).performTouchInput { up() }
+        rule.onNodeWithTag("mode-switch-key", true).performTouchInput { up() }
         rule.mainClock.advanceTimeBy(100)
         assertEquals("超过时限松手不打开", emptyList<String>(), keys)
         assertEquals(emptyList<String>(), commands)
     }
 
     private fun dragFromSymbolKeyTo(tag: String) {
-        val symbol = bounds("mode-slot-1")
+        val symbol = bounds("mode-switch-key")
         val goal = bounds(tag)
-        rule.onNodeWithTag("mode-slot-1", true).performTouchInput {
+        rule.onNodeWithTag("mode-switch-key", true).performTouchInput {
             down(center)
             val target = goal.center - symbol.topLeft
             for (step in 1..8) moveTo(center + (target - center) * (step / 8f))
@@ -192,7 +194,7 @@ class CtrlSymbolKeyTest {
     /** 用户 11-03：按住 !@#，另一根手指点回车：Ctrl+回车，不发普通回车，松开 !@# 也不开符号。 */
     @Test fun secondFingerTapOnEnterSendsCtrlEnter() {
         show()
-        val symbol = bounds("mode-slot-1").center
+        val symbol = bounds("mode-switch-key").center
         val enter = bounds("qwerty-enter-key").center
         rule.onRoot().performTouchInput { down(0, symbol) }
         rule.waitForIdle()
@@ -207,7 +209,7 @@ class CtrlSymbolKeyTest {
     /** 用户 11-13：按住 !@#，另一根手指点删除：Ctrl+删除，不发普通删除，松开 !@# 也不开符号；松开后删除照常。 */
     @Test fun secondFingerTapOnDeleteSendsCtrlBackspace() {
         show()
-        val symbol = bounds("mode-slot-1").center
+        val symbol = bounds("mode-switch-key").center
         val delete = bounds("qwerty-delete-key").center
         rule.onRoot().performTouchInput { down(0, symbol) }
         rule.waitForIdle()
@@ -226,19 +228,19 @@ class CtrlSymbolKeyTest {
     @Test fun heldSymbolKeyReadsCtrl() {
         show()
         rule.mainClock.autoAdvance = false
-        rule.onRoot().performTouchInput { down(0, bounds("mode-slot-1").center) }
+        rule.onRoot().performTouchInput { down(0, bounds("mode-switch-key").center) }
         rule.mainClock.advanceTimeBy(1000L + CTRL_FACE_FADE_MS + 50L)
         assertTrue("按住写 Ctrl", labelShown("Ctrl"))
         rule.onRoot().performTouchInput { up(0) }
         rule.mainClock.advanceTimeBy(100L)
         rule.mainClock.autoAdvance = true
         rule.waitForIdle()
-        assertTrue("松手换回 !@#", !labelShown("Ctrl") && labelShown("!@#"))
+        assertTrue("松手换回 ?123", !labelShown("Ctrl") && labelShown("?123"))
     }
 
     /** 一根手指按住 !@#，另一根手指点字母：和按住 Shift 再点一样，发 Ctrl+字母、不打字，松开 !@# 也不开符号。 */
     private fun tapEachLetterWhileHolding(letters: List<Char>, waitForFaces: Boolean = true) {
-        val symbol = bounds("mode-slot-1").center
+        val symbol = bounds("mode-switch-key").center
         // 不等就是快速按住立刻点：时钟手动走，每下只走一帧，整段不到时限，14 键一直没拆开。
         val points = letters.map { if (waitForFaces) Offset.Zero else letterPoint(it) }
         if (!waitForFaces) rule.mainClock.autoAdvance = false
@@ -277,28 +279,13 @@ class CtrlSymbolKeyTest {
         tapEachLetterWhileHolding(shortcutLetters + listOf('q', 'k'))
     }
 
-    @Test fun fourteenKeySecondFingerTapSendsEveryShortcut() {
-        show("pinyin_14jian")
-        tapEachLetterWhileHolding(shortcutLetters + listOf('q', 'k', 'm', 'l'))
-    }
-
-    @Test fun fourteenKeyDragSendsEveryShortcut() {
-        show("pinyin_14jian")
-        for (letter in shortcutLetters) {
-            val symbol = bounds("mode-slot-1")
-            rule.onNodeWithTag("mode-slot-1", true).performTouchInput { down(center) }
-            rule.waitForIdle()
-            // 不等时限直接拖：双字母键还没拆，按拆开后的位置（左半/右半）拖过去。
-            val key = letterPoint(letter)
-            rule.onNodeWithTag("mode-slot-1", true).performTouchInput {
-                val target = key - symbol.topLeft
-                for (step in 1..8) moveTo(center + (target - center) * (step / 8f))
-                up()
-            }
-            rule.waitForIdle()
-        }
-        assertEquals(shortcutLetters.map { "ctrl:$it" }, commands)
-        assertEquals(emptyList<String>(), keys)
+    /**
+     * 14 键布局已下线（见 CyimeInputDefaults.RETIRED_BUILTIN_SCHEMAS）：不再有合并键，
+     * 「按住符号键 + 另一根手指点字母」的规则只在 26 键上覆盖。
+     */
+    @Test fun fourteenKeyLayoutIsRetired() {
+        assertTrue(CyimeInputDefaults.isRetiredBuiltin("pinyin_14jian"))
+        assertTrue("pinyin_14jian" !in SchemaManager.BUILTIN_SCHEMAS)
     }
 
     @Test fun lettersTypeNormallyOnceTheSymbolKeyIsReleased() {

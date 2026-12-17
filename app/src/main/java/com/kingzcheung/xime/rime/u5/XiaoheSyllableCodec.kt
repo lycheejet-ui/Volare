@@ -30,7 +30,15 @@ object XiaoheSyllableCodec {
     private val codeToPinyinsMap: Map<String, List<String>>
     private val validInitialKeys: Set<Char>
     private val validFinalKeys: Set<Char>
+    private val bareInitialKeys: Set<Char>
+    private val bareInitialToCodesMap: Map<Char, List<String>>
     private val neighborCache: Map<Char, List<Pair<Char, Double>>>
+
+    /** 3.2.0 受控裸声母切分单元：2 键完整小鹤码或 1 键裸声母（23 键，不含 a/e/o）。 */
+    data class BareInitialSegment(
+        val token: String,
+        val isBareInitial: Boolean,
+    )
 
     init {
         val p2c = LinkedHashMap<String, String>(512)
@@ -50,6 +58,19 @@ object XiaoheSyllableCodec {
         codeToPinyinsMap = c2p.mapValues { (_, list) -> list.toList() }
         validInitialKeys = initials
         validFinalKeys = finals
+        // Gboard 实测 23 个裸声母键（b..z 排除零声母 a/e/o），直接从 FLYPY 映射推导 BY_KEY 规则
+        val bareKeys = initials.filterTo(LinkedHashSet(24)) { it != 'a' && it != 'e' && it != 'o' }
+        bareInitialKeys = bareKeys
+        val bareMap = LinkedHashMap<Char, LinkedHashSet<String>>(24)
+        for (k in bareKeys) bareMap[k] = LinkedHashSet()
+        for ((syllable, code) in p2c) {
+            if (code.length != 2) continue
+            val firstCodeKey = code[0]
+            val firstPinyinChar = syllable[0]
+            if (firstCodeKey in bareKeys) bareMap.getValue(firstCodeKey).add(code)
+            if (firstPinyinChar in bareKeys) bareMap.getValue(firstPinyinChar).add(code)
+        }
+        bareInitialToCodesMap = bareMap.mapValues { (_, set) -> set.toList() }
 
         neighborCache = ('a'..'z').associateWith { src ->
             ('a'..'z')
@@ -101,6 +122,62 @@ object XiaoheSyllableCodec {
             i += 2
         }
         return out
+    }
+
+    /** 23 个合法裸声母键（不含零声母 a/e/o）。 */
+    val supportedBareInitialKeys: Set<Char> get() = bareInitialKeys
+
+    /** 按 BY_KEY 规则返回裸声母键对应的全部合法 2 键小鹤码（由 FLYPY 与 SYLLABLES 推导）。 */
+    fun codesForBareInitial(key: Char): List<String> =
+        bareInitialToCodesMap[key.lowercaseChar()].orEmpty()
+
+    /**
+     * 3.2.0 受控裸声母旁路（A2）：
+     * 仅在以下条件全部满足时返回唯一切分，否则立即返回 null：
+     * 1. `segmentExactSyllables(keys)` 为 null；
+     * 2. 输入长度为奇数且 <= 10 个 ASCII 小写字母；
+     * 3. 每段为合法 2 键小鹤码或 23 个裸声母键（不含 a/e/o）；
+     * 4. 切分边界唯一（存在 ≥2 种切分立即返回 null）。
+     */
+    fun segmentWithOptionalBareInitials(keys: String): List<BareInitialSegment>? {
+        val norm = normalizeInput(keys)
+        if (norm.isEmpty() || norm.length > 10 || norm.length % 2 == 0 || !isAsciiLettersOnly(norm)) {
+            return null
+        }
+        if (segmentExactSyllables(norm) != null) return null
+
+        var uniqueSolution: List<BareInitialSegment>? = null
+        var solutionCount = 0
+        val current = ArrayList<BareInitialSegment>(norm.length)
+
+        fun dfs(pos: Int) {
+            if (solutionCount >= 2) return
+            if (pos == norm.length) {
+                solutionCount++
+                if (solutionCount == 1) uniqueSolution = current.toList()
+                return
+            }
+            // 优先尝试 2 键完整码
+            if (pos + 2 <= norm.length) {
+                val pair = norm.substring(pos, pos + 2)
+                if (isValidSyllableCode(pair)) {
+                    current.add(BareInitialSegment(pair, isBareInitial = false))
+                    dfs(pos + 2)
+                    current.removeAt(current.lastIndex)
+                }
+            }
+            if (solutionCount >= 2) return
+            // 尝试 1 键裸声母（23 键，不含 a/e/o）
+            val ch = norm[pos]
+            if (ch in bareInitialKeys) {
+                current.add(BareInitialSegment(ch.toString(), isBareInitial = true))
+                dfs(pos + 1)
+                current.removeAt(current.lastIndex)
+            }
+        }
+
+        dfs(0)
+        return if (solutionCount == 1) uniqueSolution else null
     }
 
     fun validateSpellingSequence(codes: List<String>): Boolean =

@@ -97,7 +97,7 @@ object InputProfileSelection {
     }
 
     /**
-     * 自建的合并键布局只有 CyIME 给它生成过的方案（中文26键的副本、内置和自建双拼、写明双拼的导入方案的布局版本），
+     * 自建的合并键布局只有 CyIME 给它生成过的方案（中文26键的副本、内置和自建双拼的布局版本），
      * 说一句原因（#160：用户以为自己方案写错了）。
      */
     fun switchHint(layout: InputLayout, current: SchemaInfo, target: SchemaInfo,

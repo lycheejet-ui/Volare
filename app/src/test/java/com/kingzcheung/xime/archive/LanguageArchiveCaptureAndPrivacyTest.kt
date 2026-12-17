@@ -43,14 +43,13 @@ class LanguageArchiveCaptureAndPrivacyTest {
     }
 
     private fun resetPrivacy() {
-        IncognitoState.manual = false
         IncognitoState.sensitiveEditor = false
         IncognitoState.passwordField = false
         IncognitoState.clipboardSearch = false
     }
 
     @Test
-    fun `defaults OFF and excludes disabled, password, IME_FLAG_NO_PERSONALIZED_LEARNING, and incognito`() {
+    fun `defaults OFF and excludes disabled, password, IME_FLAG_NO_PERSONALIZED_LEARNING, and clipboard search`() {
         assertEquals(ArchiveRecordingState.STOPPED, LanguageArchiveRecorder.recordingState)
 
         // 默认关闭：提交文本不记录
@@ -99,12 +98,12 @@ class LanguageArchiveCaptureAndPrivacyTest {
             nowMs = 3_000L,
         )
 
-        // 手动无痕模式排除
+        // 剪贴板搜索中排除
         IncognitoState.sensitiveEditor = false
-        IncognitoState.manual = true
+        IncognitoState.clipboardSearch = true
         LanguageArchiveRecorder.onEditorSessionBoundary(isSensitive = false, isPreview = false)
         LanguageArchiveRecorder.onAcceptedHostCommit(
-            text = "manualIncognitoSecret",
+            text = "clipboardSearchSecret",
             commitType = LanguageCommitType.CANDIDATE_SELECTION,
             authorshipOrigin = AuthorshipOrigin.AUTHORED,
             inputMode = "double_pinyin_flypy",
@@ -112,7 +111,7 @@ class LanguageArchiveCaptureAndPrivacyTest {
         )
 
         // 剪贴板粘贴排除 (isPaste = true)
-        IncognitoState.manual = false
+        IncognitoState.clipboardSearch = false
         LanguageArchiveRecorder.onEditorSessionBoundary(isSensitive = false, isPreview = false)
         LanguageArchiveRecorder.onAcceptedHostCommit(
             text = "pastedPrivateContent",

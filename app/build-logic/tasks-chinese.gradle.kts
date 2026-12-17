@@ -114,9 +114,6 @@ val prepareChineseDictionaries by tasks.registering {
     inputs.property("cyimeTerms", 3)
     inputs.property("taiwanTraditional", 1)
     inputs.property("rareCharacters", 4)
-    inputs.property("datetimeHints", 2)
-    inputs.property("symbolNames", 1)
-    inputs.property("greekLetters", 1)
     inputs.property("unicodeCodes", 2)
     inputs.property("doublePinyinSentences", 1)
     inputs.property("shortcutOrder", 1)
@@ -171,8 +168,6 @@ val prepareChineseDictionaries by tasks.registering {
     inputs.file(koreanChars)
     val cantoneseChars = file("data/cyime_cantonese_chars.txt")
     inputs.file(cantoneseChars)
-    val greekLetters = file("data/cyime_greek_letters.lua")
-    inputs.file(greekLetters)
     val shortcutOrder = file("data/cyime_shortcut_order.lua")
     inputs.file(shortcutOrder)
     val finalParticles = file("data/sentence_final_particles.txt")
@@ -209,7 +204,7 @@ val prepareChineseDictionaries by tasks.registering {
             }
         }
         // 候选里显示表情只给表情（#496）。雾凇的 emoji.json 还套着 others.txt（英文月份、偏旁、化学式、数学和单位符号……），
-        // 只开表情也出符号，开着「打符号名出符号」时加号、平方这些出两遍。只留 emoji.txt，再去掉里面的货币符号和 © ® ™
+        // 只留 emoji.txt 里需要的表情候选，去掉货币符号和 © ® ™。
         // （符号表里有人民币符号、版权符号这些）。
         File(root, "opencc/emoji.json").writeText("""
             {
@@ -409,25 +404,14 @@ val prepareChineseDictionaries by tasks.registering {
         singleSyllable.copyTo(File(root, "lua/cyime_single_syllable.lua"), overwrite = true)
         // 中英混输（nihaohello → 你好hello），Rime 选项 cyime_mixed_input 打开才出候选；设置默认关。
         mixedInput.copyTo(File(root, "lua/cyime_mixed_input.lua"), overwrite = true)
-        // Volare 3.0 M3-B: 移除不再需要的长尾 Lua 管线（lunar / uuid / calc_translator / cyime_rare_chars）与拆字词典。
+        // 清理已移除管线的生成文件；升级构建也不能沿用旧输出中的专属资源。
         listOf(
             "lua/lunar.lua", "lua/lunar.db", "lua/uuid.lua", "lua/calc_translator.lua",
+            "lua/cyime_greek_letters.lua",
             "lua/cyime_rare_chars.lua", "radical_pinyin.schema.yaml", "radical_pinyin.dict.yaml",
         ).forEach { File(root, it).delete() }
-        // 打希腊字母名出希腊字母（xita → θ），Rime 选项 cyime_greek_letters 打开才插入；设置默认关。
-        greekLetters.copyTo(File(root, "lua/cyime_greek_letters.lua"), overwrite = true)
         // 时间日期快捷码（sj rq xq dt nl）不再占满第一屏：第一个格式第 2 位，其余在后面 3 个词之后，简拼词照常出。
         shortcutOrder.copyTo(File(root, "lua/cyime_shortcut_order.lua"), overwrite = true)
-        val dateLua = File(root, "lua/date_translator.lua")
-        val timestampYield = "yield_cand(seg, string.format('%d', current_time))"
-        val dateSource = dateLua.readText()
-        check(dateSource.split(timestampYield).size == 2) { "Upstream timestamp translator changed" }
-        dateLua.writeText(dateSource.replace(timestampYield, """
-            if env.engine.context:get_option('_cyime_datetime_off') then return end
-            local stamp = Candidate('timestamp', seg.start, seg._end, string.format('%d', current_time), '时间戳')
-            stamp.quality = 100
-            yield(stamp)
-        """.trimIndent().replace("\n", "\n        ")))
         // Unicode 码（雾凇 26 键大写 U 加十六进制，U2603 → ☃）：至少 4 位才出字符，U2、U23 这类不会被空格换成控制符、#；
         // 「再打一位」的 16 个字只列手机字体有的：基本平面（U260 → ☀☁☂☃…）和表情（U1f60 → 😀😁😂…）；
         // 别的 5 位码（U2603 后面的扩展 B 汉字、U62fc 后面的未分配码位）手机上是方框，不列。
@@ -662,23 +646,6 @@ val prepareChineseDictionaries by tasks.registering {
         check(particles.isNotEmpty()) { "No sentence-final particles in ${finalParticles.name}" }
         // 简/繁 converts to Taiwan everyday forms (台灣, 計畫, 了解): assets/rime_chinese/opencc/cyime_s2tw.json,
         // built by tools/opencc/build_cyime_opencc.py. Upstream's s2t.json gives 臺灣 and was never bundled.
-        // 时间, 日期 and 星期 are followed by the current time or date (librime-t9 datetime_filter.h), the same
-        // filter as the nine-key and 14-key schemas; before traditionalize so 周六 converts with the rest.
-        fun withDatetimeHints(schema: String) = schema.replace("\n    - simplifier@traditionalize",
-            "\n    - cyime_datetime\n    - simplifier@traditionalize")
-            .also { check(it.split("\n    - cyime_datetime\n").size == 2) { "Upstream traditionalize filter changed" } }
-        // 打符号名出符号 (default off, Rime option cyime_symbol_names): 加号 is followed by +, 问号 by ？ and ?.
-        // Table assets/rime_chinese/opencc/cyime_symbols.json, shared with the nine-key and 14-key schemas; after
-        // the emoji filter so the symbols come right after the word, before traditionalize like datetime.
-        fun withSymbolNames(schema: String) = schema.replace("\n    - simplifier@traditionalize",
-            "\n    - simplifier@cyime_symbols\n    - simplifier@traditionalize")
-            .also { check(it.split("\n    - simplifier@cyime_symbols\n").size == 2) { "Upstream traditionalize filter changed" } } +
-            "\ncyime_symbols:\n  option_name: cyime_symbol_names\n  opencc_config: cyime_symbols.json\n  inherit_comment: false\n"
-        // 打希腊字母名出希腊字母 (default off, Rime option cyime_greek_letters): xita, pi, alpha put θ Θ, π Π, α Α third,
-        // after every reordering filter (acronym, single syllable) so the first two candidates stay; skipped while off.
-        fun withGreekLetters(schema: String) = schema.replace("\n    - simplifier@traditionalize",
-            "\n    - lua_filter@*cyime_greek_letters\n    - simplifier@traditionalize")
-            .also { check(it.split("\n    - lua_filter@*cyime_greek_letters\n").size == 2) { "Upstream traditionalize filter changed" } }
         // 我的短语（user_table）里写的「余」照写的出（余宛如，用户 11-12）：traditionalize 跳过短语，
         // traditionalize_user 用 cyime_s2tw_user.json 转它们（没有词组管着的「余」不改）；别的候选照旧只转一次。
         // Same block in the nine-key and 14-key schemas (assets/rime_chinese); after the other filters wrap traditionalize.
@@ -808,7 +775,7 @@ val prepareChineseDictionaries by tasks.registering {
                 // A mixed word's syllable (B站 = Bzhan, cyime_mixed above) is typed in lowercase.
                 "    - abbrev/^(.*[A-Z].*)\$/\\L\$1/\n")
             .also { check(it.split(vuRule).size == 2) { "Upstream v/u spelling rules changed" } }
-            .let { stripTraditionalize(withGreekLetters(withSymbolNames(withDatetimeHints(it)))) } +
+            .let { stripTraditionalize(it) } +
             "\ncyime:\n  candidate_policy: true\n" +
             // 26-key ranking by the nine-key word n-gram model (docs/development/pinyin26-word-model-20261018.md):
             // same decoder and model file; initials are not penalized (a letter names its initial, unlike a
@@ -1001,14 +968,6 @@ val prepareChineseDictionaries by tasks.registering {
             "\ncyime_particle_shortcuts:\n  __include: cyime_particle_shortcuts:/common\n  alphabet: abcdefghijklmnopqrstuvwxyz\n  selected_tail: true\n"
         File(root, "rime_ice.schema.yaml").writeText(fullPinyinSchema)
         val doublePinyin = File(root, "double_pinyin_flypy.schema.yaml")
-        // Manual syllable split ' (Shift/comma split keys): a' o' e' are 啊 哦 额, any other single key + ' is the
-        // syllables that key starts (v'vs 这种). Spellings carry the ', so input without it is unchanged; same rules
-        // as DoublePinyinScheme.separatorRules for the generated schemes. Upstream keeps abbreviations off.
-        val flypyAbbrevOff = "    # - abbrev/^(.).+\$/\$1/"
-        check(doublePinyin.readText().split(flypyAbbrevOff).size == 2) { "Upstream double_pinyin_flypy algebra changed" }
-        val flypySeparatorRules = listOf("derive/^aa\$/a'/", "derive/^oo\$/o'/", "derive/^ee\$/e'/", "abbrev/^(.).+\$/\$1'/")
-            .joinToString("") { "    - \"$it\"\n" }
-        doublePinyin.writeText(doublePinyin.readText().replace(flypyAbbrevOff, flypySeparatorRules + flypyAbbrevOff))
         // enable_correction: upstream flypy has no such line, so the replace below never applied and double pinyin had
         // no corrector at all. With it on, the keyboard decides: 双拼邻键纠错 on sends its layout (full correction), off
         // sends it marked "~;" so only a pair that spells nothing is corrected (wp for wo had no candidate at all).
@@ -1032,7 +991,7 @@ val prepareChineseDictionaries by tasks.registering {
             .lineSequence().filterNot { it.contains("- lua_translator@*force_gc") }
             .flatMap { if (it.contains("- lua_filter@*autocap_filter")) sequenceOf(it, "    - lua_filter@*cyime_acronym_filter", "    - lua_filter@*cyime_en_memory") else sequenceOf(it) }
             .joinToString("\n")
-            .let { stripTraditionalize(withGreekLetters(withSymbolNames(withDatetimeHints(it)))) }
+            .let { stripTraditionalize(it) }
             // 生僻字 also for double pinyin (GitHub #72, same default-off switch): the Lua translator maps the two keys
             // through this scheme's preedit_format; DoublePinyinScheme copies both lines into every generated scheme.
             .let { schema ->
@@ -1053,7 +1012,10 @@ val prepareChineseDictionaries by tasks.registering {
         val flypyAlgebra = doublePinyin.readText().substringAfter("\nspeller:\n").substringAfter("  algebra:\n")
             .lineSequence().takeWhile { it.isBlank() || it.startsWith("    ") || it.trimStart().startsWith("#") }
             .filter { it.startsWith("    - ") }.joinToString("") { it + "\n" }
-        check(flypyAlgebra.contains("xlit/") && flypyAlgebra.contains("\$1'/")) { "Upstream double_pinyin_flypy algebra changed" }
+        // The syllable-splitting rules were removed; keep validating the core Flypy key conversion only.
+        check(flypyAlgebra.contains("xlit/") && flypyAlgebra.contains("xform/iu$/Ⓠ/")) {
+            "Upstream double_pinyin_flypy algebra changed"
+        }
         File(root, "$pauseId.schema.yaml").writeText(
             "schema:\n  schema_id: $pauseId\n  name: 双拼停顿纠错索引\n  version: '1'\n" +
             "translator:\n  dictionary: rime_ice\n  prism: $pauseId\n  enable_user_dict: false\n  enable_correction: true\n" +

@@ -30,6 +30,24 @@ class InputCommandQueueTest {
         } finally { queue.close() }
     }
 
+    @Test fun concurrentSubmissionsDrainWithoutLeavingAQueuedSequence() = runBlocking {
+        val queue = InputCommandQueue(this, Dispatchers.Default)
+        val start = CompletableDeferred<Unit>()
+        try {
+            val producers = (1..512).map {
+                async(Dispatchers.Default) {
+                    start.await()
+                    queue.submit { }
+                }
+            }
+            start.complete(Unit)
+            val commands = producers.awaitAll()
+            withTimeout(10_000) { commands.joinAll() }
+            assertFalse(queue.hasPendingCommands)
+            assertFalse(queue.hasQueuedCommandsBehindCurrent)
+        } finally { queue.close() }
+    }
+
     @Test fun nextKeyWaitsThroughSuspendedCommitAndNestedCleanup() = runBlocking {
         val queue = InputCommandQueue(this, Dispatchers.Default)
         val entered = CompletableDeferred<Unit>()

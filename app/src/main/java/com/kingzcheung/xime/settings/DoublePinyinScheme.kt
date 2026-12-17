@@ -95,16 +95,6 @@ data class DoublePinyinScheme(
     }
 
     /**
-     * 手动分词 '（Shift 键分词、逗号键分词）：双拼两键一字，' 只在单个键后面才有用。
-     * a'、o'、e' 是这个零声母字本身（a've 出啊这），其他单个键加 ' 是这个键开头的字（v'vs 出这种，同全拼的简拼）。
-     * 拼写里带着 '，只有真打了 ' 才对得上；不打 ' 的输入一个拼写也不多，选词不变。
-     * 雾凇的双拼方案特意关着简拼（不打 ' 时 kjx 会被拆成 k'jx），所以只放在 ' 后面。
-     * 加在本方案的拼写规则之后，作用在已经换好的双拼编码上；内置小鹤双拼在打包时加同样几条（tasks-chinese.gradle.kts）。
-     */
-    fun separatorRules(): List<String> =
-        listOf("a", "o", "e").map { "derive/^${zero.getValue(it)}$/$it'/" } + "abbrev/^(.).+$/\$1'/"
-
-    /**
      * 编码显示：按两个字母一组换回拼音（同码多音节时显示较常用的那个）；
      * 结果先写成带圈小写字母，避免被后面的规则再次匹配。
      */
@@ -161,7 +151,7 @@ data class DoublePinyinScheme(
                 else "  description: |\n    CyIME 双拼方案（由键位表生成），自带键盘；词库、符号和小鹤双拼相同。\n")
         check(schemaBlock.contains("  schema_id: $id\n")) { "小鹤双拼方案缺少 schema_id" }
         text = text.replaceRange(header.range, schemaBlock)
-        text = replaceList(text, "speller", "algebra", algebra() + separatorRules())
+        text = replaceList(text, "speller", "algebra", algebra())
         if (usesSemicolon) {
             // 分号只进字母表、不进 initials：没在打字时按分号仍是标点。
             val alphabet = Regex("(?m)^(  alphabet: )(\"?)([^\\s#\"]+)(\"?)").find(text) ?: error("小鹤双拼方案缺少 alphabet")
@@ -189,7 +179,7 @@ data class DoublePinyinScheme(
         return "$GENERATED_MARK$pause\nschema:\n  schema_id: $pause\n  name: 双拼停顿纠错索引\n  version: '1'\n" +
             "translator:\n  dictionary: rime_ice\n  prism: $pause\n  enable_user_dict: false\n  enable_correction: true\n" +
             "speller:\n  alphabet: zyxwvutsrqponmlkjihgfedcba\n  delimiter: \" '\"\n  algebra:\n" +
-            (algebra() + separatorRules() + PAUSE_RULES).joinToString("") {
+            (algebra() + PAUSE_RULES).joinToString("") {
                 "    - \"" + it.replace("\\", "\\\\").replace("\"", "\\\"") + "\"\n"
             }
     }
@@ -203,9 +193,7 @@ data class DoublePinyinScheme(
         require(this == FLYPY || valid())
         val t9 = t9Id(id)
         // ing 在分号上的方案（微软双拼）：分号和 L 同在 5 键上（键盘上分号紧挨着 L）。
-        // 分词键（1）跟 26 键一样认单个键加 '（4' 是这个键开头的字）：以前没有这几条，单个数字后按分词，
-        // 那一段一个拼写都对不上，候选只到分词前，后面打什么都不变，看着像卡死（11-18）。
-        val algebra = algebra() + separatorRules() + t9Digits().map { (letters, digit) -> "derive/[$letters]/$digit/" }
+        val algebra = algebra() + t9Digits().map { (letters, digit) -> "derive/[$letters]/$digit/" }
         val laiLe = listOfNotNull(code("lai"), code("le")).takeIf { it.size == 2 }?.joinToString("")
             ?.takeIf { keys -> keys.all { it in 'a'..'z' } }
             ?.map { key -> t9Digits().first { key in it.first }.second }?.joinToString("")
@@ -461,31 +449,6 @@ data class DoublePinyinScheme(
         /** 合并键的派生：双拼两键编码里每一位，组里后面的字母都能用组里第一个字母（点按送的那个）代替。 */
         internal fun mergedDerives(groups: List<String>): List<String> = (0..1).flatMap { position ->
             groups.filter { it.length > 1 }.map { group -> "derive/^(.{$position})[${group.drop(1)}](.*)$/\$1${group[0]}\$2/" }
-        }
-
-        /**
-         * 导入的双拼方案（#160，方案段写了 input_scheme: double_pinyin）在自建合并键布局上的版本。
-         * 整份引用原方案（Rime 引用时连它的 .custom.yaml 一起带上），只改方案 id、名字和 prism，
-         * 拼写规则最后接合并键派生；和内置双拼的布局版本一样不开纠错、编码显示打的键。原方案文件一字不动，它更新后这里跟着变。
-         */
-        fun importedLayoutSchema(baseId: String, baseName: String, variantId: String, layoutName: String,
-            groups: List<String>, semicolon: Boolean): String {
-            val name = "\"" + baseName.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
-            val derives = (if (semicolon) listOf("derive/;/l/") else emptyList()) + mergedDerives(groups)
-            return buildString {
-                append("$GENERATED_MARK$variantId\n")
-                append("schema:\n  schema_id: $variantId\n  name: $name\n  language: zh\n  input_scheme: double_pinyin\n")
-                append("  description: |\n    导入方案在自建布局「${layoutName.replace('\n', ' ')}」上的版本（由 CyIME 生成），词库与原方案相同。\n")
-                append("__include: $baseId.schema:/\n")
-                append("__patch:\n")
-                append("  - schema/schema_id: $variantId\n")
-                append("    schema/name: $name\n")
-                append("    translator/prism: $variantId\n")
-                append("    translator/enable_correction: false\n")
-                append("    translator/preedit_format: []\n")
-                append("    speller/algebra/+:\n")
-                derives.forEach { append("      - \"$it\"\n") }
-            }
         }
 
         /** 自建合并键布局上的版本：双拼方案 id + 布局 id（custom_pinyin_…）。 */

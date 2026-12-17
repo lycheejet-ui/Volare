@@ -4,7 +4,6 @@ import android.app.Application
 import android.view.inputmethod.InputConnection
 import androidx.compose.runtime.mutableStateOf
 import androidx.test.core.app.ApplicationProvider
-import com.kingzcheung.xime.ai.DeepSeekAutoCorrectionCoordinator
 import com.kingzcheung.xime.clipboard.ClipboardItem
 import com.kingzcheung.xime.rime.InputCommandQueue
 import com.kingzcheung.xime.rime.RimeCandidate
@@ -323,7 +322,7 @@ class ChineseMixedEnglishAndShiftCapitalsTest {
             committedTexts.add(text)
             editorBuffer.append(text)
             TextCommitResult.ACCEPTED_HOST
-        }.whenever(service).commitTextAndPredict(any(), any(), any(), any(), any())
+        }.whenever(service).commitTextAndPredict(any(), any(), any(), any())
 
         router = ImeKeyRouter(service, fakeGateway)
     }

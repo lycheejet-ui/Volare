@@ -37,8 +37,12 @@ class ClipboardPanelSettingsTest {
     @Test fun everyClipboardSettingIsOnThePageAndWritesThePanelsValue() {
         prefs.edit().clear().commit()
         rule.setContent { XimeTheme(darkTheme = false) { ClipboardPanelSettingsContent(onBack = {}, onNavigateToGroups = {}) } }
-        listOf("剪贴板分组", "卡片显示行数", "最近截图", "上屏后自动关闭剪贴板", "候选栏显示刚复制的内容", "历史记录", "数量上限", "保留时间").forEach {
+        listOf("剪贴板分组", "卡片显示行数", "上屏后自动关闭剪贴板", "候选栏显示刚复制的内容", "历史记录", "数量上限", "保留时间").forEach {
             rule.onNodeWithText(it).performScrollTo()
+        }
+        listOf("最近截图", "也显示相册照片", "显示几张图片", "图片高度").forEach { title ->
+            rule.onNodeWithText(title).assertDoesNotExist()
+            assertFalse(SettingsSearchIndex.any { it.title == title })
         }
         rule.onNodeWithTag("clipboard-card-lines:8").performScrollTo().performClick()
         rule.onNodeWithText("上屏后自动关闭剪贴板").performScrollTo().performClick()

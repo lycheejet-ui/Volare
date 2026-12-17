@@ -208,10 +208,6 @@ fun LanguageKeyButton(
         }
     }
 
-    val menuHoldSeconds by rememberUpdatedState(
-        normalizeLanguageMenuHoldSeconds(LocalKeyboardInputPreferences.current.languageMenuHoldSeconds))
-    // 「长按语言键切换输入法」（GitHub #60 #68，默认关）：长按到时弹系统的输入法选择框，不弹语言列表。
-    val imePicker by rememberUpdatedState(LocalKeyboardInputPreferences.current.languageKeyImePicker)
     fun closeMenu() {
         menuOpen = false
         menuSticky = false
@@ -248,16 +244,8 @@ fun LanguageKeyButton(
                     var pickerShown = false
                     // 按在语言键上就不让键盘的滑动移光标接手，菜单弹出前后都一样。
                     suppressCursorMove.value = true
-                    val menuJob = if (imePicker) scope.launch {
-                        delay((menuHoldSeconds * 1000).roundToLong())
-                        pickerShown = true
-                        view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                        val imm = context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
-                            as? android.view.inputmethod.InputMethodManager
-                        @Suppress("DEPRECATION")
-                        imm?.showInputMethodPicker()
-                    } else if (hasMenu) scope.launch {
-                        delay((menuHoldSeconds * 1000).roundToLong())
+                    val menuJob = if (hasMenu) scope.launch {
+                        delay(150L)
                         menuSchemas = schemas
                         selectedId = null
                         viewport = Rect.Zero

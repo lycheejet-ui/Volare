@@ -115,7 +115,6 @@ CyIME剪贴板-{0}.{1}	=
 \# CyIME 剪贴板	=
 \## 固定内容	=
 \## 历史记录	=
-无痕模式开着：复制的内容不记进键盘剪贴板，粘贴照常能用。在键盘菜单点「无痕」可以关掉	Incognito mode is on: copied content isn't saved to the keyboard clipboard, but pasting still works. Tap “Incognito” in the keyboard menu to turn it off
 不限	No limit
 {0} 条	{0} items
 不过期	Never expire
@@ -991,8 +990,6 @@ AI 模型	AI models
 漏键纠错	Missed-key correction
 双拼简拼	Shuangpin initials
 中英混输	Mixed Chinese–English
-时间日期候选	Date and time candidates
-打符号名出符号	Type symbol names for symbols
 希腊字母	Greek letters
 每键 +{0} ms(慢 {1}%)	+{0} ms per key ({1}% slower)
 慢键 +{0} ms	Slow keys +{0} ms
@@ -1053,8 +1050,6 @@ AI 模型	AI models
 无法保存旧布局	Can't save the old layout
 无法保存10-12布局	Can't save the 10-12 layout
 无法分开保存各套角标	Can't save each hint set separately
-开数字行	Number row on
-不开数字行	Number row off
 上下角标都显示	Show top and bottom hints
 只显示上方角标	Show top hints only
 只显示下方角标	Show bottom hints only
@@ -1096,10 +1091,6 @@ CyIME配置-{0}.zip	=
 系统内置方案	System built-in scheme
 贴到最底	Flush to bottom
 留出导航按钮	Leave room for nav buttons
-自然码辅助码	Ziranma auxiliary code
-取字头、字尾两个部件读音的声母，如“好”（女子）是 nz	Initials of the readings of a character's first and last parts, e.g. “好” (女子) is nz
-小鹤形码	Xiaohe shape code
-小鹤音形的形码，如“好”是 nz、“我”是 pd	The shape code of Xiaohe Yinxing, e.g. “好” is nz, “我” is pd
 z 和 zh	z and zh
 zi 也出“知”，zhi 也出“字”	zi also gives “知”, zhi also gives “字”
 c 和 ch	c and ch
@@ -1515,7 +1506,7 @@ CyIME {0} 可以更新	CyIME {0} is available
 包含剪贴板历史	Include clipboard history
 没固定的剪贴板记录也备份	Also back up unpinned clipboard records
 操作	Actions
-CyIME备份-{0}.zip	=
+volare_backup-{0}.zip	=
 导出备份	Export backup
 备份已导出	Backup exported
 (含个人词库与学习数据)	 (with personal dictionary and learning data)
@@ -1755,7 +1746,6 @@ Gboard 导出的个人词库，或每行「短语 Tab 编码」的文本	A Gboar
 保存	Save
 词库	Dictionary
 贡献	Contribute
-辅助码	Auxiliary code
 没有应用成功，原因见「已安装的方案」	Not applied; see “Installed schemes” for the reason
 {0}没生效：{1}	{0} didn't take effect: {1}
 已应用，可在「语言与方案」的方案一栏选择	Applied; choose it in the scheme row of “Languages & schemes”
@@ -2116,9 +2106,7 @@ Ctrl(左下角 !@# 键)	Ctrl (the !@# key at bottom left)
 显示键盘	Show keyboard
 选择 CyIME	Select CyIME
 启用 CyIME	Enable CyIME
-打「加号」「问号」「括号」这类符号名时，在词后面多出对应的符号(+、？、（）)，词本身的位置不变。	When you type symbol names like “加号” “问号” “括号”, the matching symbol (+, ？, （）) is added after the word, without moving the word itself.
 加号	=
-打 xita、pi、alpha 这类字母名时，第 3 个候选给出希腊字母(θ、π、α)，前两个词不变。	When you type letter names like xita, pi, alpha, the 3rd candidate gives the Greek letter (θ, π, α); the first two words stay.
 网址、邮箱框自动切英文	Switch to English in URL and email fields
 选词后自动加空格	Add a space after choosing a word
 点 world	Tap world
@@ -2150,11 +2138,9 @@ settings-fold:语言键切换方式	=
 已保存：{0} · {1}，	Saved: {0} · {1}, 
 键盘跟着换	the keyboard switches too
 下次切换到该语言时使用	used next time you switch to this language
-导入方案的语言	Language of imported schemes
 {0}(自动)	{0} (auto)
 已改回未标注语言	Changed back to no language set
 已设为{0}，切到这个方案时生效	Set to {0}; takes effect when you switch to this scheme
-选 Rime 方案文件或压缩包导入	Pick a Rime scheme file or archive to import
 已安装的方案	Installed schemes
 输入设置	Input settings
 繁体、生僻字、拼音纠错、模糊音	Traditional, rare characters, pinyin correction, fuzzy pinyin
@@ -2184,7 +2170,6 @@ settings-fold:语言键切换方式	=
 键盘布局	Keyboard layouts
 各布局	Layouts
 布局与符号	Layouts & symbols
-横竖屏分开记布局	Separate layouts for portrait and landscape
 标点上屏首选	Commit top candidate on punctuation
 输入成对符号	Type paired symbols
 回车发送	Enter sends
@@ -2203,7 +2188,6 @@ settings-fold:语言键切换方式	=
 1 2 3 在上	1 2 3 on top
 7 8 9 在上	7 8 9 on top
 左栏符号	Left column symbols
-数字行	Number row
 英文出短语	Phrases in English
 联想常用数字	Suggest frequent numbers
 候选样式	Candidate style
@@ -2272,16 +2256,9 @@ settings-fold:语言键切换方式	=
 材质效果 › 玻璃效果	Material effects › Glass effect
 键盘底部样式	Keyboard bottom style
 底部圆角与透明导航栏	Rounded bottom and transparent nav bar
-空格左侧逗号键	Comma key left of space
-关闭后空格向左加宽。	When off, space extends to the left.
-空格右侧句号键	Period key right of space
-开启后空格让出一个键宽。	When on, space gives up one key width.
 123 和 !@# 对调	Swap 123 and !@#
 底排 123 在左、!@# 在右，符号页和数字页跟着对调	123 on the left and !@# on the right; the symbol and number pages follow
-底排标点固定上滑	Bottom-row punctuation always swipes up
-逗号键分词	Comma key separator
 没在打拼音时输入 '。九键照旧用 1 键分词。	types ' when not typing pinyin. 9-key still uses the 1 key as separator.
-Shift 键分词	Shift key separator
 没在打拼音时照旧切换大小写，按住 Shift 打大写也不变。	When not typing pinyin it still toggles case, and holding Shift for capitals is unchanged.
 九键按键	9-key keys
 去掉 0 键，回车加高	Remove the 0 key, taller Enter
@@ -2319,7 +2296,6 @@ Shift 键分词	Shift key separator
 性能开销(已开的 {0} 组合计)	Performance cost ({0} groups on in total)
 模糊音也用于双拼	Fuzzy pinyin for Shuangpin too
 九键性能开销	9-key performance cost
-三行字母错位	Staggered letter rows
 实体	Physical
 长音键	Long vowel key
 大小写	Case
@@ -2327,7 +2303,6 @@ Shift 键分词	Shift key separator
 英文(含英文单词方案)和西、德、法、意、俄语键盘上，新句子和新段落的第一个字母自动大写。	On English (including English word schemes) and Spanish, German, French, Italian and Russian keyboards, the first letter of new sentences and paragraphs is capitalized automatically.
 混输	Mixed input
 按键排列与分词	Key arrangement & separators
-空格两侧的标点	Punctuation beside space
 正在读取布局…	Reading layouts…
 无法读取可用布局：{0}	Can't read available layouts: {0}
 键盘切换栏	Keyboard switch bar
@@ -2404,7 +2379,6 @@ APP 版本要求	Required app version
 方案详情	Scheme details
 未找到该方案	Scheme not found
 已安装的模型	Installed models
-无痕模式	Incognito mode
 已安装模型({0})	Installed models ({0})
 正在检查已下载的模型…	Checking downloaded models…
 自动更新	Auto update
@@ -2593,7 +2567,6 @@ Z X C V {0}改为撤销、剪切、复制、粘贴	Z X C V {0} changed to Undo, 
 所有符号都已设为固定字符	All symbols set to fixed characters
 存为版本	Save as version
 载入版本	Load version
-字母上方加一排数字	Number row above the letters
 点按键修改，{0}输入上方，{1}输入下方	Tap a key to edit; {0} types the top, {1} types the bottom
 。颜色淡的一边键盘上不显示，照样能滑出	. The faded side isn't shown on the keyboard but can still be swiped out
 。颜色淡的一边键盘上不显示，照样能滑出；带下划线的跟随全角半角	. The faded side isn't shown on the keyboard but can still be swiped out; underlined ones follow full/half width
@@ -2668,7 +2641,6 @@ Rime 配置文件	Rime config files
 这个方案没写语言，现在按方案名当作{0}。	This scheme doesn't state a language; it's currently treated as {0} based on its name.
 这个方案没写语言。	This scheme doesn't state a language.
 不指定({0})	Unspecified ({0})
-导入方案	Import scheme
 可以导入：	You can import:
 · 单个方案或词库文件(.schema.yaml、.dict.yaml)	· Single scheme or dictionary files (.schema.yaml, .dict.yaml)
 扩展 › 方案	Extensions › Schemes
@@ -2770,13 +2742,10 @@ CommentDisplayCard - 显示注释	=
 角标不透明度	Hint opacity
 拼音气泡不透明度	Pinyin bubble opacity
 启用智能联想	Enable smart prediction
-空格上屏联想候选	Space commits prediction
 功能开关	Feature switches
-连续联想	Continuous prediction
-单次联想	Single prediction
 删掉刚打的词不学习	Don't learn words deleted right after typing
 锁定词序	Lock candidate order
-无痕	Incognito
+学习与词序	Learning and word order
 用户学习数据	User learning data
 本地识别	On-device recognition
 屏蔽外放音	Mute other audio
@@ -3471,7 +3440,6 @@ Tab S8+ 九键仅关此项，候选可见中位数为 {0} ms。原配置为 45.8
 请填写讯飞 APPID、APIKey 和 APISecret	Enter the iFlytek APPID, APIKey and APISecret
 讯飞听写每段最长 60 秒	iFlytek dictation allows up to 60 seconds per segment
 讯飞中英文听写不支持{0}	iFlytek Chinese/English dictation doesn't support {0}
-DeepSeek 单次最多识别 120 秒录音	DeepSeek recognizes at most 120 seconds of audio at a time
 讯飞开放平台（语音听写）	iFlytek Open Platform (dictation)
 讯飞听写连接已断开	iFlytek dictation disconnected
 发送讯飞听写音频失败	Failed to send audio to iFlytek dictation
@@ -3643,7 +3611,6 @@ Shift、Ctrl、空格、删除键的小技巧	Tips for Shift, Ctrl, Space and De
 要保存这次的修改吗？	Save these changes?
 不保存	Discard
 接着改	Keep editing
-三行字母左右错开的方式	How the three letter rows are staggered
 上下滑动按键输入角标里的符号和数字	Swipe keys up or down to type their hint symbols and digits
 上滑出上角标，下滑出下角标，删除键也反过来	Swipe up for the top hint, down for the bottom one; Delete swipes are reversed too
 下次打字时生效	Takes effect next time you type
@@ -3652,7 +3619,6 @@ Shift、Ctrl、空格、删除键的小技巧	Tips for Shift, Ctrl, Space and De
 下载失败会自动换线路。	If a download fails, another source is tried.
 下面至少开一组才起作用	Turn on at least one group below
 不含应用本身	Not including the app itself
-不学习打过的词，不记录剪贴板	Don't learn what you type or keep clipboard history
 两个字母打反也能出想打的词，如 shenem 出“什么”	Get the intended word when two letters are swapped, e.g. shenem → 什么
 中英混输、字母错位、标点键、分词键	Mixed input, letter stagger, punctuation keys, split key
 中英识别，边说边出字。	Chinese and English, text appears as you speak.
@@ -3714,7 +3680,7 @@ Shift、Ctrl、空格、删除键的小技巧	Tips for Shift, Ctrl, Space and De
 发送消息，同 Ctrl+回车。	Sends the message, same as Ctrl+Enter.
 只删除键位，不删词库。正在用的话会换回小鹤双拼。	Only the key map is deleted, not dictionaries. If it's in use, Xiaohe is used instead.
 只反转删除键的上下滑，角标方向不变	Reverse only the Delete key's swipes; hint direction stays
-只在本机计数，不记录输入内容，不联网。密码框和无痕模式不计数。	Counted on this device only; what you type isn't recorded and nothing goes online. Password fields and incognito aren't counted.
+只在本机计数，不记录输入内容，不联网。密码框不计数。	Counted on this device only; what you type isn't recorded and nothing goes online. Password fields aren't counted.
 只导出两个字以上、带拼音的词。	Only words of two or more characters with Pinyin are exported.
 只打声母也出词，如 wxzf 出“微信支付”	Type just the initials, e.g. wxzf for 微信支付
 只把这一个字母打成大写。	Types just this letter in uppercase.
@@ -3732,9 +3698,6 @@ Shift、Ctrl、空格、删除键的小技巧	Tips for Shift, Ctrl, Space and De
 固定键盘顶部是直角。	The fixed keyboard has square top corners.
 图标跟随「主题与外观」里的视觉样式。	The icon follows the visual style in “Theme & appearance”.
 图标颜色跟随键盘主题。	The icon color follows the keyboard theme.
-在 26 键、14 键字母上方加一排数字	Add a row of digits above the letters on QWERTY and 14-key
-数字行和字母一样高	Number row as tall as letters
-关着时数字行矮一点。键盘总高不变	When off, the number row is a bit shorter. Keyboard height stays the same
 在「语言与方案」打开日语后可用。	Available after turning on Japanese in “Languages & schemes”.
 在「语言与方案」里切换双拼。内置方案可以复制后改键位。	Switch Shuangpin schemes in “Languages & schemes”. Built-in schemes can be copied and remapped.
 在「语言与方案」里可以选它	Selectable in “Languages & schemes”
@@ -3791,15 +3754,10 @@ Shift、Ctrl、空格、删除键的小技巧	Tips for Shift, Ctrl, Space and De
 所有布局的按键一起改。	Applies to keys on all layouts.
 所有键盘共用	Applies to all keyboards
 打 @ 后给出 gmail.com 等常用后缀	After @, suggest common domains like gmail.com
-打 xita、pi、alpha 时给出 θ、π、α	Typing xita, pi or alpha offers θ, π, α
-打“时间”“日期”“星期”时给出当前时间	Typing “时间”, “日期” or “星期” suggests the current time or date
 打了声母后 Shift 键变成 ing	After an initial, Shift becomes ing
 打字时点标点，先上屏首选再接标点	Tapping punctuation while typing enters the top candidate first
 打字时自动学习，可导入导出。	Learned as you type; can be imported and exported.
-打完拼音后点「辅」再打字形编码，筛选候选	After the Pinyin, tap “辅” and type the shape code to filter candidates
 打开「语音转文本」后可用	Available after turning on “Speech to text”
-打拼音时 Shift 键变成分词键	Shift becomes the syllable separator while typing Pinyin
-打拼音时在逗号键上{0}插入分词符 '	While typing Pinyin, {0} on the comma key to insert the ' separator
 打数字时，候选里给出编码相符的「我的短语」	Typing digits suggests matching entries from “My phrases”
 打过的常用长数字，打开头时直接给出	Suggest long numbers you've typed before
 打错时也给出想打的词，原来的候选还在	Suggest the intended word when you mistype; your own input stays in the list
@@ -3818,7 +3776,6 @@ Shift、Ctrl、空格、删除键的小技巧	Tips for Shift, Ctrl, Space and De
 按导航方式自动选择	Chosen automatically from the navigation mode
 按意思自动加标点。本地中文要在「说完后」选整句定稿	Add punctuation by meaning. For local Chinese, choose whole-sentence finalizing under “After speaking”
 按键加亮边，按住时变亮	Keys get a bright edge and light up when pressed
-按键角标、侧栏和数字行的符号	Symbols on keys, side bars and the number row
 换配色时保留背景图片	Keep the background image when changing colors
 搜狗 .bin 和微软拼音 .dat 读不了，请先在原输入法里导出成文本。	Sogou .bin and Microsoft Pinyin .dat can't be read; export them as text from that keyboard first.
 支持搜狗、QQ、百度、Gboard、微软拼音、Rime 等格式	Sogou, QQ, Baidu, Gboard, Microsoft Pinyin, Rime and more
@@ -3828,7 +3785,6 @@ Shift、Ctrl、空格、删除键的小技巧	Tips for Shift, Ctrl, Space and De
 文本和 Rime 词典最多 200 万个词，搜狗词库和 JSON 最多 25 万个词。单字会跳过；形码只认笔画，五笔等形码词库不能从这里导入。	Text and Rime dictionaries hold up to 2 million words; Sogou and JSON up to 250,000. Single characters are skipped; of shape codes only strokes are read, so Wubi and similar dictionaries can't be imported here.
 新增：保留已学的，加入文件里的内容。\n替换：用文件内容替换已学的。\n也可以选普通文字文件，当作打过一遍来学。	Add: keep what's learned and add the file's entries.\nReplace: replace what's learned with the file.\nYou can also pick a plain text file to learn from.
 方案市场的安装包，不影响已安装的方案	Scheme packages from the market; installed schemes aren't affected
-无痕模式开着时不需要	Not needed while incognito is on
 日语 26 键上输入 ー 的键	The key that types ー on the Japanese QWERTY keyboard
 日语九键按键四周显示各方向的假名	Show kana for each direction around Japanese 9-key keys
 日语要先下载词库（约 {0}）。	Japanese needs its dictionary downloaded first (about {0}).
@@ -3839,7 +3795,6 @@ Shift、Ctrl、空格、删除键的小技巧	Tips for Shift, Ctrl, Space and De
 有英文的候选换成英文。	Candidates with an English form switch to English.
 未上屏的编码显示在哪里	Where uncommitted input is shown
 桌面图标可能稍后才更新，位置可能会变。	The home screen may take a moment to update, and the icon may move.
-横屏、竖屏和折叠屏的两块屏各用各的布局	Landscape, portrait and each foldable screen keep their own layout
 正在准备同步服务…	Preparing sync service…
 正在编辑「{0}」这一套。	Editing the “{0}” set.
 每写一笔就识别，不用等停顿	Recognize after every stroke without waiting for a pause
@@ -3877,8 +3832,6 @@ Shift、Ctrl、空格、删除键的小技巧	Tips for Shift, Ctrl, Space and De
 用键盘背景填满分体中缝和两侧空白	Fill the split gap and side margins with the keyboard background
 离开字幕页后，字幕继续在屏幕底部显示。	After leaving the captions page, captions keep showing at the bottom of the screen.
 空格、删除、重输键上不显示提示字	Hide hint text on Space, Delete and Retype
-空格两侧的标点键总是上滑输入角标	Punctuation keys next to Space always swipe up for their hint symbol
-空格左右各放一个标点键	Punctuation keys on either side of Space
 笔画编码显示成笔画，不显示 hspnz	Show strokes as 一丨丿丶乛 instead of h s p n z
 约 153 MB，边说边预览，停顿后定稿。	About 153 MB; previews as you speak, finalizes at pauses.
 约 586 MB，边说边预览，停顿后定稿，加载较慢。	About 586 MB; previews as you speak, finalizes at pauses; slower to load.
@@ -4032,7 +3985,6 @@ Rime 官方五笔86，支持拼音反查。	Official Rime Wubi 86 with pinyin lo
 选好立即生效	Takes effect immediately
 {0} 秒内松手打开符号面板；时长在「按键与手势 › 符号键变 Ctrl 的时长」里调。	Release within {0} s to open the symbol panel; change it in “Keys & gestures › Hold time for the symbol key to become Ctrl”.
 按键与手势 › 符号键变 Ctrl 的时长	Keys & gestures › Hold time for the symbol key to become Ctrl
-打符号名时给出符号，如 加号 +、平方 ²	Typing a symbol's name offers the symbol, e.g. 加号 +, 平方 ²
 在中文字后面给出日本用字和人名地名	Show Japanese characters and Japanese names and places after Chinese ones
 已打开：{0} · {1}，	Turned on: {0} · {1}; 
 几秒后键盘自动换上	the keyboard switches in a few seconds

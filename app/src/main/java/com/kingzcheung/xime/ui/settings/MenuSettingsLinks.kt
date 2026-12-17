@@ -15,12 +15,6 @@ internal val MenuSettingsTitles: Map<ToolbarButton, String> = mapOf(
     ToolbarButton.FLOATING to "键盘尺寸与位置",
     ToolbarButton.ARRANGE to "工具栏与菜单排列",
     ToolbarButton.SOUND to "按键效果",
-    ToolbarButton.GLASS to "玻璃效果",
-    ToolbarButton.INCOGNITO to "无痕模式",
-    ToolbarButton.TRADITIONAL to "繁体输出",
-    ToolbarButton.KANA_HINTS to "假名方向提示",
-    ToolbarButton.FLICK_DISC to "拂动时显示方向圆盘",
-    ToolbarButton.AI_ASSISTANT to "DeepSeek AI 助手",
 )
 
 /** [item] 长按要去的设置。没有对应设置时为 null。 */

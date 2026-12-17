@@ -31,7 +31,7 @@ internal object TouchStatsStore {
         TouchStats.boardSuffix = {
             if (app.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) "/land" else ""
         }
-        // 跟着「打字统计」的开关，无痕（手动无痕、密码框、不学习的输入框）时不记。
+        // 跟着「打字统计」的开关，隐私保护（密码框、不学习的输入框）时不记。
         TouchStats.gate = TypingStats::recording
         io.execute { ensureLoaded() }
     }

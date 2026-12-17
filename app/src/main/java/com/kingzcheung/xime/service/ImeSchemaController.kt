@@ -10,7 +10,6 @@ import com.kingzcheung.xime.MainActivity
 import com.kingzcheung.xime.ui.keyboard.isT9Schema
 import com.kingzcheung.xime.rime.RimeProcessResult
 import com.kingzcheung.xime.settings.KeysConfigHelper
-import com.kingzcheung.xime.settings.SchemaConfigHelper
 import com.kingzcheung.xime.settings.SchemaManager
 import com.kingzcheung.xime.rime.RimeConfigHelper
 import com.kingzcheung.xime.settings.SettingsPreferences
@@ -40,7 +39,7 @@ internal fun settingsActivityIntent(context: android.content.Context, route: Str
 /**
  * 方案管理与输入模式切换。
  *
- * 承载方案切换（switchSchema/applyPageSizeSetting）、部署（reloadConfig/deploy/deploySchema/downloadSchema）、
+ * 承载方案切换（switchSchema/applyPageSizeSetting）、部署（reloadConfig/deploy/deploySchema）、
  * 中英切换（switchInputMethod）、工具栏编辑动作、键盘高度与浮动模式调整。
  * 共享状态通过 service 引用访问。
  */
@@ -674,25 +673,6 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
         else if (deploymentRevision() == pendingRevision && service.inputReadiness.ticket() != null) resumePendingSwitch()
     }
 
-    private fun downloadSchema(schemaId: String) {
-        service.serviceScope.launch(Dispatchers.IO) {
-            service.notifyDeploymentStatus(true, "正在下载 $schemaId...")
-            
-            val success = SchemaConfigHelper.downloadSchema(service, schemaId)
-            
-            withContext(Dispatchers.Main) {
-                if (success) {
-                    // 下载好的方案自动编译进去（#340），不用再去设置里点。
-                    com.kingzcheung.xime.rime.SchemaChangeApplier.request(service)
-                    Toast.makeText(service, "$schemaId 下载成功，正在应用", Toast.LENGTH_LONG).show()
-                } else {
-                    Toast.makeText(service, "$schemaId 下载失败", Toast.LENGTH_SHORT).show()
-                }
-                service.notifyDeploymentStatus(false, "")
-            }
-        }
-    }
-    
     private fun updateKeyboardHeightPreview(heightDp: Int) {
         service.keyboardContainer.updateHeight(heightDp)
     }

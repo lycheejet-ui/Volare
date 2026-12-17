@@ -23,7 +23,6 @@ class SpatialTouchModelPhase1_5ValidationTest {
 
     @Before
     fun setUp() {
-        IncognitoState.manual = false
         IncognitoState.sensitiveEditor = false
         IncognitoState.passwordField = false
         IncognitoState.clipboardSearch = false
@@ -32,7 +31,6 @@ class SpatialTouchModelPhase1_5ValidationTest {
 
     @After
     fun tearDown() {
-        IncognitoState.manual = false
         VolareTouchSession.clear()
     }
 
