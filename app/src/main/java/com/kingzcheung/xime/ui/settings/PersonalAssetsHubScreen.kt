@@ -78,6 +78,14 @@ fun PersonalAssetsHubScreen(
                 )
                 HubDivider()
                 SettingsItem(
+                    icon = Icons.TwoTone.QueryStats,
+                    title = "VIR 研究采集",
+                    subtitle = "候选曝光采集开关、5,000 条进度与本地导出",
+                    onClick = { onNavigateToRoute(SettingsRoutes.VirResearch) },
+                    showArrow = true,
+                )
+                HubDivider()
+                SettingsItem(
                     icon = Icons.TwoTone.Swipe,
                     title = "触点模型",
                     subtitle = "触点模型状态、触点分布可视化、热区参数与模型重置",

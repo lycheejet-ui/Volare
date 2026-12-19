@@ -43,7 +43,16 @@ object XiaoheU5ConfidenceModel {
 
         // 1. Score each candidate with explicit decomposed components.
         val rawScored = expanded.map { cand ->
-            val breakdown = scoreSingle(cand, touchSignals, exactPathValid, profile, hasShadowBeam, prunedBaseFloorScore)
+            val breakdown = scoreSingle(
+                cand = cand,
+                touchSignals = touchSignals,
+                exactPathValid = exactPathValid,
+                profile = profile,
+                hasShadowBeam = hasShadowBeam,
+                prunedBaseFloorScore = prunedBaseFloorScore,
+                leftContext = request.leftContext,
+                lexiconProvider = lexiconProvider,
+            )
             cand to breakdown
         }
 
@@ -54,6 +63,9 @@ object XiaoheU5ConfidenceModel {
 
         val normInputLen = XiaoheSyllableCodec.normalizeInput(request.originalInput).length
         val baseCp = XiaoheSyllableCodec.codePointLength(baseTop1Text).coerceAtLeast(1)
+        val baseContextBonus = if (request.leftContext.isNotEmpty() && baseTop1Text.isNotEmpty()) {
+            (lexiconProvider?.contextBigramBonus(request.leftContext, baseTop1Text) ?: 0.0).coerceIn(0.0, 0.75)
+        } else 0.0
         val baseScore: Double
         val baseLexLp: Double
         if (baseMatchPair != null && (!hasShadowBeam || baseMatchPair.first.rawTotalShadowScore != null)) {
@@ -63,9 +75,9 @@ object XiaoheU5ConfidenceModel {
             baseLexLp = request.baseTop1LexiconLp
             val cohesionPrior = (baseCp - 1) * 0.45
             val acousticPrior = if (exactPathValid) 0.55 else 0.0
-            baseScore = baseLexLp + cohesionPrior + acousticPrior
+            baseScore = baseLexLp + cohesionPrior + acousticPrior + baseContextBonus
         } else if (hasShadowBeam) {
-            baseScore = prunedBaseFloorScore
+            baseScore = prunedBaseFloorScore + baseContextBonus
             baseLexLp = -15.5
         } else {
             val expectedSyllables = (normInputLen / 2).coerceAtLeast(1)
@@ -76,7 +88,7 @@ object XiaoheU5ConfidenceModel {
             val missingPenalty = (expectedSyllables - baseCp).coerceAtLeast(0) * 3.5
             baseLexLp = (lookupLp ?: (if (exactPathValid) -13.0 else -16.0)) - missingPenalty
             val cohesionPrior = (baseCp - 1) * 0.45
-            baseScore = baseLexLp + cohesionPrior
+            baseScore = baseLexLp + cohesionPrior + baseContextBonus
         }
 
         // Sort deterministically by unifiedScore desc, then lower editDistance, then Base rank, then text.
@@ -128,10 +140,15 @@ object XiaoheU5ConfidenceModel {
         profile: U5DecisionProfile,
         hasShadowBeam: Boolean,
         prunedBaseFloorScore: Double,
+        leftContext: String = "",
+        lexiconProvider: U5LexiconProvider? = null,
     ): U5ScoreBreakdown {
         val cpLen = XiaoheSyllableCodec.codePointLength(cand.candidateText).coerceAtLeast(1)
         val lexComp = cand.rawLexiconLogProb ?: (-13.5 - (cand.baseRank ?: 3) * 0.45)
-        val ngramComp = (0.35 * cand.rawNgramBigram + 0.25 * cand.rawNgramTrigram).coerceIn(-2.5, 2.5)
+        val contextBonus = if (leftContext.isNotEmpty() && cand.candidateText.isNotEmpty()) {
+            (lexiconProvider?.contextBigramBonus(leftContext, cand.candidateText) ?: 0.0).coerceIn(0.0, 0.75)
+        } else 0.0
+        val ngramComp = (0.35 * cand.rawNgramBigram + 0.25 * cand.rawNgramTrigram).coerceIn(-2.5, 2.5) + contextBonus
 
         val primaryOp = cand.editOperations.firstOrNull()
         val isTransposition = primaryOp?.type == U5EditOpType.TRANSPOSITION
@@ -168,12 +185,12 @@ object XiaoheU5ConfidenceModel {
             // Anchor directly to calibrated C++ Shadow v2 score + explicit U5 refinement penalties.
             val acousticComp = cand.rawAcousticScore ?: 0.0
             val editPen = cand.rawEditCost
-            val unified = cand.rawTotalShadowScore - uncorroboratedSwapPenalty - multiEditPenalty
+            val unified = cand.rawTotalShadowScore + contextBonus - uncorroboratedSwapPenalty - multiEditPenalty
             return U5ScoreBreakdown(
                 lexiconComponent = lexComp,
                 // C++ already applied its calibrated LM blend and conditional deltas.
                 // Residual exposes exactly the applied LM contribution without adding it again.
-                ngramComponent = cand.rawTotalShadowScore - lexComp - acousticComp + editPen - cand.rawWordCohesion,
+                ngramComponent = cand.rawTotalShadowScore + contextBonus - lexComp - acousticComp + editPen - cand.rawWordCohesion,
                 acousticComponent = acousticComp,
                 phoneticComponent = 0.0,
                 editPenalty = editPen,
@@ -209,11 +226,21 @@ object XiaoheU5ConfidenceModel {
         val acousticComp = when {
             cand.rawAcousticScore != null -> cand.rawAcousticScore
             cand.editDistance == 0 -> if (exactPathValid) 2.2 else 0.8
-            primaryOp?.corroboratedByTouch == true -> 0.4
             primaryOp?.type == U5EditOpType.SUBSTITUTION -> {
-                val slip = touchSignals.maxAltLlr ?: -1.8
-                (1.15 + slip * 0.65).coerceIn(-2.5, 1.5)
+                val targetCh = primaryOp.toKeys.firstOrNull()?.lowercaseChar()
+                val posLlr = if (targetCh != null) {
+                    touchSignals.perPositionAlts[primaryOp.position]?.firstOrNull { it.first == targetCh }?.second
+                } else null
+                when {
+                    posLlr != null -> (1.60 + posLlr * 0.70).coerceIn(-2.2, 1.60)
+                    primaryOp.corroboratedByTouch -> 0.65
+                    else -> {
+                        val slip = touchSignals.maxAltLlr ?: -1.8
+                        (1.15 + slip * 0.65).coerceIn(-2.5, 1.5)
+                    }
+                }
             }
+            primaryOp?.corroboratedByTouch == true -> 0.65
             else -> 0.5
         }
         val baseEditPenalty = when (cand.editDistance) {

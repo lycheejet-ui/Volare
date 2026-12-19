@@ -1,0 +1,329 @@
+id,canonical,aliases,category,domain,source_name,source_url,verification_status,confidence,notes,input_code,weight,embed_in_ime,ambiguous
+sw_000001,GitHub,github,software_os,developer_platform,GitHub Official Website,https://github.com/,verified,high,官方站点标题 GitHub,GitHub,8000,True,False
+spec_000001,DIY,diy,special_casing,acronym,待官方来源复核,,unverified,medium,,DIY,6000,True,False
+ai_000001,Gemini,gemini,ai_llm,artificial_intelligence,待官方来源复核,,unverified,medium,,Gemini,8000,True,False
+brand_000001,Motorola,motorola,company_brand,consumer_electronics,待官方来源复核,,unverified,medium,,Motorola,6000,True,False
+sw_000002,macOS,macos,software_os,desktop_os,Apple Developer — Platforms,https://developer.apple.com/cn/platforms/,verified,high,官方平台列表写作 macOS,macOS,8000,True,False
+sw_000003,iOS,ios,software_os,mobile_os,Apple Developer — Platforms,https://developer.apple.com/cn/platforms/,verified,high,官方平台列表写作 iOS,iOS,8000,True,False
+ai_000002,OpenAI,openai,ai_llm,artificial_intelligence,OpenAI Official Website,https://openai.com/,verified,high,官方站点标题 OpenAI,OpenAI,8000,True,False
+ai_000003,AI,ai,ai_llm,artificial_intelligence,待官方来源复核,,unverified,medium,,AI,8000,True,False
+spec_000002,China,china,special_casing,proper_noun,待官方来源复核,,unverified,medium,,China,7000,True,False
+brand_000002,Apple,apple,company_brand,consumer_electronics,待官方来源复核,,unverified,medium,普通英文词 apple（水果）与品牌同名；既有词条保留，后续集成方案建议候选优先。,Apple,7000,True,True
+brand_000003,Garmin,garmin,company_brand,wearable_technology,待官方来源复核,,unverified,medium,,Garmin,6000,True,False
+prod_000001,Volare,volare,product_service,input_method,待官方来源复核,,unverified,medium,,Volare,7000,True,False
+sw_000004,Android,android,software_os,mobile_os,Android Developers — Android Studio,https://developer.android.com/studio,verified,high,官方页面使用 Android,Android,7000,True,False
+brand_000004,Google,google,company_brand,technology_company,Google Official Website,https://www.google.com/,verified,high,官方站点标题 Google,Google,7000,True,False
+prod_000002,iPhone,iphone,product_service,consumer_electronics,待官方来源复核,,unverified,medium,,iPhone,7000,True,False
+prod_000003,iPad,ipad,product_service,consumer_electronics,待官方来源复核,,unverified,medium,,iPad,6500,True,False
+sw_000005,iPadOS,ipados,software_os,tablet_os,Apple Developer — Platforms,https://developer.apple.com/cn/platforms/,verified,high,官方平台列表写作 iPadOS,iPadOS,6500,True,False
+prod_000004,MacBook,macbook,product_service,consumer_electronics,待官方来源复核,,unverified,medium,,MacBook,6500,True,False
+prod_000005,AirPods,airpods,product_service,consumer_electronics,待官方来源复核,,unverified,medium,,AirPods,6000,True,False
+prod_000006,Apple Watch,apple watch;applewatch,product_service,consumer_electronics,Apple — Apple Watch,https://www.apple.com/apple-watch/,verified,high,官方产品页标题 Apple Watch,AppleWatch,5500,True,False
+sw_000006,watchOS,watchos,software_os,wearable_os,Apple Developer — Platforms,https://developer.apple.com/cn/platforms/,verified,high,官方平台列表写作 watchOS,watchOS,5500,True,False
+sw_000007,Windows,windows,software_os,desktop_os,待官方来源复核,,unverified,medium,普通英文词 windows（窗户复数）与系统同名；既有词条保留，后续集成方案建议候选优先。,Windows,6500,True,True
+sw_000008,Linux,linux,software_os,desktop_os,待官方来源复核,,unverified,medium,,Linux,6500,True,False
+sw_000009,Ubuntu,ubuntu,software_os,desktop_os,待官方来源复核,,unverified,medium,,Ubuntu,5500,True,False
+sw_000010,Debian,debian,software_os,desktop_os,待官方来源复核,,unverified,medium,,Debian,5000,True,False
+sw_000011,VS Code,vs code;vscode,software_os,software_platform,Visual Studio Code Official Website,https://code.visualstudio.com/,verified,high,官方标题 Visual Studio Code，页面通用简称 VS Code,VSCode,6000,True,False
+brand_000005,JetBrains,jetbrains,company_brand,developer_tools,待官方来源复核,,unverified,medium,,JetBrains,5500,True,False
+prog_000001,IntelliJ,intellij,programming,developer_tools,待官方来源复核,,unverified,medium,,IntelliJ,5000,True,False
+sw_000012,Android Studio,android studio;androidstudio,software_os,software_platform,Android Developers — Android Studio,https://developer.android.com/studio,verified,high,官方页面标题 Android Studio,AndroidStudio,5500,True,False
+prog_000002,Kotlin,kotlin,programming,language,Kotlin Official Website,https://kotlinlang.org/,verified,high,官方站点标题 Kotlin,Kotlin,6500,True,False
+prog_000003,Java,java,programming,language,待官方来源复核,,unverified,medium,普通英文词 java（咖啡/岛屿）与语言同名；既有词条保留，后续集成方案建议候选优先。,Java,6000,True,True
+prog_000004,Python,python,programming,language,Python Official Website,https://www.python.org/,verified,high,普通英文词 python（蟒蛇）与语言同名；既有词条保留，后续集成方案建议候选优先。；官方站点标题 Python,Python,6500,True,True
+prog_000005,TypeScript,typescript,programming,language,待官方来源复核,,unverified,medium,,TypeScript,6000,True,False
+prog_000006,JavaScript,javascript,programming,language,待官方来源复核,,unverified,medium,,JavaScript,6000,True,False
+prog_000007,Golang,golang,programming,language,待官方来源复核,,unverified,medium,,Golang,5000,True,False
+prog_000008,Rust,rust,programming,language,待官方来源复核,,unverified,medium,普通英文词 rust（铁锈）与语言同名；内置 english.txt 未收录该词。,Rust,5500,True,True
+prog_000009,Swift,swift,programming,language,待官方来源复核,,unverified,medium,普通英文词 swift（迅速的）与语言/品牌同名；既有词条保留，后续集成方案建议候选优先。,Swift,5500,True,True
+ai_000004,Claude,claude,ai_llm,artificial_intelligence,Anthropic Official Website,https://www.anthropic.com/,verified,high,官方页面使用 Claude,Claude,7000,True,False
+ai_000005,ChatGPT,chatgpt,ai_llm,artificial_intelligence,OpenAI Official Website,https://openai.com/,verified,high,官方页面使用 ChatGPT,ChatGPT,7000,True,False
+ai_000006,DeepSeek,deepseek,ai_llm,artificial_intelligence,DeepSeek Official Website,https://www.deepseek.com/,verified,high,官方站点标题 DeepSeek,DeepSeek,7000,True,False
+brand_000006,Anthropic,anthropic,company_brand,artificial_intelligence,Anthropic Official Website,https://www.anthropic.com/,verified,high,官方站点标题 Anthropic,Anthropic,6000,True,False
+ai_000007,Copilot,copilot,ai_llm,artificial_intelligence,待官方来源复核,,unverified,medium,,Copilot,6000,True,False
+brand_000007,NVIDIA,nvidia,company_brand,semiconductor,待官方来源复核,,unverified,medium,,NVIDIA,6000,True,False
+brand_000008,AMD,amd,company_brand,semiconductor,待官方来源复核,,unverified,medium,,AMD,6000,True,False
+brand_000009,Intel,intel,company_brand,semiconductor,待官方来源复核,,unverified,medium,,Intel,6000,True,False
+brand_000010,Qualcomm,qualcomm,company_brand,semiconductor,待官方来源复核,,unverified,medium,,Qualcomm,5500,True,False
+hw_000001,Snapdragon,snapdragon,hardware_electronics,mobile_platform,待官方来源复核,,unverified,medium,,Snapdragon,5500,True,False
+brand_000011,Samsung,samsung,company_brand,consumer_electronics,待官方来源复核,,unverified,medium,,Samsung,6000,True,False
+brand_000012,Xiaomi,xiaomi,company_brand,consumer_electronics,待官方来源复核,,unverified,medium,,Xiaomi,5500,True,False
+brand_000013,Huawei,huawei,company_brand,consumer_electronics,待官方来源复核,,unverified,medium,,Huawei,5500,True,False
+brand_000014,OnePlus,oneplus,company_brand,consumer_electronics,待官方来源复核,,unverified,medium,,OnePlus,5500,True,False
+prod_000007,Pixel,pixel,product_service,consumer_electronics,待官方来源复核,,unverified,medium,普通英文词 pixel（像素）与 Google 产品同名；既有词条保留，后续集成方案建议候选优先。,Pixel,6000,True,True
+brand_000015,Sony,sony,company_brand,consumer_electronics,待官方来源复核,,unverified,medium,,Sony,5500,True,False
+brand_000016,Nintendo,nintendo,company_brand,gaming,待官方来源复核,,unverified,medium,,Nintendo,5500,True,False
+brand_000017,Tesla,tesla,company_brand,automotive,待官方来源复核,,unverified,medium,,Tesla,5500,True,False
+brand_000018,SpaceX,spacex,company_brand,aerospace,待官方来源复核,,unverified,medium,,SpaceX,5500,True,False
+prod_000008,YouTube,youtube,product_service,video_platform,待官方来源复核,,unverified,medium,,YouTube,6500,True,False
+prod_000009,Reddit,reddit,product_service,social_platform,待官方来源复核,,unverified,medium,,Reddit,5500,True,False
+prod_000010,Telegram,telegram,product_service,messaging,待官方来源复核,,unverified,medium,,Telegram,6000,True,False
+prod_000011,WhatsApp,whatsapp,product_service,messaging,待官方来源复核,,unverified,medium,,WhatsApp,6000,True,False
+prod_000012,WeChat,wechat,product_service,messaging,待官方来源复核,,unverified,medium,,WeChat,6000,True,False
+prod_000013,Bilibili,bilibili,product_service,video_platform,待官方来源复核,,unverified,medium,,Bilibili,5500,True,False
+sw_000013,Docker,docker,software_os,container_platform,Docker Official Website,https://www.docker.com/,verified,high,官方站点标题 Docker,Docker,6000,True,False
+sw_000014,Kubernetes,kubernetes,software_os,container_orchestration,Kubernetes Official Website,https://kubernetes.io/,verified,high,官方站点标题 Kubernetes,Kubernetes,5500,True,False
+sw_000015,GitLab,gitlab,software_os,developer_platform,待官方来源复核,,unverified,medium,,GitLab,5500,True,False
+prog_000010,Markdown,markdown,programming,markup_language,待官方来源复核,,unverified,medium,,Markdown,5500,True,False
+prog_000011,JSON,json,programming,data_format,待官方来源复核,,unverified,medium,,JSON,6000,True,False
+prog_000012,YAML,yaml,programming,data_format,待官方来源复核,,unverified,medium,,YAML,5500,True,False
+prog_000013,SQLite,sqlite,programming,database,待官方来源复核,,unverified,medium,,SQLite,5500,True,False
+prog_000014,PostgreSQL,postgresql,programming,database,待官方来源复核,,unverified,medium,,PostgreSQL,5500,True,False
+prog_000015,MySQL,mysql,programming,database,待官方来源复核,,unverified,medium,,MySQL,5500,True,False
+prog_000016,Redis,redis,programming,database,待官方来源复核,,unverified,medium,,Redis,5500,True,False
+prog_000017,GraphQL,graphql,programming,api_query_language,待官方来源复核,,unverified,medium,,GraphQL,5000,True,False
+net_000001,HTTP,http,network_standard,network_protocol,待官方来源复核,,unverified,medium,,HTTP,5500,True,False
+net_000002,HTTPS,https,network_standard,network_protocol,待官方来源复核,,unverified,medium,,HTTPS,5500,True,False
+net_000003,SSH,ssh,network_standard,network_protocol,待官方来源复核,,unverified,medium,,SSH,5500,True,False
+prog_000018,API,api,programming,software_interface,待官方来源复核,,unverified,medium,,API,6500,True,False
+prog_000019,SDK,sdk,programming,software_interface,待官方来源复核,,unverified,medium,,SDK,6000,True,False
+prog_000020,CLI,cli,programming,software_interface,待官方来源复核,,unverified,medium,,CLI,5500,True,False
+prog_000021,GUI,gui,programming,software_interface,待官方来源复核,,unverified,medium,,GUI,5500,True,False
+hw_000002,CPU,cpu,hardware_electronics,processor,待官方来源复核,,unverified,medium,,CPU,6000,True,False
+hw_000003,GPU,gpu,hardware_electronics,processor,待官方来源复核,,unverified,medium,,GPU,6000,True,False
+hw_000004,NPU,npu,hardware_electronics,processor,待官方来源复核,,unverified,medium,,NPU,5500,True,False
+hw_000005,SSD,ssd,hardware_electronics,storage,待官方来源复核,,unverified,medium,,SSD,5500,True,False
+hw_000006,USB,usb,hardware_electronics,interface_standard,USB-IF — USB Charger (USB Power Delivery),https://www.usb.org/usb-charger-pd,verified,high,USB-IF 页面使用 USB / USB Type-C / USB4,USB,6000,True,False
+comm_000001,Wi-Fi,wi-fi;wifi,communication,wireless_communication,Wi-Fi Alliance — Who We Are,https://www.wi-fi.org/who-we-are,verified,high,Wi-Fi Alliance 官方页面写作 Wi-Fi®,WiFi,6000,True,False
+net_000004,Bluetooth,bluetooth,network_standard,wireless_personal_area_network,待官方来源复核,,unverified,medium,,Bluetooth,5500,True,False
+net_000005,NFC,nfc,network_standard,wireless_communication,待官方来源复核,,unverified,medium,,NFC,5500,True,False
+comm_000002,GPS,gps,communication,satellite_navigation,待官方来源复核,,unverified,medium,,GPS,5500,True,False
+prod_000014,PDF,pdf,product_service,document_format,待官方来源复核,,unverified,medium,,PDF,6000,True,False
+prod_000015,PPT,ppt,product_service,document_format,待官方来源复核,,unverified,medium,,PPT,6000,True,False
+spec_000003,VIP,vip,special_casing,acronym,待官方来源复核,,unverified,medium,,VIP,5500,True,False
+ai_000008,WorkBuddy,workbuddy,ai_llm,artificial_intelligence,WorkBuddy Official Website (Tencent),https://workbuddy.tencent.com/,verified,high,腾讯官方页面标题与正文写作 WorkBuddy,WorkBuddy,8000,True,False
+prod_000016,iMac,imac,product_service,consumer_electronics,Apple — iMac,https://www.apple.com/imac/,verified,high,官方产品页标题 iMac,iMac,8000,True,False
+ai_000009,CodeBuddy,codebuddy,ai_llm,artificial_intelligence,待官方来源复核,,unverified,medium,,CodeBuddy,6500,True,False
+ai_000010,Codex,codex,ai_llm,artificial_intelligence,待官方来源复核,,unverified,medium,,Codex,6000,True,False
+ai_000011,Perplexity,perplexity,ai_llm,artificial_intelligence,待官方来源复核,,unverified,medium,,Perplexity,6000,True,False
+ai_000012,Mistral,mistral,ai_llm,artificial_intelligence,待官方来源复核,,unverified,medium,,Mistral,5500,True,False
+ai_000013,Grok,grok,ai_llm,artificial_intelligence,待官方来源复核,,unverified,medium,,Grok,5500,True,False
+ai_000014,Midjourney,midjourney,ai_llm,generative_ai,待官方来源复核,,unverified,medium,,Midjourney,5500,True,False
+ai_000015,Ollama,ollama,ai_llm,developer_tools,待官方来源复核,,unverified,medium,,Ollama,5500,True,False
+ai_000016,LangChain,langchain,ai_llm,developer_framework,待官方来源复核,,unverified,medium,,LangChain,5500,True,False
+ai_000017,Llama,llama,ai_llm,artificial_intelligence,待官方来源复核,,unverified,medium,,Llama,6000,True,False
+ai_000018,Qwen,qwen,ai_llm,artificial_intelligence,Qwen Official Blog,https://qwenlm.github.io/,verified,high,官方博客标题 Qwen,Qwen,6500,True,False
+ai_000019,Kimi,kimi,ai_llm,artificial_intelligence,待官方来源复核,,unverified,medium,,Kimi,5500,True,False
+ai_000020,Doubao,doubao,ai_llm,artificial_intelligence,待官方来源复核,,unverified,medium,,Doubao,5000,True,False
+ai_000021,Sora,sora,ai_llm,generative_ai,待官方来源复核,,unverified,medium,,Sora,5500,True,False
+ai_000022,Windsurf,windsurf,ai_llm,developer_tools,待官方来源复核,,unverified,medium,,Windsurf,5000,True,False
+prod_000017,iCloud,icloud,product_service,cloud_storage,Apple — iCloud,https://www.apple.com/icloud/,verified,high,官方页面标题 iCloud+ / iCloud,iCloud,6500,True,False
+prod_000018,iMessage,imessage,product_service,messaging,待官方来源复核,,unverified,medium,,iMessage,6000,True,False
+prod_000019,FaceTime,facetime,product_service,video_calling,待官方来源复核,,unverified,medium,,FaceTime,6000,True,False
+prod_000020,AirDrop,airdrop,product_service,file_sharing,待官方来源复核,,unverified,medium,,AirDrop,6000,True,False
+prod_000021,AirPlay,airplay,product_service,media_streaming,待官方来源复核,,unverified,medium,,AirPlay,5500,True,False
+prod_000022,HomePod,homepod,product_service,consumer_electronics,待官方来源复核,,unverified,medium,,HomePod,5500,True,False
+prod_000023,Apple TV,apple tv;appletv,product_service,consumer_electronics,待官方来源复核,,unverified,medium,,AppleTV,5500,True,False
+prod_000024,Apple Pay,apple pay;applepay,product_service,payment_service,待官方来源复核,,unverified,medium,,ApplePay,5500,True,False
+sw_000016,tvOS,tvos,software_os,tv_os,Apple Developer — Platforms,https://developer.apple.com/cn/platforms/,verified,high,官方平台列表写作 Apple tvOS / tvOS,tvOS,5500,True,False
+sw_000017,visionOS,visionos,software_os,spatial_os,Apple Developer — Platforms,https://developer.apple.com/cn/platforms/,verified,high,官方平台列表写作 visionOS,visionOS,6000,True,False
+prog_000022,Xcode,xcode,programming,developer_tools,Apple Developer — Xcode,https://developer.apple.com/xcode/,verified,high,官方产品页标题 Xcode,Xcode,6000,True,False
+prog_000023,SwiftUI,swiftui,programming,ui_framework,Apple Developer — Xcode,https://developer.apple.com/xcode/,verified,high,官方页面提及 SwiftUI,SwiftUI,6000,True,False
+prog_000024,UIKit,uikit,programming,ui_framework,Apple Developer — Xcode,https://developer.apple.com/xcode/,verified,high,官方页面提及 UIKit,UIKit,5500,True,False
+prog_000025,TestFlight,testflight,programming,developer_tools,待官方来源复核,,unverified,medium,,TestFlight,5000,True,False
+ai_000023,Siri,siri,ai_llm,voice_assistant,待官方来源复核,,unverified,medium,,Siri,6000,True,False
+brand_000019,Microsoft,microsoft,company_brand,technology_company,Microsoft Official Website,https://www.microsoft.com/en-us/,verified,high,官方站点标题 Microsoft,Microsoft,6500,True,False
+prod_000025,OneDrive,onedrive,product_service,cloud_storage,Microsoft Official Website,https://www.microsoft.com/en-us/,verified,high,官方页面应用列表写作 OneDrive,OneDrive,6000,True,False
+prod_000026,OneNote,onenote,product_service,productivity,Microsoft Official Website,https://www.microsoft.com/en-us/,verified,high,官方页面应用列表写作 OneNote,OneNote,5500,True,False
+prog_000026,PowerShell,powershell,programming,shell,待官方来源复核,,unverified,medium,,PowerShell,6000,True,False
+prod_000027,SharePoint,sharepoint,product_service,collaboration,待官方来源复核,,unverified,medium,,SharePoint,5500,True,False
+prod_000028,Azure,azure,product_service,cloud_computing,Microsoft Official Website,https://www.microsoft.com/en-us/,verified,high,官方页面写作 Azure,Azure,6000,True,False
+prod_000029,Xbox,xbox,product_service,gaming,待官方来源复核,,unverified,medium,,Xbox,5500,True,False
+prod_000030,LinkedIn,linkedin,product_service,professional_network,待官方来源复核,,unverified,medium,,LinkedIn,6000,True,False
+sw_000018,Chromium,chromium,software_os,web_browser,待官方来源复核,,unverified,medium,,Chromium,5500,True,False
+prod_000031,Gmail,gmail,product_service,email,Google Official Website,https://www.google.com/,verified,high,Google 页面顶部链接 Gmail,Gmail,6000,True,False
+prog_000027,TensorFlow,tensorflow,programming,machine_learning_framework,待官方来源复核,,unverified,medium,,TensorFlow,6500,True,False
+prog_000028,Firebase,firebase,programming,app_platform,待官方来源复核,,unverified,medium,,Firebase,6000,True,False
+prog_000029,Colab,colab,programming,cloud_notebook,待官方来源复核,,unverified,medium,,Colab,5500,True,False
+ai_000024,DeepMind,deepmind,ai_llm,artificial_intelligence,待官方来源复核,,unverified,medium,,DeepMind,6000,True,False
+brand_000020,Waymo,waymo,company_brand,autonomous_driving,待官方来源复核,,unverified,medium,,Waymo,5000,True,False
+brand_000021,Fitbit,fitbit,company_brand,wearable_technology,待官方来源复核,,unverified,medium,,Fitbit,5000,True,False
+prod_000032,Obsidian,obsidian,product_service,productivity,待官方来源复核,,unverified,medium,,Obsidian,5500,True,False
+prod_000033,Figma,figma,product_service,design_tools,待官方来源复核,,unverified,medium,,Figma,6000,True,False
+prod_000034,Slack,slack,product_service,collaboration,待官方来源复核,,unverified,medium,,Slack,6000,True,False
+prod_000035,Discord,discord,product_service,messaging,待官方来源复核,,unverified,medium,,Discord,6000,True,False
+prod_000036,Spotify,spotify,product_service,music_streaming,待官方来源复核,,unverified,medium,,Spotify,6000,True,False
+prod_000037,Netflix,netflix,product_service,video_streaming,待官方来源复核,,unverified,medium,,Netflix,6000,True,False
+prod_000038,TikTok,tiktok,product_service,social_platform,待官方来源复核,,unverified,medium,,TikTok,6000,True,False
+prod_000039,Instagram,instagram,product_service,social_platform,待官方来源复核,,unverified,medium,,Instagram,6000,True,False
+prod_000040,Facebook,facebook,product_service,social_platform,待官方来源复核,,unverified,medium,,Facebook,6000,True,False
+prod_000041,Twitter,twitter,product_service,social_platform,待官方来源复核,,unverified,medium,,Twitter,6000,True,False
+prod_000042,Bluesky,bluesky,product_service,social_platform,待官方来源复核,,unverified,medium,,Bluesky,5000,True,False
+prod_000043,PayPal,paypal,product_service,payment_service,待官方来源复核,,unverified,medium,,PayPal,5500,True,False
+prod_000044,eBay,ebay,product_service,ecommerce,待官方来源复核,,unverified,medium,,eBay,5000,True,False
+prod_000045,PlayStation,playstation,product_service,gaming,待官方来源复核,,unverified,medium,,PlayStation,5500,True,False
+prod_000046,Minecraft,minecraft,product_service,gaming,Microsoft Official Website,https://www.microsoft.com/en-us/,verified,high,官方页面写作 Minecraft,Minecraft,5000,True,False
+brand_000022,Tencent,tencent,company_brand,technology_company,待官方来源复核,,unverified,medium,,Tencent,6500,True,False
+prod_000047,WeCom,wecom,product_service,enterprise_messaging,待官方来源复核,,unverified,medium,,WeCom,5500,True,False
+brand_000023,Alibaba,alibaba,company_brand,ecommerce,待官方来源复核,,unverified,medium,,Alibaba,6000,True,False
+prod_000048,Alipay,alipay,product_service,payment_service,待官方来源复核,,unverified,medium,,Alipay,6000,True,False
+prod_000049,Taobao,taobao,product_service,ecommerce,待官方来源复核,,unverified,medium,,Taobao,5500,True,False
+prod_000050,Douyin,douyin,product_service,social_platform,待官方来源复核,,unverified,medium,,Douyin,5500,True,False
+prod_000051,Weibo,weibo,product_service,social_platform,待官方来源复核,,unverified,medium,,Weibo,5500,True,False
+prod_000052,Zhihu,zhihu,product_service,knowledge_community,待官方来源复核,,unverified,medium,,Zhihu,5500,True,False
+brand_000024,Baidu,baidu,company_brand,technology_company,待官方来源复核,,unverified,medium,,Baidu,6000,True,False
+prod_000053,Xiaohongshu,xiaohongshu,product_service,social_platform,待官方来源复核,,unverified,medium,,Xiaohongshu,5500,True,False
+brand_000025,NetEase,netease,company_brand,technology_company,待官方来源复核,,unverified,medium,,NetEase,5500,True,False
+brand_000026,Meituan,meituan,company_brand,local_services,待官方来源复核,,unverified,medium,,Meituan,5500,True,False
+sw_000019,HarmonyOS,harmonyos,software_os,mobile_os,待官方来源复核,,unverified,medium,,HarmonyOS,6000,True,False
+brand_000027,OPPO,oppo,company_brand,consumer_electronics,待官方来源复核,,unverified,medium,,OPPO,6000,True,False
+brand_000028,vivo,vivo,company_brand,consumer_electronics,待官方来源复核,,unverified,medium,,vivo,5500,True,False
+brand_000029,Redmi,redmi,company_brand,consumer_electronics,待官方来源复核,,unverified,medium,,Redmi,5500,True,False
+brand_000030,iQOO,iqoo,company_brand,consumer_electronics,待官方来源复核,,unverified,medium,,iQOO,5500,True,False
+sw_000020,MIUI,miui,software_os,mobile_os,待官方来源复核,,unverified,medium,,MIUI,5500,True,False
+sw_000021,ColorOS,coloros,software_os,mobile_os,待官方来源复核,,unverified,medium,,ColorOS,5500,True,False
+prog_000030,PyTorch,pytorch,programming,machine_learning_framework,待官方来源复核,,unverified,medium,,PyTorch,6000,True,False
+prog_000031,NumPy,numpy,programming,scientific_computing,待官方来源复核,,unverified,medium,,NumPy,5500,True,False
+prog_000032,FastAPI,fastapi,programming,web_framework,待官方来源复核,,unverified,medium,,FastAPI,5500,True,False
+prog_000033,Django,django,programming,web_framework,待官方来源复核,,unverified,medium,,Django,5500,True,False
+prog_000034,React,react,programming,web_framework,React Official Website,https://react.dev/,verified,high,官方站点标题 React,React,6000,True,False
+prog_000035,React Native,react native;reactnative,programming,software_development,React Official Website,https://react.dev/,verified,high,官方页面链接与正文写作 React Native,ReactNative,5500,True,False
+prog_000036,Angular,angular,programming,web_framework,待官方来源复核,,unverified,medium,,Angular,5500,True,False
+prog_000037,Svelte,svelte,programming,web_framework,待官方来源复核,,unverified,medium,,Svelte,5500,True,False
+prog_000038,TailwindCSS,tailwindcss,programming,css_framework,待官方来源复核,,unverified,medium,,TailwindCSS,5500,True,False
+prog_000039,WebAssembly,webassembly,programming,web_standard,待官方来源复核,,unverified,medium,,WebAssembly,5500,True,False
+prog_000040,WebGL,webgl,programming,graphics_api,待官方来源复核,,unverified,medium,,WebGL,5500,True,False
+net_000006,WebRTC,webrtc,network_standard,real_time_communication,待官方来源复核,,unverified,medium,,WebRTC,5500,True,False
+net_000007,WebSocket,websocket,network_standard,network_protocol,待官方来源复核,,unverified,medium,,WebSocket,5500,True,False
+prog_000041,gRPC,grpc,programming,rpc_framework,待官方来源复核,,unverified,medium,,gRPC,5500,True,False
+prog_000042,Protobuf,protobuf,programming,data_serialization,待官方来源复核,,unverified,medium,,Protobuf,5500,True,False
+prog_000043,Kafka,kafka,programming,distributed_streaming,待官方来源复核,,unverified,medium,,Kafka,5500,True,False
+prog_000044,RabbitMQ,rabbitmq,programming,message_queue,待官方来源复核,,unverified,medium,,RabbitMQ,5500,True,False
+prog_000045,Elasticsearch,elasticsearch,programming,search_engine,待官方来源复核,,unverified,medium,,Elasticsearch,5500,True,False
+prog_000046,MongoDB,mongodb,programming,database,待官方来源复核,,unverified,medium,,MongoDB,6000,True,False
+prog_000047,MariaDB,mariadb,programming,database,待官方来源复核,,unverified,medium,,MariaDB,5000,True,False
+prog_000048,Nginx,nginx,programming,web_server,待官方来源复核,,unverified,medium,,Nginx,5500,True,False
+prog_000049,Jenkins,jenkins,programming,ci_cd,待官方来源复核,,unverified,medium,,Jenkins,5500,True,False
+prog_000050,Terraform,terraform,programming,infrastructure_as_code,待官方来源复核,,unverified,medium,,Terraform,5500,True,False
+prog_000051,Ansible,ansible,programming,configuration_management,待官方来源复核,,unverified,medium,,Ansible,5500,True,False
+prog_000052,Prometheus,prometheus,programming,monitoring,待官方来源复核,,unverified,medium,,Prometheus,5500,True,False
+prog_000053,Grafana,grafana,programming,observability,待官方来源复核,,unverified,medium,,Grafana,5500,True,False
+brand_000031,Cloudflare,cloudflare,company_brand,cloud_services,待官方来源复核,,unverified,medium,,Cloudflare,6000,True,False
+brand_000032,Vercel,vercel,company_brand,cloud_platform,待官方来源复核,,unverified,medium,,Vercel,5500,True,False
+brand_000033,Netlify,netlify,company_brand,cloud_platform,待官方来源复核,,unverified,medium,,Netlify,5500,True,False
+prod_000054,AWS,aws,product_service,cloud_computing,待官方来源复核,,unverified,medium,,AWS,6000,True,False
+prod_000055,GCP,gcp,product_service,cloud_computing,待官方来源复核,,unverified,medium,,GCP,5500,True,False
+prog_000054,Gradle,gradle,programming,build_tool,Gradle Official Website,https://gradle.org/,verified,high,官方站点标题 Gradle,Gradle,5500,True,False
+prog_000055,Maven,maven,programming,build_tool,待官方来源复核,,unverified,medium,,Maven,5500,True,False
+prog_000056,CMake,cmake,programming,build_tool,待官方来源复核,,unverified,medium,,CMake,5500,True,False
+prog_000057,Webpack,webpack,programming,build_tool,待官方来源复核,,unverified,medium,,Webpack,5500,True,False
+prog_000058,Vite,vite,programming,build_tool,待官方来源复核,,unverified,medium,,Vite,5500,True,False
+prog_000059,ESLint,eslint,programming,developer_tools,待官方来源复核,,unverified,medium,,ESLint,5500,True,False
+prog_000060,Prettier,prettier,programming,developer_tools,待官方来源复核,,unverified,medium,,Prettier,5000,True,False
+prog_000061,Flutter,flutter,programming,mobile_framework,待官方来源复核,,unverified,medium,,Flutter,6000,True,False
+prog_000062,PHP,php,programming,language,待官方来源复核,,unverified,medium,,PHP,6000,True,False
+prog_000063,Scala,scala,programming,language,待官方来源复核,,unverified,medium,,Scala,5500,True,False
+prog_000064,Dart,dart,programming,language,待官方来源复核,,unverified,medium,,Dart,5000,True,False
+prog_000065,Git,git,programming,version_control,Git Official Website,https://git-scm.com/,verified,high,官方站点标题 Git,Git,6000,True,False
+sw_000022,Bitbucket,bitbucket,software_os,developer_platform,待官方来源复核,,unverified,medium,,Bitbucket,5000,True,False
+prog_000066,Blender,blender,programming,3d_software,待官方来源复核,,unverified,medium,,Blender,5500,True,False
+hw_000007,OLED,oled,hardware_electronics,display_technology,待官方来源复核,,unverified,medium,,OLED,6000,True,False
+hw_000008,AMOLED,amoled,hardware_electronics,display_technology,待官方来源复核,,unverified,medium,,AMOLED,6000,True,False
+hw_000009,LCD,lcd,hardware_electronics,display_technology,待官方来源复核,,unverified,medium,,LCD,5500,True,False
+hw_000010,HDR,hdr,hardware_electronics,display_technology,待官方来源复核,,unverified,medium,,HDR,5500,True,False
+hw_000011,HDMI,hdmi,hardware_electronics,interface_standard,待官方来源复核,,unverified,medium,,HDMI,5500,True,False
+hw_000012,PCIe,pcie,hardware_electronics,interface_standard,PCI-SIG Official Website,https://pcisig.com/,verified,high,PCI-SIG 官方组织；PCIe 为 PCI Express 行业通用缩写,PCIe,5500,True,False
+hw_000013,Thunderbolt,thunderbolt,hardware_electronics,interface_standard,待官方来源复核,,unverified,medium,,Thunderbolt,5500,True,False
+hw_000014,DisplayPort,displayport,hardware_electronics,interface_standard,待官方来源复核,,unverified,medium,,DisplayPort,5500,True,False
+hw_000015,RTX,rtx,hardware_electronics,gpu_series,待官方来源复核,,unverified,medium,,RTX,5500,True,False
+hw_000016,GTX,gtx,hardware_electronics,gpu_series,待官方来源复核,,unverified,medium,,GTX,5000,True,False
+hw_000017,Ryzen,ryzen,hardware_electronics,cpu_series,待官方来源复核,,unverified,medium,,Ryzen,5500,True,False
+hw_000018,Dimensity,dimensity,hardware_electronics,mobile_platform,待官方来源复核,,unverified,medium,,Dimensity,5000,True,False
+comm_000003,VoLTE,volte,communication,wireless_communication,待官方来源复核,,unverified,medium,Voice over LTE，行业标准写法；待官方标准文档复核,VoLTE,7000,True,False
+comm_000004,VoNR,vonr,communication,wireless_communication,待官方来源复核,,unverified,medium,Voice over New Radio，5G 语音；待官方标准文档复核,VoNR,6500,True,False
+comm_000005,VoWiFi,vowifi,communication,wireless_communication,待官方来源复核,,unverified,medium,Voice over Wi-Fi；待官方标准文档复核,VoWiFi,6500,True,False
+comm_000006,LTE,lte,communication,wireless_communication,待官方来源复核,,unverified,medium,Long Term Evolution 标准缩写,LTE,6000,True,False
+comm_000007,eSIM,esim,communication,wireless_communication,待官方来源复核,,unverified,medium,embedded SIM，小写 e + 大写 SIM；GSMA 页面抓取失败，待复核,eSIM,6500,True,False
+comm_000008,DSDS,dsds,communication,wireless_communication,待官方来源复核,,unverified,medium,Dual SIM Dual Standby,DSDS,5000,True,False
+comm_000009,DSDA,dsda,communication,wireless_communication,待官方来源复核,,unverified,medium,Dual SIM Dual Active,DSDA,5000,True,False
+comm_000010,HPUE,hpue,communication,wireless_communication,待官方来源复核,,unverified,medium,High Power User Equipment,HPUE,5000,True,False
+comm_000011,mmWave,mmwave,communication,wireless_communication,待官方来源复核,,unverified,medium,毫米波，小写 mm + 大写 Wave,mmWave,6000,True,False
+comm_000012,FR1,fr1,communication,wireless_communication,待官方来源复核,,unverified,medium,Frequency Range 1,FR1,5000,True,False
+comm_000013,FR2,fr2,communication,wireless_communication,待官方来源复核,,unverified,medium,Frequency Range 2,FR2,5000,True,False
+comm_000014,RFFE,rffe,communication,wireless_communication,待官方来源复核,,unverified,medium,Radio Frequency Front-End,RFFE,5000,True,False
+comm_000015,GNSS,gnss,communication,satellite_navigation,待官方来源复核,,unverified,medium,Global Navigation Satellite System,GNSS,5500,True,False
+comm_000016,UL-MIMO,ul-mimo;ulmimo,communication,wireless_communication,待官方来源复核,,unverified,medium,Uplink MIMO；官方标准写作 UL-MIMO，输入码 ULMIMO,ULMIMO,5000,True,False
+comm_000017,DL-MIMO,dl-mimo;dlmimo,communication,wireless_communication,待官方来源复核,,unverified,medium,Downlink MIMO；官方标准写作 DL-MIMO，输入码 DLMIMO,DLMIMO,5000,True,False
+sw_000023,OpenWrt,openwrt,software_os,router_os,待官方来源复核,,unverified,medium,小写 Open + 大写 Wrt,OpenWrt,5500,True,False
+sw_000024,ChromeOS,chromeos,software_os,desktop_os,Google Official Website,https://www.google.com/,verified,high,Google 页面写作 ChromeOS,ChromeOS,5500,True,False
+prog_000067,CUDA,cuda,programming,parallel_computing,待官方来源复核,,unverified,medium,NVIDIA CUDA,CUDA,6000,True,False
+ai_000025,GLM,glm,ai_llm,artificial_intelligence,待官方来源复核,,unverified,medium,智谱 GLM 系列模型,GLM,5500,True,False
+ai_000026,GPT,gpt,ai_llm,artificial_intelligence,OpenAI Official Website,https://openai.com/,verified,high,OpenAI GPT 系列命名；官方模型命名使用 GPT 前缀,GPT,6000,True,False
+ai_000027,Hugging Face,hugging face;huggingface,ai_llm,artificial_intelligence,Hugging Face Official Website,https://huggingface.co/,verified,high,官方写作 Hugging Face（带空格），输入码 HuggingFace；官方站点标题 Hugging Face,HuggingFace,6000,True,False
+prog_000068,jQuery,jquery,programming,web_frontend,jQuery Official Website,https://jquery.com/,verified,high,j 小写 + Q 大写；官方站点标题 jQuery,jQuery,6000,True,False
+prog_000069,Node.js,node.js;nodejs,programming,web_frontend,Node.js Official Website,https://nodejs.org/,verified,high,官方写作 Node.js，输入码 Nodejs；官方站点标题 Node.js,Nodejs,6000,True,False
+prog_000070,Vue.js,vue.js;vuejs,programming,web_frontend,Vue.js Official Website,https://vuejs.org/,verified,high,官方写作 Vue.js，输入码 Vuejs；官方站点标题 Vue.js,Vuejs,5500,True,False
+prog_000071,Next.js,next.js;nextjs,programming,web_frontend,Next.js Official Website,https://nextjs.org/,verified,high,官方写作 Next.js，输入码 Nextjs；官方站点标题 Next.js,Nextjs,5500,True,False
+hw_000019,LPDDR5X,lpddr5x,hardware_electronics,memory_standard,Micron — LPDDR5X,https://www.micron.com/products/memory/dram-components/lpddr5x,verified,high,JEDEC 低功耗内存标准，Micron 官方页面写作 LPDDR5X；官方页面标题 LPDDR5X,LPDDR5X,5500,True,False
+hw_000020,DDR5,ddr5,hardware_electronics,memory_standard,待官方来源复核,,unverified,medium,DDR5 SDRAM,DDR5,5500,True,False
+hw_000021,UFS,ufs,hardware_electronics,storage,待官方来源复核,,unverified,medium,Universal Flash Storage,UFS,5500,True,False
+hw_000022,USB-C,usb-c;usbc,hardware_electronics,interface_standard,待官方来源复核,,unverified,medium,USB-IF 规范正式名称为 USB Type-C®，USB-C 为通用简称,USBC,5500,True,False
+hw_000023,MIPI,mipi,hardware_electronics,interface_standard,待官方来源复核,,unverified,medium,MIPI Alliance 接口标准,MIPI,5500,True,False
+hw_000024,I2C,i2c,hardware_electronics,bus_interface,待官方来源复核,,unverified,medium,Inter-Integrated Circuit，NXP 规范写作 I2C-bus,I2C,5000,True,False
+hw_000025,SPI,spi,hardware_electronics,bus_interface,待官方来源复核,,unverified,medium,Serial Peripheral Interface,SPI,5000,True,False
+hw_000026,FPGA,fpga,hardware_electronics,digital_design,待官方来源复核,,unverified,medium,Field-Programmable Gate Array,FPGA,5500,True,False
+hw_000027,SoC,soc,hardware_electronics,semiconductor,待官方来源复核,,unverified,medium,System on Chip，小写 o,SoC,5500,True,False
+hw_000028,PMIC,pmic,hardware_electronics,power_management,待官方来源复核,,unverified,medium,Power Management IC,PMIC,5500,True,False
+hw_000029,ADC,adc,hardware_electronics,analog,待官方来源复核,,unverified,medium,Analog-to-Digital Converter,ADC,5000,True,False
+hw_000030,DAC,dac,hardware_electronics,analog,待官方来源复核,,unverified,medium,Digital-to-Analog Converter,DAC,5000,True,False
+hw_000031,PLL,pll,hardware_electronics,analog,待官方来源复核,,unverified,medium,Phase-Locked Loop,PLL,5000,True,False
+hw_000032,LDO,ldo,hardware_electronics,power_management,待官方来源复核,,unverified,medium,Low-Dropout Regulator,LDO,5000,True,False
+hw_000033,PDN,pdn,hardware_electronics,power_integrity,待官方来源复核,,unverified,medium,Power Delivery Network,PDN,5000,True,False
+hw_000034,RISC-V,risc-v;riscv,hardware_electronics,instruction_set_architecture,RISC-V International,https://riscv.org/,verified,high,官方写作 RISC-V（带连字符），输入码 RISCV；官方组织 RISC-V International,RISCV,5500,True,False
+net_000008,TCP/IP,tcp/ip;tcpip,network_standard,internet_protocol,待官方来源复核,,unverified,medium,官方写作 TCP/IP，输入码 TCPIP,TCPIP,5500,True,False
+net_000009,DNS,dns,network_standard,internet_protocol,待官方来源复核,,unverified,medium,Domain Name System,DNS,5500,True,False
+net_000010,DHCP,dhcp,network_standard,internet_protocol,待官方来源复核,,unverified,medium,Dynamic Host Configuration Protocol,DHCP,5500,True,False
+net_000011,IPv4,ipv4,network_standard,internet_protocol,待官方来源复核,,unverified,medium,Internet Protocol version 4,IPv4,5500,True,False
+net_000012,IPv6,ipv6,network_standard,internet_protocol,待官方来源复核,,unverified,medium,Internet Protocol version 6,IPv6,5500,True,False
+net_000013,Bluetooth LE,bluetooth le;bluetoothle,network_standard,wireless_personal_area_network,待官方来源复核,,unverified,medium,Bluetooth Low Energy，输入码 BluetoothLE,BluetoothLE,5500,True,False
+net_000014,Zigbee,zigbee,network_standard,iot_protocol,待官方来源复核,,unverified,medium,首字母大写 Zigbee,Zigbee,5500,True,False
+sci_000001,LaTeX,latex,science_math_medicine,typesetting,待官方来源复核,,unverified,medium,L 与 T 大写、a 小写、X 大写,LaTeX,6000,True,False
+sci_000002,MATLAB,matlab,science_math_medicine,scientific_computing,待官方来源复核,,unverified,medium,全大写 MATLAB,MATLAB,5500,True,False
+sci_000003,IEEE,ieee,science_math_medicine,standards_organization,待官方来源复核,,unverified,medium,全大写 IEEE,IEEE,6000,True,False
+sci_000004,NASA,nasa,science_math_medicine,space_agency,待官方来源复核,,unverified,medium,全大写 NASA,NASA,5500,True,False
+sci_000005,CERN,cern,science_math_medicine,research_organization,待官方来源复核,,unverified,medium,全大写 CERN,CERN,5500,True,False
+sci_000006,PCR,pcr,science_math_medicine,molecular_biology,待官方来源复核,,unverified,medium,Polymerase Chain Reaction,PCR,5000,True,False
+sci_000007,DNA,dna,science_math_medicine,molecular_biology,待官方来源复核,,unverified,medium,全大写 DNA,DNA,5500,True,False
+sci_000008,RNA,rna,science_math_medicine,molecular_biology,待官方来源复核,,unverified,medium,全大写 RNA,RNA,5500,True,False
+sci_000009,pH,ph,science_math_medicine,chemistry,待官方来源复核,,unverified,medium,p 小写 H 大写,pH,5000,True,False
+sci_000010,dB,db,science_math_medicine,unit,待官方来源复核,,unverified,medium,d 小写 B 大写,dB,5000,True,False
+sci_000011,dBm,dbm,science_math_medicine,unit,待官方来源复核,,unverified,medium,d 小写 B 大写 m 小写,dBm,5000,True,False
+sci_000012,kHz,khz,science_math_medicine,unit,待官方来源复核,,unverified,medium,k 小写 H 大写 z 小写,kHz,5000,True,False
+sci_000013,MHz,mhz,science_math_medicine,unit,待官方来源复核,,unverified,medium,M 与 H 大写 z 小写,MHz,5500,True,False
+sci_000014,GHz,ghz,science_math_medicine,unit,待官方来源复核,,unverified,medium,G 与 H 大写 z 小写,GHz,5500,True,False
+sci_000015,mAh,mah,science_math_medicine,unit,待官方来源复核,,unverified,medium,m 小写 A 与 h 大写,mAh,5000,True,False
+sci_000016,kWh,kwh,science_math_medicine,unit,待官方来源复核,,unverified,medium,k 小写 W 大写 h 小写,kWh,5000,True,False
+brand_000034,BYD,byd,company_brand,automotive,待官方来源复核,,unverified,medium,Build Your Dreams，全大写 BYD,BYD,5500,True,False
+brand_000035,MediaTek,mediatek,company_brand,semiconductor,待官方来源复核,,unverified,medium,联发科技，官方写作 MediaTek,MediaTek,6000,True,False
+brand_000036,TSMC,tsmc,company_brand,semiconductor,待官方来源复核,,unverified,medium,台积电，全大写 TSMC,TSMC,5500,True,False
+brand_000037,ASML,asml,company_brand,semiconductor_equipment,待官方来源复核,,unverified,medium,全大写 ASML,ASML,5500,True,False
+brand_000038,Broadcom,broadcom,company_brand,semiconductor,待官方来源复核,,unverified,medium,官方写作 Broadcom,Broadcom,5500,True,False
+brand_000039,Micron,micron,company_brand,semiconductor,Micron — LPDDR5X,https://www.micron.com/products/memory/dram-components/lpddr5x,verified,high,官方写作 Micron；Micron 官方页面,Micron,5500,True,False
+brand_000040,Texas Instruments,texas instruments;texasinstruments,company_brand,semiconductor,待官方来源复核,,unverified,medium,官方写作 Texas Instruments，输入码 TexasInstruments,TexasInstruments,5000,True,False
+brand_000041,Adobe,adobe,company_brand,software,待官方来源复核,,unverified,medium,官方写作 Adobe,Adobe,6000,True,False
+brand_000042,Oracle,oracle,company_brand,software,待官方来源复核,,unverified,medium,官方写作 Oracle,Oracle,5500,True,False
+brand_000043,SAP,sap,company_brand,enterprise_software,待官方来源复核,,unverified,medium,全大写 SAP,SAP,5500,True,False
+brand_000044,IBM,ibm,company_brand,technology_company,待官方来源复核,,unverified,medium,全大写 IBM,IBM,5500,True,False
+brand_000045,Cisco,cisco,company_brand,networking,待官方来源复核,,unverified,medium,官方写作 Cisco,Cisco,5500,True,False
+brand_000046,Dell,dell,company_brand,computer_hardware,待官方来源复核,,unverified,medium,官方写作 Dell,Dell,5500,True,False
+brand_000047,Lenovo,lenovo,company_brand,computer_hardware,待官方来源复核,,unverified,medium,官方写作 Lenovo,Lenovo,5500,True,False
+brand_000048,ASUS,asus,company_brand,computer_hardware,待官方来源复核,,unverified,medium,全大写 ASUS,ASUS,5500,True,False
+brand_000049,Acer,acer,company_brand,computer_hardware,待官方来源复核,,unverified,medium,官方写作 Acer,Acer,5000,True,False
+brand_000050,DJI,dji,company_brand,consumer_electronics,待官方来源复核,,unverified,medium,大疆，全大写 DJI,DJI,5000,True,False
+brand_000051,Dynaudio,dynaudio,company_brand,audio,待官方来源复核,,unverified,medium,丹拿，首字母大写 Dynaudio,Dynaudio,5000,True,False
+sw_000025,Chrome,chrome,software_os,web_browser,Google Official Website,https://www.google.com/,verified,high,普通英文词 chrome（铬/金属光泽）冲突；仅作候选，不覆盖常用词拼写；Google 页面写作 Chrome / Google Chrome,Chrome,5000,False,True
+ai_000028,Cursor,cursor,ai_llm,developer_tools,待官方来源复核,,unverified,medium,普通英文词 cursor（光标）冲突；仅作候选,Cursor,5000,False,True
+sw_000026,Finder,finder,software_os,desktop_os,待官方来源复核,,unverified,medium,普通英文词 finder（发现者）冲突；仅作候选,Finder,5000,False,True
+prod_000056,Zoom,zoom,product_service,video_conferencing,待官方来源复核,,unverified,medium,普通英文词 zoom（缩放/疾驰）冲突；仅作候选,Zoom,5000,False,True
+prog_000072,Unity,unity,programming,game_engine,待官方来源复核,,unverified,medium,普通英文词 unity（团结）冲突；仅作候选,Unity,5000,False,True
+prod_000057,Notion,notion,product_service,productivity,待官方来源复核,,unverified,medium,普通英文词 notion（概念）冲突；仅作候选,Notion,5000,False,True
+prog_000073,Ruby,ruby,programming,language,待官方来源复核,,unverified,medium,普通英文词 ruby（红宝石）冲突；仅作候选,Ruby,5500,False,True
+hw_000035,ARM,arm,hardware_electronics,processor_architecture,待官方来源复核,,unverified,medium,普通英文词 arm（手臂）冲突；仅作候选,ARM,5000,False,True
+prod_000058,Outlook,outlook,product_service,email,Microsoft Official Website,https://www.microsoft.com/en-us/,verified,high,普通英文词 outlook（前景/观点）冲突；仅作候选；官方页面应用列表写作 Outlook,Outlook,5000,False,True
+net_000015,Thread,thread,network_standard,iot_protocol,待官方来源复核,,unverified,medium,普通英文词 thread（线/线程）冲突；仅作候选,Thread,5000,False,True
+net_000016,Matter,matter,network_standard,iot_protocol,待官方来源复核,,unverified,medium,普通英文词 matter（事情/物质）冲突；仅作候选,Matter,5000,False,True
+comm_000018,5G,5g,communication,wireless_communication,待官方来源复核,,unverified,medium,数字开头，需确认 Rime 编码可输入性后再嵌入,5G,5000,False,False
+comm_000019,6G,6g,communication,wireless_communication,待官方来源复核,,unverified,medium,数字开头，需确认 Rime 编码可输入性后再嵌入,6G,5000,False,False
+comm_000020,NR,nr,communication,wireless_communication,待官方来源复核,,unverified,medium,两字母短缩写，歧义高，暂不嵌入,NR,5000,False,False
+comm_000021,RF,rf,communication,wireless_communication,待官方来源复核,,unverified,medium,两字母短缩写，歧义高，暂不嵌入,RF,5000,False,False
+brand_000052,3Com,3com,company_brand,networking,待官方来源复核,,unverified,medium,数字开头历史品牌，需确认编码可输入性后再嵌入,3Com,5000,False,False

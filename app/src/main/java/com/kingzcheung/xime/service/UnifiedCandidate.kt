@@ -263,6 +263,62 @@ data class CandidateSnapshot(
     }
 
     /**
+     * 将高置信非 Rime 纠错候选（如小鹤裸声母恢复词）安全插入指定前排位置，
+     * 严格复用修订号、冻结窗口与去重门控，不改动既有 Rime 候选的 [UnifiedCandidate.engineIndex]。
+     */
+    fun tryInsertShadowCorrectionCandidate(
+        candidate: UnifiedCandidate,
+        insertIndex: Int,
+        expectedCandidateRevision: Long,
+        expectedSnapshotId: Long,
+        incomingShadowRevision: Long,
+        nowUptimeMs: Long,
+    ): ShadowApplyResult {
+        if (incomingShadowRevision <= shadowRevision) {
+            return ShadowApplyResult(this, applied = false, rejectReason = "STALE_SHADOW_REVISION")
+        }
+        if (candidateRevision != expectedCandidateRevision || snapshotId != expectedSnapshotId) {
+            return ShadowApplyResult(this, applied = false, rejectReason = "STALE_CANDIDATE_SNAPSHOT")
+        }
+        if (decisionType == SnapshotDecisionType.PROMOTE) {
+            return ShadowApplyResult(this, applied = false, rejectReason = "PROMOTION_ALREADY_APPLIED")
+        }
+        if (interactionLocked) {
+            return ShadowApplyResult(this, applied = false, rejectReason = "INTERACTION_LOCKED")
+        }
+        if (!allowReorder || nowUptimeMs > visualFreezeDeadlineMs) {
+            return ShadowApplyResult(this, applied = false, rejectReason = "PRIMARY_FROZEN")
+        }
+        if (candidate.origin != CandidateOrigin.SHADOW_CORRECTION ||
+            candidate.engineIndex != -1 ||
+            candidate.shadowMetadata == null ||
+            candidate.commitText.isBlank()
+        ) {
+            return ShadowApplyResult(this, applied = false, rejectReason = "INVALID_SHADOW_CANDIDATE")
+        }
+        if (items.any { it.commitText == candidate.commitText && it.type == candidate.type }) {
+            return ShadowApplyResult(this, applied = false, rejectReason = "DUPLICATE_CANDIDATE")
+        }
+        val targetIndex = insertIndex.coerceIn(0, items.size)
+        val updatedItems = ArrayList<UnifiedCandidate>(items.size + 1).apply {
+            addAll(items.subList(0, targetIndex))
+            add(candidate)
+            addAll(items.subList(targetIndex, items.size))
+        }
+        val next = copy(
+            snapshotId = nextSnapshotId(),
+            candidateRevision = candidateRevision + 1L,
+            items = updatedItems.toList(),
+            primaryCandidateId = if (targetIndex == 0) candidate.id else (primaryCandidateId ?: updatedItems.firstOrNull()?.id),
+            allowReorder = false,
+            shadowRevision = incomingShadowRevision,
+            decisionType = SnapshotDecisionType.PROMOTE,
+            interactionLocked = true,
+        )
+        return ShadowApplyResult(next, applied = true)
+    }
+
+    /**
      * 同轮输入刷新保护（T8）：
      * 若新快照与 [previous] 处于相同的 [compositionRevision] 且已有展示候选，
      * 严禁替换或重排 [previous] 既有的首位与前缀候选，仅按 append-only 追加新候选，

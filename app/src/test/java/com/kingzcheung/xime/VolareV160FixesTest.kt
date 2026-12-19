@@ -142,9 +142,45 @@ class VolareV160FixesTest {
             "china" to "China",
             "apple" to "Apple",
             "garmin" to "Garmin",
+            // 第二批：AI 助手、系统生态与开发工具
+            "workbuddy" to "WorkBuddy",
+            "codebuddy" to "CodeBuddy",
+            "imac" to "iMac",
+            "icloud" to "iCloud",
+            "xcode" to "Xcode",
+            "powershell" to "PowerShell",
+            "pytorch" to "PyTorch",
+            "tencent" to "Tencent",
+            "grpc" to "gRPC",
+            "ebay" to "eBay",
+            "oled" to "OLED",
+            // 第三批：通信、硬件、标准与带空格/标点的官方名称
+            "volte" to "VoLTE",
+            "vonr" to "VoNR",
+            "vowifi" to "VoWiFi",
+            "esim" to "eSIM",
+            "mmwave" to "mmWave",
+            "lpddr5x" to "LPDDR5X",
+            "wifi" to "Wi-Fi",
+            "nodejs" to "Node.js",
+            "vuejs" to "Vue.js",
+            "nextjs" to "Next.js",
+            "reactnative" to "React Native",
+            "androidstudio" to "Android Studio",
+            "vscode" to "VS Code",
+            "huggingface" to "Hugging Face",
+            "riscv" to "RISC-V",
+            "usbc" to "USB-C",
+            "tcpip" to "TCP/IP",
+            "latex" to "LaTeX",
+            "ph" to "pH",
         )
         for ((code, canonical) in expected) {
             assertEquals("Expected exact brand casing for '$code'", canonical, entries[code])
+        }
+        // 高风险普通词冲突项不写入构建词库，避免自动覆盖普通英文词。
+        listOf("chrome", "cursor", "finder", "zoom", "unity", "notion", "ruby", "arm", "outlook").forEach { code ->
+            assertTrue("Ambiguous word '$code' must stay out of the embedded TSV", code !in entries)
         }
     }
 

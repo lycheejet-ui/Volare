@@ -112,6 +112,12 @@ fun SettingsScreen(
                 onNavigateToRoute = { navController.navigate(it) },
             )
         }
+        composable(SettingsRoutes.VirResearch) {
+            VirResearchScreen(
+                onBack = { navController.popBackStack() },
+                onNavigateToRoute = { navController.navigate(it) },
+            )
+        }
         composable(SettingsRoutes.PersonalTouchModel) { PersonalTouchModelScreen { navController.popBackStack() } }
         composable(SettingsRoutes.PersonalLanguageArchive) { PersonalLanguageArchiveScreen { navController.popBackStack() } }
         composable(SettingsRoutes.PersonalLanguageAssets) {

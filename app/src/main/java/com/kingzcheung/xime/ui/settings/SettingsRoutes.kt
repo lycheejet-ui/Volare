@@ -26,6 +26,7 @@ object SettingsRoutes {
     const val ToolbarArrange = "toolbar_arrange"
     const val TypingStats = "typing_stats"
     const val PersonalInputLearning = "personal_input_learning"
+    const val VirResearch = "vir_research"
     const val PersonalTouchModel = "personal_touch_model"
     const val PersonalLanguageArchive = "personal_language_archive"
     const val PersonalLanguageAssets = "personal_language_assets"

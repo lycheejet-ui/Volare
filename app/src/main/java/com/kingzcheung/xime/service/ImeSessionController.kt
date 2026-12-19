@@ -270,6 +270,8 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
                 isPrivate = act?.isPrivate ?: false,
             )
         }
+        val liveGen = (runCatching { service.rimeEngine.liveSchemaGeneration() }.getOrNull() ?: 0L)
+            .takeIf { it > 0L } ?: latestObservedEngineGeneration
         return CandidateSnapshot(
             compositionRevision = compositionRevision,
             candidateRevision = currentCandidateRevision,
@@ -279,6 +281,7 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             primaryCandidateId = items.firstOrNull()?.id,
             allowReorder = true,
             schemaId = activeSchemaId,
+            engineGeneration = liveGen,
             decisionType = SnapshotDecisionType.BASE_ONLY,
             visualFreezeDeadlineMs = android.os.SystemClock.uptimeMillis() + DEFAULT_VISUAL_FREEZE_WINDOW_MS,
             interactionLocked = false,
@@ -527,10 +530,9 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         val profile = com.kingzcheung.xime.rime.u5.U5DecisionProfile.DEFAULT
         val promoted = result.promotedCandidate ?: return
         val target = promoted.candidate
-        val baseRank = target.baseRank ?: return
+        val baseRank = target.baseRank
         if (result.decisionType != com.kingzcheung.xime.rime.u5.U5DecisionType.PROMOTE ||
             target.candidateSource == com.kingzcheung.xime.rime.u5.U5CandidateSource.BASE_RIME ||
-            baseRank !in 1..profile.maxPromotableBaseRank ||
             promoted.calibratedConfidence < profile.minPromoteConfidence ||
             task.suggestionsRequested || task.inputKeys.length !in 2..24 ||
             task.inputKeys.any { it !in 'a'..'z' } ||
@@ -558,6 +560,70 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         ) {
             return
         }
+
+        if (baseRank == null) {
+            if (target.candidateText.isEmpty() || state.candidates.any { it == target.candidateText }) return
+            val shadowCandidate = UnifiedCandidate(
+                id = "u5:${token.candidateRevision}:${target.candidateText}",
+                displayText = target.candidateText,
+                commitText = target.candidateText,
+                type = CandidateType.CHINESE,
+                origin = CandidateOrigin.SHADOW_CORRECTION,
+                score = promoted.calibratedConfidence.toFloat(),
+                engineIndex = -1,
+                replaceComposition = true,
+                shadowMetadata = ShadowCommitMetadata(
+                    shadowRevision = token.candidateRevision,
+                    source = target.sourceTag,
+                    primaryEditType = target.primaryEditTypeRaw,
+                    baseTop1Text = state.candidates.firstOrNull().orEmpty(),
+                ),
+            )
+            if (target.sourceTag == "U5_BARE_INITIAL" && task.inputKeys.length % 2 == 1) {
+                val inserted = snapshot.tryInsertShadowCorrectionCandidate(
+                    candidate = shadowCandidate,
+                    insertIndex = if (snapshot.items.isNotEmpty()) 1 else 0,
+                    expectedCandidateRevision = token.candidateRevision,
+                    expectedSnapshotId = token.snapshotId,
+                    incomingShadowRevision = token.candidateRevision,
+                    nowUptimeMs = android.os.SystemClock.uptimeMillis(),
+                )
+                if (inserted.applied) {
+                    val nextSnapshot = inserted.snapshot
+                    val nextItems = nextSnapshot.items
+                    val nextActions = nextItems.map { item ->
+                        CandidateAction(
+                            engineIndex = item.engineIndex,
+                            commitText = if (item.engineIndex < 0) item.commitText else "",
+                            isPrivate = item.isPrivate,
+                            type = item.type,
+                            anchorText = item.anchorText,
+                            replaceComposition = item.replaceComposition,
+                        )
+                    }
+                    currentCandidateRevision = maxOf(currentCandidateRevision, nextSnapshot.candidateRevision)
+                    service.candidateState.value = state.copy(
+                        candidates = nextItems.map { it.displayText },
+                        candidateComments = nextItems.map { it.comment },
+                        candidateActions = nextActions,
+                        candidateRevision = nextSnapshot.candidateRevision,
+                        snapshot = nextSnapshot,
+                    )
+                    shadowCoordinator.onActiveRevisionChanged(
+                        compositionRevision = nextSnapshot.compositionRevision,
+                        candidateRevision = nextSnapshot.candidateRevision,
+                        engineRevision = nextSnapshot.engineRevision,
+                        schemaId = nextSnapshot.schemaId,
+                        snapshotId = nextSnapshot.snapshotId,
+                        engineGeneration = token.engineGeneration,
+                    )
+                    return
+                }
+            }
+            applyAppendOnlyUpdate(state, listOf(shadowCandidate), state.engineRevision)
+            return
+        }
+        if (baseRank !in 1..profile.maxPromotableBaseRank) return
 
         val exactMatches = snapshot.items.withIndex().filter { (_, item) ->
             item.displayText == target.candidateText && item.commitText == target.candidateText &&
@@ -763,9 +829,21 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         } else {
             emptyList()
         }
-        if (matchedEmojis.isEmpty() && matchedPuncts.isEmpty()) return rows
+        val activeSchemaId = service.uiState.value.currentSchemaId
+        val pemSuggestion = if (!isAsciiMode && !isT9Schema && inputText.length >= 2 &&
+            !com.kingzcheung.xime.settings.IncognitoState.active
+        ) {
+            com.kingzcheung.xime.learning.pem.PersonalErrorMemoryEngine.suggestForInput(
+                schemaId = activeSchemaId,
+                rawCode = inputText,
+                baseCandidates = rows.texts,
+            )?.takeIf { it.intendedOutput.isNotEmpty() && it.intendedOutput != rows.texts.firstOrNull() }
+        } else {
+            null
+        }
+        if (matchedEmojis.isEmpty() && matchedPuncts.isEmpty() && pemSuggestion == null) return rows
 
-        val extraCount = matchedEmojis.size + matchedPuncts.size
+        val extraCount = matchedEmojis.size + matchedPuncts.size + if (pemSuggestion != null) 1 else 0
         val outTexts = ArrayList<String>(rows.texts.size + extraCount)
         val outComments = ArrayList<String>(rows.texts.size + extraCount)
         val outActions = ArrayList<CandidateAction>(rows.texts.size + extraCount)
@@ -773,10 +851,43 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         else List(rows.texts.size) { idx -> CandidateAction.engine(idx) }
 
         val insertAt = minOf(2, rows.texts.size)
-        for (i in 0 until insertAt) {
-            outTexts.add(rows.texts[i])
-            outComments.add(rows.comments.getOrElse(i) { "" })
-            outActions.add(baseActions[i])
+        val pemInserted = pemSuggestion != null && pemSuggestion.intendedOutput !in rows.texts
+        if (pemInserted && pemSuggestion != null) {
+            // Preserve Rime rank 0 untouched; insert PEM suggestion at slot 1 with lightweight badge.
+            outTexts.add(rows.texts[0])
+            outComments.add(rows.comments.getOrElse(0) { "" })
+            outActions.add(baseActions[0])
+            outTexts.add(pemSuggestion.intendedOutput)
+            outComments.add("个人纠错")
+            outActions.add(
+                CandidateAction(
+                    engineIndex = -1,
+                    commitText = pemSuggestion.intendedOutput,
+                    type = CandidateType.CHINESE,
+                    anchorText = com.kingzcheung.xime.learning.pem.PersonalErrorMemoryEngine.PEM_ANCHOR_PREFIX + pemSuggestion.memoryId,
+                    replaceComposition = true,
+                )
+            )
+            for (i in 1 until insertAt) {
+                outTexts.add(rows.texts[i])
+                outComments.add(rows.comments.getOrElse(i) { "" })
+                outActions.add(baseActions[i])
+            }
+        } else {
+            for (i in 0 until insertAt) {
+                outTexts.add(rows.texts[i])
+                val comment = if (pemSuggestion != null && rows.texts[i] == pemSuggestion.intendedOutput) "个人纠错"
+                else rows.comments.getOrElse(i) { "" }
+                outComments.add(comment)
+                val action = if (pemSuggestion != null && rows.texts[i] == pemSuggestion.intendedOutput) {
+                    baseActions[i].copy(
+                        anchorText = com.kingzcheung.xime.learning.pem.PersonalErrorMemoryEngine.PEM_ANCHOR_PREFIX + pemSuggestion.memoryId
+                    )
+                } else {
+                    baseActions[i]
+                }
+                outActions.add(action)
+            }
         }
         for (emoji in matchedEmojis) {
             outTexts.add(emoji)

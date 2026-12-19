@@ -76,7 +76,14 @@ fun cyimeEnglishWords(englishTxt: List<String>, rimeIceLines: List<String>, cont
         add(text, maxOf(weight, brandOverrides[lower]?.second ?: 0))
     }
     literal.forEach { add(it, 1) }
-    brandOverrides.values.forEach { (brand, brandWeight) -> add(brand, brandWeight) }
+    // Use the curated input code (letters/digits) for brand spellings that contain spaces or punctuation
+    // (Node.js, VS Code, React Native, Hugging Face) so the English words scheme can reach them.
+    brandOverrides.forEach { (code, entry) ->
+        val (brand, brandWeight) = entry
+        val normalized = code.lowercase(java.util.Locale.ROOT)
+        if (normalized.isEmpty() || normalized.first() !in 'a'..'z') return@forEach
+        rows.merge(brand + "\t" + normalized, brandWeight, ::maxOf)
+    }
     // Letters-only words of data/cyime_mixed_words.tsv (PPT, CyIME), as spelled there.
     extraWords.forEach { add(it, 1) }
     return "# Generated from bundled english.txt (order) and rime-ice en_dicts (spellings); licenses retained alongside sources.\n" +
@@ -120,7 +127,7 @@ val prepareChineseDictionaries by tasks.registering {
     // Volare 自定义常见品牌、专有名词与常用英语词库（独立维护，避免与上游 en_dicts 混杂）。
     val volareEngBrands = file("data/volare_eng_brands.tsv")
     inputs.file(volareEngBrands)
-    inputs.property("volareEngBrandsVersion", 1)
+    inputs.property("volareEngBrandsVersion", 3)
     inputs.property("englishWordsDictionary", 2)
     inputs.file(file("src/main/assets/english_contractions.txt"))
     val extWeights = file("data/rime_ice_ext_weights.tsv.gz")
@@ -390,7 +397,7 @@ val prepareChineseDictionaries by tasks.registering {
         }
         File(root, "en_dicts/volare_eng.dict.yaml").writeText(
             "# Volare curated English brand & common words dictionary (generated from app/data/volare_eng_brands.tsv).\n" +
-                "---\nname: volare_eng\nversion: \"1.6.0\"\nsort: by_weight\n...\n" +
+                "---\nname: volare_eng\nversion: \"1.8.0\"\nsort: by_weight\n...\n" +
                 volareBrandRows.entries.joinToString("\n", postfix = "\n") { (k, w) -> "$k\t$w" }
         )
         val meltEngDict = File(root, "melt_eng.dict.yaml")

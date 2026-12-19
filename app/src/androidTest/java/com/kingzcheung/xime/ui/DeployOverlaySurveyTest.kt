@@ -75,7 +75,7 @@ class DeployOverlaySurveyTest {
     @Test fun snow() = survey(com.kingzcheung.xime.ui.theme.VolareThemes.HHKB_SNOW_ID)
     @Test fun mono() = survey(com.kingzcheung.xime.ui.theme.VolareThemes.MONO_ID)
     @Test fun pinePaper() = survey(com.kingzcheung.xime.ui.theme.VolareThemes.PINE_PAPER_ID)
-    @Test fun rougeMoon() = survey(com.kingzcheung.xime.ui.theme.VolareThemes.ROUGE_MOON_ID)
+    @Test fun rougeViolet() = survey(com.kingzcheung.xime.ui.theme.VolareThemes.ROUGE_VIOLET_ID)
     @Test fun blue() = survey(KeyboardThemes.DEFAULT_THEME_ID)
 
     private fun survey(themeId: String) {

@@ -15,6 +15,8 @@ internal data class PendingCandidateCommit(
     val clearCandidateStateOnAccept: Boolean = true,
     val postAcceptResult: com.kingzcheung.xime.rime.RimeProcessResult? = null,
     val learningCapture: com.kingzcheung.xime.learning.PendingLearningCommitCapture? = null,
+    /** Identity for a unified PEM candidate whose expanded-page route has no Rime capture. */
+    val pemMemoryId: String? = null,
 ) {
     fun isExpiredFor(currentSessionId: Long, nowUptimeMs: Long, maxAgeMs: Long = MAX_AGE_MS): Boolean =
         owner.editor != currentSessionId || (createdAtUptimeMs > 0L && nowUptimeMs - createdAtUptimeMs > maxAgeMs)

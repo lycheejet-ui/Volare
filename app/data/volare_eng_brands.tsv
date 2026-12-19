@@ -1,42 +1,59 @@
 # Volare 自定义常用英语词汇与品牌/专有名词词库
 # 格式：<标准大小写词条>\t<匹配编码>\t<权重>
 # 说明：
-# - 独立于上游 rime-ice en_dicts/en.dict.yaml，构建时编译为 en_dicts/volare_eng.dict.yaml 并优先挂载到 melt_eng。
-# - 构建脚本会同时生成全小写编码，支持用户直接小写输入并输出标准品牌大小写（例如 github -> GitHub，macos -> macOS）。
-# - 请保持轻量与可维护，避免批量导入无关专有名词。
+# - 本文件由 tools/lexicon/sync_case_sensitive_lexicon.py 从 case_sensitive_terms.json 生成，请勿手改。
+# - 构建时编译为 en_dicts/volare_eng.dict.yaml 并优先挂载到 melt_eng，同时参与 cyime_english 词典生成。
+# - 构建脚本会同时生成全小写编码，支持用户直接小写输入并输出标准大小写（例如 github -> GitHub，macos -> macOS）。
+# - 高风险普通英文词冲突项（ambiguous=true）默认不嵌入，见 case_sensitive_terms.json 与 integration_plan.md。
 
-# 第一批核心品牌与专有名词（用户指定）
+# software_os
 GitHub	GitHub	8000
+# special_casing
 DIY	DIY	6000
+# ai_llm
 Gemini	Gemini	8000
+# company_brand
 Motorola	Motorola	6000
+# software_os
 macOS	macOS	8000
 iOS	iOS	8000
+# ai_llm
 OpenAI	OpenAI	8000
 AI	AI	8000
+# special_casing
 China	China	7000
+# company_brand
 Apple	Apple	7000
 Garmin	Garmin	6000
-
-# 高频产品、平台与技术词汇
+# product_service
 Volare	Volare	7000
+# software_os
 Android	Android	7000
+# company_brand
 Google	Google	7000
+# product_service
 iPhone	iPhone	7000
 iPad	iPad	6500
+# software_os
 iPadOS	iPadOS	6500
+# product_service
 MacBook	MacBook	6500
 AirPods	AirPods	6000
-AppleWatch	AppleWatch	5500
+Apple Watch	AppleWatch	5500
+# software_os
 watchOS	watchOS	5500
 Windows	Windows	6500
 Linux	Linux	6500
 Ubuntu	Ubuntu	5500
 Debian	Debian	5000
-VSCode	VSCode	6000
+VS Code	VSCode	6000
+# company_brand
 JetBrains	JetBrains	5500
+# programming
 IntelliJ	IntelliJ	5000
-AndroidStudio	AndroidStudio	5500
+# software_os
+Android Studio	AndroidStudio	5500
+# programming
 Kotlin	Kotlin	6500
 Java	Java	6000
 Python	Python	6500
@@ -45,35 +62,45 @@ JavaScript	JavaScript	6000
 Golang	Golang	5000
 Rust	Rust	5500
 Swift	Swift	5500
+# ai_llm
 Claude	Claude	7000
 ChatGPT	ChatGPT	7000
 DeepSeek	DeepSeek	7000
+# company_brand
 Anthropic	Anthropic	6000
+# ai_llm
 Copilot	Copilot	6000
-Nvidia	Nvidia	6000
-NVIDIA	NVIDIA	5500
+# company_brand
+NVIDIA	NVIDIA	6000
 AMD	AMD	6000
 Intel	Intel	6000
 Qualcomm	Qualcomm	5500
+# hardware_electronics
 Snapdragon	Snapdragon	5500
+# company_brand
 Samsung	Samsung	6000
 Xiaomi	Xiaomi	5500
 Huawei	Huawei	5500
 OnePlus	OnePlus	5500
+# product_service
 Pixel	Pixel	6000
+# company_brand
 Sony	Sony	5500
 Nintendo	Nintendo	5500
 Tesla	Tesla	5500
 SpaceX	SpaceX	5500
+# product_service
 YouTube	YouTube	6500
 Reddit	Reddit	5500
 Telegram	Telegram	6000
 WhatsApp	WhatsApp	6000
 WeChat	WeChat	6000
 Bilibili	Bilibili	5500
+# software_os
 Docker	Docker	6000
 Kubernetes	Kubernetes	5500
 GitLab	GitLab	5500
+# programming
 Markdown	Markdown	5500
 JSON	JSON	6000
 YAML	YAML	5500
@@ -82,22 +109,295 @@ PostgreSQL	PostgreSQL	5500
 MySQL	MySQL	5500
 Redis	Redis	5500
 GraphQL	GraphQL	5000
+# network_standard
 HTTP	HTTP	5500
 HTTPS	HTTPS	5500
 SSH	SSH	5500
+# programming
 API	API	6500
 SDK	SDK	6000
 CLI	CLI	5500
 GUI	GUI	5500
+# hardware_electronics
 CPU	CPU	6000
 GPU	GPU	6000
 NPU	NPU	5500
 SSD	SSD	5500
 USB	USB	6000
-WiFi	WiFi	6000
+# communication
+Wi-Fi	WiFi	6000
+# network_standard
 Bluetooth	Bluetooth	5500
 NFC	NFC	5500
+# communication
 GPS	GPS	5500
+# product_service
 PDF	PDF	6000
 PPT	PPT	6000
+# special_casing
 VIP	VIP	5500
+# ai_llm
+WorkBuddy	WorkBuddy	8000
+# product_service
+iMac	iMac	8000
+# ai_llm
+CodeBuddy	CodeBuddy	6500
+Codex	Codex	6000
+Perplexity	Perplexity	6000
+Mistral	Mistral	5500
+Grok	Grok	5500
+Midjourney	Midjourney	5500
+Ollama	Ollama	5500
+LangChain	LangChain	5500
+Llama	Llama	6000
+Qwen	Qwen	6500
+Kimi	Kimi	5500
+Doubao	Doubao	5000
+Sora	Sora	5500
+Windsurf	Windsurf	5000
+# product_service
+iCloud	iCloud	6500
+iMessage	iMessage	6000
+FaceTime	FaceTime	6000
+AirDrop	AirDrop	6000
+AirPlay	AirPlay	5500
+HomePod	HomePod	5500
+Apple TV	AppleTV	5500
+Apple Pay	ApplePay	5500
+# software_os
+tvOS	tvOS	5500
+visionOS	visionOS	6000
+# programming
+Xcode	Xcode	6000
+SwiftUI	SwiftUI	6000
+UIKit	UIKit	5500
+TestFlight	TestFlight	5000
+# ai_llm
+Siri	Siri	6000
+# company_brand
+Microsoft	Microsoft	6500
+# product_service
+OneDrive	OneDrive	6000
+OneNote	OneNote	5500
+# programming
+PowerShell	PowerShell	6000
+# product_service
+SharePoint	SharePoint	5500
+Azure	Azure	6000
+Xbox	Xbox	5500
+LinkedIn	LinkedIn	6000
+# software_os
+Chromium	Chromium	5500
+# product_service
+Gmail	Gmail	6000
+# programming
+TensorFlow	TensorFlow	6500
+Firebase	Firebase	6000
+Colab	Colab	5500
+# ai_llm
+DeepMind	DeepMind	6000
+# company_brand
+Waymo	Waymo	5000
+Fitbit	Fitbit	5000
+# product_service
+Obsidian	Obsidian	5500
+Figma	Figma	6000
+Slack	Slack	6000
+Discord	Discord	6000
+Spotify	Spotify	6000
+Netflix	Netflix	6000
+TikTok	TikTok	6000
+Instagram	Instagram	6000
+Facebook	Facebook	6000
+Twitter	Twitter	6000
+Bluesky	Bluesky	5000
+PayPal	PayPal	5500
+eBay	eBay	5000
+PlayStation	PlayStation	5500
+Minecraft	Minecraft	5000
+# company_brand
+Tencent	Tencent	6500
+# product_service
+WeCom	WeCom	5500
+# company_brand
+Alibaba	Alibaba	6000
+# product_service
+Alipay	Alipay	6000
+Taobao	Taobao	5500
+Douyin	Douyin	5500
+Weibo	Weibo	5500
+Zhihu	Zhihu	5500
+# company_brand
+Baidu	Baidu	6000
+# product_service
+Xiaohongshu	Xiaohongshu	5500
+# company_brand
+NetEase	NetEase	5500
+Meituan	Meituan	5500
+# software_os
+HarmonyOS	HarmonyOS	6000
+# company_brand
+OPPO	OPPO	6000
+vivo	vivo	5500
+Redmi	Redmi	5500
+iQOO	iQOO	5500
+# software_os
+MIUI	MIUI	5500
+ColorOS	ColorOS	5500
+# programming
+PyTorch	PyTorch	6000
+NumPy	NumPy	5500
+FastAPI	FastAPI	5500
+Django	Django	5500
+React	React	6000
+React Native	ReactNative	5500
+Angular	Angular	5500
+Svelte	Svelte	5500
+TailwindCSS	TailwindCSS	5500
+WebAssembly	WebAssembly	5500
+WebGL	WebGL	5500
+# network_standard
+WebRTC	WebRTC	5500
+WebSocket	WebSocket	5500
+# programming
+gRPC	gRPC	5500
+Protobuf	Protobuf	5500
+Kafka	Kafka	5500
+RabbitMQ	RabbitMQ	5500
+Elasticsearch	Elasticsearch	5500
+MongoDB	MongoDB	6000
+MariaDB	MariaDB	5000
+Nginx	Nginx	5500
+Jenkins	Jenkins	5500
+Terraform	Terraform	5500
+Ansible	Ansible	5500
+Prometheus	Prometheus	5500
+Grafana	Grafana	5500
+# company_brand
+Cloudflare	Cloudflare	6000
+Vercel	Vercel	5500
+Netlify	Netlify	5500
+# product_service
+AWS	AWS	6000
+GCP	GCP	5500
+# programming
+Gradle	Gradle	5500
+Maven	Maven	5500
+CMake	CMake	5500
+Webpack	Webpack	5500
+Vite	Vite	5500
+ESLint	ESLint	5500
+Prettier	Prettier	5000
+Flutter	Flutter	6000
+PHP	PHP	6000
+Scala	Scala	5500
+Dart	Dart	5000
+Git	Git	6000
+# software_os
+Bitbucket	Bitbucket	5000
+# programming
+Blender	Blender	5500
+# hardware_electronics
+OLED	OLED	6000
+AMOLED	AMOLED	6000
+LCD	LCD	5500
+HDR	HDR	5500
+HDMI	HDMI	5500
+PCIe	PCIe	5500
+Thunderbolt	Thunderbolt	5500
+DisplayPort	DisplayPort	5500
+RTX	RTX	5500
+GTX	GTX	5000
+Ryzen	Ryzen	5500
+Dimensity	Dimensity	5000
+# communication
+VoLTE	VoLTE	7000
+VoNR	VoNR	6500
+VoWiFi	VoWiFi	6500
+LTE	LTE	6000
+eSIM	eSIM	6500
+DSDS	DSDS	5000
+DSDA	DSDA	5000
+HPUE	HPUE	5000
+mmWave	mmWave	6000
+FR1	FR1	5000
+FR2	FR2	5000
+RFFE	RFFE	5000
+GNSS	GNSS	5500
+UL-MIMO	ULMIMO	5000
+DL-MIMO	DLMIMO	5000
+# software_os
+OpenWrt	OpenWrt	5500
+ChromeOS	ChromeOS	5500
+# programming
+CUDA	CUDA	6000
+# ai_llm
+GLM	GLM	5500
+GPT	GPT	6000
+Hugging Face	HuggingFace	6000
+# programming
+jQuery	jQuery	6000
+Node.js	Nodejs	6000
+Vue.js	Vuejs	5500
+Next.js	Nextjs	5500
+# hardware_electronics
+LPDDR5X	LPDDR5X	5500
+DDR5	DDR5	5500
+UFS	UFS	5500
+USB-C	USBC	5500
+MIPI	MIPI	5500
+I2C	I2C	5000
+SPI	SPI	5000
+FPGA	FPGA	5500
+SoC	SoC	5500
+PMIC	PMIC	5500
+ADC	ADC	5000
+DAC	DAC	5000
+PLL	PLL	5000
+LDO	LDO	5000
+PDN	PDN	5000
+RISC-V	RISCV	5500
+# network_standard
+TCP/IP	TCPIP	5500
+DNS	DNS	5500
+DHCP	DHCP	5500
+IPv4	IPv4	5500
+IPv6	IPv6	5500
+Bluetooth LE	BluetoothLE	5500
+Zigbee	Zigbee	5500
+# science_math_medicine
+LaTeX	LaTeX	6000
+MATLAB	MATLAB	5500
+IEEE	IEEE	6000
+NASA	NASA	5500
+CERN	CERN	5500
+PCR	PCR	5000
+DNA	DNA	5500
+RNA	RNA	5500
+pH	pH	5000
+dB	dB	5000
+dBm	dBm	5000
+kHz	kHz	5000
+MHz	MHz	5500
+GHz	GHz	5500
+mAh	mAh	5000
+kWh	kWh	5000
+# company_brand
+BYD	BYD	5500
+MediaTek	MediaTek	6000
+TSMC	TSMC	5500
+ASML	ASML	5500
+Broadcom	Broadcom	5500
+Micron	Micron	5500
+Texas Instruments	TexasInstruments	5000
+Adobe	Adobe	6000
+Oracle	Oracle	5500
+SAP	SAP	5500
+IBM	IBM	5500
+Cisco	Cisco	5500
+Dell	Dell	5500
+Lenovo	Lenovo	5500
+ASUS	ASUS	5500
+Acer	Acer	5000
+DJI	DJI	5000
+Dynaudio	Dynaudio	5000

@@ -127,13 +127,19 @@ object TouchProbabilityModel {
         val maxCenterY = validRects.maxOf { it.value.y + it.value.height * 0.5f }
         val spanY = maxCenterY - minCenterY
 
-        val refSx = sigmaScale ?: config.rowSigmaScaleX[1].coerceAtLeast(1e-3)
-        val refSy = sigmaScale ?: config.rowSigmaScaleY[1].coerceAtLeast(1e-3)
+        // 落点滑移明显时适度放宽空间标准差，反映手指滑动带来的落点不确定性；driftNorm <= 0.15 时与标定模型恒等。
+        val driftMultiplier = if (driftNorm.isFinite() && driftNorm > 0.15) {
+            1.0 + (driftNorm - 0.15).coerceIn(0.0, 0.60) * 0.35
+        } else {
+            1.0
+        }
+        val refSx = (sigmaScale ?: config.rowSigmaScaleX[1]).coerceAtLeast(1e-3) * driftMultiplier
+        val refSy = (sigmaScale ?: config.rowSigmaScaleY[1]).coerceAtLeast(1e-3) * driftMultiplier
         val rawScores = ArrayList<Pair<Char, Double>>(validRects.size)
         for ((ch, rect) in validRects) {
             val row = inferKeyRow(ch, rect, minCenterY, spanY)
-            val scaleX = (sigmaScale ?: config.rowSigmaScaleX[row]).coerceAtLeast(1e-3)
-            val scaleY = (sigmaScale ?: config.rowSigmaScaleY[row]).coerceAtLeast(1e-3)
+            val scaleX = (sigmaScale ?: config.rowSigmaScaleX[row]).coerceAtLeast(1e-3) * driftMultiplier
+            val scaleY = (sigmaScale ?: config.rowSigmaScaleY[row]).coerceAtLeast(1e-3) * driftMultiplier
             val biasY = if (sigmaScale != null) 0.0 else config.rowCenterBiasY[row]
             val cx = rect.x + rect.width * 0.5
             val cy = rect.y + rect.height * (0.5 + biasY)

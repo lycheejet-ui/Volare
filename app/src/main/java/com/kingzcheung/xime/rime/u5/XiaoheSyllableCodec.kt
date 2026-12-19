@@ -133,51 +133,58 @@ object XiaoheSyllableCodec {
 
     /**
      * 3.2.0 受控裸声母旁路（A2）：
-     * 仅在以下条件全部满足时返回唯一切分，否则立即返回 null：
+     * 仅在以下条件全部满足时返回唯一单裸声母切分（最大完整双拼音节优先），否则立即返回 null：
      * 1. `segmentExactSyllables(keys)` 为 null；
      * 2. 输入长度为奇数且 <= 10 个 ASCII 小写字母；
-     * 3. 每段为合法 2 键小鹤码或 23 个裸声母键（不含 a/e/o）；
-     * 4. 切分边界唯一（存在 ≥2 种切分立即返回 null）。
+     * 3. 恰好包含 1 个裸声母键（23 键，不含 a/e/o），其余全为合法 2 键小鹤码；
+     * 4. 在单裸声母层级内切分边界唯一（存在 ≥2 种单裸声母切分立即返回 null）。
      */
-    fun segmentWithOptionalBareInitials(keys: String): List<BareInitialSegment>? {
-        val norm = normalizeInput(keys)
-        if (norm.isEmpty() || norm.length > 10 || norm.length % 2 == 0 || !isAsciiLettersOnly(norm)) {
-            return null
-        }
-        if (segmentExactSyllables(norm) != null) return null
+    fun segmentWithOptionalBareInitials(keys: String): List<BareInitialSegment>? =
+        segmentSingleBareInitialCandidates(keys, maxSolutions = 2).singleOrNull()
 
-        var uniqueSolution: List<BareInitialSegment>? = null
-        var solutionCount = 0
+    /**
+     * 返回最多 [maxSolutions] 种恰好包含 1 个裸声母的合法切分（优先完整 2 键前缀 + 尾裸声母）。
+     * 正常偶数合法输入与超长输入始终返回空列表，确保 0 误伤。
+     */
+    fun segmentSingleBareInitialCandidates(
+        keys: String,
+        maxSolutions: Int = 3,
+    ): List<List<BareInitialSegment>> {
+        val norm = normalizeInput(keys)
+        if (maxSolutions <= 0 || norm.isEmpty() || norm.length > 10 || norm.length % 2 == 0 || !isAsciiLettersOnly(norm)) {
+            return emptyList()
+        }
+        if (segmentExactSyllables(norm) != null) return emptyList()
+
+        val solutions = ArrayList<List<BareInitialSegment>>(maxSolutions)
         val current = ArrayList<BareInitialSegment>(norm.length)
 
-        fun dfs(pos: Int) {
-            if (solutionCount >= 2) return
+        fun dfs(pos: Int, bareUsed: Int) {
+            if (solutions.size >= maxSolutions) return
             if (pos == norm.length) {
-                solutionCount++
-                if (solutionCount == 1) uniqueSolution = current.toList()
+                solutions.add(current.toList())
                 return
             }
-            // 优先尝试 2 键完整码
+            // 优先尝试 2 键完整码，使尾部裸声母切分（如 [vs]+(g)）排在最前
             if (pos + 2 <= norm.length) {
                 val pair = norm.substring(pos, pos + 2)
                 if (isValidSyllableCode(pair)) {
                     current.add(BareInitialSegment(pair, isBareInitial = false))
-                    dfs(pos + 2)
+                    dfs(pos + 2, bareUsed)
                     current.removeAt(current.lastIndex)
                 }
             }
-            if (solutionCount >= 2) return
-            // 尝试 1 键裸声母（23 键，不含 a/e/o）
+            if (solutions.size >= maxSolutions || bareUsed >= 1) return
             val ch = norm[pos]
             if (ch in bareInitialKeys) {
                 current.add(BareInitialSegment(ch.toString(), isBareInitial = true))
-                dfs(pos + 1)
+                dfs(pos + 1, bareUsed + 1)
                 current.removeAt(current.lastIndex)
             }
         }
 
-        dfs(0)
-        return if (solutionCount == 1) uniqueSolution else null
+        dfs(0, 0)
+        return solutions
     }
 
     fun validateSpellingSequence(codes: List<String>): Boolean =

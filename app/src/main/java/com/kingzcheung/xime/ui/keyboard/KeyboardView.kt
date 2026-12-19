@@ -1054,6 +1054,7 @@ fun KeyboardView(
                 candidatePageExpanded = candidatePageExpanded,
                 showNumberLabels = false,
                 showIdleHideButton = false,
+                exposureKey = cs.snapshot?.let { it.snapshotId to it.candidateRevision },
                 isFloatingMode = state.isFloatingMode,
                 toolbarActions = toolbarQuickActions,
                 visuals = CandidateBarVisuals(

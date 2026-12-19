@@ -18,6 +18,9 @@ interface U5LexiconProvider {
     fun lookupHomophones(pinyin: String, excludeText: String, limit: Int = 6): List<U5LexiconEntry>
     fun pinyinForText(text: String): String?
     fun frequencyScore(text: String): Double?
+
+    /** 本地左上下文共现加分（默认 0.0，纯本地不联网）。 */
+    fun contextBigramBonus(leftContext: String, candidateText: String): Double = 0.0
 }
 
 /**
@@ -62,6 +65,16 @@ class XiaoheU5HomophoneIndex private constructor(
     }
 
     override fun frequencyScore(text: String): Double? = textToScore[text]
+
+    override fun contextBigramBonus(leftContext: String, candidateText: String): Double {
+        val left = leftContext.trim()
+        if (left.isEmpty() || candidateText.isEmpty()) return 0.0
+        val entry = com.kingzcheung.xime.rime.PersonalEntityStore.defaultInstance.getEntry(candidateText) ?: return 0.0
+        val hit2 = if (left.length >= 2) entry.contextBigrams[left.takeLast(2)] ?: 0.0 else 0.0
+        val hit1 = entry.contextBigrams[left.takeLast(1)] ?: 0.0
+        val hits = maxOf(hit2, hit1)
+        return if (hits > 0.0) (0.35 * ln(1.0 + hits)).coerceIn(0.0, 0.75) else 0.0
+    }
 
     companion object {
         private const val TOTAL_CHAR_MASS = 50_000_000.0

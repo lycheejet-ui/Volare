@@ -295,15 +295,43 @@ class Volare320GboardFusionEvalTest {
         assertNull(XiaoheSyllableCodec.segmentWithOptionalBareInitials("e"))
         assertNull(XiaoheSyllableCodec.segmentWithOptionalBareInitials("o"))
 
-        // 6. Odd-length inputs with unique split succeed; ambiguous inputs return null
-        val vsg = XiaoheSyllableCodec.segmentWithOptionalBareInitials("vsg")
-        // Note: v+s+g (3 bare) vs [vs]+(g) -> multiple splits! Strictly returns null under unique-split rule
-        // whereas "vgo" has [v]+[go] vs v+g+o? 'o' is NOT a bare initial, so [v]+[go] is UNIQUE!
+        // 6. Odd-length inputs with unique single-bare-initial split succeed; ambiguous 1-bare splits return null
+        // "vsg" has two valid 1-bare splits ([vs]+(g) and (v)+[sg] since sg=seng), so strict unique returns null,
+        // while bounded candidates returns [vs]+(g) first so U5 lexicon scoring recovers "中国".
+        assertNull("vsg has 2 valid 1-bare splits [vs]+(g) and (v)+[sg]", XiaoheSyllableCodec.segmentWithOptionalBareInitials("vsg"))
+        val vsgCandidates = XiaoheSyllableCodec.segmentSingleBareInitialCandidates("vsg")
+        assertEquals(2, vsgCandidates.size)
+        assertEquals(listOf("vs", "g"), vsgCandidates[0].map { it.token })
+        assertEquals(listOf(false, true), vsgCandidates[0].map { it.isBareInitial })
+        assertEquals(listOf("v", "sg"), vsgCandidates[1].map { it.token })
+
+        val vsgor = XiaoheSyllableCodec.segmentWithOptionalBareInitials("vsgor")
+        assertNotNull("vsgor must have unique 1-bare split [vs]+[go]+(r)", vsgor)
+        assertEquals(listOf("vs", "go", "r"), vsgor!!.map { it.token })
+        assertEquals(listOf(false, false, true), vsgor.map { it.isBareInitial })
+
+        val ulpCandidates = XiaoheSyllableCodec.segmentSingleBareInitialCandidates("ulp")
+        assertTrue("ulp must include [ul]+(p) as first 1-bare candidate", ulpCandidates.isNotEmpty())
+        assertEquals(listOf("ul", "p"), ulpCandidates[0].map { it.token })
+        assertEquals(listOf(false, true), ulpCandidates[0].map { it.isBareInitial })
+
+        val uurufCandidates = XiaoheSyllableCodec.segmentSingleBareInitialCandidates("uuruf")
+        assertTrue("uuruf must include [uu]+[ru]+(f) as first 1-bare candidate", uurufCandidates.isNotEmpty())
+        assertEquals(listOf("uu", "ru", "f"), uurufCandidates[0].map { it.token })
+        assertEquals(listOf(false, false, true), uurufCandidates[0].map { it.isBareInitial })
+
+        val wom = XiaoheSyllableCodec.segmentWithOptionalBareInitials("wom")
+        assertNotNull("wom must have unique 1-bare split [wo]+(m)", wom)
+        assertEquals(listOf("wo", "m"), wom!!.map { it.token })
+        assertEquals(listOf(false, true), wom.map { it.isBareInitial })
+
         val vgo = XiaoheSyllableCodec.segmentWithOptionalBareInitials("vgo")
-        assertNotNull("vgo must have unique split (v)+[go] because 'o' is not a bare initial", vgo)
+        assertNotNull("vgo must have unique 1-bare split (v)+[go]", vgo)
         assertEquals(listOf("v", "go"), vgo!!.map { it.token })
         assertEquals(listOf(true, false), vgo.map { it.isBareInitial })
-        assertNull("vsg has ambiguous splits [vs]+(g) vs (v)+(s)+(g) so unique-split guard returns null", vsg)
+
+        // True 1-bare ambiguity: "bjb" has [bj]+(b) AND (b)+[jb], both valid 1-bare splits -> must return null
+        assertNull("bjb has ambiguous 1-bare splits [bj]+(b) vs (b)+[jb]", XiaoheSyllableCodec.segmentWithOptionalBareInitials("bjb"))
 
         // 7. hasImpossibleEvenZeroInitialPair does not false-positive on odd-length trailing char
         assertFalse(XiaoheSyllableCodec.hasImpossibleEvenZeroInitialPair("vgo"))
@@ -356,6 +384,151 @@ class Volare320GboardFusionEvalTest {
         assertFalse(
             "B2 must skip U5_BARE_INITIAL when P2 already covers it",
             withP2Active.rankedCandidates.any { it.candidate.sourceTag == "U5_BARE_INITIAL" },
+        )
+
+        val vsgEval = XiaoheU5CorrectionEngine.evaluate(
+            request = U5CorrectionRequest(originalInput = "vsg", baseAlreadyCoversBareInitial = false),
+            lexiconProvider = lex,
+        )
+        assertTrue(
+            "A2 bounded 1-bare candidates should recover 中国 for vsg",
+            vsgEval.rankedCandidates.any { it.candidate.candidateText == "中国" && it.candidate.sourceTag == "U5_BARE_INITIAL" },
+        )
+    }
+
+    @Test
+    fun shadowBareInitialInsertsAtRank1WithoutMutatingRimeIndices() {
+        val rime0 = com.kingzcheung.xime.service.UnifiedCandidate(
+            id = "rime:0:中",
+            displayText = "中",
+            commitText = "中",
+            origin = com.kingzcheung.xime.service.CandidateOrigin.RIME,
+            engineIndex = 0,
+        )
+        val rime1 = com.kingzcheung.xime.service.UnifiedCandidate(
+            id = "rime:1:种",
+            displayText = "种",
+            commitText = "种",
+            origin = com.kingzcheung.xime.service.CandidateOrigin.RIME,
+            engineIndex = 1,
+        )
+        val snap = com.kingzcheung.xime.service.CandidateSnapshot(
+            snapshotId = 10L,
+            compositionRevision = 1L,
+            candidateRevision = 2L,
+            engineRevision = 3L,
+            schemaId = "double_pinyin_flypy",
+            inputText = "vsg",
+            items = listOf(rime0, rime1),
+            primaryCandidateId = rime0.id,
+            allowReorder = true,
+            visualFreezeDeadlineMs = 10_000L,
+        )
+        val shadow = com.kingzcheung.xime.service.UnifiedCandidate(
+            id = "u5:2:中国",
+            displayText = "中国",
+            commitText = "中国",
+            origin = com.kingzcheung.xime.service.CandidateOrigin.SHADOW_CORRECTION,
+            engineIndex = -1,
+            replaceComposition = true,
+            shadowMetadata = com.kingzcheung.xime.service.ShadowCommitMetadata(
+                shadowRevision = 2L,
+                source = "U5_BARE_INITIAL",
+                primaryEditType = "OMIT_FINAL_KEY",
+                baseTop1Text = "中",
+            ),
+        )
+        val res = snap.tryInsertShadowCorrectionCandidate(
+            candidate = shadow,
+            insertIndex = 1,
+            expectedCandidateRevision = 2L,
+            expectedSnapshotId = 10L,
+            incomingShadowRevision = 2L,
+            nowUptimeMs = 1_000L,
+        )
+        assertTrue(res.applied)
+        assertEquals(listOf("中", "中国", "种"), res.snapshot.items.map { it.displayText })
+        assertEquals(listOf(0, -1, 1), res.snapshot.items.map { it.engineIndex })
+    }
+
+    @Test
+    fun touchDriftWidensSpatialSigmaAndExactPosLlrBeatsUncorroborated() {
+        val rects = mapOf(
+            'g' to com.kingzcheung.xime.keyboard.LetterKeyRect(400f, 100f, 100f, 100f),
+            'h' to com.kingzcheung.xime.keyboard.LetterKeyRect(500f, 100f, 100f, 100f),
+        )
+        val clean = com.kingzcheung.xime.keyboard.TouchProbabilityModel.scoreTouch('g', 485f, 150f, rects, driftNorm = 0.0)
+        val drifted = com.kingzcheung.xime.keyboard.TouchProbabilityModel.scoreTouch('g', 485f, 150f, rects, driftNorm = 0.45)
+        val cleanAltPost = clean.candidates.first { it.key == 'h' }.posterior
+        val driftedAltPost = drifted.candidates.first { it.key == 'h' }.posterior
+        assertTrue("Landing drift should widen spatial uncertainty ($driftedAltPost > $cleanAltPost)", driftedAltPost > cleanAltPost)
+
+        val lex = buildEvalLexicon()
+        val obsStrong = listOf(
+            com.kingzcheung.xime.keyboard.TouchProbabilityModel.TouchObservation('v', listOf(com.kingzcheung.xime.keyboard.TouchProbabilityModel.KeyLikelihood('v', 0.0, 1.0))),
+            com.kingzcheung.xime.keyboard.TouchProbabilityModel.TouchObservation('s', listOf(com.kingzcheung.xime.keyboard.TouchProbabilityModel.KeyLikelihood('s', 0.0, 1.0))),
+            com.kingzcheung.xime.keyboard.TouchProbabilityModel.TouchObservation('d', listOf(
+                com.kingzcheung.xime.keyboard.TouchProbabilityModel.KeyLikelihood('d', 0.0, 0.55),
+                com.kingzcheung.xime.keyboard.TouchProbabilityModel.KeyLikelihood('g', -0.15, 0.45),
+            )),
+            com.kingzcheung.xime.keyboard.TouchProbabilityModel.TouchObservation('o', listOf(com.kingzcheung.xime.keyboard.TouchProbabilityModel.KeyLikelihood('o', 0.0, 1.0))),
+        )
+        val obsWeak = listOf(
+            obsStrong[0], obsStrong[1],
+            com.kingzcheung.xime.keyboard.TouchProbabilityModel.TouchObservation('d', listOf(
+                com.kingzcheung.xime.keyboard.TouchProbabilityModel.KeyLikelihood('d', 0.0, 0.96),
+                com.kingzcheung.xime.keyboard.TouchProbabilityModel.KeyLikelihood('g', -3.0, 0.04),
+            )),
+            obsStrong[3],
+        )
+        val resStrong = XiaoheU5CorrectionEngine.evaluate(U5CorrectionRequest(originalInput = "vsdo", touchObservations = obsStrong), lex)
+        val resWeak = XiaoheU5CorrectionEngine.evaluate(U5CorrectionRequest(originalInput = "vsdo", touchObservations = obsWeak), lex)
+        val strongScore = resStrong.rankedCandidates.first { it.candidate.candidateText == "中国" }.scores.acousticComponent
+        val weakScore = resWeak.rankedCandidates.first { it.candidate.candidateText == "中国" }.scores.acousticComponent
+        assertTrue("Strong exact-position touch slip ($strongScore) must score higher than weak slip ($weakScore)", strongScore > weakScore)
+    }
+
+    @Test
+    fun leftContextBigramBonusBoostsContextuallyCoherentCandidate() {
+        val baseLex = buildEvalLexicon()
+        val ctxLex = object : U5LexiconProvider by baseLex {
+            override fun contextBigramBonus(leftContext: String, candidateText: String): Double =
+                if (leftContext.endsWith("我爱") && candidateText == "中国") 0.60 else 0.0
+        }
+        val noCtx = XiaoheU5CorrectionEngine.evaluate(U5CorrectionRequest(originalInput = "vsfo", leftContext = ""), ctxLex)
+        val withCtx = XiaoheU5CorrectionEngine.evaluate(U5CorrectionRequest(originalInput = "vsfo", leftContext = "我爱"), ctxLex)
+        val s0 = noCtx.rankedCandidates.first { it.candidate.candidateText == "中国" }.scores.unifiedScore
+        val s1 = withCtx.rankedCandidates.first { it.candidate.candidateText == "中国" }.scores.unifiedScore
+        assertTrue("leftContext bigram bonus must boost unifiedScore ($s1 > $s0)", s1 > s0 + 0.50)
+    }
+
+    @Test
+    fun trailingBareInitialSuppressesStrayTailDeletion() {
+        val entries = listOf(
+            U5LexiconEntry("下", "xia", "xx", -5.7),
+            U5LexiconEntry("下次", "xia ci", "xx ci", -8.3),
+        )
+        val lex = object : U5LexiconProvider {
+            override fun lookupByXiaoheSpelling(xiaoheSpaceSeparated: String, limit: Int): List<U5LexiconEntry> =
+                entries.filter { it.xiaoheCodes == xiaoheSpaceSeparated }.take(limit)
+            override fun lookupHomophones(pinyin: String, excludeText: String, limit: Int): List<U5LexiconEntry> = emptyList()
+            override fun pinyinForText(text: String): String? = null
+            override fun frequencyScore(text: String): Double? = null
+        }
+        val res = XiaoheU5CorrectionEngine.evaluate(
+            U5CorrectionRequest(
+                originalInput = "xxc",
+                baseCandidates = listOf(U5BaseCandidateInput(0, "小小", "xiao xiao")),
+            ),
+            lex,
+        )
+        assertTrue(
+            "bare-initial completion 下次 must be present for xxc",
+            res.rankedCandidates.any { it.candidate.candidateText == "下次" && it.candidate.sourceTag == "U5_BARE_INITIAL" },
+        )
+        assertFalse(
+            "trailing key must not also be offered as a stray-key deletion (下)",
+            res.rankedCandidates.any { it.candidate.candidateText == "下" && it.candidate.sourceTag == "U5_SINGLE_EDIT" },
         )
     }
 }

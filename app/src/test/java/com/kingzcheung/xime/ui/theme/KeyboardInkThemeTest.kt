@@ -13,14 +13,14 @@ import org.junit.Test
 class KeyboardInkThemeTest {
 
     private val targetThemes = listOf(
+        VolareThemes.GRAY_YOLK_ID,
         VolareThemes.CORAL_DEEPSEA_ID,
-        VolareThemes.HONEY_SANDSTONE_ID,
+        VolareThemes.WAFU_TEAL_ID,
         VolareThemes.PINE_PAPER_ID,
-        VolareThemes.CELADON_MIST_ID,
         VolareThemes.HHKB_SNOW_ID,
-        VolareThemes.DUSK_VIOLET_ID,
-        VolareThemes.ROUGE_MOON_ID,
         VolareThemes.MONO_ID,
+        VolareThemes.ICE_BEAN_ID,
+        VolareThemes.ROUGE_VIOLET_ID,
     )
 
     private fun contrast(a: Color, b: Color): Float {

@@ -2779,6 +2779,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         deleteDragActive.value = false
         newInputGeneration()
         uiState.value = uiState.value.copy(inputSessionId = System.nanoTime())
+        com.kingzcheung.xime.learning.pem.PersonalErrorMemoryEngine.onSessionChanged(uiState.value.inputSessionId.toString())
         // 输入会话结束：关闭残留的面板页面（表情/符号等 overlay），
         // 避免下次键盘弹出时在候选栏上方渲染上次的面板背景
         var page = keyboardViewModel.page.value

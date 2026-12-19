@@ -233,17 +233,21 @@ object XiaoheU5CandidateExpander {
 
         if (norm.length > 10) return
 
-        // 3a-bis (3.2.0 A2/B2): 受控裸声母旁路（仅在精确解析失败、奇数长度、切分唯一且 P2 未覆盖时启用）
+        // 3a-bis (3.2.0 A2/B2): 受控裸声母旁路（仅在精确解析失败、奇数长度且 P2 未覆盖时启用；若存在尾裸声母切分则优先只展开该切分以减少噪音）
+        var bareCompletionAdded = false
         if (exactSegs == null && !baseAlreadyCoversBareInitial) {
-            val bareSegs = XiaoheSyllableCodec.segmentWithOptionalBareInitials(norm)
-            val bareCount = bareSegs?.count { it.isBareInitial } ?: 0
-            if (bareSegs != null && bareCount == 1) {
+            val allBareSplits = XiaoheSyllableCodec.segmentSingleBareInitialCandidates(norm, maxSolutions = 3)
+            val trailingBareSplit = allBareSplits.firstOrNull { segs -> segs.lastOrNull()?.isBareInitial == true }
+            val bareSplits = if (trailingBareSplit != null) listOf(trailingBareSplit) else allBareSplits
+            var addedSpellings = 0
+            for (bareSegs in bareSplits) {
+                if (addedSpellings >= profile.maxSingleEditSpellings) break
                 val bareIdx = bareSegs.indexOfFirst { it.isBareInitial }
+                if (bareIdx < 0) continue
                 val bareKey = bareSegs[bareIdx].token[0]
                 val candidateCodes = XiaoheSyllableCodec.codesForBareInitial(bareKey)
                 val prefix = bareSegs.subList(0, bareIdx).map { it.token }
                 val suffix = bareSegs.subList(bareIdx + 1, bareSegs.size).map { it.token }
-                var addedSpellings = 0
                 for (code in candidateCodes) {
                     if (addedSpellings >= profile.maxSingleEditSpellings) break
                     val fullTokens = ArrayList<String>(bareSegs.size).apply {
@@ -263,7 +267,7 @@ object XiaoheU5CandidateExpander {
                         fromKeys = bareKey.toString(),
                         toKeys = code,
                         qwertyDistance = 0.0,
-                        corroboratedByTouch = false,
+                        corroboratedByTouch = (bareIdx == bareSegs.lastIndex),
                     )
                     for (entry in entries) {
                         pool.add(
@@ -287,6 +291,7 @@ object XiaoheU5CandidateExpander {
                     }
                 }
             }
+            bareCompletionAdded = addedSpellings > 0
         }
 
         val variants = ArrayList<Triple<String, U5EditOperation, Double>>(profile.maxSingleEditSpellings)
@@ -335,6 +340,8 @@ object XiaoheU5CandidateExpander {
                 val removed = norm.removeRange(pos, pos + 1)
                 if (seenSpellings.contains(removed) || XiaoheSyllableCodec.segmentExactSyllables(removed) == null) continue
                 val isRepeat = (pos > 0 && norm[pos] == norm[pos - 1]) || (pos + 1 < norm.length && norm[pos] == norm[pos + 1])
+                // 尾键已被解释为裸声母补全（Gboard 式）时，不再把它当作多余键删除，否则 1 字候选会压过补全候选；重复键删除保留。
+                if (pos == norm.length - 1 && !isRepeat && bareCompletionAdded) continue
                 val isNeighborOfAdj = (pos > 0 && XiaoheSyllableCodec.qwertyDistance(norm[pos], norm[pos - 1]) <= 1.45) ||
                     (pos + 1 < norm.length && XiaoheSyllableCodec.qwertyDistance(norm[pos], norm[pos + 1]) <= 1.45)
                 if (isRepeat || isNeighborOfAdj) {

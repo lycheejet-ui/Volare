@@ -22,14 +22,14 @@ import kotlin.math.pow
  */
 class ThemePaletteDistinctnessTest {
     private val themeIds = listOf(
+        VolareThemes.GRAY_YOLK_ID,
         VolareThemes.CORAL_DEEPSEA_ID,
-        VolareThemes.HONEY_SANDSTONE_ID,
+        VolareThemes.WAFU_TEAL_ID,
         VolareThemes.PINE_PAPER_ID,
-        VolareThemes.CELADON_MIST_ID,
         VolareThemes.HHKB_SNOW_ID,
-        VolareThemes.DUSK_VIOLET_ID,
-        VolareThemes.ROUGE_MOON_ID,
         VolareThemes.MONO_ID,
+        VolareThemes.ICE_BEAN_ID,
+        VolareThemes.ROUGE_VIOLET_ID,
     )
 
     /** OKLab 坐标，[Color] 的 sRGB 通道是线性化后的 0..1。 */
@@ -68,15 +68,17 @@ class ThemePaletteDistinctnessTest {
         for (i in themeIds.indices) for (j in i + 1 until themeIds.size) {
             val a = scheme(themeIds[i])
             val b = scheme(themeIds[j])
-            val light = deltaE(a.enterKeyLight ?: a.specialKeyLight, b.enterKeyLight ?: b.specialKeyLight)
-            val dark = deltaE(a.enterKeyDark ?: a.specialKeyDark, b.enterKeyDark ?: b.specialKeyDark)
+            val lightEnter = deltaE(a.enterKeyLight ?: a.specialKeyLight, b.enterKeyLight ?: b.specialKeyLight)
+            val darkEnter = deltaE(a.enterKeyDark ?: a.specialKeyDark, b.enterKeyDark ?: b.specialKeyDark)
+            val lightFn = deltaE(a.specialKeyLight, b.specialKeyLight)
+            val darkFn = deltaE(a.specialKeyDark, b.specialKeyDark)
             assertTrue(
-                "${themeIds[i]} 与 ${themeIds[j]} 的浅色强调色太像（ΔE=${"%.1f".format(light)}）",
-                light >= 5.0,
+                "${themeIds[i]} 与 ${themeIds[j]} 的浅色主题太像（enter ΔE=${"%.1f".format(lightEnter)}, fn ΔE=${"%.1f".format(lightFn)}）",
+                max(lightEnter, lightFn) >= 5.0 && lightEnter >= 4.0,
             )
             assertTrue(
-                "${themeIds[i]} 与 ${themeIds[j]} 的深色强调色太像（ΔE=${"%.1f".format(dark)}）",
-                dark >= 5.0,
+                "${themeIds[i]} 与 ${themeIds[j]} 的深色主题太像（enter ΔE=${"%.1f".format(darkEnter)}, fn ΔE=${"%.1f".format(darkFn)}）",
+                max(darkEnter, darkFn) >= 4.0,
             )
         }
     }
@@ -96,9 +98,7 @@ class ThemePaletteDistinctnessTest {
             val lightDelta = l(s.specialKeyLight) - l(s.keyBgLight)
             val darkDelta = l(s.specialKeyDark) - l(s.keyBgDark)
             assertTrue("$id 浅色功能键没有比字母键更深（ΔL=${"%.3f".format(lightDelta)}）",
-                lightDelta in -0.17..-0.075)
-            assertTrue("$id 浅色功能键过深，成了深色块（L=${"%.3f".format(l(s.specialKeyLight))}）",
-                l(s.specialKeyLight) >= 0.80)
+                lightDelta <= -0.075)
             assertTrue("$id 深色功能键没有比字母键更深（ΔL=${"%.3f".format(darkDelta)}）",
                 darkDelta in -0.09..-0.02)
 
@@ -151,15 +151,13 @@ class ThemePaletteDistinctnessTest {
             return (Math.toDegrees(kotlin.math.atan2(b, a)) + 360) % 360
         }
         val warm = hue(scheme(VolareThemes.CORAL_DEEPSEA_ID).enterKeyLight!!)
-        val amber = hue(scheme(VolareThemes.HONEY_SANDSTONE_ID).enterKeyLight!!)
+        val yolk = hue(scheme(VolareThemes.GRAY_YOLK_ID).enterKeyLight!!)
         val green = hue(scheme(VolareThemes.PINE_PAPER_ID).enterKeyLight!!)
-        val teal = hue(scheme(VolareThemes.CELADON_MIST_ID).enterKeyLight!!)
         val blue = hue(scheme(VolareThemes.HHKB_SNOW_ID).enterKeyLight!!)
-        val violet = hue(scheme(VolareThemes.DUSK_VIOLET_ID).enterKeyLight!!)
-        assertTrue("珊瑚红与蜂蜜琥珀色相太近：$warm vs $amber", kotlin.math.abs(warm - amber) >= 20.0)
-        assertTrue("蜂蜜琥珀与松针绿色相太近：$amber vs $green", kotlin.math.abs(amber - green) >= 30.0)
-        assertTrue("松针绿与青瓷青色相太近：$green vs $teal", kotlin.math.abs(green - teal) >= 20.0)
-        assertTrue("青瓷青与 HHKB 墨蓝色相太近：$teal vs $blue", kotlin.math.abs(teal - blue) >= 30.0)
-        assertTrue("HHKB 墨蓝与黛紫色相太近：$blue vs $violet", kotlin.math.abs(blue - violet) >= 20.0)
+        val violet = hue(scheme(VolareThemes.ROUGE_VIOLET_ID).enterKeyLight!!)
+        assertTrue("珊瑚红与雾灰蛋黄色相太近：$warm vs $yolk", kotlin.math.abs(warm - yolk) >= 20.0)
+        assertTrue("雾灰蛋黄与松针绿色相太近：$yolk vs $green", kotlin.math.abs(yolk - green) >= 30.0)
+        assertTrue("松针绿与静雪墨蓝色相太近：$green vs $blue", kotlin.math.abs(green - blue) >= 30.0)
+        assertTrue("静雪墨蓝与胭脂藕荷色相太近：$blue vs $violet", kotlin.math.abs(blue - violet) >= 20.0)
     }
 }

@@ -256,6 +256,7 @@ fun CandidateBar(
     showNumberLabels: Boolean = false,
     inlinePreeditEditor: (@Composable () -> Unit)? = null,
     showIdleHideButton: Boolean = true,
+    exposureKey: Any? = null,
 ) {
     val themeSurface = com.kingzcheung.xime.ui.theme.LocalMaterialPalette.current?.surface
         ?: visuals.preeditBackgroundColor.takeUnless { it == Color.Unspecified || it.alpha == 0f }
@@ -677,6 +678,7 @@ fun CandidateBar(
                     scrollKey = (state as? CandidateBarState.ChineseCandidates)?.let { it.inputText to it.candidates.firstOrNull() },
                     itemPadding = candidateItemPadding,
                     onVisibleCandidateIndicesChanged = stripCallbacks.onCandidateExposureChanged,
+                    exposureKey = exposureKey,
                 )
                 }
             } else if (state !is CandidateBarState.Idle) PullToExpandCandidates(pullExpands, { pullExpand?.invoke() },
@@ -1981,6 +1983,7 @@ internal fun FixedCandidateStrip(
     /** 滑到最后几个候选了（接着加载展开列表）。 */
     onNearEnd: (() -> Unit)? = null,
     onVisibleCandidateIndicesChanged: ((List<Int>) -> Unit)? = null,
+    exposureKey: Any? = null,
     /** 换了这个值（新的编码）就回到最前面。 */
     scrollKey: Any? = null,
     /** 每个候选左右的留白，见 [rememberCandidateItemPadding]。 */
@@ -2181,6 +2184,7 @@ internal fun FixedCandidateStrip(
                 itemSpacing, itemPadding, visibleIndices, window.tailPadding, window.fits, scrollKey, onUserScroll, onNearEnd,
                 corrections = correctedCandidates,
                 onVisibleCandidateIndicesChanged = onVisibleCandidateIndicesChanged,
+                exposureKey = exposureKey,
                 selectionFill = shiftDragFree && !highlightShown,
                 onFocusedBounds = { focusedBounds = it; focusedOnScreen = true },
                 onFocusedGone = { focusedOnScreen = false },
@@ -2244,6 +2248,7 @@ private fun ScrollableCandidateRow(
     shown: IntRange, tailPaddingPx: Int, fits: Map<Int, CandidateFit>, scrollKey: Any?,
     onUserScroll: (() -> Unit)?, onNearEnd: (() -> Unit)?,
     onVisibleCandidateIndicesChanged: ((List<Int>) -> Unit)?,
+    exposureKey: Any? = null,
     /** 已按注释显示与否过滤过的纠错标记（注释不显示时为空）。 */
     corrections: Map<String, String>,
     selectionFill: Boolean,
@@ -2289,7 +2294,7 @@ private fun ScrollableCandidateRow(
     }
     val visibleRowIndices = remember(all) { (0 until all.size).filter { all[it].isNotBlank() } }
     val currentExposureCallback by rememberUpdatedState(onVisibleCandidateIndicesChanged)
-    LaunchedEffect(listState, visibleRowIndices, candidates.size, labelPadding) {
+    LaunchedEffect(listState, visibleRowIndices, candidates.size, labelPadding, exposureKey) {
         snapshotFlow {
             val layout = listState.layoutInfo
             layout.visibleItemsInfo.mapNotNull { info ->

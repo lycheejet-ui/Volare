@@ -318,6 +318,7 @@ internal class PersonalInputCorrelationManager(
         commitResultName: String,
         capture: PendingLearningCommitCapture,
         profile: PersonalInputProfile,
+        includeCandidateExposure: Boolean = true,
     ): CommitCorrelationOutcome {
         val nowMs = clockMillisProvider()
         val token = capture.buildSnapshotToken()
@@ -465,7 +466,7 @@ internal class PersonalInputCorrelationManager(
                     previous_event_id = prevEventId,
                 ),
                 implicit_feedback = feedback,
-                candidate_exposure = observed?.takeIf { exactObservedMatch }
+                candidate_exposure = observed?.takeIf { exactObservedMatch && includeCandidateExposure }
                     ?.toRecordedCandidateExposure(token),
             )
 

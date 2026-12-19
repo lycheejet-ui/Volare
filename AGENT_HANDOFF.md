@@ -3,29 +3,89 @@
 > **本文件是本仓库唯一的交接文档。** 旧 `HANDOFF.md`（记录到 3.0.6）已于 2026-12-13 合并进本文件并删除，
 > 其内容按主题拆入「3.0.6 主题改造」「D. Current Engineering State」「J. 复现命令与调试约定」三处。**不要再去别处找交接文档。**
 >
-> **最近更新**　2026-12-17（3.8.0 已完成 JVM 回归与本地 debug-signed Release 构建；性能与设备验收待补）
+> **最近更新**　2026-12-19（3.9.6 Release 已基于 3.9.5 构建并归档：修复 3.9.5 误关小鹤 Rime 全串多错邻键纠错的回归，保留 3.9.5 其余增强）
 > **仓库根目录**　`/Users/JethroLai/agy-test/volāre/volare-dev`（`/Users/JethroLai/Downloads/volāre` 为上层工作区的软链接，同级 `_archive_refs/` 存放历史参考仓）
 > **当前分支**　`feat/volare-2.0.0-personal-input-learning`
 > **当前 HEAD**　以 `git log --oneline -3`、`git describe --tags` 与 `git status` 为准；`v3.7.6` 是最近一个已归档稳定标签。
-> **当前源码版本**　`versionName = 3.8.0` / `versionCode = 10638`（开发中，已生成本地验证 APK，尚未打 `v3.8.0` 标签）。
+> **当前源码版本**　`versionName = 3.9.6` / `versionCode = 10645`（本地研究版，基于 3.9.5，尚未打版本标签）。
 
 ---
 
-## 0. 当前交接摘要（2026-12-17）
+## 0. 当前交接摘要（2026-12-19 · 3.9.6）
 
-本节记录 3.8.0 开发状态；下方 3.7.6 及更早章节保留历史证据，其中的版本、测试数量、文件清单和「当前」字样均按对应章节日期理解。
+3.9.6 修复 3.9.5 真机实测回归：
+- `KeyboardLayout.kt` 恢复 `doublePinyinCorrection` 直传 `letterNeighborsForEngine(...)`，不再将 `double_pinyin_flypy` 强行降级为 Rime `~;`（`unreadableOnly`），恢复开启「双拼纠错」时 librime `NearSearchCorrector` 对长串多错（如 `jwcosefs` → `jq co sr fa`「纠错算法」）的纠错能力；同时完整保留 3.9.5 的裸声母前移第 2 位、触控漂移 + 逐位 LLR、左侧上下文 bigram 评分。
+- **3.9.6 验证**：`LetterNeighborsTest` + `Volare320GboardFusionEvalTest`、`:app:compileDebugUnitTestKotlin`、`:app:compileDebugAndroidTestKotlin`、`:app:assembleRelease -PallowDebugSignedRelease=true --offline` 全部通过。
+- **3.9.6 APK**：`../apk-backups/v3.9.6/Volare-3.9.6-arm64-v8a.apk`，`com.volare.ime` / `3.9.6` / `10645`，`arm64-v8a`，32,112,925 bytes，SHA-256 `ad785a3237c7eb4e61a500596bacaa174dfa0c89bc2c9572918a478000c2cfd2`；本机 Debug 证书签名。
+
+### 3.9.5 历史摘要（2026-12-19）
+
+3.9.5 基于 3.9.1 工作树完成小鹤双拼（`double_pinyin_flypy`）三步纠错与手感改进：
+1. **裸声母漏键前移**：`XiaoheSyllableCodec.kt` 新增 `segmentSingleBareInitialCandidates`，`XiaoheU5CandidateExpander.kt` 在 `3a-bis` 支持多歧义尾键裸声母补全并在 `3c` 抑制尾键非重复误删；`UnifiedCandidate.kt` + `ImeSessionController.kt` 将奇数长 `U5_BARE_INITIAL` `PROMOTE` 候选以 `SHADOW_CORRECTION`（`engineIndex = -1`）前移至 rank 1（不可重排时回退尾部追加）。
+2. **真实触控空间建模深化**：`KeyboardLayout.kt` 将小鹤 Rime 保持 `~;`（`unreadableOnly`）并与全串邻键搜索解耦；`TouchProbabilityModel.kt` 将 `driftNorm` 纳入空间 sigma 缩放；`XiaoheU5ConfidenceModel.kt` 改为查 `perPositionAlts[position]` 精确目标键 LLR。
+3. **左侧上下文局部 Bigram 评分**：`XiaoheU5HomophoneIndex.kt` 基于 `PersonalEntityStore` 暴露 `contextBigramBonus`（上限 `0.75`），`XiaoheU5ConfidenceModel.kt` 对称接入候选分与回退 `baseScore`。
+
+- **3.9.5 验证**：
+  - JVM 全量回归：2,725 项，0 失败 / 0 错误 / 10 跳过（`-I /tmp/volare-test-heap.init.gradle --offline`）。
+  - `:app:compileDebugAndroidTestKotlin --offline` 与 `:app:assembleRelease -PallowDebugSignedRelease=true --offline` 通过。
+  - 3.9.5 APK：`../apk-backups/v3.9.5/Volare-3.9.5-arm64-v8a.apk`，`com.volare.ime` / `3.9.5` / `10644`，`arm64-v8a`，32,112,909 bytes，SHA-256 `fd4f70fe95a90fabea1f3581df37278f081c8830bdecf03b88174cd63a9207d3`；本机 Debug 证书签名，未做 vivo Android 16 真机安装验收与自然语料准确率基准。
+
+### 3.9.0 历史摘要（2026-12-18）
+
+3.9.0 在 3.8.3 基础上完成三项交付：
+1. **修复 3.8.2/3.8.3 VIR 收集不到候选曝光数据的三处根因**：
+   - `CandidateBar.kt`：`ScrollableCandidateRow` 的 `LaunchedEffect` 补入 `exposureKey`（由 `KeyboardView.kt` 传入 `snapshotId to candidateRevision`），修复连续按键产生新快照但可见索引仍为 `[0..4]` 时 `distinctUntilChanged()` 吞掉曝光回调、导致上屏快照曝光为 0 的问题。
+   - `ImeSessionController.kt`：`buildUnifiedSnapshot()` 补齐 `engineGeneration` 赋值，避免 fallback/append-only 快照因 `engineGeneration == 0L` 被 `KeyboardView.kt` 过滤。
+   - `VirResearchScreen.kt`：进页初始化 `PersonalizationController.initialize(context)`，打开 VIR 开关时若 `PersonalInputRecorder` 处于非 `ACTIVE` 状态自动恢复/开启记录。
+2. **Android 3.9 Personal Error Memory (PEM) 闭环实装**：
+   - 新增 `learning/pem/`（`PersonalErrorMemoryModels.kt`、`PersonalErrorMemoryStore.kt`、`PersonalErrorMemoryEngine.kt`），复用 `PersonalInputKeystoreVault` AES-256-GCM 独立落盘 `pem_v1.enc`（绝不触碰 Rime `userdb`），热路径零磁盘 I/O。
+   - 通过 `ImeKeyRouter.kt`（上屏 + 非组合态回删）与 `XimeInputMethodService.kt`（会话切换）串联「删后改码/改选」纠错序列；首次进入 `SHADOW`，重复确认升级 `SUGGEST`；`ImeSessionController.kt` 在 slot 1 轻量注入「个人纠错」候选（绝不替换 Rime rank 0、不自动上屏）；`VirResearchScreen.kt` 集成 PEM 查看/停用/删除/清空管理，`VirResearchExporter.kt` 在 `vir_diagnostics.json` 追加无文本 PEM 汇总计数。
+3. **离线 VIR PEM 研究原型与报告**：
+   - 新增 `research/volare-intelligence/tools/vir_pem.py`、`run_pem_research.py`、`tests/test_pem.py`，生成脱敏指标 `experiments/pem_phase1_metrics.json` 与研究报告 `reports/pem_phase1_research_report.md`（真实 schema 1.0 档案审计/Walk-forward 与受控模拟序列严格分开报告）。
+
+- **3.9.0 验证**：
+  - Python：`research/volare-intelligence/tests` 20/20 通过；`run_pem_research.py` 运行通过（5.41s）。
+  - Android：`PersonalErrorMemoryEngineTest`（4 项）通过；`:app:compileDebugKotlin` / `:app:compileDebugUnitTestKotlin` / `:app:compileDebugAndroidTestKotlin` 通过；`:app:assembleRelease -PallowDebugSignedRelease=true --offline` 构建成功。
+  - 3.9.0 APK：`../apk-backups/v3.9.0/Volare-3.9.0-arm64-v8a.apk`，`com.volare.ime` / `3.9.0` / `10642`，`arm64-v8a`，32,111,037 bytes，SHA-256 `39e5c824f2c65a13b8b2300334f944c8db7e1536748a5e659ab7f0feced57f05`；本机 Debug 证书签名，未做全量 2,700+ JVM 回归及 vivo Android 16 真机验收。
+
+### 3.8.3 历史摘要（2026-12-18）
+
+3.8.3 在 3.8.2 的基础上扩充内嵌英语大小写敏感词库（`app/data/volare_eng_brands.tsv` 93 → 240 条，新增 `WorkBuddy`、`iMac`、`CodeBuddy`、`iCloud`、`Xcode`、`PowerShell`、`PyTorch`、`gRPC`、`eBay`、`Tencent`、`OLED` 等 147 条），构建生成词典 `volare_eng` 1.7.0；同时包含 3.8.2 的「个人数据智能 › 个人语言资产 › VIR 研究采集」页面与 ZIP 导出能力。下方 3.8.2、3.8.1、3.8.0、3.7.6 及更早章节保留历史证据。
 
 | 维度 | 状态 |
 |---|---|
-| 当前源码版本 | `3.8.0` / `10638`（开发中） |
+| 当前源码版本 | `3.8.3` / `10641`（开发中） |
 | 升级基线 | `v3.7.6` / `10637`，安装身份、namespace、最低 API 和 ABI 保持兼容 |
 | 工程审视范围 | 输入响应、双拼纠错质量、交互反馈、可靠性、维护成本 |
-| 3.8.0 发布状态 | 已完成本地验证 APK 构建并归档；尚未创建 `v3.8.0` 标签 |
+| 3.8.3 发布状态 | 英语词库扩充 + VIR 页面与 ZIP 导出；Release APK 已构建、核签并归档；vivo Android 16 真机验收待补 |
 | 详细门槛 | [VOLARE_3_8_0_ENGINEERING_REVIEW.md](VOLARE_3_8_0_ENGINEERING_REVIEW.md) |
-| 已落地改动 | 双拼纠错读音归一化；连续记录 `session_day` 去除 7 天封顶；`run_tests.sh` 支持可选离线/测试 heap 参数 |
-| 当前验证 | JUnit 2,716 项、0 失败、10 跳过；`assembleRelease -PallowDebugSignedRelease=true` 成功；APK 已用 `aapt2`/`apksigner` 核对 |
+| 已落地改动 | 双拼纠错读音归一化；连续记录 `session_day` 去除 7 天封顶；`run_tests.sh` 支持可选离线/测试 heap 参数；内嵌英语词库扩充至 240 条 |
+| 当前验证 | JUnit 2,716 项、0 失败、10 跳过；Debug/UnitTest/AndroidTest Kotlin 编译和 Release 构建通过；APK 版本、ABI、v2 签名已核对 |
 
-仍需补充 3.8.0 的可比性能分位数、设备验收状态和最终提交哈希；当前 APK 为本机 Debug 证书签名。
+- 3.8.3 APK：`../apk-backups/v3.8.3/Volare-3.8.3-arm64-v8a.apk`，`com.volare.ime` / `3.8.3` / `10641`，`arm64-v8a`，32,089,993 bytes，SHA-256 `a687bf9d708168dc715fc9819246845f06404ed504ce87e61dfa1efc4c6f0771`；Android Debug 证书 SHA-256 `d14756d93580a4c2156e23473087f610ecb02aac41fb4d1ca08af3c621325a9d`（与 3.8.0–3.8.2 相同），v2 签名通过；未做模拟器或 vivo Android 16 真机安装验收。
+- 3.8.1 APK：`../apk-backups/v3.8.1/Volare-3.8.1-arm64-v8a.apk`，32,103,425 bytes，SHA-256 `8ec9c2f6cbded144866806ce72330eed8b322094210fd3cd784b610f7fdfc0d9`。
+- 3.8.1 与 3.8.0 的 Android Debug 证书 SHA-256 相同：`d14756d93580a4c2156e23473087f610ecb02aac41fb4d1ca08af3c621325a9d`。卸载/清数据/换签名会丢失私有档案；设备安装验收尚未执行。
+- 3.8.2 APK：`../apk-backups/v3.8.2/Volare-3.8.2-arm64-v8a.apk`，SHA-256 `acd9223af1f795e06b3f618b769a73955031d8a5be274c6a5a3704138c18752c`；`com.volare.ime` / `3.8.2` / `10640`，仅含 `arm64-v8a`。
+- 3.8.2 经 `apksigner verify --verbose` 验证，v2 签名通过；证书 SHA-256 与 3.8.1/3.8.0 相同（`d14756d93580a4c2156e23473087f610ecb02aac41fb4d1ca08af3c621325a9d`）。这是本机 Android Debug 证书签名；未做模拟器或 vivo Android 16 真机安装验收。
+
+### 3.8.3 英语大小写词库资产化与打包
+
+- 建立独立数据资产 `app/data/case_sensitive_lexicon/`：`case_sensitive_terms.json`（328 条 canonical / 312 条嵌入 / 53 条 verified / 346 个别名 / 18 条歧义）、`case_sensitive_terms.csv`、`aliases.json`、`sources.md`、`README.md`、`validation_report.md`、`integration_plan.md`。
+- 新增 `tools/lexicon/sync_case_sensitive_lexicon.py`（`--check` 仅校验），校验 ID/canonical/别名唯一性、来源链接、编码格式，并从 JSON 同步 `app/data/volare_eng_brands.tsv`；新增 `CaseSensitiveLexiconTest`（1 项）与 `VolareV160FixesTest` 扩充断言（5 项）。
+- 覆盖通信（VoLTE/VoNR/VoWiFi/eSIM/mmWave/LPDDR5X/GNSS 等）、AI（WorkBuddy/Hugging Face/CUDA/GLM/GPT 等）、开发（jQuery/Node.js/Vue.js/Next.js/React Native/VS Code/Android Studio 等）、硬件网络（RISC-V/USB-C/TCP/IP/IPv4/IPv6/Zigbee 等）、科学单位（LaTeX/pH/dBm/GHz 等）与常见品牌；规范带空格/标点名称。
+- `tasks-chinese.gradle.kts`：`volareEngBrandsVersion` 升至 3，生成词典 `volare_eng` 版本 `1.8.0`；`cyimeEnglishWords` 改为按 `input_code` 生成品牌覆盖编码，支持 `Node.js`、`VS Code`、`React Native`、`Hugging Face` 等带空格/点号 canonical。
+- 歧义处理：移除重复 `Nvidia`（统一 `NVIDIA`）；`Chrome`、`Cursor`、`Finder`、`Zoom`、`Unity`、`Notion`、`Ruby`、`ARM`、`Outlook`、`Thread`、`Matter` 标记 `ambiguous=true` 且默认不嵌入；`5G`、`6G`、`NR`、`RF`、`3Com` 因数字开头/短缩写暂不嵌入；候选式集成方案见 `integration_plan.md`。
+- 验证：JVM 全量 2,717 项（2,707 通过 / 10 跳过 / 0 失败，含新增 `CaseSensitiveLexiconTest`）；`:app:compileDebugAndroidTestKotlin` 通过；`:app:assembleRelease -PallowDebugSignedRelease=true --offline` 成功。
+- APK：`../apk-backups/v3.8.3/Volare-3.8.3-arm64-v8a.apk`，`com.volare.ime` / `3.8.3` / `10641`，`arm64-v8a`，32,089,993 bytes，SHA-256 `a687bf9d708168dc715fc9819246845f06404ed504ce87e61dfa1efc4c6f0771`；本机 Android Debug 证书签名（与 3.8.0–3.8.2 相同），v2 签名验证通过。
+
+### 3.8.2 VIR 页面与本地导出
+
+- 页面路由：`SettingsRoutes.VirResearch`；入口位于「个人数据智能 › 个人语言资产」，搜索可用「VIR 研究采集」。
+- `VirResearchManager` 将开关保存到应用私有 `SharedPreferences`，新安装默认开启；升级沿用同一包名/签名下的本机设置。
+- `PersonalInputRecorder` 增加快速内存状态快照、初始化屏障和 VIR 候选曝光开关门控；事件上限仍由 `PersonalInputEventStore.MAX_STORED_EVENTS = 5_000` 执行。
+- `VirResearchExporter` 先在私有缓存生成完整 ZIP，再写入用户选择的 SAF 文件，避免失败时留下半成品。
+
+仍需补充 3.8.0 的可比性能分位数、设备验收状态和最终提交哈希；当前 APK 为本机 Debug 证书签名。卸载、清除应用数据或改用不同签名会丢失本机私有档案；保留应用数据且包名/签名兼容的升级会沿用 VIR 开关与采集数据。
 
 ### 3.8.0 当前本地验证
 

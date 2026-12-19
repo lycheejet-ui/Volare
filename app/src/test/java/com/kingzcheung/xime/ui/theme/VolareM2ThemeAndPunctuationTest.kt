@@ -14,14 +14,14 @@ class VolareM2ThemeAndPunctuationTest {
     @Test
     fun eightPureFlatThemesWithHhkbSnowFallback() {
         val expectedIds = listOf(
+            VolareThemes.GRAY_YOLK_ID,
             VolareThemes.CORAL_DEEPSEA_ID,
-            VolareThemes.HONEY_SANDSTONE_ID,
+            VolareThemes.WAFU_TEAL_ID,
             VolareThemes.PINE_PAPER_ID,
-            VolareThemes.CELADON_MIST_ID,
             VolareThemes.HHKB_SNOW_ID,
-            VolareThemes.DUSK_VIOLET_ID,
-            VolareThemes.ROUGE_MOON_ID,
             VolareThemes.MONO_ID,
+            VolareThemes.ICE_BEAN_ID,
+            VolareThemes.ROUGE_VIOLET_ID,
         )
         assertEquals(expectedIds, KeyboardThemes.themes.map { it.id })
         KeyboardThemes.themes.forEach { scheme ->
@@ -46,13 +46,17 @@ class VolareM2ThemeAndPunctuationTest {
     @Test
     fun retiredThemesMigrateToTheClosestOfferedTheme() {
         assertEquals(VolareThemes.HHKB_SNOW_ID, KeyboardThemes.RETIRED_THEME_MIGRATIONS["soft_blue"])
-        assertEquals(VolareThemes.ROUGE_MOON_ID, KeyboardThemes.RETIRED_THEME_MIGRATIONS["sakura_pink"])
+        assertEquals(VolareThemes.ROUGE_VIOLET_ID, KeyboardThemes.RETIRED_THEME_MIGRATIONS["sakura_pink"])
         assertEquals(VolareThemes.CORAL_DEEPSEA_ID, KeyboardThemes.RETIRED_THEME_MIGRATIONS["coral_sea"])
-        assertEquals(VolareThemes.CELADON_MIST_ID, KeyboardThemes.RETIRED_THEME_MIGRATIONS["celadon"])
+        assertEquals(VolareThemes.ICE_BEAN_ID, KeyboardThemes.RETIRED_THEME_MIGRATIONS["celadon"])
         assertEquals(VolareThemes.PINE_PAPER_ID, KeyboardThemes.RETIRED_THEME_MIGRATIONS["pine_ivory"])
         assertEquals(VolareThemes.MONO_ID, KeyboardThemes.RETIRED_THEME_MIGRATIONS["blank_keycaps"])
-        assertEquals(VolareThemes.HONEY_SANDSTONE_ID, KeyboardThemes.RETIRED_THEME_MIGRATIONS["bronze_ink"])
-        assertEquals(VolareThemes.ROUGE_MOON_ID, KeyboardThemes.RETIRED_THEME_MIGRATIONS["charcoal_clay"])
+        assertEquals(VolareThemes.GRAY_YOLK_ID, KeyboardThemes.RETIRED_THEME_MIGRATIONS["bronze_ink"])
+        assertEquals(VolareThemes.WAFU_TEAL_ID, KeyboardThemes.RETIRED_THEME_MIGRATIONS["charcoal_clay"])
+        assertEquals(VolareThemes.GRAY_YOLK_ID, KeyboardThemes.RETIRED_THEME_MIGRATIONS["honey_sandstone"])
+        assertEquals(VolareThemes.ICE_BEAN_ID, KeyboardThemes.RETIRED_THEME_MIGRATIONS["celadon_mist"])
+        assertEquals(VolareThemes.ROUGE_VIOLET_ID, KeyboardThemes.RETIRED_THEME_MIGRATIONS["dusk_violet"])
+        assertEquals(VolareThemes.ROUGE_VIOLET_ID, KeyboardThemes.RETIRED_THEME_MIGRATIONS["rouge_moon"])
         KeyboardThemes.RETIRED_THEME_MIGRATIONS.values.forEach { target ->
             assertTrue("$target 必须是仍在售的主题", target in KeyboardThemes.VALID_THEME_IDS)
         }

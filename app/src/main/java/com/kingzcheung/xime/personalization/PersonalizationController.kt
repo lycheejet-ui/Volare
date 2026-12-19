@@ -6,6 +6,7 @@ import com.kingzcheung.xime.association.AssociationManager
 import com.kingzcheung.xime.association.PersonalLearningData
 import com.kingzcheung.xime.data.RecentUsageStore
 import com.kingzcheung.xime.learning.PersonalInputRecorder
+import com.kingzcheung.xime.learning.VirResearchManager
 import com.kingzcheung.xime.rime.PersonalEntityStore
 import com.kingzcheung.xime.rime.PersonalizationMode
 import com.kingzcheung.xime.settings.SettingsPreferences
@@ -110,6 +111,7 @@ object PersonalizationController {
      */
     fun initialize(context: Context): PersonalizationState {
         val app = context.applicationContext ?: context
+        VirResearchManager.initialize(app)
         val prefs = app.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (prefs.getInt(KEY_PERSONALIZATION_V3_MIGRATION_VERSION, 0) < CURRENT_V3_MIGRATION_VERSION) {
             PersonalInputRecorder.migrateToV3DefaultActive(app)
@@ -121,6 +123,7 @@ object PersonalizationController {
         PersonalTouchRecorder.initializeAsync(app)
         syncTouchRecorder(app, current)
         PersonalInputRecorder.ensureInitialized(app)
+        com.kingzcheung.xime.learning.pem.PersonalErrorMemoryEngine.initializeAsync(app)
         LanguageArchiveRecorder.initializeAsync(app)
         return current
     }

@@ -43,6 +43,22 @@ data class PersonalInputPerfSnapshot(
     val storageFileBytes: Long = 0L,
 )
 
+data class CandidateExposureDiagnostics(
+    val sessionStatus: String,
+    val sessionDay: Int,
+    val eventCount: Int,
+    val exposureEventCount: Int,
+    val exposureItemCount: Int,
+    val visibleIntervalCount: Int,
+    val surfaceCounts: Map<String, Int>,
+    val storeStatus: String,
+    val recordingHealthStatus: String,
+    val storeBlockedForIntegrity: Boolean,
+    val pendingPersistenceCount: Int,
+    val persistenceFailureCount: Long,
+    val storageFileBytes: Long,
+)
+
 data class SafeEventListItem(
     val eventId: String,
     val sessionId: String,
@@ -115,8 +131,11 @@ object PersonalInputPrivacyGate {
 
 /**
  * Main-app Personal Input Learning orchestrator.
- * - Defaults strictly to [RecordingSessionStatus.OFF].
- * - Requires explicit user opt-in to start a 7-day capture session.
+ * - A one-time PersonalizationController migration starts continuous local recording by default on a fresh install
+ *   and resumes legacy ACTIVE / EXPIRED / process-restart-paused sessions. Explicit manual STOPPED / PAUSED choices
+ *   remain respected across app updates.
+ * - Recording sessions have no fixed seven-day expiry; events remain in the encrypted app-private store until explicit
+ *   deletion or the event store retention cap is reached.
  * - Never blocks the keyboard/IME path: disk I/O, AES-256-GCM encryption, JSON encoding,
  *   and deterministic profile updates execute on a single bounded background worker queue.
  */
@@ -513,7 +532,7 @@ object PersonalInputRecorder {
         observations: List<CandidateExposureObservation>,
         elapsedRealtimeMs: Long,
     ) {
-        if (!isRecordingActive() || observations.size > MAX_RECORDED_CANDIDATES) return
+        if (!VirResearchManager.isEnabled() || !isRecordingActive() || observations.size > MAX_RECORDED_CANDIDATES) return
         correlationManager.onCandidateExposureChanged(
             token = token,
             surface = surface,
@@ -604,6 +623,7 @@ object PersonalInputRecorder {
             commitResultName = commitResultName,
             capture = capture,
             profile = currentProfile,
+            includeCandidateExposure = VirResearchManager.isEnabled(),
         )
         val evalUs = ((nanoTimeProvider() - evalT0) / 1_000L).coerceAtLeast(0L)
         if (outcome.event.personalized_shadow.status != PersonalizedEvalStatus.NOT_EVALUATED) {
@@ -834,6 +854,79 @@ object PersonalInputRecorder {
         )
     }
 
+    /** Read durable event pages and return only candidate exposure counts for developer diagnostics. */
+    fun readCandidateExposureDiagnostics(context: Context): CandidateExposureDiagnostics {
+        ensureInitialized(context)
+        check(flushAndAwait()) { "learning events are still pending; retry diagnostics" }
+        if (storeIntegrityBlocked) {
+            throw IllegalStateException("learning store integrity is blocked: $lastStoreStatus")
+        }
+        val store = storeRef.get()
+            ?: PersonalInputEventStore(PersonalInputEventStore.defaultDir(context)).also { storeRef.set(it) }
+        var eventCount = 0
+        var exposureEventCount = 0
+        var exposureItemCount = 0
+        var visibleIntervalCount = 0
+        val surfaceCounts = linkedMapOf<String, Int>()
+        store.forEachLatestEventPage { batch ->
+            eventCount += batch.size
+            batch.forEach { event ->
+                val exposure = event.candidate_exposure ?: return@forEach
+                exposureEventCount++
+                exposure.items.forEach { item ->
+                    exposureItemCount++
+                    visibleIntervalCount += item.visible_intervals
+                    item.surfaces.forEach { surface ->
+                        surfaceCounts[surface.name] = (surfaceCounts[surface.name] ?: 0) + 1
+                    }
+                }
+            }
+        }
+        val nowMs = clockMillisProvider()
+        val session = currentSession
+        val sessionDay = if (session.status == RecordingSessionStatus.ACTIVE ||
+            session.status == RecordingSessionStatus.PAUSED
+        ) PersonalInputCorrelationManager.computeSessionDay(session, nowMs) else session.session_day
+        return CandidateExposureDiagnostics(
+            sessionStatus = session.status.name,
+            sessionDay = sessionDay,
+            eventCount = eventCount,
+            exposureEventCount = exposureEventCount,
+            exposureItemCount = exposureItemCount,
+            visibleIntervalCount = visibleIntervalCount,
+            surfaceCounts = surfaceCounts,
+            storeStatus = lastStoreStatus.name,
+            recordingHealthStatus = recordingHealthStatus.name,
+            storeBlockedForIntegrity = storeIntegrityBlocked,
+            pendingPersistenceCount = pendingPersistenceCounter.get(),
+            persistenceFailureCount = persistenceFailureCounter.get(),
+            storageFileBytes = store.storageFileBytes(),
+        )
+    }
+
+    /** Fast in-memory snapshot for the VIR settings page; does not scan the encrypted store. */
+    fun readVirResearchStatus(context: Context): VirResearchManager.RecorderStatus {
+        ensureInitialized(context)
+        val (eventCount, exposureEventCount) = synchronized(stateLock) {
+            storedEvents.values.count() to storedEvents.values.count { it.candidate_exposure != null }
+        }
+        val pending = pendingPersistenceCounter.get()
+        val health = when {
+            pending > 0 && recordingHealthStatus == RecordingHealthStatus.NORMAL -> RecordingHealthStatus.PENDING_PERSISTENCE.name
+            else -> recordingHealthStatus.name
+        }
+        return VirResearchManager.RecorderStatus(
+            recorderActive = isRecordingActive(),
+            initialized = initialized.get(),
+            eventCount = eventCount,
+            exposureEventCount = exposureEventCount,
+            storeBlocked = storeIntegrityBlocked,
+            healthStatus = health,
+            pendingCount = pending,
+            storeStatus = if (initialized.get()) lastStoreStatus.name else "INITIALIZING",
+        )
+    }
+
     /**
      * 导出为明文 JSON。
      *
@@ -913,6 +1006,19 @@ object PersonalInputRecorder {
         if (!initialized.get()) return
         val latch = CountDownLatch(1)
         enqueueOp(WorkerOp.Barrier(latch))
+    }
+
+    /** Wait until queued learning events have been persisted before an explicit developer export. */
+    fun flushAndAwait(timeoutMs: Long = 10_000L): Boolean {
+        // If initialization is already queued, the barrier must wait behind it. This prevents a
+        // first-run export from observing empty in-memory state before the encrypted store loads.
+        if (!initialized.get() && !initializing.get()) return true
+        val latch = CountDownLatch(1)
+        return runCatching {
+            ensureWorkerStarted()
+            if (!workerQueue.offer(WorkerOp.Barrier(latch), timeoutMs, TimeUnit.MILLISECONDS)) false
+            else latch.await(timeoutMs, TimeUnit.MILLISECONDS)
+        }.getOrDefault(false)
     }
 
     fun snapshotEventsForTest(): List<PersonalInputEvent> = synchronized(stateLock) {

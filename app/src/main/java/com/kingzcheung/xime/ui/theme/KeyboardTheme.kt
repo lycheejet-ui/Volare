@@ -62,14 +62,18 @@ object KeyboardThemes {
      */
     val RETIRED_THEME_MIGRATIONS: Map<String, String> = mapOf(
         "soft_blue" to VolareThemes.HHKB_SNOW_ID,
-        "sakura_pink" to VolareThemes.ROUGE_MOON_ID,
+        "sakura_pink" to VolareThemes.ROUGE_VIOLET_ID,
         "coral_sea" to VolareThemes.CORAL_DEEPSEA_ID,
-        "celadon" to VolareThemes.CELADON_MIST_ID,
-        "mint_green" to VolareThemes.CELADON_MIST_ID,
+        "celadon" to VolareThemes.ICE_BEAN_ID,
+        "mint_green" to VolareThemes.ICE_BEAN_ID,
         "pine_ivory" to VolareThemes.PINE_PAPER_ID,
         "blank_keycaps" to VolareThemes.MONO_ID,
-        "bronze_ink" to VolareThemes.HONEY_SANDSTONE_ID,
-        "charcoal_clay" to VolareThemes.ROUGE_MOON_ID,
+        "bronze_ink" to VolareThemes.GRAY_YOLK_ID,
+        "charcoal_clay" to VolareThemes.WAFU_TEAL_ID,
+        "honey_sandstone" to VolareThemes.GRAY_YOLK_ID,
+        "celadon_mist" to VolareThemes.ICE_BEAN_ID,
+        "dusk_violet" to VolareThemes.ROUGE_VIOLET_ID,
+        "rouge_moon" to VolareThemes.ROUGE_VIOLET_ID,
     )
 
     internal val VALID_THEME_IDS: Set<String> = defaultThemes.map { it.id }.toSet()

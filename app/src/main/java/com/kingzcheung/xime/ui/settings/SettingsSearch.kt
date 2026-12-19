@@ -119,6 +119,7 @@ internal val SettingsSearchIndex: List<SettingsSearchEntry> = run {
         page("智能联想", smart, SettingsRoutes.SmartPrediction, "联想 预测 个人学习 下一词"),
         page("输入统计", "$smart › 个人数据智能", SettingsRoutes.TypingStats, "打字统计 输入统计 统计 字数 打字速度 码长 纠错 首选率 称号 个人输入学习统计 语言档案统计"),
         page("个人输入学习", "$smart › 个人数据智能", SettingsRoutes.PersonalInputLearning, "个人输入学习 本地学习 偏好画像 导出 JSON Shadow 纠错案例库"),
+        page("VIR 研究采集", "$smart › 个人数据智能", SettingsRoutes.VirResearch, "VIR 研究采集 候选曝光 debug 开关 5000 条 进度 本地导出"),
         page("触点模型", "$smart › 个人数据智能", SettingsRoutes.PersonalTouchModel, "个人触点模型 触点分布 热区可视化 偏移 自适应 Shadow 个人化输入 暂停 清空"),
         page("个人语言资产", "$smart › 个人数据智能", SettingsRoutes.PersonalLanguageAssets, "个人语言资产 个人词汇 个人短语 词库 我的短语 自定义短语 个人词库 前缀 固定短语 语言习惯 导入 导出"),
         page("本地数据管理", "$smart › 个人数据智能", SettingsRoutes.Backup, "备份 恢复 导出 导入 本地备份 换机 迁移 数据版本"),

@@ -5,10 +5,14 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.kingzcheung.xime.BuildConfig
+import com.kingzcheung.xime.learning.PersonalInputRecorder
 import com.kingzcheung.xime.rime.RimeEngine
 import com.kingzcheung.xime.settings.BackupManager
 import com.kingzcheung.xime.settings.SettingsPreferences
+import com.kingzcheung.xime.util.FileLogger
 import java.io.File
+import java.io.FileOutputStream
+import org.json.JSONObject
 import kotlin.concurrent.thread
 
 /**
@@ -51,11 +55,17 @@ import kotlin.concurrent.thread
  *   会真的发出消息，只在文件传输助手、我的电脑这类发给自己的聊天里用。
  * - `op=stt_record --ez on true|false`：开关「保存语音调优录音」（和设置页同一个值），回 `stt_record=true|false`；
  *   录音存 Android/data/<包名>/files/speech_tuning/，电脑 adb pull 回放比模型。测完关回去。
+ * - op=vir_state：只返回候选曝光覆盖计数和学习存储状态，不返回输入文本。
+ * - op=vir_export：导出明确授权记录的个人输入档案和纯计数诊断；先写临时目录，成功后发布完整目录。
+ * - op=vir_export_logs --ez confirm_sensitive_logs true：另行导出当前保留的 app/Rime 原始日志；日志可能含输入片段，
+ *   必须显式带确认参数。该日志按应用现有轮转策略保留，不代表完整 30 天历史。
  * 输入法正在部署时回 busy，稍后重试。每个 op 的结果写进广播结果（am broadcast 会打印 data=...）和 logcat 标签 DevLearning。
  * 用法：adb shell am broadcast -n com.cyletix.cyime/com.kingzcheung.xime.service.DevLearningReceiver -a com.cyletix.cyime.DEV_LEARNING --es op unlearn
  * 只有 adb（持有 DUMP 权限）能发，普通应用发不进来。
  */
 class DevLearningReceiver : BroadcastReceiver() {
+    // VIR developer operations: vir_state reports aggregate counters; vir_export writes the
+    // explicit personal profile plus a text-free diagnostics summary. Raw logs are optional.
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION) return
         if (!BuildConfig.DEV_TOOLS) { report("dev tools off in this build"); return }
@@ -110,6 +120,41 @@ class DevLearningReceiver : BroadcastReceiver() {
                 thread(name = "dev-touch-stats") {
                     val message = runCatching { com.kingzcheung.xime.stats.TouchStatsStore.export(app, dir) }
                         .getOrElse { "touch_stats failed: ${it.message}" }
+                    Log.i(TAG, message)
+                    pending.resultData = message
+                    pending.finish()
+                }
+            }
+            "vir_state" -> {
+                val pending = goAsync()
+                thread(name = "dev-vir-state") {
+                    FileLogger.init(app)
+                    val message = runCatching { "vir_state: " + virDiagnostics(app) }
+                        .getOrElse { "vir_state failed: " + it.message }
+                    Log.i(TAG, message)
+                    pending.resultData = message
+                    pending.finish()
+                }
+            }
+            "vir_export" -> {
+                val pending = goAsync()
+                thread(name = "dev-vir-export") {
+                    val message = runCatching { virExport(app) }
+                        .getOrElse { "vir_export failed: " + it.message }
+                    Log.i(TAG, message)
+                    pending.resultData = message
+                    pending.finish()
+                }
+            }
+            "vir_export_logs" -> {
+                if (!intent.getBooleanExtra("confirm_sensitive_logs", false)) {
+                    report("vir_export_logs: add --ez confirm_sensitive_logs true after reviewing that logs may contain input fragments")
+                    return
+                }
+                val pending = goAsync()
+                thread(name = "dev-vir-logs") {
+                    val message = runCatching { virExportLogs(app) }
+                        .getOrElse { "vir_export_logs failed: " + it.message }
                     Log.i(TAG, message)
                     pending.resultData = message
                     pending.finish()
@@ -176,6 +221,116 @@ class DevLearningReceiver : BroadcastReceiver() {
     }
 
     private fun snapshotDir(app: Context) = File(app.getExternalFilesDir(null), "cyime-dev/snapshot")
+
+    private fun virExport(app: Context): String {
+        FileLogger.init(app)
+        PersonalInputRecorder.ensureInitialized(app)
+        val parent = File(app.getExternalFilesDir(null), "cyime-dev/vir")
+        check(parent.mkdirs() || parent.isDirectory) { "cannot create ${parent.path}" }
+        val time = java.text.SimpleDateFormat("yyyyMMdd-HHmmss-SSS", java.util.Locale.ROOT)
+            .format(java.util.Date())
+        val finalDir = File(parent, time)
+        val stagingDir = File(parent, ".${time}.tmp")
+        check(!finalDir.exists() && stagingDir.mkdirs()) { "cannot create staging directory" }
+        try {
+            check(PersonalInputRecorder.flushAndAwait()) { "learning events are still pending; retry export" }
+            val profileFile = File(stagingDir, "personal_input_profile.json")
+            val eventCount = FileOutputStream(profileFile).use { output ->
+                PersonalInputRecorder.exportToStream(app, output)
+            }
+            val diagnostics = virDiagnostics(app)
+                .put("profile_file", profileFile.name)
+                .put("profile_event_count", eventCount)
+            File(stagingDir, "vir_diagnostics.json").writeText(diagnostics.toString(2))
+            File(stagingDir, "README.txt").writeText(
+                "Volare VIR developer export\n" +
+                    "personal_input_profile.json contains the explicitly recorded local input profile.\n" +
+                    "vir_diagnostics.json contains aggregate counters only.\n" +
+                    "Raw app and Rime logs are exported separately by vir_export_logs.\n"
+            )
+            check(stagingDir.renameTo(finalDir)) { "cannot publish completed export directory" }
+            return "vir_export: ${finalDir.path} events=${eventCount} exposure_events=${diagnostics.getInt("exposure_events")}"
+        } catch (error: Throwable) {
+            stagingDir.deleteRecursively()
+            throw error
+        }
+    }
+
+    private fun virExportLogs(app: Context): String {
+        FileLogger.init(app)
+        FileLogger.flushNow()
+        val parent = File(app.getExternalFilesDir(null), "cyime-dev/vir-logs")
+        check(parent.mkdirs() || parent.isDirectory) { "cannot create ${parent.path}" }
+        val time = java.text.SimpleDateFormat("yyyyMMdd-HHmmss-SSS", java.util.Locale.ROOT)
+            .format(java.util.Date())
+        val finalDir = File(parent, time)
+        val stagingDir = File(parent, ".${time}.tmp")
+        check(!finalDir.exists() && stagingDir.mkdirs()) { "cannot create staging directory" }
+        try {
+            val appLogsDir = File(stagingDir, "app")
+            appLogsDir.mkdirs()
+            var copied = 0
+            FileLogger.getAllLogFiles().forEach { log ->
+                if (log.isFile) {
+                    log.copyTo(File(appLogsDir, log.name), overwrite = true)
+                    copied++
+                }
+            }
+            val rimeSource = File(File(app.filesDir, "rime"), "logs")
+            val rimeFiles = rimeSource.listFiles().orEmpty().filter { it.isFile }
+            if (rimeFiles.isNotEmpty()) {
+                val rimeLogsDir = File(stagingDir, "rime")
+                rimeLogsDir.mkdirs()
+                rimeFiles.forEach { log ->
+                    log.copyTo(File(rimeLogsDir, log.name), overwrite = true)
+                    copied++
+                }
+            }
+            File(stagingDir, "README.txt").writeText(
+                "Raw app and Rime logs; these may contain typed input fragments.\n" +
+                    "Only files retained by Volare's normal log rotation are included; this may be less than 30 days.\n" +
+                    "Review before sharing. Files copied: ${copied}.\n"
+            )
+            check(stagingDir.renameTo(finalDir)) { "cannot publish completed log directory" }
+            return "vir_export_logs: ${finalDir.path} files=${copied}"
+        } catch (error: Throwable) {
+            stagingDir.deleteRecursively()
+            throw error
+        }
+    }
+
+    /** JSON 摘要只含计数、状态和版本；没有任何输入文本字段。 */
+    private fun virDiagnostics(app: Context): JSONObject {
+        val summary = PersonalInputRecorder.readCandidateExposureDiagnostics(app)
+        return JSONObject()
+            .put("schema_version", "vir-debug-v1")
+            .put("exported_at_ms", System.currentTimeMillis())
+            .put("app", JSONObject()
+                .put("package", BuildConfig.APPLICATION_ID)
+                .put("version_name", BuildConfig.VERSION_NAME)
+                .put("version_code", BuildConfig.VERSION_CODE)
+                .put("git_hash", BuildConfig.GIT_HASH)
+                .put("dev_tools", BuildConfig.DEV_TOOLS))
+            .put("recording", JSONObject()
+                .put("status", summary.sessionStatus)
+                .put("session_day", summary.sessionDay)
+                .put("health", summary.recordingHealthStatus)
+                .put("store_status", summary.storeStatus)
+                .put("store_blocked_for_integrity", summary.storeBlockedForIntegrity))
+            .put("events", JSONObject()
+                .put("recorded", summary.eventCount)
+                .put("with_candidate_exposure", summary.exposureEventCount))
+            .put("candidate_exposure", JSONObject()
+                .put("events", summary.exposureEventCount)
+                .put("items", summary.exposureItemCount)
+                .put("visible_intervals", summary.visibleIntervalCount)
+                .put("surfaces", JSONObject(summary.surfaceCounts)))
+            .put("exposure_events", summary.exposureEventCount)
+            .put("storage", JSONObject()
+                .put("storage_file_bytes", summary.storageFileBytes)
+                .put("pending_persistence", summary.pendingPersistenceCount)
+                .put("persistence_failures", summary.persistenceFailureCount))
+    }
 
     private fun settings(app: Context) = app.getSharedPreferences(SETTINGS_PREFS, Context.MODE_PRIVATE)
 

@@ -2505,6 +2505,10 @@ internal class ImeKeyRouter(
                     if (candState.isDigitPhraseList) digitsBefore = digitPhraseContext()
                     numberRun.reset()
                     service.sendDeleteKey()
+                    com.kingzcheung.xime.learning.pem.PersonalErrorMemoryEngine.onPostCommitBackspace(
+                        deletedChars = 1,
+                        sessionId = owner.toString(),
+                    )
                     word
                 }
                 rejected?.let(::unlearnRejectedCommit)
@@ -3151,6 +3155,26 @@ internal class ImeKeyRouter(
                         sessionId = service.uiState.value.inputSessionId.toString(),
                         isPrivateOrBlocked = assetsBlocked,
                     )
+                    val pemRawCode = stamped.learningCapture?.capturedSelection?.inputText?.ifEmpty {
+                        stamped.learningCapture.preCommitState.inputText
+                    } ?: stamped.learningCapture?.preCommitState?.inputText ?: service.candidateState.value.inputText
+                    val pemSelectedIdx = stamped.learningCapture?.capturedSelection?.slotIndex ?: -1
+                    val pemAnchor = stamped.learningCapture?.capturedSelection?.candidate?.anchorText.orEmpty()
+                    val pemMemoryId = stamped.pemMemoryId ?: pemAnchor
+                        .takeIf { it.startsWith(com.kingzcheung.xime.learning.pem.PersonalErrorMemoryEngine.PEM_ANCHOR_PREFIX) }
+                        ?.removePrefix(com.kingzcheung.xime.learning.pem.PersonalErrorMemoryEngine.PEM_ANCHOR_PREFIX)
+                    val isPemPick = !pemMemoryId.isNullOrEmpty()
+                    com.kingzcheung.xime.learning.pem.PersonalErrorMemoryEngine.onCommitAccepted(
+                        context = service.applicationContext ?: service,
+                        schemaId = service.uiState.value.currentSchemaId,
+                        rawCode = pemRawCode,
+                        committedText = text,
+                        selectedIndex = pemSelectedIdx,
+                        isPemCandidate = isPemPick,
+                        pemMemoryId = pemMemoryId,
+                        sessionId = service.uiState.value.inputSessionId.toString(),
+                        privacyBlocked = assetsBlocked || service.uiState.value.inputTarget.isInternal || service.uiState.value.isAsciiMode,
+                    )
                     val capture = stamped.learningCapture
                     if (capture != null) {
                         notifyAcceptedLearningCommit(text, outcome, capture)
@@ -3429,7 +3453,15 @@ internal class ImeKeyRouter(
         } else {
             val autoSpace = !t9 && action.type != CandidateType.EMOJI && action.type != CandidateType.PUNCTUATION && wordsAutoSpaceAfter(textToCommit)
             val finalCommit = if (autoSpace) "$textToCommit " else textToCommit
-            val res = deliverCandidateCommit(PendingCandidateCommit(InputCommandOwner.requireOwner(), finalCommit, t9))
+            val pemMemoryId = action.anchorText
+                .takeIf { it.startsWith(com.kingzcheung.xime.learning.pem.PersonalErrorMemoryEngine.PEM_ANCHOR_PREFIX) }
+                ?.removePrefix(com.kingzcheung.xime.learning.pem.PersonalErrorMemoryEngine.PEM_ANCHOR_PREFIX)
+            val res = deliverCandidateCommit(PendingCandidateCommit(
+                owner = InputCommandOwner.requireOwner(),
+                text = finalCommit,
+                t9 = t9,
+                pemMemoryId = pemMemoryId,
+            ))
             if (autoSpace && res.accepted) englishAutoSpace.arm(textToCommit)
             res
         }

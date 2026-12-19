@@ -1,0 +1,5930 @@
+{
+  "schema": "volare.case-sensitive-lexicon.v1",
+  "version": "1.0.0",
+  "generated_at": "2026-12-18",
+  "scope_note": "英语专有名称与技术术语大小写词库第一版；非全量，未验证条目已标记 unverified。",
+  "entries": [
+    {
+      "id": "sw_000001",
+      "canonical": "GitHub",
+      "aliases": [
+        "github"
+      ],
+      "category": "software_os",
+      "domain": "developer_platform",
+      "source_name": "GitHub Official Website",
+      "source_url": "https://github.com/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方站点标题 GitHub",
+      "input_code": "GitHub",
+      "weight": 8000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "spec_000001",
+      "canonical": "DIY",
+      "aliases": [
+        "diy"
+      ],
+      "category": "special_casing",
+      "domain": "acronym",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "DIY",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "ai_000001",
+      "canonical": "Gemini",
+      "aliases": [
+        "gemini"
+      ],
+      "category": "ai_llm",
+      "domain": "artificial_intelligence",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Gemini",
+      "weight": 8000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000001",
+      "canonical": "Motorola",
+      "aliases": [
+        "motorola"
+      ],
+      "category": "company_brand",
+      "domain": "consumer_electronics",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Motorola",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sw_000002",
+      "canonical": "macOS",
+      "aliases": [
+        "macos"
+      ],
+      "category": "software_os",
+      "domain": "desktop_os",
+      "source_name": "Apple Developer — Platforms",
+      "source_url": "https://developer.apple.com/cn/platforms/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方平台列表写作 macOS",
+      "input_code": "macOS",
+      "weight": 8000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sw_000003",
+      "canonical": "iOS",
+      "aliases": [
+        "ios"
+      ],
+      "category": "software_os",
+      "domain": "mobile_os",
+      "source_name": "Apple Developer — Platforms",
+      "source_url": "https://developer.apple.com/cn/platforms/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方平台列表写作 iOS",
+      "input_code": "iOS",
+      "weight": 8000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "ai_000002",
+      "canonical": "OpenAI",
+      "aliases": [
+        "openai"
+      ],
+      "category": "ai_llm",
+      "domain": "artificial_intelligence",
+      "source_name": "OpenAI Official Website",
+      "source_url": "https://openai.com/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方站点标题 OpenAI",
+      "input_code": "OpenAI",
+      "weight": 8000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "ai_000003",
+      "canonical": "AI",
+      "aliases": [
+        "ai"
+      ],
+      "category": "ai_llm",
+      "domain": "artificial_intelligence",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "AI",
+      "weight": 8000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "spec_000002",
+      "canonical": "China",
+      "aliases": [
+        "china"
+      ],
+      "category": "special_casing",
+      "domain": "proper_noun",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "China",
+      "weight": 7000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000002",
+      "canonical": "Apple",
+      "aliases": [
+        "apple"
+      ],
+      "category": "company_brand",
+      "domain": "consumer_electronics",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "普通英文词 apple（水果）与品牌同名；既有词条保留，后续集成方案建议候选优先。",
+      "input_code": "Apple",
+      "weight": 7000,
+      "embed_in_ime": true,
+      "ambiguous": true
+    },
+    {
+      "id": "brand_000003",
+      "canonical": "Garmin",
+      "aliases": [
+        "garmin"
+      ],
+      "category": "company_brand",
+      "domain": "wearable_technology",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Garmin",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000001",
+      "canonical": "Volare",
+      "aliases": [
+        "volare"
+      ],
+      "category": "product_service",
+      "domain": "input_method",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Volare",
+      "weight": 7000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sw_000004",
+      "canonical": "Android",
+      "aliases": [
+        "android"
+      ],
+      "category": "software_os",
+      "domain": "mobile_os",
+      "source_name": "Android Developers — Android Studio",
+      "source_url": "https://developer.android.com/studio",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方页面使用 Android",
+      "input_code": "Android",
+      "weight": 7000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000004",
+      "canonical": "Google",
+      "aliases": [
+        "google"
+      ],
+      "category": "company_brand",
+      "domain": "technology_company",
+      "source_name": "Google Official Website",
+      "source_url": "https://www.google.com/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方站点标题 Google",
+      "input_code": "Google",
+      "weight": 7000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000002",
+      "canonical": "iPhone",
+      "aliases": [
+        "iphone"
+      ],
+      "category": "product_service",
+      "domain": "consumer_electronics",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "iPhone",
+      "weight": 7000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000003",
+      "canonical": "iPad",
+      "aliases": [
+        "ipad"
+      ],
+      "category": "product_service",
+      "domain": "consumer_electronics",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "iPad",
+      "weight": 6500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sw_000005",
+      "canonical": "iPadOS",
+      "aliases": [
+        "ipados"
+      ],
+      "category": "software_os",
+      "domain": "tablet_os",
+      "source_name": "Apple Developer — Platforms",
+      "source_url": "https://developer.apple.com/cn/platforms/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方平台列表写作 iPadOS",
+      "input_code": "iPadOS",
+      "weight": 6500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000004",
+      "canonical": "MacBook",
+      "aliases": [
+        "macbook"
+      ],
+      "category": "product_service",
+      "domain": "consumer_electronics",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "MacBook",
+      "weight": 6500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000005",
+      "canonical": "AirPods",
+      "aliases": [
+        "airpods"
+      ],
+      "category": "product_service",
+      "domain": "consumer_electronics",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "AirPods",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000006",
+      "canonical": "Apple Watch",
+      "aliases": [
+        "apple watch",
+        "applewatch"
+      ],
+      "category": "product_service",
+      "domain": "consumer_electronics",
+      "source_name": "Apple — Apple Watch",
+      "source_url": "https://www.apple.com/apple-watch/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方产品页标题 Apple Watch",
+      "input_code": "AppleWatch",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sw_000006",
+      "canonical": "watchOS",
+      "aliases": [
+        "watchos"
+      ],
+      "category": "software_os",
+      "domain": "wearable_os",
+      "source_name": "Apple Developer — Platforms",
+      "source_url": "https://developer.apple.com/cn/platforms/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方平台列表写作 watchOS",
+      "input_code": "watchOS",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sw_000007",
+      "canonical": "Windows",
+      "aliases": [
+        "windows"
+      ],
+      "category": "software_os",
+      "domain": "desktop_os",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "普通英文词 windows（窗户复数）与系统同名；既有词条保留，后续集成方案建议候选优先。",
+      "input_code": "Windows",
+      "weight": 6500,
+      "embed_in_ime": true,
+      "ambiguous": true
+    },
+    {
+      "id": "sw_000008",
+      "canonical": "Linux",
+      "aliases": [
+        "linux"
+      ],
+      "category": "software_os",
+      "domain": "desktop_os",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Linux",
+      "weight": 6500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sw_000009",
+      "canonical": "Ubuntu",
+      "aliases": [
+        "ubuntu"
+      ],
+      "category": "software_os",
+      "domain": "desktop_os",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Ubuntu",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sw_000010",
+      "canonical": "Debian",
+      "aliases": [
+        "debian"
+      ],
+      "category": "software_os",
+      "domain": "desktop_os",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Debian",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sw_000011",
+      "canonical": "VS Code",
+      "aliases": [
+        "vs code",
+        "vscode"
+      ],
+      "category": "software_os",
+      "domain": "software_platform",
+      "source_name": "Visual Studio Code Official Website",
+      "source_url": "https://code.visualstudio.com/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方标题 Visual Studio Code，页面通用简称 VS Code",
+      "input_code": "VSCode",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000005",
+      "canonical": "JetBrains",
+      "aliases": [
+        "jetbrains"
+      ],
+      "category": "company_brand",
+      "domain": "developer_tools",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "JetBrains",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000001",
+      "canonical": "IntelliJ",
+      "aliases": [
+        "intellij"
+      ],
+      "category": "programming",
+      "domain": "developer_tools",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "IntelliJ",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sw_000012",
+      "canonical": "Android Studio",
+      "aliases": [
+        "android studio",
+        "androidstudio"
+      ],
+      "category": "software_os",
+      "domain": "software_platform",
+      "source_name": "Android Developers — Android Studio",
+      "source_url": "https://developer.android.com/studio",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方页面标题 Android Studio",
+      "input_code": "AndroidStudio",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000002",
+      "canonical": "Kotlin",
+      "aliases": [
+        "kotlin"
+      ],
+      "category": "programming",
+      "domain": "language",
+      "source_name": "Kotlin Official Website",
+      "source_url": "https://kotlinlang.org/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方站点标题 Kotlin",
+      "input_code": "Kotlin",
+      "weight": 6500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000003",
+      "canonical": "Java",
+      "aliases": [
+        "java"
+      ],
+      "category": "programming",
+      "domain": "language",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "普通英文词 java（咖啡/岛屿）与语言同名；既有词条保留，后续集成方案建议候选优先。",
+      "input_code": "Java",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": true
+    },
+    {
+      "id": "prog_000004",
+      "canonical": "Python",
+      "aliases": [
+        "python"
+      ],
+      "category": "programming",
+      "domain": "language",
+      "source_name": "Python Official Website",
+      "source_url": "https://www.python.org/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "普通英文词 python（蟒蛇）与语言同名；既有词条保留，后续集成方案建议候选优先。；官方站点标题 Python",
+      "input_code": "Python",
+      "weight": 6500,
+      "embed_in_ime": true,
+      "ambiguous": true
+    },
+    {
+      "id": "prog_000005",
+      "canonical": "TypeScript",
+      "aliases": [
+        "typescript"
+      ],
+      "category": "programming",
+      "domain": "language",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "TypeScript",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000006",
+      "canonical": "JavaScript",
+      "aliases": [
+        "javascript"
+      ],
+      "category": "programming",
+      "domain": "language",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "JavaScript",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000007",
+      "canonical": "Golang",
+      "aliases": [
+        "golang"
+      ],
+      "category": "programming",
+      "domain": "language",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Golang",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000008",
+      "canonical": "Rust",
+      "aliases": [
+        "rust"
+      ],
+      "category": "programming",
+      "domain": "language",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "普通英文词 rust（铁锈）与语言同名；内置 english.txt 未收录该词。",
+      "input_code": "Rust",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": true
+    },
+    {
+      "id": "prog_000009",
+      "canonical": "Swift",
+      "aliases": [
+        "swift"
+      ],
+      "category": "programming",
+      "domain": "language",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "普通英文词 swift（迅速的）与语言/品牌同名；既有词条保留，后续集成方案建议候选优先。",
+      "input_code": "Swift",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": true
+    },
+    {
+      "id": "ai_000004",
+      "canonical": "Claude",
+      "aliases": [
+        "claude"
+      ],
+      "category": "ai_llm",
+      "domain": "artificial_intelligence",
+      "source_name": "Anthropic Official Website",
+      "source_url": "https://www.anthropic.com/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方页面使用 Claude",
+      "input_code": "Claude",
+      "weight": 7000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "ai_000005",
+      "canonical": "ChatGPT",
+      "aliases": [
+        "chatgpt"
+      ],
+      "category": "ai_llm",
+      "domain": "artificial_intelligence",
+      "source_name": "OpenAI Official Website",
+      "source_url": "https://openai.com/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方页面使用 ChatGPT",
+      "input_code": "ChatGPT",
+      "weight": 7000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "ai_000006",
+      "canonical": "DeepSeek",
+      "aliases": [
+        "deepseek"
+      ],
+      "category": "ai_llm",
+      "domain": "artificial_intelligence",
+      "source_name": "DeepSeek Official Website",
+      "source_url": "https://www.deepseek.com/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方站点标题 DeepSeek",
+      "input_code": "DeepSeek",
+      "weight": 7000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000006",
+      "canonical": "Anthropic",
+      "aliases": [
+        "anthropic"
+      ],
+      "category": "company_brand",
+      "domain": "artificial_intelligence",
+      "source_name": "Anthropic Official Website",
+      "source_url": "https://www.anthropic.com/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方站点标题 Anthropic",
+      "input_code": "Anthropic",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "ai_000007",
+      "canonical": "Copilot",
+      "aliases": [
+        "copilot"
+      ],
+      "category": "ai_llm",
+      "domain": "artificial_intelligence",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Copilot",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000007",
+      "canonical": "NVIDIA",
+      "aliases": [
+        "nvidia"
+      ],
+      "category": "company_brand",
+      "domain": "semiconductor",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "NVIDIA",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000008",
+      "canonical": "AMD",
+      "aliases": [
+        "amd"
+      ],
+      "category": "company_brand",
+      "domain": "semiconductor",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "AMD",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000009",
+      "canonical": "Intel",
+      "aliases": [
+        "intel"
+      ],
+      "category": "company_brand",
+      "domain": "semiconductor",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Intel",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000010",
+      "canonical": "Qualcomm",
+      "aliases": [
+        "qualcomm"
+      ],
+      "category": "company_brand",
+      "domain": "semiconductor",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Qualcomm",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "hw_000001",
+      "canonical": "Snapdragon",
+      "aliases": [
+        "snapdragon"
+      ],
+      "category": "hardware_electronics",
+      "domain": "mobile_platform",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Snapdragon",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000011",
+      "canonical": "Samsung",
+      "aliases": [
+        "samsung"
+      ],
+      "category": "company_brand",
+      "domain": "consumer_electronics",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Samsung",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000012",
+      "canonical": "Xiaomi",
+      "aliases": [
+        "xiaomi"
+      ],
+      "category": "company_brand",
+      "domain": "consumer_electronics",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Xiaomi",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000013",
+      "canonical": "Huawei",
+      "aliases": [
+        "huawei"
+      ],
+      "category": "company_brand",
+      "domain": "consumer_electronics",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Huawei",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000014",
+      "canonical": "OnePlus",
+      "aliases": [
+        "oneplus"
+      ],
+      "category": "company_brand",
+      "domain": "consumer_electronics",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "OnePlus",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000007",
+      "canonical": "Pixel",
+      "aliases": [
+        "pixel"
+      ],
+      "category": "product_service",
+      "domain": "consumer_electronics",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "普通英文词 pixel（像素）与 Google 产品同名；既有词条保留，后续集成方案建议候选优先。",
+      "input_code": "Pixel",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": true
+    },
+    {
+      "id": "brand_000015",
+      "canonical": "Sony",
+      "aliases": [
+        "sony"
+      ],
+      "category": "company_brand",
+      "domain": "consumer_electronics",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Sony",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000016",
+      "canonical": "Nintendo",
+      "aliases": [
+        "nintendo"
+      ],
+      "category": "company_brand",
+      "domain": "gaming",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Nintendo",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000017",
+      "canonical": "Tesla",
+      "aliases": [
+        "tesla"
+      ],
+      "category": "company_brand",
+      "domain": "automotive",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Tesla",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000018",
+      "canonical": "SpaceX",
+      "aliases": [
+        "spacex"
+      ],
+      "category": "company_brand",
+      "domain": "aerospace",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "SpaceX",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000008",
+      "canonical": "YouTube",
+      "aliases": [
+        "youtube"
+      ],
+      "category": "product_service",
+      "domain": "video_platform",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "YouTube",
+      "weight": 6500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000009",
+      "canonical": "Reddit",
+      "aliases": [
+        "reddit"
+      ],
+      "category": "product_service",
+      "domain": "social_platform",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Reddit",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000010",
+      "canonical": "Telegram",
+      "aliases": [
+        "telegram"
+      ],
+      "category": "product_service",
+      "domain": "messaging",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Telegram",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000011",
+      "canonical": "WhatsApp",
+      "aliases": [
+        "whatsapp"
+      ],
+      "category": "product_service",
+      "domain": "messaging",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "WhatsApp",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000012",
+      "canonical": "WeChat",
+      "aliases": [
+        "wechat"
+      ],
+      "category": "product_service",
+      "domain": "messaging",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "WeChat",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000013",
+      "canonical": "Bilibili",
+      "aliases": [
+        "bilibili"
+      ],
+      "category": "product_service",
+      "domain": "video_platform",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Bilibili",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sw_000013",
+      "canonical": "Docker",
+      "aliases": [
+        "docker"
+      ],
+      "category": "software_os",
+      "domain": "container_platform",
+      "source_name": "Docker Official Website",
+      "source_url": "https://www.docker.com/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方站点标题 Docker",
+      "input_code": "Docker",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sw_000014",
+      "canonical": "Kubernetes",
+      "aliases": [
+        "kubernetes"
+      ],
+      "category": "software_os",
+      "domain": "container_orchestration",
+      "source_name": "Kubernetes Official Website",
+      "source_url": "https://kubernetes.io/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方站点标题 Kubernetes",
+      "input_code": "Kubernetes",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sw_000015",
+      "canonical": "GitLab",
+      "aliases": [
+        "gitlab"
+      ],
+      "category": "software_os",
+      "domain": "developer_platform",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "GitLab",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000010",
+      "canonical": "Markdown",
+      "aliases": [
+        "markdown"
+      ],
+      "category": "programming",
+      "domain": "markup_language",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Markdown",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000011",
+      "canonical": "JSON",
+      "aliases": [
+        "json"
+      ],
+      "category": "programming",
+      "domain": "data_format",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "JSON",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000012",
+      "canonical": "YAML",
+      "aliases": [
+        "yaml"
+      ],
+      "category": "programming",
+      "domain": "data_format",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "YAML",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000013",
+      "canonical": "SQLite",
+      "aliases": [
+        "sqlite"
+      ],
+      "category": "programming",
+      "domain": "database",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "SQLite",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000014",
+      "canonical": "PostgreSQL",
+      "aliases": [
+        "postgresql"
+      ],
+      "category": "programming",
+      "domain": "database",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "PostgreSQL",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000015",
+      "canonical": "MySQL",
+      "aliases": [
+        "mysql"
+      ],
+      "category": "programming",
+      "domain": "database",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "MySQL",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000016",
+      "canonical": "Redis",
+      "aliases": [
+        "redis"
+      ],
+      "category": "programming",
+      "domain": "database",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Redis",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000017",
+      "canonical": "GraphQL",
+      "aliases": [
+        "graphql"
+      ],
+      "category": "programming",
+      "domain": "api_query_language",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "GraphQL",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "net_000001",
+      "canonical": "HTTP",
+      "aliases": [
+        "http"
+      ],
+      "category": "network_standard",
+      "domain": "network_protocol",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "HTTP",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "net_000002",
+      "canonical": "HTTPS",
+      "aliases": [
+        "https"
+      ],
+      "category": "network_standard",
+      "domain": "network_protocol",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "HTTPS",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "net_000003",
+      "canonical": "SSH",
+      "aliases": [
+        "ssh"
+      ],
+      "category": "network_standard",
+      "domain": "network_protocol",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "SSH",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000018",
+      "canonical": "API",
+      "aliases": [
+        "api"
+      ],
+      "category": "programming",
+      "domain": "software_interface",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "API",
+      "weight": 6500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000019",
+      "canonical": "SDK",
+      "aliases": [
+        "sdk"
+      ],
+      "category": "programming",
+      "domain": "software_interface",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "SDK",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000020",
+      "canonical": "CLI",
+      "aliases": [
+        "cli"
+      ],
+      "category": "programming",
+      "domain": "software_interface",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "CLI",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000021",
+      "canonical": "GUI",
+      "aliases": [
+        "gui"
+      ],
+      "category": "programming",
+      "domain": "software_interface",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "GUI",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "hw_000002",
+      "canonical": "CPU",
+      "aliases": [
+        "cpu"
+      ],
+      "category": "hardware_electronics",
+      "domain": "processor",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "CPU",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "hw_000003",
+      "canonical": "GPU",
+      "aliases": [
+        "gpu"
+      ],
+      "category": "hardware_electronics",
+      "domain": "processor",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "GPU",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "hw_000004",
+      "canonical": "NPU",
+      "aliases": [
+        "npu"
+      ],
+      "category": "hardware_electronics",
+      "domain": "processor",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "NPU",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "hw_000005",
+      "canonical": "SSD",
+      "aliases": [
+        "ssd"
+      ],
+      "category": "hardware_electronics",
+      "domain": "storage",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "SSD",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "hw_000006",
+      "canonical": "USB",
+      "aliases": [
+        "usb"
+      ],
+      "category": "hardware_electronics",
+      "domain": "interface_standard",
+      "source_name": "USB-IF — USB Charger (USB Power Delivery)",
+      "source_url": "https://www.usb.org/usb-charger-pd",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "USB-IF 页面使用 USB / USB Type-C / USB4",
+      "input_code": "USB",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "comm_000001",
+      "canonical": "Wi-Fi",
+      "aliases": [
+        "wi-fi",
+        "wifi"
+      ],
+      "category": "communication",
+      "domain": "wireless_communication",
+      "source_name": "Wi-Fi Alliance — Who We Are",
+      "source_url": "https://www.wi-fi.org/who-we-are",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "Wi-Fi Alliance 官方页面写作 Wi-Fi®",
+      "input_code": "WiFi",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "net_000004",
+      "canonical": "Bluetooth",
+      "aliases": [
+        "bluetooth"
+      ],
+      "category": "network_standard",
+      "domain": "wireless_personal_area_network",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Bluetooth",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "net_000005",
+      "canonical": "NFC",
+      "aliases": [
+        "nfc"
+      ],
+      "category": "network_standard",
+      "domain": "wireless_communication",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "NFC",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "comm_000002",
+      "canonical": "GPS",
+      "aliases": [
+        "gps"
+      ],
+      "category": "communication",
+      "domain": "satellite_navigation",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "GPS",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000014",
+      "canonical": "PDF",
+      "aliases": [
+        "pdf"
+      ],
+      "category": "product_service",
+      "domain": "document_format",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "PDF",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000015",
+      "canonical": "PPT",
+      "aliases": [
+        "ppt"
+      ],
+      "category": "product_service",
+      "domain": "document_format",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "PPT",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "spec_000003",
+      "canonical": "VIP",
+      "aliases": [
+        "vip"
+      ],
+      "category": "special_casing",
+      "domain": "acronym",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "VIP",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "ai_000008",
+      "canonical": "WorkBuddy",
+      "aliases": [
+        "workbuddy"
+      ],
+      "category": "ai_llm",
+      "domain": "artificial_intelligence",
+      "source_name": "WorkBuddy Official Website (Tencent)",
+      "source_url": "https://workbuddy.tencent.com/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "腾讯官方页面标题与正文写作 WorkBuddy",
+      "input_code": "WorkBuddy",
+      "weight": 8000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000016",
+      "canonical": "iMac",
+      "aliases": [
+        "imac"
+      ],
+      "category": "product_service",
+      "domain": "consumer_electronics",
+      "source_name": "Apple — iMac",
+      "source_url": "https://www.apple.com/imac/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方产品页标题 iMac",
+      "input_code": "iMac",
+      "weight": 8000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "ai_000009",
+      "canonical": "CodeBuddy",
+      "aliases": [
+        "codebuddy"
+      ],
+      "category": "ai_llm",
+      "domain": "artificial_intelligence",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "CodeBuddy",
+      "weight": 6500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "ai_000010",
+      "canonical": "Codex",
+      "aliases": [
+        "codex"
+      ],
+      "category": "ai_llm",
+      "domain": "artificial_intelligence",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Codex",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "ai_000011",
+      "canonical": "Perplexity",
+      "aliases": [
+        "perplexity"
+      ],
+      "category": "ai_llm",
+      "domain": "artificial_intelligence",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Perplexity",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "ai_000012",
+      "canonical": "Mistral",
+      "aliases": [
+        "mistral"
+      ],
+      "category": "ai_llm",
+      "domain": "artificial_intelligence",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Mistral",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "ai_000013",
+      "canonical": "Grok",
+      "aliases": [
+        "grok"
+      ],
+      "category": "ai_llm",
+      "domain": "artificial_intelligence",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Grok",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "ai_000014",
+      "canonical": "Midjourney",
+      "aliases": [
+        "midjourney"
+      ],
+      "category": "ai_llm",
+      "domain": "generative_ai",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Midjourney",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "ai_000015",
+      "canonical": "Ollama",
+      "aliases": [
+        "ollama"
+      ],
+      "category": "ai_llm",
+      "domain": "developer_tools",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Ollama",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "ai_000016",
+      "canonical": "LangChain",
+      "aliases": [
+        "langchain"
+      ],
+      "category": "ai_llm",
+      "domain": "developer_framework",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "LangChain",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "ai_000017",
+      "canonical": "Llama",
+      "aliases": [
+        "llama"
+      ],
+      "category": "ai_llm",
+      "domain": "artificial_intelligence",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Llama",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "ai_000018",
+      "canonical": "Qwen",
+      "aliases": [
+        "qwen"
+      ],
+      "category": "ai_llm",
+      "domain": "artificial_intelligence",
+      "source_name": "Qwen Official Blog",
+      "source_url": "https://qwenlm.github.io/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方博客标题 Qwen",
+      "input_code": "Qwen",
+      "weight": 6500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "ai_000019",
+      "canonical": "Kimi",
+      "aliases": [
+        "kimi"
+      ],
+      "category": "ai_llm",
+      "domain": "artificial_intelligence",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Kimi",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "ai_000020",
+      "canonical": "Doubao",
+      "aliases": [
+        "doubao"
+      ],
+      "category": "ai_llm",
+      "domain": "artificial_intelligence",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Doubao",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "ai_000021",
+      "canonical": "Sora",
+      "aliases": [
+        "sora"
+      ],
+      "category": "ai_llm",
+      "domain": "generative_ai",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Sora",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "ai_000022",
+      "canonical": "Windsurf",
+      "aliases": [
+        "windsurf"
+      ],
+      "category": "ai_llm",
+      "domain": "developer_tools",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Windsurf",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000017",
+      "canonical": "iCloud",
+      "aliases": [
+        "icloud"
+      ],
+      "category": "product_service",
+      "domain": "cloud_storage",
+      "source_name": "Apple — iCloud",
+      "source_url": "https://www.apple.com/icloud/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方页面标题 iCloud+ / iCloud",
+      "input_code": "iCloud",
+      "weight": 6500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000018",
+      "canonical": "iMessage",
+      "aliases": [
+        "imessage"
+      ],
+      "category": "product_service",
+      "domain": "messaging",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "iMessage",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000019",
+      "canonical": "FaceTime",
+      "aliases": [
+        "facetime"
+      ],
+      "category": "product_service",
+      "domain": "video_calling",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "FaceTime",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000020",
+      "canonical": "AirDrop",
+      "aliases": [
+        "airdrop"
+      ],
+      "category": "product_service",
+      "domain": "file_sharing",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "AirDrop",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000021",
+      "canonical": "AirPlay",
+      "aliases": [
+        "airplay"
+      ],
+      "category": "product_service",
+      "domain": "media_streaming",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "AirPlay",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000022",
+      "canonical": "HomePod",
+      "aliases": [
+        "homepod"
+      ],
+      "category": "product_service",
+      "domain": "consumer_electronics",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "HomePod",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000023",
+      "canonical": "Apple TV",
+      "aliases": [
+        "apple tv",
+        "appletv"
+      ],
+      "category": "product_service",
+      "domain": "consumer_electronics",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "AppleTV",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000024",
+      "canonical": "Apple Pay",
+      "aliases": [
+        "apple pay",
+        "applepay"
+      ],
+      "category": "product_service",
+      "domain": "payment_service",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "ApplePay",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sw_000016",
+      "canonical": "tvOS",
+      "aliases": [
+        "tvos"
+      ],
+      "category": "software_os",
+      "domain": "tv_os",
+      "source_name": "Apple Developer — Platforms",
+      "source_url": "https://developer.apple.com/cn/platforms/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方平台列表写作 Apple tvOS / tvOS",
+      "input_code": "tvOS",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sw_000017",
+      "canonical": "visionOS",
+      "aliases": [
+        "visionos"
+      ],
+      "category": "software_os",
+      "domain": "spatial_os",
+      "source_name": "Apple Developer — Platforms",
+      "source_url": "https://developer.apple.com/cn/platforms/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方平台列表写作 visionOS",
+      "input_code": "visionOS",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000022",
+      "canonical": "Xcode",
+      "aliases": [
+        "xcode"
+      ],
+      "category": "programming",
+      "domain": "developer_tools",
+      "source_name": "Apple Developer — Xcode",
+      "source_url": "https://developer.apple.com/xcode/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方产品页标题 Xcode",
+      "input_code": "Xcode",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000023",
+      "canonical": "SwiftUI",
+      "aliases": [
+        "swiftui"
+      ],
+      "category": "programming",
+      "domain": "ui_framework",
+      "source_name": "Apple Developer — Xcode",
+      "source_url": "https://developer.apple.com/xcode/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方页面提及 SwiftUI",
+      "input_code": "SwiftUI",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000024",
+      "canonical": "UIKit",
+      "aliases": [
+        "uikit"
+      ],
+      "category": "programming",
+      "domain": "ui_framework",
+      "source_name": "Apple Developer — Xcode",
+      "source_url": "https://developer.apple.com/xcode/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方页面提及 UIKit",
+      "input_code": "UIKit",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000025",
+      "canonical": "TestFlight",
+      "aliases": [
+        "testflight"
+      ],
+      "category": "programming",
+      "domain": "developer_tools",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "TestFlight",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "ai_000023",
+      "canonical": "Siri",
+      "aliases": [
+        "siri"
+      ],
+      "category": "ai_llm",
+      "domain": "voice_assistant",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Siri",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000019",
+      "canonical": "Microsoft",
+      "aliases": [
+        "microsoft"
+      ],
+      "category": "company_brand",
+      "domain": "technology_company",
+      "source_name": "Microsoft Official Website",
+      "source_url": "https://www.microsoft.com/en-us/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方站点标题 Microsoft",
+      "input_code": "Microsoft",
+      "weight": 6500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000025",
+      "canonical": "OneDrive",
+      "aliases": [
+        "onedrive"
+      ],
+      "category": "product_service",
+      "domain": "cloud_storage",
+      "source_name": "Microsoft Official Website",
+      "source_url": "https://www.microsoft.com/en-us/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方页面应用列表写作 OneDrive",
+      "input_code": "OneDrive",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000026",
+      "canonical": "OneNote",
+      "aliases": [
+        "onenote"
+      ],
+      "category": "product_service",
+      "domain": "productivity",
+      "source_name": "Microsoft Official Website",
+      "source_url": "https://www.microsoft.com/en-us/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方页面应用列表写作 OneNote",
+      "input_code": "OneNote",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000026",
+      "canonical": "PowerShell",
+      "aliases": [
+        "powershell"
+      ],
+      "category": "programming",
+      "domain": "shell",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "PowerShell",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000027",
+      "canonical": "SharePoint",
+      "aliases": [
+        "sharepoint"
+      ],
+      "category": "product_service",
+      "domain": "collaboration",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "SharePoint",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000028",
+      "canonical": "Azure",
+      "aliases": [
+        "azure"
+      ],
+      "category": "product_service",
+      "domain": "cloud_computing",
+      "source_name": "Microsoft Official Website",
+      "source_url": "https://www.microsoft.com/en-us/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方页面写作 Azure",
+      "input_code": "Azure",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000029",
+      "canonical": "Xbox",
+      "aliases": [
+        "xbox"
+      ],
+      "category": "product_service",
+      "domain": "gaming",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Xbox",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000030",
+      "canonical": "LinkedIn",
+      "aliases": [
+        "linkedin"
+      ],
+      "category": "product_service",
+      "domain": "professional_network",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "LinkedIn",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sw_000018",
+      "canonical": "Chromium",
+      "aliases": [
+        "chromium"
+      ],
+      "category": "software_os",
+      "domain": "web_browser",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Chromium",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000031",
+      "canonical": "Gmail",
+      "aliases": [
+        "gmail"
+      ],
+      "category": "product_service",
+      "domain": "email",
+      "source_name": "Google Official Website",
+      "source_url": "https://www.google.com/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "Google 页面顶部链接 Gmail",
+      "input_code": "Gmail",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000027",
+      "canonical": "TensorFlow",
+      "aliases": [
+        "tensorflow"
+      ],
+      "category": "programming",
+      "domain": "machine_learning_framework",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "TensorFlow",
+      "weight": 6500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000028",
+      "canonical": "Firebase",
+      "aliases": [
+        "firebase"
+      ],
+      "category": "programming",
+      "domain": "app_platform",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Firebase",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000029",
+      "canonical": "Colab",
+      "aliases": [
+        "colab"
+      ],
+      "category": "programming",
+      "domain": "cloud_notebook",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Colab",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "ai_000024",
+      "canonical": "DeepMind",
+      "aliases": [
+        "deepmind"
+      ],
+      "category": "ai_llm",
+      "domain": "artificial_intelligence",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "DeepMind",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000020",
+      "canonical": "Waymo",
+      "aliases": [
+        "waymo"
+      ],
+      "category": "company_brand",
+      "domain": "autonomous_driving",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Waymo",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000021",
+      "canonical": "Fitbit",
+      "aliases": [
+        "fitbit"
+      ],
+      "category": "company_brand",
+      "domain": "wearable_technology",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Fitbit",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000032",
+      "canonical": "Obsidian",
+      "aliases": [
+        "obsidian"
+      ],
+      "category": "product_service",
+      "domain": "productivity",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Obsidian",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000033",
+      "canonical": "Figma",
+      "aliases": [
+        "figma"
+      ],
+      "category": "product_service",
+      "domain": "design_tools",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Figma",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000034",
+      "canonical": "Slack",
+      "aliases": [
+        "slack"
+      ],
+      "category": "product_service",
+      "domain": "collaboration",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Slack",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000035",
+      "canonical": "Discord",
+      "aliases": [
+        "discord"
+      ],
+      "category": "product_service",
+      "domain": "messaging",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Discord",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000036",
+      "canonical": "Spotify",
+      "aliases": [
+        "spotify"
+      ],
+      "category": "product_service",
+      "domain": "music_streaming",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Spotify",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000037",
+      "canonical": "Netflix",
+      "aliases": [
+        "netflix"
+      ],
+      "category": "product_service",
+      "domain": "video_streaming",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Netflix",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000038",
+      "canonical": "TikTok",
+      "aliases": [
+        "tiktok"
+      ],
+      "category": "product_service",
+      "domain": "social_platform",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "TikTok",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000039",
+      "canonical": "Instagram",
+      "aliases": [
+        "instagram"
+      ],
+      "category": "product_service",
+      "domain": "social_platform",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Instagram",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000040",
+      "canonical": "Facebook",
+      "aliases": [
+        "facebook"
+      ],
+      "category": "product_service",
+      "domain": "social_platform",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Facebook",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000041",
+      "canonical": "Twitter",
+      "aliases": [
+        "twitter"
+      ],
+      "category": "product_service",
+      "domain": "social_platform",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Twitter",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000042",
+      "canonical": "Bluesky",
+      "aliases": [
+        "bluesky"
+      ],
+      "category": "product_service",
+      "domain": "social_platform",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Bluesky",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000043",
+      "canonical": "PayPal",
+      "aliases": [
+        "paypal"
+      ],
+      "category": "product_service",
+      "domain": "payment_service",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "PayPal",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000044",
+      "canonical": "eBay",
+      "aliases": [
+        "ebay"
+      ],
+      "category": "product_service",
+      "domain": "ecommerce",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "eBay",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000045",
+      "canonical": "PlayStation",
+      "aliases": [
+        "playstation"
+      ],
+      "category": "product_service",
+      "domain": "gaming",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "PlayStation",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000046",
+      "canonical": "Minecraft",
+      "aliases": [
+        "minecraft"
+      ],
+      "category": "product_service",
+      "domain": "gaming",
+      "source_name": "Microsoft Official Website",
+      "source_url": "https://www.microsoft.com/en-us/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方页面写作 Minecraft",
+      "input_code": "Minecraft",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000022",
+      "canonical": "Tencent",
+      "aliases": [
+        "tencent"
+      ],
+      "category": "company_brand",
+      "domain": "technology_company",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Tencent",
+      "weight": 6500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000047",
+      "canonical": "WeCom",
+      "aliases": [
+        "wecom"
+      ],
+      "category": "product_service",
+      "domain": "enterprise_messaging",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "WeCom",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000023",
+      "canonical": "Alibaba",
+      "aliases": [
+        "alibaba"
+      ],
+      "category": "company_brand",
+      "domain": "ecommerce",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Alibaba",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000048",
+      "canonical": "Alipay",
+      "aliases": [
+        "alipay"
+      ],
+      "category": "product_service",
+      "domain": "payment_service",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Alipay",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000049",
+      "canonical": "Taobao",
+      "aliases": [
+        "taobao"
+      ],
+      "category": "product_service",
+      "domain": "ecommerce",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Taobao",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000050",
+      "canonical": "Douyin",
+      "aliases": [
+        "douyin"
+      ],
+      "category": "product_service",
+      "domain": "social_platform",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Douyin",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000051",
+      "canonical": "Weibo",
+      "aliases": [
+        "weibo"
+      ],
+      "category": "product_service",
+      "domain": "social_platform",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Weibo",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000052",
+      "canonical": "Zhihu",
+      "aliases": [
+        "zhihu"
+      ],
+      "category": "product_service",
+      "domain": "knowledge_community",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Zhihu",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000024",
+      "canonical": "Baidu",
+      "aliases": [
+        "baidu"
+      ],
+      "category": "company_brand",
+      "domain": "technology_company",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Baidu",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000053",
+      "canonical": "Xiaohongshu",
+      "aliases": [
+        "xiaohongshu"
+      ],
+      "category": "product_service",
+      "domain": "social_platform",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Xiaohongshu",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000025",
+      "canonical": "NetEase",
+      "aliases": [
+        "netease"
+      ],
+      "category": "company_brand",
+      "domain": "technology_company",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "NetEase",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000026",
+      "canonical": "Meituan",
+      "aliases": [
+        "meituan"
+      ],
+      "category": "company_brand",
+      "domain": "local_services",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Meituan",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sw_000019",
+      "canonical": "HarmonyOS",
+      "aliases": [
+        "harmonyos"
+      ],
+      "category": "software_os",
+      "domain": "mobile_os",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "HarmonyOS",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000027",
+      "canonical": "OPPO",
+      "aliases": [
+        "oppo"
+      ],
+      "category": "company_brand",
+      "domain": "consumer_electronics",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "OPPO",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000028",
+      "canonical": "vivo",
+      "aliases": [
+        "vivo"
+      ],
+      "category": "company_brand",
+      "domain": "consumer_electronics",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "vivo",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000029",
+      "canonical": "Redmi",
+      "aliases": [
+        "redmi"
+      ],
+      "category": "company_brand",
+      "domain": "consumer_electronics",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Redmi",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000030",
+      "canonical": "iQOO",
+      "aliases": [
+        "iqoo"
+      ],
+      "category": "company_brand",
+      "domain": "consumer_electronics",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "iQOO",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sw_000020",
+      "canonical": "MIUI",
+      "aliases": [
+        "miui"
+      ],
+      "category": "software_os",
+      "domain": "mobile_os",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "MIUI",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sw_000021",
+      "canonical": "ColorOS",
+      "aliases": [
+        "coloros"
+      ],
+      "category": "software_os",
+      "domain": "mobile_os",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "ColorOS",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000030",
+      "canonical": "PyTorch",
+      "aliases": [
+        "pytorch"
+      ],
+      "category": "programming",
+      "domain": "machine_learning_framework",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "PyTorch",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000031",
+      "canonical": "NumPy",
+      "aliases": [
+        "numpy"
+      ],
+      "category": "programming",
+      "domain": "scientific_computing",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "NumPy",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000032",
+      "canonical": "FastAPI",
+      "aliases": [
+        "fastapi"
+      ],
+      "category": "programming",
+      "domain": "web_framework",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "FastAPI",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000033",
+      "canonical": "Django",
+      "aliases": [
+        "django"
+      ],
+      "category": "programming",
+      "domain": "web_framework",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Django",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000034",
+      "canonical": "React",
+      "aliases": [
+        "react"
+      ],
+      "category": "programming",
+      "domain": "web_framework",
+      "source_name": "React Official Website",
+      "source_url": "https://react.dev/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方站点标题 React",
+      "input_code": "React",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000035",
+      "canonical": "React Native",
+      "aliases": [
+        "react native",
+        "reactnative"
+      ],
+      "category": "programming",
+      "domain": "software_development",
+      "source_name": "React Official Website",
+      "source_url": "https://react.dev/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方页面链接与正文写作 React Native",
+      "input_code": "ReactNative",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000036",
+      "canonical": "Angular",
+      "aliases": [
+        "angular"
+      ],
+      "category": "programming",
+      "domain": "web_framework",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Angular",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000037",
+      "canonical": "Svelte",
+      "aliases": [
+        "svelte"
+      ],
+      "category": "programming",
+      "domain": "web_framework",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Svelte",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000038",
+      "canonical": "TailwindCSS",
+      "aliases": [
+        "tailwindcss"
+      ],
+      "category": "programming",
+      "domain": "css_framework",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "TailwindCSS",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000039",
+      "canonical": "WebAssembly",
+      "aliases": [
+        "webassembly"
+      ],
+      "category": "programming",
+      "domain": "web_standard",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "WebAssembly",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000040",
+      "canonical": "WebGL",
+      "aliases": [
+        "webgl"
+      ],
+      "category": "programming",
+      "domain": "graphics_api",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "WebGL",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "net_000006",
+      "canonical": "WebRTC",
+      "aliases": [
+        "webrtc"
+      ],
+      "category": "network_standard",
+      "domain": "real_time_communication",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "WebRTC",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "net_000007",
+      "canonical": "WebSocket",
+      "aliases": [
+        "websocket"
+      ],
+      "category": "network_standard",
+      "domain": "network_protocol",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "WebSocket",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000041",
+      "canonical": "gRPC",
+      "aliases": [
+        "grpc"
+      ],
+      "category": "programming",
+      "domain": "rpc_framework",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "gRPC",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000042",
+      "canonical": "Protobuf",
+      "aliases": [
+        "protobuf"
+      ],
+      "category": "programming",
+      "domain": "data_serialization",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Protobuf",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000043",
+      "canonical": "Kafka",
+      "aliases": [
+        "kafka"
+      ],
+      "category": "programming",
+      "domain": "distributed_streaming",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Kafka",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000044",
+      "canonical": "RabbitMQ",
+      "aliases": [
+        "rabbitmq"
+      ],
+      "category": "programming",
+      "domain": "message_queue",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "RabbitMQ",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000045",
+      "canonical": "Elasticsearch",
+      "aliases": [
+        "elasticsearch"
+      ],
+      "category": "programming",
+      "domain": "search_engine",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Elasticsearch",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000046",
+      "canonical": "MongoDB",
+      "aliases": [
+        "mongodb"
+      ],
+      "category": "programming",
+      "domain": "database",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "MongoDB",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000047",
+      "canonical": "MariaDB",
+      "aliases": [
+        "mariadb"
+      ],
+      "category": "programming",
+      "domain": "database",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "MariaDB",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000048",
+      "canonical": "Nginx",
+      "aliases": [
+        "nginx"
+      ],
+      "category": "programming",
+      "domain": "web_server",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Nginx",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000049",
+      "canonical": "Jenkins",
+      "aliases": [
+        "jenkins"
+      ],
+      "category": "programming",
+      "domain": "ci_cd",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Jenkins",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000050",
+      "canonical": "Terraform",
+      "aliases": [
+        "terraform"
+      ],
+      "category": "programming",
+      "domain": "infrastructure_as_code",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Terraform",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000051",
+      "canonical": "Ansible",
+      "aliases": [
+        "ansible"
+      ],
+      "category": "programming",
+      "domain": "configuration_management",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Ansible",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000052",
+      "canonical": "Prometheus",
+      "aliases": [
+        "prometheus"
+      ],
+      "category": "programming",
+      "domain": "monitoring",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Prometheus",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000053",
+      "canonical": "Grafana",
+      "aliases": [
+        "grafana"
+      ],
+      "category": "programming",
+      "domain": "observability",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Grafana",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000031",
+      "canonical": "Cloudflare",
+      "aliases": [
+        "cloudflare"
+      ],
+      "category": "company_brand",
+      "domain": "cloud_services",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Cloudflare",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000032",
+      "canonical": "Vercel",
+      "aliases": [
+        "vercel"
+      ],
+      "category": "company_brand",
+      "domain": "cloud_platform",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Vercel",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000033",
+      "canonical": "Netlify",
+      "aliases": [
+        "netlify"
+      ],
+      "category": "company_brand",
+      "domain": "cloud_platform",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Netlify",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000054",
+      "canonical": "AWS",
+      "aliases": [
+        "aws"
+      ],
+      "category": "product_service",
+      "domain": "cloud_computing",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "AWS",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prod_000055",
+      "canonical": "GCP",
+      "aliases": [
+        "gcp"
+      ],
+      "category": "product_service",
+      "domain": "cloud_computing",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "GCP",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000054",
+      "canonical": "Gradle",
+      "aliases": [
+        "gradle"
+      ],
+      "category": "programming",
+      "domain": "build_tool",
+      "source_name": "Gradle Official Website",
+      "source_url": "https://gradle.org/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方站点标题 Gradle",
+      "input_code": "Gradle",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000055",
+      "canonical": "Maven",
+      "aliases": [
+        "maven"
+      ],
+      "category": "programming",
+      "domain": "build_tool",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Maven",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000056",
+      "canonical": "CMake",
+      "aliases": [
+        "cmake"
+      ],
+      "category": "programming",
+      "domain": "build_tool",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "CMake",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000057",
+      "canonical": "Webpack",
+      "aliases": [
+        "webpack"
+      ],
+      "category": "programming",
+      "domain": "build_tool",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Webpack",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000058",
+      "canonical": "Vite",
+      "aliases": [
+        "vite"
+      ],
+      "category": "programming",
+      "domain": "build_tool",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Vite",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000059",
+      "canonical": "ESLint",
+      "aliases": [
+        "eslint"
+      ],
+      "category": "programming",
+      "domain": "developer_tools",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "ESLint",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000060",
+      "canonical": "Prettier",
+      "aliases": [
+        "prettier"
+      ],
+      "category": "programming",
+      "domain": "developer_tools",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Prettier",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000061",
+      "canonical": "Flutter",
+      "aliases": [
+        "flutter"
+      ],
+      "category": "programming",
+      "domain": "mobile_framework",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Flutter",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000062",
+      "canonical": "PHP",
+      "aliases": [
+        "php"
+      ],
+      "category": "programming",
+      "domain": "language",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "PHP",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000063",
+      "canonical": "Scala",
+      "aliases": [
+        "scala"
+      ],
+      "category": "programming",
+      "domain": "language",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Scala",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000064",
+      "canonical": "Dart",
+      "aliases": [
+        "dart"
+      ],
+      "category": "programming",
+      "domain": "language",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Dart",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000065",
+      "canonical": "Git",
+      "aliases": [
+        "git"
+      ],
+      "category": "programming",
+      "domain": "version_control",
+      "source_name": "Git Official Website",
+      "source_url": "https://git-scm.com/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方站点标题 Git",
+      "input_code": "Git",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sw_000022",
+      "canonical": "Bitbucket",
+      "aliases": [
+        "bitbucket"
+      ],
+      "category": "software_os",
+      "domain": "developer_platform",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Bitbucket",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000066",
+      "canonical": "Blender",
+      "aliases": [
+        "blender"
+      ],
+      "category": "programming",
+      "domain": "3d_software",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Blender",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "hw_000007",
+      "canonical": "OLED",
+      "aliases": [
+        "oled"
+      ],
+      "category": "hardware_electronics",
+      "domain": "display_technology",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "OLED",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "hw_000008",
+      "canonical": "AMOLED",
+      "aliases": [
+        "amoled"
+      ],
+      "category": "hardware_electronics",
+      "domain": "display_technology",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "AMOLED",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "hw_000009",
+      "canonical": "LCD",
+      "aliases": [
+        "lcd"
+      ],
+      "category": "hardware_electronics",
+      "domain": "display_technology",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "LCD",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "hw_000010",
+      "canonical": "HDR",
+      "aliases": [
+        "hdr"
+      ],
+      "category": "hardware_electronics",
+      "domain": "display_technology",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "HDR",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "hw_000011",
+      "canonical": "HDMI",
+      "aliases": [
+        "hdmi"
+      ],
+      "category": "hardware_electronics",
+      "domain": "interface_standard",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "HDMI",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "hw_000012",
+      "canonical": "PCIe",
+      "aliases": [
+        "pcie"
+      ],
+      "category": "hardware_electronics",
+      "domain": "interface_standard",
+      "source_name": "PCI-SIG Official Website",
+      "source_url": "https://pcisig.com/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "PCI-SIG 官方组织；PCIe 为 PCI Express 行业通用缩写",
+      "input_code": "PCIe",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "hw_000013",
+      "canonical": "Thunderbolt",
+      "aliases": [
+        "thunderbolt"
+      ],
+      "category": "hardware_electronics",
+      "domain": "interface_standard",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Thunderbolt",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "hw_000014",
+      "canonical": "DisplayPort",
+      "aliases": [
+        "displayport"
+      ],
+      "category": "hardware_electronics",
+      "domain": "interface_standard",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "DisplayPort",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "hw_000015",
+      "canonical": "RTX",
+      "aliases": [
+        "rtx"
+      ],
+      "category": "hardware_electronics",
+      "domain": "gpu_series",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "RTX",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "hw_000016",
+      "canonical": "GTX",
+      "aliases": [
+        "gtx"
+      ],
+      "category": "hardware_electronics",
+      "domain": "gpu_series",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "GTX",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "hw_000017",
+      "canonical": "Ryzen",
+      "aliases": [
+        "ryzen"
+      ],
+      "category": "hardware_electronics",
+      "domain": "cpu_series",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Ryzen",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "hw_000018",
+      "canonical": "Dimensity",
+      "aliases": [
+        "dimensity"
+      ],
+      "category": "hardware_electronics",
+      "domain": "mobile_platform",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "",
+      "input_code": "Dimensity",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "comm_000003",
+      "canonical": "VoLTE",
+      "aliases": [
+        "volte"
+      ],
+      "category": "communication",
+      "domain": "wireless_communication",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "Voice over LTE，行业标准写法；待官方标准文档复核",
+      "input_code": "VoLTE",
+      "weight": 7000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "comm_000004",
+      "canonical": "VoNR",
+      "aliases": [
+        "vonr"
+      ],
+      "category": "communication",
+      "domain": "wireless_communication",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "Voice over New Radio，5G 语音；待官方标准文档复核",
+      "input_code": "VoNR",
+      "weight": 6500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "comm_000005",
+      "canonical": "VoWiFi",
+      "aliases": [
+        "vowifi"
+      ],
+      "category": "communication",
+      "domain": "wireless_communication",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "Voice over Wi-Fi；待官方标准文档复核",
+      "input_code": "VoWiFi",
+      "weight": 6500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "comm_000006",
+      "canonical": "LTE",
+      "aliases": [
+        "lte"
+      ],
+      "category": "communication",
+      "domain": "wireless_communication",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "Long Term Evolution 标准缩写",
+      "input_code": "LTE",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "comm_000007",
+      "canonical": "eSIM",
+      "aliases": [
+        "esim"
+      ],
+      "category": "communication",
+      "domain": "wireless_communication",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "embedded SIM，小写 e + 大写 SIM；GSMA 页面抓取失败，待复核",
+      "input_code": "eSIM",
+      "weight": 6500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "comm_000008",
+      "canonical": "DSDS",
+      "aliases": [
+        "dsds"
+      ],
+      "category": "communication",
+      "domain": "wireless_communication",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "Dual SIM Dual Standby",
+      "input_code": "DSDS",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "comm_000009",
+      "canonical": "DSDA",
+      "aliases": [
+        "dsda"
+      ],
+      "category": "communication",
+      "domain": "wireless_communication",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "Dual SIM Dual Active",
+      "input_code": "DSDA",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "comm_000010",
+      "canonical": "HPUE",
+      "aliases": [
+        "hpue"
+      ],
+      "category": "communication",
+      "domain": "wireless_communication",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "High Power User Equipment",
+      "input_code": "HPUE",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "comm_000011",
+      "canonical": "mmWave",
+      "aliases": [
+        "mmwave"
+      ],
+      "category": "communication",
+      "domain": "wireless_communication",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "毫米波，小写 mm + 大写 Wave",
+      "input_code": "mmWave",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "comm_000012",
+      "canonical": "FR1",
+      "aliases": [
+        "fr1"
+      ],
+      "category": "communication",
+      "domain": "wireless_communication",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "Frequency Range 1",
+      "input_code": "FR1",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "comm_000013",
+      "canonical": "FR2",
+      "aliases": [
+        "fr2"
+      ],
+      "category": "communication",
+      "domain": "wireless_communication",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "Frequency Range 2",
+      "input_code": "FR2",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "comm_000014",
+      "canonical": "RFFE",
+      "aliases": [
+        "rffe"
+      ],
+      "category": "communication",
+      "domain": "wireless_communication",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "Radio Frequency Front-End",
+      "input_code": "RFFE",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "comm_000015",
+      "canonical": "GNSS",
+      "aliases": [
+        "gnss"
+      ],
+      "category": "communication",
+      "domain": "satellite_navigation",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "Global Navigation Satellite System",
+      "input_code": "GNSS",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "comm_000016",
+      "canonical": "UL-MIMO",
+      "aliases": [
+        "ul-mimo",
+        "ulmimo"
+      ],
+      "category": "communication",
+      "domain": "wireless_communication",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "Uplink MIMO；官方标准写作 UL-MIMO，输入码 ULMIMO",
+      "input_code": "ULMIMO",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "comm_000017",
+      "canonical": "DL-MIMO",
+      "aliases": [
+        "dl-mimo",
+        "dlmimo"
+      ],
+      "category": "communication",
+      "domain": "wireless_communication",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "Downlink MIMO；官方标准写作 DL-MIMO，输入码 DLMIMO",
+      "input_code": "DLMIMO",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sw_000023",
+      "canonical": "OpenWrt",
+      "aliases": [
+        "openwrt"
+      ],
+      "category": "software_os",
+      "domain": "router_os",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "小写 Open + 大写 Wrt",
+      "input_code": "OpenWrt",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sw_000024",
+      "canonical": "ChromeOS",
+      "aliases": [
+        "chromeos"
+      ],
+      "category": "software_os",
+      "domain": "desktop_os",
+      "source_name": "Google Official Website",
+      "source_url": "https://www.google.com/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "Google 页面写作 ChromeOS",
+      "input_code": "ChromeOS",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000067",
+      "canonical": "CUDA",
+      "aliases": [
+        "cuda"
+      ],
+      "category": "programming",
+      "domain": "parallel_computing",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "NVIDIA CUDA",
+      "input_code": "CUDA",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "ai_000025",
+      "canonical": "GLM",
+      "aliases": [
+        "glm"
+      ],
+      "category": "ai_llm",
+      "domain": "artificial_intelligence",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "智谱 GLM 系列模型",
+      "input_code": "GLM",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "ai_000026",
+      "canonical": "GPT",
+      "aliases": [
+        "gpt"
+      ],
+      "category": "ai_llm",
+      "domain": "artificial_intelligence",
+      "source_name": "OpenAI Official Website",
+      "source_url": "https://openai.com/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "OpenAI GPT 系列命名；官方模型命名使用 GPT 前缀",
+      "input_code": "GPT",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "ai_000027",
+      "canonical": "Hugging Face",
+      "aliases": [
+        "hugging face",
+        "huggingface"
+      ],
+      "category": "ai_llm",
+      "domain": "artificial_intelligence",
+      "source_name": "Hugging Face Official Website",
+      "source_url": "https://huggingface.co/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方写作 Hugging Face（带空格），输入码 HuggingFace；官方站点标题 Hugging Face",
+      "input_code": "HuggingFace",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000068",
+      "canonical": "jQuery",
+      "aliases": [
+        "jquery"
+      ],
+      "category": "programming",
+      "domain": "web_frontend",
+      "source_name": "jQuery Official Website",
+      "source_url": "https://jquery.com/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "j 小写 + Q 大写；官方站点标题 jQuery",
+      "input_code": "jQuery",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000069",
+      "canonical": "Node.js",
+      "aliases": [
+        "node.js",
+        "nodejs"
+      ],
+      "category": "programming",
+      "domain": "web_frontend",
+      "source_name": "Node.js Official Website",
+      "source_url": "https://nodejs.org/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方写作 Node.js，输入码 Nodejs；官方站点标题 Node.js",
+      "input_code": "Nodejs",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000070",
+      "canonical": "Vue.js",
+      "aliases": [
+        "vue.js",
+        "vuejs"
+      ],
+      "category": "programming",
+      "domain": "web_frontend",
+      "source_name": "Vue.js Official Website",
+      "source_url": "https://vuejs.org/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方写作 Vue.js，输入码 Vuejs；官方站点标题 Vue.js",
+      "input_code": "Vuejs",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "prog_000071",
+      "canonical": "Next.js",
+      "aliases": [
+        "next.js",
+        "nextjs"
+      ],
+      "category": "programming",
+      "domain": "web_frontend",
+      "source_name": "Next.js Official Website",
+      "source_url": "https://nextjs.org/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方写作 Next.js，输入码 Nextjs；官方站点标题 Next.js",
+      "input_code": "Nextjs",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "hw_000019",
+      "canonical": "LPDDR5X",
+      "aliases": [
+        "lpddr5x"
+      ],
+      "category": "hardware_electronics",
+      "domain": "memory_standard",
+      "source_name": "Micron — LPDDR5X",
+      "source_url": "https://www.micron.com/products/memory/dram-components/lpddr5x",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "JEDEC 低功耗内存标准，Micron 官方页面写作 LPDDR5X；官方页面标题 LPDDR5X",
+      "input_code": "LPDDR5X",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "hw_000020",
+      "canonical": "DDR5",
+      "aliases": [
+        "ddr5"
+      ],
+      "category": "hardware_electronics",
+      "domain": "memory_standard",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "DDR5 SDRAM",
+      "input_code": "DDR5",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "hw_000021",
+      "canonical": "UFS",
+      "aliases": [
+        "ufs"
+      ],
+      "category": "hardware_electronics",
+      "domain": "storage",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "Universal Flash Storage",
+      "input_code": "UFS",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "hw_000022",
+      "canonical": "USB-C",
+      "aliases": [
+        "usb-c",
+        "usbc"
+      ],
+      "category": "hardware_electronics",
+      "domain": "interface_standard",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "USB-IF 规范正式名称为 USB Type-C®，USB-C 为通用简称",
+      "input_code": "USBC",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "hw_000023",
+      "canonical": "MIPI",
+      "aliases": [
+        "mipi"
+      ],
+      "category": "hardware_electronics",
+      "domain": "interface_standard",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "MIPI Alliance 接口标准",
+      "input_code": "MIPI",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "hw_000024",
+      "canonical": "I2C",
+      "aliases": [
+        "i2c"
+      ],
+      "category": "hardware_electronics",
+      "domain": "bus_interface",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "Inter-Integrated Circuit，NXP 规范写作 I2C-bus",
+      "input_code": "I2C",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "hw_000025",
+      "canonical": "SPI",
+      "aliases": [
+        "spi"
+      ],
+      "category": "hardware_electronics",
+      "domain": "bus_interface",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "Serial Peripheral Interface",
+      "input_code": "SPI",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "hw_000026",
+      "canonical": "FPGA",
+      "aliases": [
+        "fpga"
+      ],
+      "category": "hardware_electronics",
+      "domain": "digital_design",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "Field-Programmable Gate Array",
+      "input_code": "FPGA",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "hw_000027",
+      "canonical": "SoC",
+      "aliases": [
+        "soc"
+      ],
+      "category": "hardware_electronics",
+      "domain": "semiconductor",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "System on Chip，小写 o",
+      "input_code": "SoC",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "hw_000028",
+      "canonical": "PMIC",
+      "aliases": [
+        "pmic"
+      ],
+      "category": "hardware_electronics",
+      "domain": "power_management",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "Power Management IC",
+      "input_code": "PMIC",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "hw_000029",
+      "canonical": "ADC",
+      "aliases": [
+        "adc"
+      ],
+      "category": "hardware_electronics",
+      "domain": "analog",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "Analog-to-Digital Converter",
+      "input_code": "ADC",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "hw_000030",
+      "canonical": "DAC",
+      "aliases": [
+        "dac"
+      ],
+      "category": "hardware_electronics",
+      "domain": "analog",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "Digital-to-Analog Converter",
+      "input_code": "DAC",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "hw_000031",
+      "canonical": "PLL",
+      "aliases": [
+        "pll"
+      ],
+      "category": "hardware_electronics",
+      "domain": "analog",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "Phase-Locked Loop",
+      "input_code": "PLL",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "hw_000032",
+      "canonical": "LDO",
+      "aliases": [
+        "ldo"
+      ],
+      "category": "hardware_electronics",
+      "domain": "power_management",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "Low-Dropout Regulator",
+      "input_code": "LDO",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "hw_000033",
+      "canonical": "PDN",
+      "aliases": [
+        "pdn"
+      ],
+      "category": "hardware_electronics",
+      "domain": "power_integrity",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "Power Delivery Network",
+      "input_code": "PDN",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "hw_000034",
+      "canonical": "RISC-V",
+      "aliases": [
+        "risc-v",
+        "riscv"
+      ],
+      "category": "hardware_electronics",
+      "domain": "instruction_set_architecture",
+      "source_name": "RISC-V International",
+      "source_url": "https://riscv.org/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方写作 RISC-V（带连字符），输入码 RISCV；官方组织 RISC-V International",
+      "input_code": "RISCV",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "net_000008",
+      "canonical": "TCP/IP",
+      "aliases": [
+        "tcp/ip",
+        "tcpip"
+      ],
+      "category": "network_standard",
+      "domain": "internet_protocol",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "官方写作 TCP/IP，输入码 TCPIP",
+      "input_code": "TCPIP",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "net_000009",
+      "canonical": "DNS",
+      "aliases": [
+        "dns"
+      ],
+      "category": "network_standard",
+      "domain": "internet_protocol",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "Domain Name System",
+      "input_code": "DNS",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "net_000010",
+      "canonical": "DHCP",
+      "aliases": [
+        "dhcp"
+      ],
+      "category": "network_standard",
+      "domain": "internet_protocol",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "Dynamic Host Configuration Protocol",
+      "input_code": "DHCP",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "net_000011",
+      "canonical": "IPv4",
+      "aliases": [
+        "ipv4"
+      ],
+      "category": "network_standard",
+      "domain": "internet_protocol",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "Internet Protocol version 4",
+      "input_code": "IPv4",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "net_000012",
+      "canonical": "IPv6",
+      "aliases": [
+        "ipv6"
+      ],
+      "category": "network_standard",
+      "domain": "internet_protocol",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "Internet Protocol version 6",
+      "input_code": "IPv6",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "net_000013",
+      "canonical": "Bluetooth LE",
+      "aliases": [
+        "bluetooth le",
+        "bluetoothle"
+      ],
+      "category": "network_standard",
+      "domain": "wireless_personal_area_network",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "Bluetooth Low Energy，输入码 BluetoothLE",
+      "input_code": "BluetoothLE",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "net_000014",
+      "canonical": "Zigbee",
+      "aliases": [
+        "zigbee"
+      ],
+      "category": "network_standard",
+      "domain": "iot_protocol",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "首字母大写 Zigbee",
+      "input_code": "Zigbee",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sci_000001",
+      "canonical": "LaTeX",
+      "aliases": [
+        "latex"
+      ],
+      "category": "science_math_medicine",
+      "domain": "typesetting",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "L 与 T 大写、a 小写、X 大写",
+      "input_code": "LaTeX",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sci_000002",
+      "canonical": "MATLAB",
+      "aliases": [
+        "matlab"
+      ],
+      "category": "science_math_medicine",
+      "domain": "scientific_computing",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "全大写 MATLAB",
+      "input_code": "MATLAB",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sci_000003",
+      "canonical": "IEEE",
+      "aliases": [
+        "ieee"
+      ],
+      "category": "science_math_medicine",
+      "domain": "standards_organization",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "全大写 IEEE",
+      "input_code": "IEEE",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sci_000004",
+      "canonical": "NASA",
+      "aliases": [
+        "nasa"
+      ],
+      "category": "science_math_medicine",
+      "domain": "space_agency",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "全大写 NASA",
+      "input_code": "NASA",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sci_000005",
+      "canonical": "CERN",
+      "aliases": [
+        "cern"
+      ],
+      "category": "science_math_medicine",
+      "domain": "research_organization",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "全大写 CERN",
+      "input_code": "CERN",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sci_000006",
+      "canonical": "PCR",
+      "aliases": [
+        "pcr"
+      ],
+      "category": "science_math_medicine",
+      "domain": "molecular_biology",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "Polymerase Chain Reaction",
+      "input_code": "PCR",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sci_000007",
+      "canonical": "DNA",
+      "aliases": [
+        "dna"
+      ],
+      "category": "science_math_medicine",
+      "domain": "molecular_biology",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "全大写 DNA",
+      "input_code": "DNA",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sci_000008",
+      "canonical": "RNA",
+      "aliases": [
+        "rna"
+      ],
+      "category": "science_math_medicine",
+      "domain": "molecular_biology",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "全大写 RNA",
+      "input_code": "RNA",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sci_000009",
+      "canonical": "pH",
+      "aliases": [
+        "ph"
+      ],
+      "category": "science_math_medicine",
+      "domain": "chemistry",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "p 小写 H 大写",
+      "input_code": "pH",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sci_000010",
+      "canonical": "dB",
+      "aliases": [
+        "db"
+      ],
+      "category": "science_math_medicine",
+      "domain": "unit",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "d 小写 B 大写",
+      "input_code": "dB",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sci_000011",
+      "canonical": "dBm",
+      "aliases": [
+        "dbm"
+      ],
+      "category": "science_math_medicine",
+      "domain": "unit",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "d 小写 B 大写 m 小写",
+      "input_code": "dBm",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sci_000012",
+      "canonical": "kHz",
+      "aliases": [
+        "khz"
+      ],
+      "category": "science_math_medicine",
+      "domain": "unit",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "k 小写 H 大写 z 小写",
+      "input_code": "kHz",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sci_000013",
+      "canonical": "MHz",
+      "aliases": [
+        "mhz"
+      ],
+      "category": "science_math_medicine",
+      "domain": "unit",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "M 与 H 大写 z 小写",
+      "input_code": "MHz",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sci_000014",
+      "canonical": "GHz",
+      "aliases": [
+        "ghz"
+      ],
+      "category": "science_math_medicine",
+      "domain": "unit",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "G 与 H 大写 z 小写",
+      "input_code": "GHz",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sci_000015",
+      "canonical": "mAh",
+      "aliases": [
+        "mah"
+      ],
+      "category": "science_math_medicine",
+      "domain": "unit",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "m 小写 A 与 h 大写",
+      "input_code": "mAh",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sci_000016",
+      "canonical": "kWh",
+      "aliases": [
+        "kwh"
+      ],
+      "category": "science_math_medicine",
+      "domain": "unit",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "k 小写 W 大写 h 小写",
+      "input_code": "kWh",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000034",
+      "canonical": "BYD",
+      "aliases": [
+        "byd"
+      ],
+      "category": "company_brand",
+      "domain": "automotive",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "Build Your Dreams，全大写 BYD",
+      "input_code": "BYD",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000035",
+      "canonical": "MediaTek",
+      "aliases": [
+        "mediatek"
+      ],
+      "category": "company_brand",
+      "domain": "semiconductor",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "联发科技，官方写作 MediaTek",
+      "input_code": "MediaTek",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000036",
+      "canonical": "TSMC",
+      "aliases": [
+        "tsmc"
+      ],
+      "category": "company_brand",
+      "domain": "semiconductor",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "台积电，全大写 TSMC",
+      "input_code": "TSMC",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000037",
+      "canonical": "ASML",
+      "aliases": [
+        "asml"
+      ],
+      "category": "company_brand",
+      "domain": "semiconductor_equipment",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "全大写 ASML",
+      "input_code": "ASML",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000038",
+      "canonical": "Broadcom",
+      "aliases": [
+        "broadcom"
+      ],
+      "category": "company_brand",
+      "domain": "semiconductor",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "官方写作 Broadcom",
+      "input_code": "Broadcom",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000039",
+      "canonical": "Micron",
+      "aliases": [
+        "micron"
+      ],
+      "category": "company_brand",
+      "domain": "semiconductor",
+      "source_name": "Micron — LPDDR5X",
+      "source_url": "https://www.micron.com/products/memory/dram-components/lpddr5x",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "官方写作 Micron；Micron 官方页面",
+      "input_code": "Micron",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000040",
+      "canonical": "Texas Instruments",
+      "aliases": [
+        "texas instruments",
+        "texasinstruments"
+      ],
+      "category": "company_brand",
+      "domain": "semiconductor",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "官方写作 Texas Instruments，输入码 TexasInstruments",
+      "input_code": "TexasInstruments",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000041",
+      "canonical": "Adobe",
+      "aliases": [
+        "adobe"
+      ],
+      "category": "company_brand",
+      "domain": "software",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "官方写作 Adobe",
+      "input_code": "Adobe",
+      "weight": 6000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000042",
+      "canonical": "Oracle",
+      "aliases": [
+        "oracle"
+      ],
+      "category": "company_brand",
+      "domain": "software",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "官方写作 Oracle",
+      "input_code": "Oracle",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000043",
+      "canonical": "SAP",
+      "aliases": [
+        "sap"
+      ],
+      "category": "company_brand",
+      "domain": "enterprise_software",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "全大写 SAP",
+      "input_code": "SAP",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000044",
+      "canonical": "IBM",
+      "aliases": [
+        "ibm"
+      ],
+      "category": "company_brand",
+      "domain": "technology_company",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "全大写 IBM",
+      "input_code": "IBM",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000045",
+      "canonical": "Cisco",
+      "aliases": [
+        "cisco"
+      ],
+      "category": "company_brand",
+      "domain": "networking",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "官方写作 Cisco",
+      "input_code": "Cisco",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000046",
+      "canonical": "Dell",
+      "aliases": [
+        "dell"
+      ],
+      "category": "company_brand",
+      "domain": "computer_hardware",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "官方写作 Dell",
+      "input_code": "Dell",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000047",
+      "canonical": "Lenovo",
+      "aliases": [
+        "lenovo"
+      ],
+      "category": "company_brand",
+      "domain": "computer_hardware",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "官方写作 Lenovo",
+      "input_code": "Lenovo",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000048",
+      "canonical": "ASUS",
+      "aliases": [
+        "asus"
+      ],
+      "category": "company_brand",
+      "domain": "computer_hardware",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "全大写 ASUS",
+      "input_code": "ASUS",
+      "weight": 5500,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000049",
+      "canonical": "Acer",
+      "aliases": [
+        "acer"
+      ],
+      "category": "company_brand",
+      "domain": "computer_hardware",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "官方写作 Acer",
+      "input_code": "Acer",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000050",
+      "canonical": "DJI",
+      "aliases": [
+        "dji"
+      ],
+      "category": "company_brand",
+      "domain": "consumer_electronics",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "大疆，全大写 DJI",
+      "input_code": "DJI",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000051",
+      "canonical": "Dynaudio",
+      "aliases": [
+        "dynaudio"
+      ],
+      "category": "company_brand",
+      "domain": "audio",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "丹拿，首字母大写 Dynaudio",
+      "input_code": "Dynaudio",
+      "weight": 5000,
+      "embed_in_ime": true,
+      "ambiguous": false
+    },
+    {
+      "id": "sw_000025",
+      "canonical": "Chrome",
+      "aliases": [
+        "chrome"
+      ],
+      "category": "software_os",
+      "domain": "web_browser",
+      "source_name": "Google Official Website",
+      "source_url": "https://www.google.com/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "普通英文词 chrome（铬/金属光泽）冲突；仅作候选，不覆盖常用词拼写；Google 页面写作 Chrome / Google Chrome",
+      "input_code": "Chrome",
+      "weight": 5000,
+      "embed_in_ime": false,
+      "ambiguous": true
+    },
+    {
+      "id": "ai_000028",
+      "canonical": "Cursor",
+      "aliases": [
+        "cursor"
+      ],
+      "category": "ai_llm",
+      "domain": "developer_tools",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "普通英文词 cursor（光标）冲突；仅作候选",
+      "input_code": "Cursor",
+      "weight": 5000,
+      "embed_in_ime": false,
+      "ambiguous": true
+    },
+    {
+      "id": "sw_000026",
+      "canonical": "Finder",
+      "aliases": [
+        "finder"
+      ],
+      "category": "software_os",
+      "domain": "desktop_os",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "普通英文词 finder（发现者）冲突；仅作候选",
+      "input_code": "Finder",
+      "weight": 5000,
+      "embed_in_ime": false,
+      "ambiguous": true
+    },
+    {
+      "id": "prod_000056",
+      "canonical": "Zoom",
+      "aliases": [
+        "zoom"
+      ],
+      "category": "product_service",
+      "domain": "video_conferencing",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "普通英文词 zoom（缩放/疾驰）冲突；仅作候选",
+      "input_code": "Zoom",
+      "weight": 5000,
+      "embed_in_ime": false,
+      "ambiguous": true
+    },
+    {
+      "id": "prog_000072",
+      "canonical": "Unity",
+      "aliases": [
+        "unity"
+      ],
+      "category": "programming",
+      "domain": "game_engine",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "普通英文词 unity（团结）冲突；仅作候选",
+      "input_code": "Unity",
+      "weight": 5000,
+      "embed_in_ime": false,
+      "ambiguous": true
+    },
+    {
+      "id": "prod_000057",
+      "canonical": "Notion",
+      "aliases": [
+        "notion"
+      ],
+      "category": "product_service",
+      "domain": "productivity",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "普通英文词 notion（概念）冲突；仅作候选",
+      "input_code": "Notion",
+      "weight": 5000,
+      "embed_in_ime": false,
+      "ambiguous": true
+    },
+    {
+      "id": "prog_000073",
+      "canonical": "Ruby",
+      "aliases": [
+        "ruby"
+      ],
+      "category": "programming",
+      "domain": "language",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "普通英文词 ruby（红宝石）冲突；仅作候选",
+      "input_code": "Ruby",
+      "weight": 5500,
+      "embed_in_ime": false,
+      "ambiguous": true
+    },
+    {
+      "id": "hw_000035",
+      "canonical": "ARM",
+      "aliases": [
+        "arm"
+      ],
+      "category": "hardware_electronics",
+      "domain": "processor_architecture",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "普通英文词 arm（手臂）冲突；仅作候选",
+      "input_code": "ARM",
+      "weight": 5000,
+      "embed_in_ime": false,
+      "ambiguous": true
+    },
+    {
+      "id": "prod_000058",
+      "canonical": "Outlook",
+      "aliases": [
+        "outlook"
+      ],
+      "category": "product_service",
+      "domain": "email",
+      "source_name": "Microsoft Official Website",
+      "source_url": "https://www.microsoft.com/en-us/",
+      "verification_status": "verified",
+      "confidence": "high",
+      "notes": "普通英文词 outlook（前景/观点）冲突；仅作候选；官方页面应用列表写作 Outlook",
+      "input_code": "Outlook",
+      "weight": 5000,
+      "embed_in_ime": false,
+      "ambiguous": true
+    },
+    {
+      "id": "net_000015",
+      "canonical": "Thread",
+      "aliases": [
+        "thread"
+      ],
+      "category": "network_standard",
+      "domain": "iot_protocol",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "普通英文词 thread（线/线程）冲突；仅作候选",
+      "input_code": "Thread",
+      "weight": 5000,
+      "embed_in_ime": false,
+      "ambiguous": true
+    },
+    {
+      "id": "net_000016",
+      "canonical": "Matter",
+      "aliases": [
+        "matter"
+      ],
+      "category": "network_standard",
+      "domain": "iot_protocol",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "普通英文词 matter（事情/物质）冲突；仅作候选",
+      "input_code": "Matter",
+      "weight": 5000,
+      "embed_in_ime": false,
+      "ambiguous": true
+    },
+    {
+      "id": "comm_000018",
+      "canonical": "5G",
+      "aliases": [
+        "5g"
+      ],
+      "category": "communication",
+      "domain": "wireless_communication",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "数字开头，需确认 Rime 编码可输入性后再嵌入",
+      "input_code": "5G",
+      "weight": 5000,
+      "embed_in_ime": false,
+      "ambiguous": false
+    },
+    {
+      "id": "comm_000019",
+      "canonical": "6G",
+      "aliases": [
+        "6g"
+      ],
+      "category": "communication",
+      "domain": "wireless_communication",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "数字开头，需确认 Rime 编码可输入性后再嵌入",
+      "input_code": "6G",
+      "weight": 5000,
+      "embed_in_ime": false,
+      "ambiguous": false
+    },
+    {
+      "id": "comm_000020",
+      "canonical": "NR",
+      "aliases": [
+        "nr"
+      ],
+      "category": "communication",
+      "domain": "wireless_communication",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "两字母短缩写，歧义高，暂不嵌入",
+      "input_code": "NR",
+      "weight": 5000,
+      "embed_in_ime": false,
+      "ambiguous": false
+    },
+    {
+      "id": "comm_000021",
+      "canonical": "RF",
+      "aliases": [
+        "rf"
+      ],
+      "category": "communication",
+      "domain": "wireless_communication",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "两字母短缩写，歧义高，暂不嵌入",
+      "input_code": "RF",
+      "weight": 5000,
+      "embed_in_ime": false,
+      "ambiguous": false
+    },
+    {
+      "id": "brand_000052",
+      "canonical": "3Com",
+      "aliases": [
+        "3com"
+      ],
+      "category": "company_brand",
+      "domain": "networking",
+      "source_name": "待官方来源复核",
+      "source_url": "",
+      "verification_status": "unverified",
+      "confidence": "medium",
+      "notes": "数字开头历史品牌，需确认编码可输入性后再嵌入",
+      "input_code": "3Com",
+      "weight": 5000,
+      "embed_in_ime": false,
+      "ambiguous": false
+    }
+  ]
+}

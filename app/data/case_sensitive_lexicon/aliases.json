@@ -1,0 +1,2450 @@
+{
+  "schema": "volare.case-sensitive-aliases.v1",
+  "version": "1.0.0",
+  "generated_at": "2026-12-18",
+  "note": "键为归一化输入别名（小写），值为标准拼写与元数据；未验证词条仅供参考。",
+  "aliases": {
+    "github": {
+      "canonical": "GitHub",
+      "id": "sw_000001",
+      "category": "software_os",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "diy": {
+      "canonical": "DIY",
+      "id": "spec_000001",
+      "category": "special_casing",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "gemini": {
+      "canonical": "Gemini",
+      "id": "ai_000001",
+      "category": "ai_llm",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "motorola": {
+      "canonical": "Motorola",
+      "id": "brand_000001",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "macos": {
+      "canonical": "macOS",
+      "id": "sw_000002",
+      "category": "software_os",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "ios": {
+      "canonical": "iOS",
+      "id": "sw_000003",
+      "category": "software_os",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "openai": {
+      "canonical": "OpenAI",
+      "id": "ai_000002",
+      "category": "ai_llm",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "ai": {
+      "canonical": "AI",
+      "id": "ai_000003",
+      "category": "ai_llm",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "china": {
+      "canonical": "China",
+      "id": "spec_000002",
+      "category": "special_casing",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "apple": {
+      "canonical": "Apple",
+      "id": "brand_000002",
+      "category": "company_brand",
+      "ambiguous": true,
+      "embed_in_ime": true
+    },
+    "garmin": {
+      "canonical": "Garmin",
+      "id": "brand_000003",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "volare": {
+      "canonical": "Volare",
+      "id": "prod_000001",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "android": {
+      "canonical": "Android",
+      "id": "sw_000004",
+      "category": "software_os",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "google": {
+      "canonical": "Google",
+      "id": "brand_000004",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "iphone": {
+      "canonical": "iPhone",
+      "id": "prod_000002",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "ipad": {
+      "canonical": "iPad",
+      "id": "prod_000003",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "ipados": {
+      "canonical": "iPadOS",
+      "id": "sw_000005",
+      "category": "software_os",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "macbook": {
+      "canonical": "MacBook",
+      "id": "prod_000004",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "airpods": {
+      "canonical": "AirPods",
+      "id": "prod_000005",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "apple watch": {
+      "canonical": "Apple Watch",
+      "id": "prod_000006",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "applewatch": {
+      "canonical": "Apple Watch",
+      "id": "prod_000006",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "watchos": {
+      "canonical": "watchOS",
+      "id": "sw_000006",
+      "category": "software_os",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "windows": {
+      "canonical": "Windows",
+      "id": "sw_000007",
+      "category": "software_os",
+      "ambiguous": true,
+      "embed_in_ime": true
+    },
+    "linux": {
+      "canonical": "Linux",
+      "id": "sw_000008",
+      "category": "software_os",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "ubuntu": {
+      "canonical": "Ubuntu",
+      "id": "sw_000009",
+      "category": "software_os",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "debian": {
+      "canonical": "Debian",
+      "id": "sw_000010",
+      "category": "software_os",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "vs code": {
+      "canonical": "VS Code",
+      "id": "sw_000011",
+      "category": "software_os",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "vscode": {
+      "canonical": "VS Code",
+      "id": "sw_000011",
+      "category": "software_os",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "jetbrains": {
+      "canonical": "JetBrains",
+      "id": "brand_000005",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "intellij": {
+      "canonical": "IntelliJ",
+      "id": "prog_000001",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "android studio": {
+      "canonical": "Android Studio",
+      "id": "sw_000012",
+      "category": "software_os",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "androidstudio": {
+      "canonical": "Android Studio",
+      "id": "sw_000012",
+      "category": "software_os",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "kotlin": {
+      "canonical": "Kotlin",
+      "id": "prog_000002",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "java": {
+      "canonical": "Java",
+      "id": "prog_000003",
+      "category": "programming",
+      "ambiguous": true,
+      "embed_in_ime": true
+    },
+    "python": {
+      "canonical": "Python",
+      "id": "prog_000004",
+      "category": "programming",
+      "ambiguous": true,
+      "embed_in_ime": true
+    },
+    "typescript": {
+      "canonical": "TypeScript",
+      "id": "prog_000005",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "javascript": {
+      "canonical": "JavaScript",
+      "id": "prog_000006",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "golang": {
+      "canonical": "Golang",
+      "id": "prog_000007",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "rust": {
+      "canonical": "Rust",
+      "id": "prog_000008",
+      "category": "programming",
+      "ambiguous": true,
+      "embed_in_ime": true
+    },
+    "swift": {
+      "canonical": "Swift",
+      "id": "prog_000009",
+      "category": "programming",
+      "ambiguous": true,
+      "embed_in_ime": true
+    },
+    "claude": {
+      "canonical": "Claude",
+      "id": "ai_000004",
+      "category": "ai_llm",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "chatgpt": {
+      "canonical": "ChatGPT",
+      "id": "ai_000005",
+      "category": "ai_llm",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "deepseek": {
+      "canonical": "DeepSeek",
+      "id": "ai_000006",
+      "category": "ai_llm",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "anthropic": {
+      "canonical": "Anthropic",
+      "id": "brand_000006",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "copilot": {
+      "canonical": "Copilot",
+      "id": "ai_000007",
+      "category": "ai_llm",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "nvidia": {
+      "canonical": "NVIDIA",
+      "id": "brand_000007",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "amd": {
+      "canonical": "AMD",
+      "id": "brand_000008",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "intel": {
+      "canonical": "Intel",
+      "id": "brand_000009",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "qualcomm": {
+      "canonical": "Qualcomm",
+      "id": "brand_000010",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "snapdragon": {
+      "canonical": "Snapdragon",
+      "id": "hw_000001",
+      "category": "hardware_electronics",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "samsung": {
+      "canonical": "Samsung",
+      "id": "brand_000011",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "xiaomi": {
+      "canonical": "Xiaomi",
+      "id": "brand_000012",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "huawei": {
+      "canonical": "Huawei",
+      "id": "brand_000013",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "oneplus": {
+      "canonical": "OnePlus",
+      "id": "brand_000014",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "pixel": {
+      "canonical": "Pixel",
+      "id": "prod_000007",
+      "category": "product_service",
+      "ambiguous": true,
+      "embed_in_ime": true
+    },
+    "sony": {
+      "canonical": "Sony",
+      "id": "brand_000015",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "nintendo": {
+      "canonical": "Nintendo",
+      "id": "brand_000016",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "tesla": {
+      "canonical": "Tesla",
+      "id": "brand_000017",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "spacex": {
+      "canonical": "SpaceX",
+      "id": "brand_000018",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "youtube": {
+      "canonical": "YouTube",
+      "id": "prod_000008",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "reddit": {
+      "canonical": "Reddit",
+      "id": "prod_000009",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "telegram": {
+      "canonical": "Telegram",
+      "id": "prod_000010",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "whatsapp": {
+      "canonical": "WhatsApp",
+      "id": "prod_000011",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "wechat": {
+      "canonical": "WeChat",
+      "id": "prod_000012",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "bilibili": {
+      "canonical": "Bilibili",
+      "id": "prod_000013",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "docker": {
+      "canonical": "Docker",
+      "id": "sw_000013",
+      "category": "software_os",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "kubernetes": {
+      "canonical": "Kubernetes",
+      "id": "sw_000014",
+      "category": "software_os",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "gitlab": {
+      "canonical": "GitLab",
+      "id": "sw_000015",
+      "category": "software_os",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "markdown": {
+      "canonical": "Markdown",
+      "id": "prog_000010",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "json": {
+      "canonical": "JSON",
+      "id": "prog_000011",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "yaml": {
+      "canonical": "YAML",
+      "id": "prog_000012",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "sqlite": {
+      "canonical": "SQLite",
+      "id": "prog_000013",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "postgresql": {
+      "canonical": "PostgreSQL",
+      "id": "prog_000014",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "mysql": {
+      "canonical": "MySQL",
+      "id": "prog_000015",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "redis": {
+      "canonical": "Redis",
+      "id": "prog_000016",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "graphql": {
+      "canonical": "GraphQL",
+      "id": "prog_000017",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "http": {
+      "canonical": "HTTP",
+      "id": "net_000001",
+      "category": "network_standard",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "https": {
+      "canonical": "HTTPS",
+      "id": "net_000002",
+      "category": "network_standard",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "ssh": {
+      "canonical": "SSH",
+      "id": "net_000003",
+      "category": "network_standard",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "api": {
+      "canonical": "API",
+      "id": "prog_000018",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "sdk": {
+      "canonical": "SDK",
+      "id": "prog_000019",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "cli": {
+      "canonical": "CLI",
+      "id": "prog_000020",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "gui": {
+      "canonical": "GUI",
+      "id": "prog_000021",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "cpu": {
+      "canonical": "CPU",
+      "id": "hw_000002",
+      "category": "hardware_electronics",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "gpu": {
+      "canonical": "GPU",
+      "id": "hw_000003",
+      "category": "hardware_electronics",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "npu": {
+      "canonical": "NPU",
+      "id": "hw_000004",
+      "category": "hardware_electronics",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "ssd": {
+      "canonical": "SSD",
+      "id": "hw_000005",
+      "category": "hardware_electronics",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "usb": {
+      "canonical": "USB",
+      "id": "hw_000006",
+      "category": "hardware_electronics",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "wi-fi": {
+      "canonical": "Wi-Fi",
+      "id": "comm_000001",
+      "category": "communication",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "wifi": {
+      "canonical": "Wi-Fi",
+      "id": "comm_000001",
+      "category": "communication",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "bluetooth": {
+      "canonical": "Bluetooth",
+      "id": "net_000004",
+      "category": "network_standard",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "nfc": {
+      "canonical": "NFC",
+      "id": "net_000005",
+      "category": "network_standard",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "gps": {
+      "canonical": "GPS",
+      "id": "comm_000002",
+      "category": "communication",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "pdf": {
+      "canonical": "PDF",
+      "id": "prod_000014",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "ppt": {
+      "canonical": "PPT",
+      "id": "prod_000015",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "vip": {
+      "canonical": "VIP",
+      "id": "spec_000003",
+      "category": "special_casing",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "workbuddy": {
+      "canonical": "WorkBuddy",
+      "id": "ai_000008",
+      "category": "ai_llm",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "imac": {
+      "canonical": "iMac",
+      "id": "prod_000016",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "codebuddy": {
+      "canonical": "CodeBuddy",
+      "id": "ai_000009",
+      "category": "ai_llm",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "codex": {
+      "canonical": "Codex",
+      "id": "ai_000010",
+      "category": "ai_llm",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "perplexity": {
+      "canonical": "Perplexity",
+      "id": "ai_000011",
+      "category": "ai_llm",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "mistral": {
+      "canonical": "Mistral",
+      "id": "ai_000012",
+      "category": "ai_llm",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "grok": {
+      "canonical": "Grok",
+      "id": "ai_000013",
+      "category": "ai_llm",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "midjourney": {
+      "canonical": "Midjourney",
+      "id": "ai_000014",
+      "category": "ai_llm",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "ollama": {
+      "canonical": "Ollama",
+      "id": "ai_000015",
+      "category": "ai_llm",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "langchain": {
+      "canonical": "LangChain",
+      "id": "ai_000016",
+      "category": "ai_llm",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "llama": {
+      "canonical": "Llama",
+      "id": "ai_000017",
+      "category": "ai_llm",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "qwen": {
+      "canonical": "Qwen",
+      "id": "ai_000018",
+      "category": "ai_llm",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "kimi": {
+      "canonical": "Kimi",
+      "id": "ai_000019",
+      "category": "ai_llm",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "doubao": {
+      "canonical": "Doubao",
+      "id": "ai_000020",
+      "category": "ai_llm",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "sora": {
+      "canonical": "Sora",
+      "id": "ai_000021",
+      "category": "ai_llm",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "windsurf": {
+      "canonical": "Windsurf",
+      "id": "ai_000022",
+      "category": "ai_llm",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "icloud": {
+      "canonical": "iCloud",
+      "id": "prod_000017",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "imessage": {
+      "canonical": "iMessage",
+      "id": "prod_000018",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "facetime": {
+      "canonical": "FaceTime",
+      "id": "prod_000019",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "airdrop": {
+      "canonical": "AirDrop",
+      "id": "prod_000020",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "airplay": {
+      "canonical": "AirPlay",
+      "id": "prod_000021",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "homepod": {
+      "canonical": "HomePod",
+      "id": "prod_000022",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "apple tv": {
+      "canonical": "Apple TV",
+      "id": "prod_000023",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "appletv": {
+      "canonical": "Apple TV",
+      "id": "prod_000023",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "apple pay": {
+      "canonical": "Apple Pay",
+      "id": "prod_000024",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "applepay": {
+      "canonical": "Apple Pay",
+      "id": "prod_000024",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "tvos": {
+      "canonical": "tvOS",
+      "id": "sw_000016",
+      "category": "software_os",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "visionos": {
+      "canonical": "visionOS",
+      "id": "sw_000017",
+      "category": "software_os",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "xcode": {
+      "canonical": "Xcode",
+      "id": "prog_000022",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "swiftui": {
+      "canonical": "SwiftUI",
+      "id": "prog_000023",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "uikit": {
+      "canonical": "UIKit",
+      "id": "prog_000024",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "testflight": {
+      "canonical": "TestFlight",
+      "id": "prog_000025",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "siri": {
+      "canonical": "Siri",
+      "id": "ai_000023",
+      "category": "ai_llm",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "microsoft": {
+      "canonical": "Microsoft",
+      "id": "brand_000019",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "onedrive": {
+      "canonical": "OneDrive",
+      "id": "prod_000025",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "onenote": {
+      "canonical": "OneNote",
+      "id": "prod_000026",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "powershell": {
+      "canonical": "PowerShell",
+      "id": "prog_000026",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "sharepoint": {
+      "canonical": "SharePoint",
+      "id": "prod_000027",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "azure": {
+      "canonical": "Azure",
+      "id": "prod_000028",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "xbox": {
+      "canonical": "Xbox",
+      "id": "prod_000029",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "linkedin": {
+      "canonical": "LinkedIn",
+      "id": "prod_000030",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "chromium": {
+      "canonical": "Chromium",
+      "id": "sw_000018",
+      "category": "software_os",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "gmail": {
+      "canonical": "Gmail",
+      "id": "prod_000031",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "tensorflow": {
+      "canonical": "TensorFlow",
+      "id": "prog_000027",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "firebase": {
+      "canonical": "Firebase",
+      "id": "prog_000028",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "colab": {
+      "canonical": "Colab",
+      "id": "prog_000029",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "deepmind": {
+      "canonical": "DeepMind",
+      "id": "ai_000024",
+      "category": "ai_llm",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "waymo": {
+      "canonical": "Waymo",
+      "id": "brand_000020",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "fitbit": {
+      "canonical": "Fitbit",
+      "id": "brand_000021",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "obsidian": {
+      "canonical": "Obsidian",
+      "id": "prod_000032",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "figma": {
+      "canonical": "Figma",
+      "id": "prod_000033",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "slack": {
+      "canonical": "Slack",
+      "id": "prod_000034",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "discord": {
+      "canonical": "Discord",
+      "id": "prod_000035",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "spotify": {
+      "canonical": "Spotify",
+      "id": "prod_000036",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "netflix": {
+      "canonical": "Netflix",
+      "id": "prod_000037",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "tiktok": {
+      "canonical": "TikTok",
+      "id": "prod_000038",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "instagram": {
+      "canonical": "Instagram",
+      "id": "prod_000039",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "facebook": {
+      "canonical": "Facebook",
+      "id": "prod_000040",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "twitter": {
+      "canonical": "Twitter",
+      "id": "prod_000041",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "bluesky": {
+      "canonical": "Bluesky",
+      "id": "prod_000042",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "paypal": {
+      "canonical": "PayPal",
+      "id": "prod_000043",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "ebay": {
+      "canonical": "eBay",
+      "id": "prod_000044",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "playstation": {
+      "canonical": "PlayStation",
+      "id": "prod_000045",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "minecraft": {
+      "canonical": "Minecraft",
+      "id": "prod_000046",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "tencent": {
+      "canonical": "Tencent",
+      "id": "brand_000022",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "wecom": {
+      "canonical": "WeCom",
+      "id": "prod_000047",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "alibaba": {
+      "canonical": "Alibaba",
+      "id": "brand_000023",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "alipay": {
+      "canonical": "Alipay",
+      "id": "prod_000048",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "taobao": {
+      "canonical": "Taobao",
+      "id": "prod_000049",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "douyin": {
+      "canonical": "Douyin",
+      "id": "prod_000050",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "weibo": {
+      "canonical": "Weibo",
+      "id": "prod_000051",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "zhihu": {
+      "canonical": "Zhihu",
+      "id": "prod_000052",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "baidu": {
+      "canonical": "Baidu",
+      "id": "brand_000024",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "xiaohongshu": {
+      "canonical": "Xiaohongshu",
+      "id": "prod_000053",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "netease": {
+      "canonical": "NetEase",
+      "id": "brand_000025",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "meituan": {
+      "canonical": "Meituan",
+      "id": "brand_000026",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "harmonyos": {
+      "canonical": "HarmonyOS",
+      "id": "sw_000019",
+      "category": "software_os",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "oppo": {
+      "canonical": "OPPO",
+      "id": "brand_000027",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "vivo": {
+      "canonical": "vivo",
+      "id": "brand_000028",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "redmi": {
+      "canonical": "Redmi",
+      "id": "brand_000029",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "iqoo": {
+      "canonical": "iQOO",
+      "id": "brand_000030",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "miui": {
+      "canonical": "MIUI",
+      "id": "sw_000020",
+      "category": "software_os",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "coloros": {
+      "canonical": "ColorOS",
+      "id": "sw_000021",
+      "category": "software_os",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "pytorch": {
+      "canonical": "PyTorch",
+      "id": "prog_000030",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "numpy": {
+      "canonical": "NumPy",
+      "id": "prog_000031",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "fastapi": {
+      "canonical": "FastAPI",
+      "id": "prog_000032",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "django": {
+      "canonical": "Django",
+      "id": "prog_000033",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "react": {
+      "canonical": "React",
+      "id": "prog_000034",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "react native": {
+      "canonical": "React Native",
+      "id": "prog_000035",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "reactnative": {
+      "canonical": "React Native",
+      "id": "prog_000035",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "angular": {
+      "canonical": "Angular",
+      "id": "prog_000036",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "svelte": {
+      "canonical": "Svelte",
+      "id": "prog_000037",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "tailwindcss": {
+      "canonical": "TailwindCSS",
+      "id": "prog_000038",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "webassembly": {
+      "canonical": "WebAssembly",
+      "id": "prog_000039",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "webgl": {
+      "canonical": "WebGL",
+      "id": "prog_000040",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "webrtc": {
+      "canonical": "WebRTC",
+      "id": "net_000006",
+      "category": "network_standard",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "websocket": {
+      "canonical": "WebSocket",
+      "id": "net_000007",
+      "category": "network_standard",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "grpc": {
+      "canonical": "gRPC",
+      "id": "prog_000041",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "protobuf": {
+      "canonical": "Protobuf",
+      "id": "prog_000042",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "kafka": {
+      "canonical": "Kafka",
+      "id": "prog_000043",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "rabbitmq": {
+      "canonical": "RabbitMQ",
+      "id": "prog_000044",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "elasticsearch": {
+      "canonical": "Elasticsearch",
+      "id": "prog_000045",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "mongodb": {
+      "canonical": "MongoDB",
+      "id": "prog_000046",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "mariadb": {
+      "canonical": "MariaDB",
+      "id": "prog_000047",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "nginx": {
+      "canonical": "Nginx",
+      "id": "prog_000048",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "jenkins": {
+      "canonical": "Jenkins",
+      "id": "prog_000049",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "terraform": {
+      "canonical": "Terraform",
+      "id": "prog_000050",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "ansible": {
+      "canonical": "Ansible",
+      "id": "prog_000051",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "prometheus": {
+      "canonical": "Prometheus",
+      "id": "prog_000052",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "grafana": {
+      "canonical": "Grafana",
+      "id": "prog_000053",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "cloudflare": {
+      "canonical": "Cloudflare",
+      "id": "brand_000031",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "vercel": {
+      "canonical": "Vercel",
+      "id": "brand_000032",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "netlify": {
+      "canonical": "Netlify",
+      "id": "brand_000033",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "aws": {
+      "canonical": "AWS",
+      "id": "prod_000054",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "gcp": {
+      "canonical": "GCP",
+      "id": "prod_000055",
+      "category": "product_service",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "gradle": {
+      "canonical": "Gradle",
+      "id": "prog_000054",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "maven": {
+      "canonical": "Maven",
+      "id": "prog_000055",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "cmake": {
+      "canonical": "CMake",
+      "id": "prog_000056",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "webpack": {
+      "canonical": "Webpack",
+      "id": "prog_000057",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "vite": {
+      "canonical": "Vite",
+      "id": "prog_000058",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "eslint": {
+      "canonical": "ESLint",
+      "id": "prog_000059",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "prettier": {
+      "canonical": "Prettier",
+      "id": "prog_000060",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "flutter": {
+      "canonical": "Flutter",
+      "id": "prog_000061",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "php": {
+      "canonical": "PHP",
+      "id": "prog_000062",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "scala": {
+      "canonical": "Scala",
+      "id": "prog_000063",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "dart": {
+      "canonical": "Dart",
+      "id": "prog_000064",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "git": {
+      "canonical": "Git",
+      "id": "prog_000065",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "bitbucket": {
+      "canonical": "Bitbucket",
+      "id": "sw_000022",
+      "category": "software_os",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "blender": {
+      "canonical": "Blender",
+      "id": "prog_000066",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "oled": {
+      "canonical": "OLED",
+      "id": "hw_000007",
+      "category": "hardware_electronics",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "amoled": {
+      "canonical": "AMOLED",
+      "id": "hw_000008",
+      "category": "hardware_electronics",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "lcd": {
+      "canonical": "LCD",
+      "id": "hw_000009",
+      "category": "hardware_electronics",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "hdr": {
+      "canonical": "HDR",
+      "id": "hw_000010",
+      "category": "hardware_electronics",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "hdmi": {
+      "canonical": "HDMI",
+      "id": "hw_000011",
+      "category": "hardware_electronics",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "pcie": {
+      "canonical": "PCIe",
+      "id": "hw_000012",
+      "category": "hardware_electronics",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "thunderbolt": {
+      "canonical": "Thunderbolt",
+      "id": "hw_000013",
+      "category": "hardware_electronics",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "displayport": {
+      "canonical": "DisplayPort",
+      "id": "hw_000014",
+      "category": "hardware_electronics",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "rtx": {
+      "canonical": "RTX",
+      "id": "hw_000015",
+      "category": "hardware_electronics",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "gtx": {
+      "canonical": "GTX",
+      "id": "hw_000016",
+      "category": "hardware_electronics",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "ryzen": {
+      "canonical": "Ryzen",
+      "id": "hw_000017",
+      "category": "hardware_electronics",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "dimensity": {
+      "canonical": "Dimensity",
+      "id": "hw_000018",
+      "category": "hardware_electronics",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "volte": {
+      "canonical": "VoLTE",
+      "id": "comm_000003",
+      "category": "communication",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "vonr": {
+      "canonical": "VoNR",
+      "id": "comm_000004",
+      "category": "communication",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "vowifi": {
+      "canonical": "VoWiFi",
+      "id": "comm_000005",
+      "category": "communication",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "lte": {
+      "canonical": "LTE",
+      "id": "comm_000006",
+      "category": "communication",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "esim": {
+      "canonical": "eSIM",
+      "id": "comm_000007",
+      "category": "communication",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "dsds": {
+      "canonical": "DSDS",
+      "id": "comm_000008",
+      "category": "communication",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "dsda": {
+      "canonical": "DSDA",
+      "id": "comm_000009",
+      "category": "communication",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "hpue": {
+      "canonical": "HPUE",
+      "id": "comm_000010",
+      "category": "communication",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "mmwave": {
+      "canonical": "mmWave",
+      "id": "comm_000011",
+      "category": "communication",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "fr1": {
+      "canonical": "FR1",
+      "id": "comm_000012",
+      "category": "communication",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "fr2": {
+      "canonical": "FR2",
+      "id": "comm_000013",
+      "category": "communication",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "rffe": {
+      "canonical": "RFFE",
+      "id": "comm_000014",
+      "category": "communication",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "gnss": {
+      "canonical": "GNSS",
+      "id": "comm_000015",
+      "category": "communication",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "ul-mimo": {
+      "canonical": "UL-MIMO",
+      "id": "comm_000016",
+      "category": "communication",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "ulmimo": {
+      "canonical": "UL-MIMO",
+      "id": "comm_000016",
+      "category": "communication",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "dl-mimo": {
+      "canonical": "DL-MIMO",
+      "id": "comm_000017",
+      "category": "communication",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "dlmimo": {
+      "canonical": "DL-MIMO",
+      "id": "comm_000017",
+      "category": "communication",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "openwrt": {
+      "canonical": "OpenWrt",
+      "id": "sw_000023",
+      "category": "software_os",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "chromeos": {
+      "canonical": "ChromeOS",
+      "id": "sw_000024",
+      "category": "software_os",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "cuda": {
+      "canonical": "CUDA",
+      "id": "prog_000067",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "glm": {
+      "canonical": "GLM",
+      "id": "ai_000025",
+      "category": "ai_llm",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "gpt": {
+      "canonical": "GPT",
+      "id": "ai_000026",
+      "category": "ai_llm",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "hugging face": {
+      "canonical": "Hugging Face",
+      "id": "ai_000027",
+      "category": "ai_llm",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "huggingface": {
+      "canonical": "Hugging Face",
+      "id": "ai_000027",
+      "category": "ai_llm",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "jquery": {
+      "canonical": "jQuery",
+      "id": "prog_000068",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "node.js": {
+      "canonical": "Node.js",
+      "id": "prog_000069",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "nodejs": {
+      "canonical": "Node.js",
+      "id": "prog_000069",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "vue.js": {
+      "canonical": "Vue.js",
+      "id": "prog_000070",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "vuejs": {
+      "canonical": "Vue.js",
+      "id": "prog_000070",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "next.js": {
+      "canonical": "Next.js",
+      "id": "prog_000071",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "nextjs": {
+      "canonical": "Next.js",
+      "id": "prog_000071",
+      "category": "programming",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "lpddr5x": {
+      "canonical": "LPDDR5X",
+      "id": "hw_000019",
+      "category": "hardware_electronics",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "ddr5": {
+      "canonical": "DDR5",
+      "id": "hw_000020",
+      "category": "hardware_electronics",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "ufs": {
+      "canonical": "UFS",
+      "id": "hw_000021",
+      "category": "hardware_electronics",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "usb-c": {
+      "canonical": "USB-C",
+      "id": "hw_000022",
+      "category": "hardware_electronics",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "usbc": {
+      "canonical": "USB-C",
+      "id": "hw_000022",
+      "category": "hardware_electronics",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "mipi": {
+      "canonical": "MIPI",
+      "id": "hw_000023",
+      "category": "hardware_electronics",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "i2c": {
+      "canonical": "I2C",
+      "id": "hw_000024",
+      "category": "hardware_electronics",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "spi": {
+      "canonical": "SPI",
+      "id": "hw_000025",
+      "category": "hardware_electronics",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "fpga": {
+      "canonical": "FPGA",
+      "id": "hw_000026",
+      "category": "hardware_electronics",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "soc": {
+      "canonical": "SoC",
+      "id": "hw_000027",
+      "category": "hardware_electronics",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "pmic": {
+      "canonical": "PMIC",
+      "id": "hw_000028",
+      "category": "hardware_electronics",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "adc": {
+      "canonical": "ADC",
+      "id": "hw_000029",
+      "category": "hardware_electronics",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "dac": {
+      "canonical": "DAC",
+      "id": "hw_000030",
+      "category": "hardware_electronics",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "pll": {
+      "canonical": "PLL",
+      "id": "hw_000031",
+      "category": "hardware_electronics",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "ldo": {
+      "canonical": "LDO",
+      "id": "hw_000032",
+      "category": "hardware_electronics",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "pdn": {
+      "canonical": "PDN",
+      "id": "hw_000033",
+      "category": "hardware_electronics",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "risc-v": {
+      "canonical": "RISC-V",
+      "id": "hw_000034",
+      "category": "hardware_electronics",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "riscv": {
+      "canonical": "RISC-V",
+      "id": "hw_000034",
+      "category": "hardware_electronics",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "tcp/ip": {
+      "canonical": "TCP/IP",
+      "id": "net_000008",
+      "category": "network_standard",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "tcpip": {
+      "canonical": "TCP/IP",
+      "id": "net_000008",
+      "category": "network_standard",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "dns": {
+      "canonical": "DNS",
+      "id": "net_000009",
+      "category": "network_standard",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "dhcp": {
+      "canonical": "DHCP",
+      "id": "net_000010",
+      "category": "network_standard",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "ipv4": {
+      "canonical": "IPv4",
+      "id": "net_000011",
+      "category": "network_standard",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "ipv6": {
+      "canonical": "IPv6",
+      "id": "net_000012",
+      "category": "network_standard",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "bluetooth le": {
+      "canonical": "Bluetooth LE",
+      "id": "net_000013",
+      "category": "network_standard",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "bluetoothle": {
+      "canonical": "Bluetooth LE",
+      "id": "net_000013",
+      "category": "network_standard",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "zigbee": {
+      "canonical": "Zigbee",
+      "id": "net_000014",
+      "category": "network_standard",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "latex": {
+      "canonical": "LaTeX",
+      "id": "sci_000001",
+      "category": "science_math_medicine",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "matlab": {
+      "canonical": "MATLAB",
+      "id": "sci_000002",
+      "category": "science_math_medicine",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "ieee": {
+      "canonical": "IEEE",
+      "id": "sci_000003",
+      "category": "science_math_medicine",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "nasa": {
+      "canonical": "NASA",
+      "id": "sci_000004",
+      "category": "science_math_medicine",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "cern": {
+      "canonical": "CERN",
+      "id": "sci_000005",
+      "category": "science_math_medicine",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "pcr": {
+      "canonical": "PCR",
+      "id": "sci_000006",
+      "category": "science_math_medicine",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "dna": {
+      "canonical": "DNA",
+      "id": "sci_000007",
+      "category": "science_math_medicine",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "rna": {
+      "canonical": "RNA",
+      "id": "sci_000008",
+      "category": "science_math_medicine",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "ph": {
+      "canonical": "pH",
+      "id": "sci_000009",
+      "category": "science_math_medicine",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "db": {
+      "canonical": "dB",
+      "id": "sci_000010",
+      "category": "science_math_medicine",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "dbm": {
+      "canonical": "dBm",
+      "id": "sci_000011",
+      "category": "science_math_medicine",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "khz": {
+      "canonical": "kHz",
+      "id": "sci_000012",
+      "category": "science_math_medicine",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "mhz": {
+      "canonical": "MHz",
+      "id": "sci_000013",
+      "category": "science_math_medicine",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "ghz": {
+      "canonical": "GHz",
+      "id": "sci_000014",
+      "category": "science_math_medicine",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "mah": {
+      "canonical": "mAh",
+      "id": "sci_000015",
+      "category": "science_math_medicine",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "kwh": {
+      "canonical": "kWh",
+      "id": "sci_000016",
+      "category": "science_math_medicine",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "byd": {
+      "canonical": "BYD",
+      "id": "brand_000034",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "mediatek": {
+      "canonical": "MediaTek",
+      "id": "brand_000035",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "tsmc": {
+      "canonical": "TSMC",
+      "id": "brand_000036",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "asml": {
+      "canonical": "ASML",
+      "id": "brand_000037",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "broadcom": {
+      "canonical": "Broadcom",
+      "id": "brand_000038",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "micron": {
+      "canonical": "Micron",
+      "id": "brand_000039",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "texas instruments": {
+      "canonical": "Texas Instruments",
+      "id": "brand_000040",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "texasinstruments": {
+      "canonical": "Texas Instruments",
+      "id": "brand_000040",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "adobe": {
+      "canonical": "Adobe",
+      "id": "brand_000041",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "oracle": {
+      "canonical": "Oracle",
+      "id": "brand_000042",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "sap": {
+      "canonical": "SAP",
+      "id": "brand_000043",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "ibm": {
+      "canonical": "IBM",
+      "id": "brand_000044",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "cisco": {
+      "canonical": "Cisco",
+      "id": "brand_000045",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "dell": {
+      "canonical": "Dell",
+      "id": "brand_000046",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "lenovo": {
+      "canonical": "Lenovo",
+      "id": "brand_000047",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "asus": {
+      "canonical": "ASUS",
+      "id": "brand_000048",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "acer": {
+      "canonical": "Acer",
+      "id": "brand_000049",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "dji": {
+      "canonical": "DJI",
+      "id": "brand_000050",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "dynaudio": {
+      "canonical": "Dynaudio",
+      "id": "brand_000051",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": true
+    },
+    "chrome": {
+      "canonical": "Chrome",
+      "id": "sw_000025",
+      "category": "software_os",
+      "ambiguous": true,
+      "embed_in_ime": false
+    },
+    "cursor": {
+      "canonical": "Cursor",
+      "id": "ai_000028",
+      "category": "ai_llm",
+      "ambiguous": true,
+      "embed_in_ime": false
+    },
+    "finder": {
+      "canonical": "Finder",
+      "id": "sw_000026",
+      "category": "software_os",
+      "ambiguous": true,
+      "embed_in_ime": false
+    },
+    "zoom": {
+      "canonical": "Zoom",
+      "id": "prod_000056",
+      "category": "product_service",
+      "ambiguous": true,
+      "embed_in_ime": false
+    },
+    "unity": {
+      "canonical": "Unity",
+      "id": "prog_000072",
+      "category": "programming",
+      "ambiguous": true,
+      "embed_in_ime": false
+    },
+    "notion": {
+      "canonical": "Notion",
+      "id": "prod_000057",
+      "category": "product_service",
+      "ambiguous": true,
+      "embed_in_ime": false
+    },
+    "ruby": {
+      "canonical": "Ruby",
+      "id": "prog_000073",
+      "category": "programming",
+      "ambiguous": true,
+      "embed_in_ime": false
+    },
+    "arm": {
+      "canonical": "ARM",
+      "id": "hw_000035",
+      "category": "hardware_electronics",
+      "ambiguous": true,
+      "embed_in_ime": false
+    },
+    "outlook": {
+      "canonical": "Outlook",
+      "id": "prod_000058",
+      "category": "product_service",
+      "ambiguous": true,
+      "embed_in_ime": false
+    },
+    "thread": {
+      "canonical": "Thread",
+      "id": "net_000015",
+      "category": "network_standard",
+      "ambiguous": true,
+      "embed_in_ime": false
+    },
+    "matter": {
+      "canonical": "Matter",
+      "id": "net_000016",
+      "category": "network_standard",
+      "ambiguous": true,
+      "embed_in_ime": false
+    },
+    "5g": {
+      "canonical": "5G",
+      "id": "comm_000018",
+      "category": "communication",
+      "ambiguous": false,
+      "embed_in_ime": false
+    },
+    "6g": {
+      "canonical": "6G",
+      "id": "comm_000019",
+      "category": "communication",
+      "ambiguous": false,
+      "embed_in_ime": false
+    },
+    "nr": {
+      "canonical": "NR",
+      "id": "comm_000020",
+      "category": "communication",
+      "ambiguous": false,
+      "embed_in_ime": false
+    },
+    "rf": {
+      "canonical": "RF",
+      "id": "comm_000021",
+      "category": "communication",
+      "ambiguous": false,
+      "embed_in_ime": false
+    },
+    "3com": {
+      "canonical": "3Com",
+      "id": "brand_000052",
+      "category": "company_brand",
+      "ambiguous": false,
+      "embed_in_ime": false
+    }
+  },
+  "ambiguous_aliases": [
+    "apple",
+    "arm",
+    "chrome",
+    "cursor",
+    "finder",
+    "java",
+    "matter",
+    "notion",
+    "outlook",
+    "pixel",
+    "python",
+    "ruby",
+    "rust",
+    "swift",
+    "thread",
+    "unity",
+    "windows",
+    "zoom"
+  ]
+}
