@@ -1,201 +1,152 @@
-<h1 align="center">CyIME</h1>
+<h1 align="center">Volare</h1>
 
 <p align="center">
-  <a href="README.en.md">English</a> · <a href="README.md">简体中文</a>
+  <a href="README.md">简体中文</a> · <a href="README.en.md">English</a>
 </p>
 
-**CyIME** 是 Cyletix 開發的 Android 輸入法，基於 [Rime](https://rime.im/) 引擎。中文拼音、雙拼、五筆、筆畫、倉頡、注音，日語、英文、西班牙語，手寫、語音、拍照識字都在本機完成，另有給聽障人士用的實時字幕。
+**Volare** 是一款面向個人使用的 Android 輸入法，基於 [Rime](https://rime.im/)（librime）引擎，fork 自 [CyIME](https://github.com/Cyletix/CyIME)（其本身基於 [Xime](https://github.com/ximeiorg/Xime) 開發）。
 
-## 亮點
+它把功能收斂到最常用的三種輸入模式——**小鶴雙拼、全拼、英文**，共用同一套標準 QWERTY 26 鍵佈局；同時圍繞**本機個人化學習**做了大量工作：所有輸入學習、觸點適應、語言資產與錯誤記憶都只保存在本機，不聯網、不上傳。
 
-- **不聯網也能全部用**：詞庫、手寫、語音識別、拍照識字、實時字幕都在手機上運行，完整版裝上就能離線用。
-- **自己訓練的九鍵模型**：九鍵用 CyIME 自己訓練的詞組模型，長句一口氣打完，逐鍵選詞。
-- **一個鍵盤，多種打法**：全拼 26 鍵、九鍵、14 鍵；六種內置雙拼，還能自建方案；五筆、筆畫、倉頡、注音；日語、英文、西班牙語。
-- **手寫一次寫好幾個字**：中文、英文、日語連寫，數學公式直接識別成 LaTeX，支持 S Pen。
-- **給聽障人士的實時字幕**：把周圍的話轉成字幕，自動區分說話人，通話時也能用，有人叫你名字時振動。
-- **想怎麼放就怎麼放**：固定、懸浮、分體三種放法，懸浮鍵盤能拖動、縮放、旋轉；多套配色、玻璃效果、自己的圖片做背景。
+> 目前原始碼版本：`3.9.6`（versionCode `10645`）　安裝識別：`com.volare.ime`　ABI：`arm64-v8a`　最低系統：Android 9.0（API 28）
 
-## 下載與安裝
+## 特點
 
-要求 Android 9.0（API 28）及以上，安裝包只有 ARM64。
+- **小鶴雙拼優先**：內建標準小鶴聲韻映射，針對雙拼輸入做了完整的糾錯與排序鏈路——實體鄰鍵、漏鍵（含裸聲母漏鍵）、多鍵、顛倒糾錯，結合觸控機率模型與左側上下文 bigram 評分；糾錯候選不會覆蓋 Rime 的首選，也不會自動上屏。
+- **全拼與英文同樣完整**：全拼使用霧凇拼音詞庫與整句解碼；英文支援單字補全、句首自動大寫、自動空格、郵箱後綴與中英混輸，並內建大小寫敏感詞庫（輸入 `workbuddy` → `WorkBuddy`、`nodejs` → `Node.js`、`wifi` → `Wi-Fi`）。
+- **本機個人化學習**：個人輸入學習、觸點模型（隱形熱區）、個人語言檔案、個人語言資產（個人詞彙／短語前綴）、糾錯案例庫、個人錯誤記憶（PEM）全部在本機完成，使用 AES-256-GCM 加密儲存。
+- **隱私優先**：沒有帳號、沒有雲端，輸入內容不會離開裝置；密碼框、`IME_FLAG_NO_PERSONALIZED_LEARNING` 與剪貼簿搜尋狀態下自動停止學習；學習資料可隨時暫停、匯出或清空。
+- **克制的外觀與手感**：八套主題（靜雪墨藍、霧灰蛋黃、珊瑚深海、和風青橘、松針暖紙、無刻素墨、冰藍豆沙、胭脂藕荷）、玻璃效果、按鍵音效與震動回饋。
 
-1. 在 [Releases](https://github.com/Cyletix/CyIME/releases) 或[魔搭](https://www.modelscope.cn/models/Cyletix/cyime-model/files)（中國大陸，`app/<版本>/` 資料夾）下載安裝包，兩個包源碼相同，只差帶不帶離線模型：
-   - **輕量版** `CyIME-<版本>-arm64-v8a.apk`：不帶語音、手寫、聯想模型，需要時在「擴展 › 模型」下載。
-   - **完整版** `CyIME-<版本>-full-arm64-v8a.apk`：內置 SenseVoice 語音、手寫、聲紋、聯想模型和九鍵詞組模型，裝上就能離線用。邊說邊出字的 Paraformer 不內置，需要時在應用裡下載。
-2. 安裝後在系統設置裡啟用 **CyIME**，並把它設為當前輸入法。
-3. 以後在「設置 › 關於 › 檢查更新」更新，會下載和現在同一種（輕量／完整）的安裝包交給系統安裝，中國大陸先從魔搭下載。
+## 截圖
 
-> 帶谷歌服務的手機（三星、海外版機型等）從 2027 年起安裝未在谷歌登記的應用要先開一次「高級安裝」，國行手機和 adb 安裝不受影響，見 [谷歌開發者驗證與安裝](docs/android-developer-verification.md)。
-
-> 從舊版 `com.kingzcheung.xime` 遷移：安裝身份已獨立為 `com.cyletix.cyime`，系統當作新應用，可以並存，舊版數據不會自動繼承。
+<table align="center">
+  <tr>
+    <td align="center"><img src="docs/theme-screenshots/3.0.9/keyboard-hhkb-snow.png" width="220"><br>靜雪墨藍（預設主題）</td>
+    <td align="center"><img src="docs/theme-screenshots/3.0.9/keyboard-coral-deepsea-dark.png" width="220"><br>珊瑚深海（深色）</td>
+    <td align="center"><img src="docs/theme-screenshots/3.0.9/keyboard-pine-paper.png" width="220"><br>松針暖紙</td>
+  </tr>
+</table>
 
 ## 功能
 
-下面寫「默認關」的功能要在設置裡自己打開。
+**輸入方案與語言**
 
-**中文**
+- **小鶴雙拼**：標準小鶴雙拼方案，26 鍵 QWERTY 佈局，支援雙拼糾錯（鄰鍵、漏鍵、多鍵、顛倒）與長句逐鍵選詞。
+- **全拼**：霧凇拼音詞庫與整句解碼，支援候選擴展、拼音糾錯、模糊音。
+- **英文**：單字補全、句首自動大寫、自動空格、郵箱後綴；大小寫敏感詞庫覆蓋常見品牌、技術名詞與標準名稱（如 `GitHub`、`macOS`、`eSIM`、`RISC-V`、`LaTeX` 等）。
+- **中英混輸**：無需頻繁切換語言即可連續輸入。
+- 僅保留小鶴雙拼、全拼、英文三種內建方案，介面與設定圍繞它們精簡；仍支援匯入外部 Rime 方案包。
 
-- 全拼 26 鍵、九鍵、14 鍵，詞庫用霧凇拼音；九鍵可下載詞組模型和語法增強模型，長句逐鍵選詞。
-- 雙拼：內置小鶴、首道、自然碼、智能ABC、拼音加加、微軟雙拼，可以複製修改或新建自己的方案；每個雙拼方案都有 14 鍵版本，小鶴、首道和自建方案另有九鍵版本（默認關）。
-- 筆畫、倉頡五代、倉頡速成、注音大千鍵盤隨包，五筆 86、五筆 98 在「擴展 › 方案」下載（約 2 MB），都在「語言與方案」裡啟用。
-- 繁體輸出（按臺灣用字，默認關）、模糊音（默認關）、生僻字（默認關）、中英混輸（默認關）、中文滑行輸入（默認關）。
-- 候選可顯示拼音或中英釋義；26 鍵能糾正多打、少打的字母，糾錯候選不搶第一位。
-- 詞庫頁：自己的短語、導入 TXT／搜狗／QQ／Rime 詞庫、刪掉的候選、查詞；帶動漫、遊戲、編程、數學等分類詞庫（默認關）。
-- 選詞用固定測試集檢查：題目主要取自公開的短信和對話語料，只用來打分，不參與訓練和調參。
-- 改詞庫、解碼或排序時，首選率和每鍵耗時都和上一版對比，任一項超出允許範圍就不合入。
+**智慧與本機學習**
 
-**其他語言**
+- **智慧聯想**：基礎聯想（單次聯想）與智慧標點（依句末語氣推薦問號、驚嘆號）。
+- **個人輸入學習**：預設在本機持續記錄（可隨時暫停或停用），提供學習開關、擷取控制與記錄管理。
+- **個人語言檔案**：依本機輸入歷史統計並歸檔個人用詞與語言習慣。
+- **個人語言資產**：個人詞彙、個人短語前綴、語言習慣建議，以及本機資產的匯入與匯出。
+- **糾錯案例庫**：記錄並回顧「刪後改碼／改選」等糾錯序列。
+- **個人錯誤記憶（PEM）**：對重複出現的個人輸入錯誤形成記憶，先以影子模式評估，再以「個人糾錯」候選輕量提示，不替換 Rime 首選、不自動上屏。
+- **觸點模型**：依個人真實觸控落點自適應調整隱形熱區，可檢視觸點分佈視覺化並隨時重設為預設。
+- **VIR 研究採集**：候選曝光與個人輸入學習事件的本機採集（預設開啟，上限 5,000 條），支援一鍵匯出 ZIP 到本機，不刪除本機記錄。
+- **輸入統計**：打字統計趨勢、個人輸入學習統計與語言檔案統計。
 
-- 英文：整詞補全、滑行輸入。
-- 日語：羅馬字 26 鍵和假名鍵盤，詞庫來自 rime-jaroomaji。
-- 西班牙語：帶 ñ、長按出重音字母、詞表補全（默認關）。
+**鍵盤與互動**
 
-**手寫、語音、識字**
+- 標準 QWERTY 26 鍵，三種輸入模式共用同一佈局。
+- 雙擊空格輸入中文句號 `。`／英文 `. `；空格鍵左右滑動移動游標；刪除鍵向左滑動按字／詞／句分段刪除；長按刪除鍵連續刪除；上拉展開跨頁候選。
+- 鍵盤高度、尺寸與位置、底部留白校準、數字鍵盤、符號頁、預編輯顯示、候選樣式與候選欄按鈕、按鍵提示與氣泡、鍵盤頂部／底部樣式均可調整。
+- 首次啟動時若 Volare 不是系統預設輸入法，會顯示引導頁，一步步完成「啟用輸入法 → 選擇輸入法」。
 
-- 手寫：中文、英文、日語（假名和漢字）、數學公式（識別成 LaTeX）；中文、英文、日語一次可以寫好幾個字，支持 S Pen。
-- 語音：本地離線識別，新裝默認 SenseVoice（帶標點、整句定稿）；下載 Paraformer 後邊說邊出字；另可下載 Zipformer、X-ASR、日語模型。長按空格按住說話。也可以填自己的在線識別接口，測試通過才會用。
-- 拍照識字：在剪貼板裡拍照或選圖，離線識別出文字。
+**外觀與回饋**
 
-**字幕**
+- 八套主題：靜雪墨藍（預設）、霧灰蛋黃、珊瑚深海、和風青橘、松針暖紙、無刻素墨、冰藍豆沙、胭脂藕荷；深淺色可跟隨系統、始終淺色或始終深色。
+- 玻璃效果、視覺樣式、按鍵字號與角標提示、按鍵音效與震動回饋。
 
-- 把周圍的話實時轉成字幕，支持中文、英文、日語；自動分說話人，可以給說話人起名字。
-- 後臺浮窗、通話字幕、字幕記錄（可搜索、分享，默認保留 3 天）、有人叫你名字時振動。桌面有單獨的「字幕」圖標。
+**剪貼簿與資料管理**
 
-**鍵盤與外觀**
+- 剪貼簿面板：歷史記錄、固定、搜尋、分組，簡訊驗證碼在候選欄自動擷取提示；密碼框與剪貼簿搜尋狀態下不寫入記錄。
+- 本機備份與還原、Google 拼音詞庫匯入、資料版本與遷移狀態檢視。
+- 其他設定：效能與省電、輸入效率圖鑑、介面語言。
 
-- 固定、懸浮、分體三种放法；懸浮鍵盤可以拖動、縮放、旋轉；平板固定鍵盤可以從頂邊把手拉成懸浮。
-- 字母排列：QWERTY、Colemak、QWJRTK、Cyletix10、Typewise 風格蜂窩六邊形，也可以自己排。
-- 多套配色主題、玻璃效果、自己的圖片做背景，按鍵形狀可選圓角、方形、直角。
-- 工具欄和菜單可以拖動排列；按鍵音、振動、滑動手勢可調。
-- 實體鍵盤：浮動候選欄、快捷鍵切換語言。
+## 下載與安裝
 
-**剪貼板與同步**
+目前本倉庫**不發佈預編譯安裝包**，請從原始碼建置（見下方「建置」）。建置產物位於：
 
-- 剪貼板歷史、固定、搜索、自定義分組，導出 TXT／Markdown／JSON；短信驗證碼在候選欄提示。
-- 和 Windows 版 CyIME（還沒公開）掃碼配對後，兩邊剪貼板互相同步。
-- 本地備份與恢復。
-
-**設置**
-
-- 設置搜索（認同義詞、錯別字、繁體字）、按設備推薦配置、性能檔位。
-- 擴展頁：下載輸入方案和模型；導入 Lua 插件（`.xipk`），倉庫 `plugins/` 裡有顏文字、在線語音識別、WebDAV 備份等示例。
-
-## 構建
-
-```bash
-# 克隆項目（含子模塊）
-git clone --recursive https://github.com/Cyletix/CyIME.git
-
-# 已克隆過則初始化子模塊
-git submodule update --init --recursive
-
-# 調試包 / 發佈包
-./gradlew assembleDebug
-./gradlew assembleRelease
-
-# 離線包（高敏感環境）：同發佈包，但移除 INTERNET 權限，系統層面禁止聯網
-./gradlew assembleOffline
+```
+app/build/outputs/apk/debug/Volare-<版本>-debug-arm64-v8a.apk
+app/build/outputs/apk/release/Volare-<版本>-arm64-v8a.apk
 ```
 
-需要 JDK 17 和 NDK `29.0.14206865`。構建時會聯網下載霧凇拼音、日語詞庫、筆畫、倉頡碼錶和 sherpa-onnx 運行庫，按記錄的 SHA-256 校驗後打進安裝包。日常出包用倉庫根目錄的 `packager.cmd`（雙擊打開圖形界面，帶參數是命令行），預設見 `scripts/packager/config.json`；版本規則見 [打包與版本規則](docs/packaging.md)。
+安裝後：
 
-離線包 `assembleOffline` 在發佈包基礎上經 `app/src/offline/AndroidManifest.xml` 移除 `INTERNET` 權限，安裝後由系統禁止一切聯網：模型/詞庫下載、擴展商店、檢查更新、在線語音、樣本貢獻、剪貼板同步均不可用，請配合完整版離線模型內置包使用，適合高敏感環境。
+1. 在系統設定中啟用 **Volare**（`設定 › 語言與輸入法 › 管理輸入法`）。
+2. 開啟任意輸入框，切換到 Volare；如果尚未設為預設輸入法，應用內會顯示引導頁。
+3. 後續版本覆蓋安裝即可，學習資料保留在本機。
 
-技術棧：Kotlin · Jetpack Compose · Material 3 · librime（JNI / C++）· ONNX Runtime · sherpa-onnx · OpenCV
+> 覆蓋更新要求簽章一致：本倉庫預設的 Release 建置在缺少 `app/keystore.properties` 時使用本機 Android Debug 憑證簽章，正式發佈請自行設定簽章。
 
-源碼包名 `com.kingzcheung.xime`、插件標識、`xime.yaml` / `xime.custom.yaml` 和擴展商店協議沿用早期命名，安裝身份是 `com.cyletix.cyime`。取捨見 [命名與身份記錄](docs/cyime-identity.md)。
+## 建置
 
-## 相關項目
+需要 JDK 17、Android SDK 與 NDK `29.0.14206865`。
 
-- 作者自己的前作：[Cyletix-Keyboard](https://github.com/Cyletix/Cyletix-Keyboard)（2024 年的鍵盤佈局研究，Cyletix10 佈局出自這裡）、ASRInput（電腦上的語音字幕，字幕逐字出現的節奏沿用它）。
-- 社區 Linux 版：[tuxKOH/CyIME 的 linux-desktop-preview 分支](https://github.com/tuxKOH/CyIME/tree/feat/linux-desktop-preview)（IBus 拼音 + 電腦剪貼簿，tuxKOH 維護）。歡迎 Linux 版本的魔改，但由於本人精力有限，暫時不會維護 Linux 版本。
+```bash
+# 複製專案（含子模組）
+git clone --recursive https://github.com/lycheejet-ui/Volare.git
+cd Volare
 
-## 貢獻
+# 已複製過則初始化子模組
+git submodule update --init --recursive
 
-見 [CONTRIBUTING.md](CONTRIBUTING.md)：先提 Issue，再提最小修改的 PR。
+# 除錯包／發佈包（僅 arm64-v8a）
+./gradlew :app:assembleDebug
+./gradlew :app:assembleRelease -PallowDebugSignedRelease=true
+```
+
+測試：
+
+```bash
+# 定向單元測試
+./gradlew :app:testDebugUnitTest --tests "com.kingzcheung.xime.*" --offline --console=plain
+
+# 全量 JVM 回歸（本機需要 3 GB 測試堆）
+./gradlew :app:testDebugUnitTest --offline -I /tmp/volare-test-heap.init.gradle
+```
+
+也可使用倉庫根目錄的 `run_tests.sh`（設定 `VOLARE_OFFLINE=1` 後執行 `./run_tests.sh unit`）。
+
+技術棧：Kotlin · Jetpack Compose · Material 3 · librime（JNI／C++）· OpenCC · Room · kotlinx.serialization
+
+> 原始碼 namespace 與內部套件名沿用 `com.kingzcheung.xime`（歷史原因），安裝識別與對外名稱為 `com.volare.ime`／Volare。
+
+## 隱私
+
+- Volare 不包含任何雲端帳號或聯網同步功能，輸入內容、學習記錄與語言檔案只保存在本機。
+- 密碼框、`IME_FLAG_NO_PERSONALIZED_LEARNING`、剪貼簿搜尋等敏感場景下自動停止學習與記錄。
+- 學習資料使用 AES-256-GCM 加密儲存，可在「個人資料智慧」中隨時暫停、匯出、清空或重設。
+
+## 更多
+
+- [CHANGELOG.md](CHANGELOG.md)：各版本使用者可見變化與驗證記錄。
+- [AGENT_HANDOFF.md](AGENT_HANDOFF.md)：工程狀態、驗證證據與交接說明（面向開發者）。
+- [VOLARE_PERSONAL_INTELLIGENCE_SPEC.md](VOLARE_PERSONAL_INTELLIGENCE_SPEC.md)：個人資料智慧架構與隱私邊界。
+- [CONTRIBUTING.md](CONTRIBUTING.md)：貢獻流程。
+- [SECURITY.md](SECURITY.md)：安全問題回報方式。
 
 ## 鳴謝
 
-CyIME 用到了下面這些項目、數據和模型，感謝作者們的工作。安裝包裡的許可證全文和版權聲明見 `app/src/main/assets/NOTICE.txt`、`app/src/main/assets/licenses/` 和各方案目錄下的 NOTICE 文件；應用裡在「設置 › 關於 › 鳴謝」和「開源許可證」。
+Volare 建立在前人工作的基礎上：
 
-### 輸入引擎
-
-| 項目 | 作者 | 用在哪裡 | 許可證 |
+| 專案 | 作者 | 說明 | 授權 |
 | --- | --- | --- | --- |
-| [librime](https://github.com/rime/librime)（經 [ximeiorg/librime](https://github.com/ximeiorg/librime)） | 佛振（lotem）及 Rime 社區 | 輸入引擎 | BSD-3-Clause |
-| [librime-lua](https://github.com/hchunhui/librime-lua) | hchunhui | 方案裡的 Lua 腳本 | BSD-3-Clause |
-| [librime-octagram](https://github.com/lotem/librime-octagram) | 佛振（lotem） | 九鍵語法模型 | GPL-3.0 |
-| [librime-predict](https://github.com/rime/librime-predict) | Rime | 聯想 | BSD-3-Clause |
+| [Xime](https://github.com/ximeiorg/Xime) | Kingz Cheung | 輸入法基礎工程 | GPL-3.0 |
+| [CyIME](https://github.com/Cyletix/CyIME) | Cyletix | Volare 直接 fork 自 CyIME | GPL-3.0 |
+| [librime](https://github.com/rime/librime) | 佛振（lotem）及 Rime 社群 | Rime 輸入引擎 | BSD-3-Clause |
+| [霧凇拼音](https://github.com/iDvel/rime-ice) | iDvel（Dvel） | 全拼／小鶴雙拼詞庫與方案 | GPL-3.0 |
 | [OpenCC](https://github.com/BYVoid/OpenCC) | BYVoid（Carbo Kuo） | 簡繁轉換 | Apache-2.0 |
-| [Boost](https://www.boost.org)、[glog](https://github.com/google/glog)、[yaml-cpp](https://github.com/jbeder/yaml-cpp)、[LevelDB](https://github.com/google/leveldb)、[marisa-trie](https://github.com/s-yata/marisa-trie)、[Snappy](https://github.com/google/snappy) | 各自作者 | librime 依賴 | BSL-1.0、BSD-3-Clause、MIT、BSD-3-Clause、BSD-2-Clause 或 LGPL-2.1、BSD-3-Clause |
+| [ChaiPUA 字型](https://github.com/tansongchen/input) | 譚淞宸（tansongchen） | 擴充區字元顯示 | 未標明 |
 
-### 詞庫與碼錶
+完整第三方元件、詞庫與資料來源清單見 [`app/src/main/assets/NOTICE.txt`](app/src/main/assets/NOTICE.txt) 與 [`THIRD_PARTY_LICENSES_FINAL.md`](THIRD_PARTY_LICENSES_FINAL.md)；應用內也可在「設定 › 關於 › 鳴謝」與「開源授權」檢視。
 
-| 項目 | 作者 | 用在哪裡 | 許可證 |
-| --- | --- | --- | --- |
-| [rime-wubi](https://github.com/kingzcheung/rime-wubi)（fork 自 [KyleBing/rime-wubi86-jidian](https://github.com/KyleBing/rime-wubi86-jidian)） | kingzcheung；KyleBing | 內置五筆 86 方案和手寫的五筆反查 | Apache-2.0 |
-| [霧凇拼音](https://github.com/iDvel/rime-ice) | iDvel（Dvel） | 全拼、小鶴雙拼、九鍵、14 鍵的詞庫和方案 | GPL-3.0 |
-| [萬象語言模型](https://github.com/amzxyz/RIME-LMDG) | amzxyz | 九鍵語法增強模型（可下載） | CC BY 4.0 |
-| [rime-stroke](https://github.com/rime/rime-stroke) | 四季的風、雪齋、Kunki Chou、宋天 | 筆畫方案 | LGPL-3.0 |
-| [Cangjie5](https://github.com/Jackchows/Cangjie5) | Jackchows；倉頡之友·馬來西亞 | 倉頡五代碼表 | MIT |
-| [rime-cangjie](https://github.com/rime/rime-cangjie)、[rime-bopomofo](https://github.com/rime/rime-bopomofo) | Rime | 倉頡、注音方案的寫法參照 | LGPL-3.0 |
-| [小麥注音](https://github.com/openvanilla/McBopomofo) | OpenVanilla | 臺灣詞、讀音和詞頻（注音、繁體輸出、倉頡排序） | MIT |
-| [rime-jaroomaji](https://github.com/lazyfoxchan/rime-jaroomaji) | lazy fox chan | 日語方案和詞庫 | Apache-2.0；詞庫各自保留原許可：Mozc（BSD 風格）、JMdict / KANJIDIC2（EDRDG，CC BY-SA 4.0） |
-| [搜狗細胞詞庫](https://pinyin.sogou.com/dict/) | 搜狗輸入法及詞庫作者 | 應用內下載的分類詞庫，文件直接從搜狗下載 | 版權歸原作者 |
-| [rime-wubi98](https://github.com/cz-archive/rime-wubi98) | cz-archive | 五筆 98（應用內下載） | GPL-3.0 |
-| [ECDICT](https://github.com/skywind3000/ECDICT) | skywind3000（Linwei） | 候選釋義：英→中 | MIT |
-| [CC-CEDICT](https://www.mdbg.net/chinese/dictionary?page=cc-cedict) | MDBG | 候選釋義：中→英 | CC BY-SA 4.0 |
-| [opus-mt-zh-en](https://huggingface.co/Helsinki-NLP/opus-mt-zh-en) | Helsinki-NLP | 釋義裡常見短語的參考譯文（在電腦上離線生成） | CC BY 4.0 |
-| [FrequencyWords](https://github.com/hermitdave/FrequencyWords) | Hermit Dave | 西班牙語補全詞表 | 代碼 MIT；詞表 CC BY-SA 4.0 |
-| [ChaiPUA 字體](https://github.com/tansongchen/input) | 譚淞宸（tansongchen） | 顯示五筆字根等擴展區字符 | 字體內未標明 |
+## 授權
 
-### 語料（訓練 CyIME 自己的模型）
-
-| 語料 | 作者 | 用在哪裡 | 許可證 |
-| --- | --- | --- | --- |
-| [LCCC](https://github.com/thu-coai/CDial-GPT)（Large-scale Cleaned Chinese Conversation） | 清華大學 CoAI 小組 | 九鍵詞組模型、聯想底表、26 鍵常用詞詞頻 | MIT |
-| [OpenSubtitles](https://opus.nlpl.eu/OpenSubtitles/corpus/version/OpenSubtitles)（OPUS） | opensubtitles.org；OPUS | 九鍵詞組模型的字幕口語部分 | 未標明 |
-| [Natural Language Corpus Data](https://github.com/norvig/pytudes) | Peter Norvig | 英文滑行的詞頻和詞對頻率 | MIT |
-| [Cornell Movie-Dialogs Corpus](https://www.cs.cornell.edu/~cristian/Cornell_Movie-Dialogs_Corpus.html) | Cristian Danescu-Niculescu-Mizil、Lillian Lee | 英文滑行的口語詞對 | 研究用公開數據 |
-| [MathWriting](https://github.com/google-research/google-research/tree/master/mathwriting) | Google | 訓練公式手寫模型 | CC BY-NC-SA 4.0 |
-
-### 語音、識字與推理
-
-| 項目 | 作者 | 用在哪裡 | 許可證 |
-| --- | --- | --- | --- |
-| [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) | k2-fsa（新一代 Kaldi） | 語音識別、斷句、聲紋運行庫，以及各語音模型的 ONNX 導出 | Apache-2.0 |
-| [ONNX Runtime](https://github.com/microsoft/onnxruntime) | Microsoft | 手寫、聯想、識字等模型推理 | MIT |
-| [Silero VAD](https://github.com/snakers4/silero-vad) | Silero | 語音斷句 | MIT |
-| [SenseVoice](https://github.com/FunAudioLLM/SenseVoice) | 阿里巴巴 FunAudioLLM | 語音識別（多語言、整句定稿） | FunASR 模型許可（需署名、保留模型名） |
-| [Paraformer](https://github.com/modelscope/FunASR) | 阿里巴巴達摩院 FunASR | 中英流式語音識別 | Apache-2.0 |
-| [Zipformer 中文](https://github.com/k2-fsa/sherpa-onnx) | k2-fsa | 中文流式語音識別 | Apache-2.0 |
-| [X-ASR zh-en](https://huggingface.co/GilgameshWind/X-ASR-zh-en) | GilgameshWind | 中文整句定稿（可下載） | Apache-2.0 |
-| [ReazonSpeech k2 v2](https://huggingface.co/reazon-research/reazonspeech-k2-v2) | Reazon Research | 日語語音識別 | Apache-2.0 |
-| [3D-Speaker CAM++](https://github.com/modelscope/3D-Speaker) | 阿里巴巴 3D-Speaker | 字幕區分說話人 | Apache-2.0 |
-| [PaddleOCR PP-OCRv5](https://github.com/PaddlePaddle/PaddleOCR)、[RapidOCR](https://github.com/RapidAI/RapidOCR) | PaddlePaddle；RapidAI | 拍照識字模型及其 ONNX 版本 | Apache-2.0 |
-| [slimt](https://github.com/jerinphilip/slimt) | Jerin Philip；David Ventura | 離線翻譯引擎 | GPL-2.0 |
-| [Firefox 翻譯模型](https://github.com/mozilla/translations) | Mozilla | 離線翻譯（中英互譯，可下載） | MPL-2.0 |
-| [OpenCV](https://github.com/opencv/opencv) | OpenCV | 拍照識字的圖像處理 | Apache-2.0 |
-| [KaTeX](https://github.com/KaTeX/KaTeX) | KaTeX 作者 | 顯示手寫公式 | MIT |
-| [UER-py](https://github.com/dbiir/UER-py) 中文 RoBERTa | UER 團隊 | 九鍵整句打分（已停用，詞表仍在包裡） | Apache-2.0 |
-| [ochwpro](https://www.modelscope.cn/models/bikeand/ochwpro)、[predictive-text-small](https://www.modelscope.cn/models/bikeand/predictive-text-small)、[predictive-text-base](https://www.modelscope.cn/models/bikeand/predictive-text-base) | bikeand（ModelScope） | 中文手寫識別；智能聯想 | ochwpro MIT；small Apache-2.0；base CC BY-NC-SA 4.0 |
-
-### Android 庫
-
-[Kotlin](https://kotlinlang.org)、[Jetpack Compose 與 AndroidX](https://developer.android.com/jetpack/androidx)（含 CameraX、Room）、[Material Components](https://github.com/material-components/material-components-android)、[Coil](https://github.com/coil-kt/coil)、[kaml](https://github.com/charleskorn/kaml)、[kotlinx.serialization](https://github.com/Kotlin/kotlinx.serialization)、[ZXing](https://github.com/zxing/zxing)（配對二維碼）、[exp4j](https://github.com/fasseg/exp4j)（計算器）均為 Apache-2.0；[LuaJ](https://github.com/luaj/luaj)（插件運行時）MIT；[sora-editor](https://github.com/Rosemoe/sora-editor)（方案文件編輯器）LGPL-2.1。
-
-### 設計參考
-
-CyIME 的交互、外觀和鍵位參考過下面這些產品和方案：
-
-- [三星鍵盤](https://www.samsung.com/)：鍵盤整體的交互和外觀。
-- [Gboard](https://play.google.com/store/apps/details?id=com.google.android.inputmethod.latin)：鍵盤交互和外觀，比如大屏工具欄樣式。
-- [Typewise](https://www.typewise.app/)：蜂窩六邊形佈局。
-- [Colemak](https://colemak.com/)（Shai Coleman）：Colemak 字母排列。
-- [首道雙拼](https://sspai.com/post/108949)：首道雙拼鍵位。
-- 小鶴雙拼（[小鶴音形](https://flypy.cc/)）、自然碼、智能ABC、拼音加加、微軟雙拼：內置雙拼鍵位。
-- [同文輸入法](https://github.com/osfans/trime)、[fcitx5-android](https://github.com/fcitx5-android/fcitx5-android)：Android 上 Rime 輸入法的做法，用來對照。
-
-## 許可證
-
-[GPLv3](LICENSE)。CyIME 自 2026-09-21 起基於 [Xime](https://github.com/ximeiorg/Xime)（GPL-3.0）獨立開發，源文件中原有的版權聲明照常保留。第三方組件、數據和模型按各自的許可證分發，見上面的鳴謝和 `app/src/main/assets/NOTICE.txt`。注意智能聯想 base 模型（CC BY-NC-SA 4.0）和公式手寫模型（訓練數據 MathWriting 為 CC BY-NC-SA 4.0）不能用於商業用途。
+[GPLv3](LICENSE)。Volare 基於 [CyIME](https://github.com/Cyletix/CyIME) 與 [Xime](https://github.com/ximeiorg/Xime)（GPL-3.0）開發，原始碼檔案中原有的著作權聲明照常保留。第三方元件、詞庫與資料依各自的授權分發，見上方鳴謝與 `app/src/main/assets/NOTICE.txt`。
